@@ -22,6 +22,10 @@ These values were verified during the 2026-11-02 release (`9a39e7a`). Re-check t
 | CloudFront distribution | `ERCAJOUGBHL37` (origins include the S3 frontend and the `dashboard.owners2.com` backend) |
 | EC2 role | `owners2-ec2-s3-role`: can upload to S3, but is denied `cloudfront:CreateInvalidation` |
 
+### Dashboard domains (verified 2026-11-28)
+
+`dashboard.myhausin.com` and `dashboard.owners2.com` both serve the existing production application. The new hostname has a separate Nginx site and certificate. This infrastructure change did not deploy application code or migrate external callers. See [the domain activation record](docs/operations/dashboard-domain-migration.md) for verification, outstanding dependencies, and the authorized-change rollback procedure. Re-check live configuration before future changes.
+
 ## 1. Pre-deployment checks (production server)
 
 1. Run `git status --short --branch`. If the checkout is dirty, stop; inventory and review the changes before pulling or deploying.

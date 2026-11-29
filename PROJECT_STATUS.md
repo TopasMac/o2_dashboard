@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-09-17
+Last updated: 2026-11-28
 
 ## Objective
 
@@ -61,6 +61,10 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 - Added booking-night, overlap, status-transition, and housekeeping-completion tests.
 - Prevented automatic cleaning completion from booking status changes, edits, or backfills.
 - Preserved production booking safeguards for calendar conflicts, back-to-back stays, status refresh, incomplete dates, and Cancun timezone handling.
+
+## Dashboard domain transition
+
+On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
 
 ## Current production release
 
