@@ -34,6 +34,41 @@ An HTTP-only bootstrap site was installed and validated before certificate issua
 
 These checks establish transport, routing, static-content parity, and authentication rejection. They do not prove authenticated workflows, scheduled jobs, or Power Automate execution. Manual login and normal-workflow smoke checks still need to be recorded.
 
+## API subdomain handoff — 2026-11-29
+
+Work was reviewed on `feature/hausinAPI`. Apart from this handoff, no application code, tests, entities, migrations, or production configuration were changed in this chat. No live imports, authenticated production tests, commits, pushes, PRs, or deployments were performed.
+
+### Infrastructure and flow status
+
+| Item | Evidence and status |
+| --- | --- |
+| Intended integration hostname | `api.myhausin.com`, serving the existing Symfony application initially |
+| Route 53 | The AWS console showed the public `myhausin.com` zone and `dashboard.myhausin.com` A record pointing to `13.58.201.248`, TTL 300. No API record existed at inspection |
+| API DNS setup | The owner took over AWS editing and was given instructions to create `api` as an A record targeting `13.58.201.248`, TTL 300, simple routing, alias off. Creation and public DNS resolution were not independently verified afterward |
+| Nginx and HTTPS | No API virtual host, certificate issuance, or Nginx reload was performed here. Inspect current server state before configuring; do not assume the API hostname is ready |
+| Power Automate | The owner reports new flows intended for later imports through the API hostname. Their payloads, activation state, destinations, and execution results were not verified. Existing production flows must keep working during migration |
+
+Both dashboard domains must remain operational. The API hostname is intended to reach the same production database; adding a hostname does not create a test environment. Keep new import flows from sending production requests until the relevant endpoints and safeguards are implemented, deployed with separate authorization, and verified.
+
+### Existing Airbnb import review
+
+- `POST /api/login_check` accepts `email` and `password` and issues a Lexik JWT. Disabled accounts are rejected. Signing keys are configured through environment variables. No credentials were accessed during this review.
+- `POST /api/airbnb-import` requires a fully authenticated user but has no import-specific role restriction. The routes and JWT configuration have no hostname binding, so adopting the API hostname does not require duplicate controllers. Browser CORS allowlists still contain Owners2 origins; assess browser consumers separately from server-to-server Power Automate calls.
+- `AirbnbImportController` extracts confirmation code, listing name, guest count, and date text; `guestName` and optional `receivedDate` come from the request. `AirbnbEmailPayoutCorrector` parses MXN financials and corrects payout.
+- Persisting an `AirbnbEmailImport` triggers `AirbnbEmailImportListener`, which calls `BookingProcessingService` to scan all stored imports. Matching uses `Unit.listingName`; date years are inferred from the booking date. Ordinary booking duplicates are skipped by confirmation code, while qualifying iCalendar placeholders are hydrated. Import confirmation codes also have a unique database constraint.
+- The write path can create bookings, update placeholders and import unit references, recalculate financials, refresh month slices, and synchronize housekeeping. Unknown properties and incomplete dates are not consistently rejected before import-row persistence. No direct mail, notification, queue, or external API invocation was found in the traced path.
+- Credential-free GET/HEAD checks of the POST-only login/import routes returned HTTP 500 on both dashboard domains. This does not establish authenticated endpoint health; the global API exception listener converts exceptions to 500. The supplied `www.dashboard.myhausin.com` hostname failed DNS resolution from the review environment; only the non-www dashboard hostname is documented as activated.
+
+### Proposed work, awaiting implementation approval
+
+1. Add characterization tests before extracting shared parsing, date interpretation, property lookup, and duplicate/placeholder classification. Preserve the normal import request/response contract and downstream behavior when `dryRun` is omitted or false.
+2. Add a preview branch only for JSON boolean `dryRun: true`. Reuse production parsing and applicable validation through shared services, using read-only queries and result objects. Never invoke the batch processor, mutate managed entities, persist, flush, write SQL, refresh slices, synchronize housekeeping, send mail, dispatch jobs/events, or call external integrations in preview.
+3. Return parsing status, partial extracted details, property identification, validation checks, duplicate import/booking and placeholder status, expected action, warnings/errors, and `persisted: false`. The exact response and HTTP-status contract remain proposed, not implemented or approved.
+4. Test omitted/false dry-run compatibility, successful previews, malformed/incomplete content, unknown properties, duplicates, iCalendar placeholders, authentication rejection, and absence of writes and operational side effects. Use synthetic or sanitized local inputs; local dependencies were absent at review. No automated tests were run during inspection.
+5. Recommend a dedicated restricted integration account and role as a separate security change. A lower existing role alone does not limit access to the import endpoint. Do not change production authentication without approval.
+
+For the next feature chat, start from current `origin/main` using the repository's feature-start procedure and an owner-provided branch name. Obtain sanitized payload examples for the new Power Automate flows, define entities and relationships, then implement focused migrations and operation-specific import routes with preview safeguards. New business operations can have separate routes under the same API hostname; each flow does not require a separate DNS record. No new entities or endpoint names have been approved yet. Any eventual PR targets `main` for squash merge; production deployment remains separately authorized.
+
 ## Rollback procedure
 
 These commands are for a separately authorized production rollback. First confirm the live configuration still matches this record, preserve any subsequent changes, and confirm that removing the new hostname will not interrupt migrated callers.
