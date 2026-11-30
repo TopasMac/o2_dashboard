@@ -66,8 +66,7 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 
 Service-alert read/dismiss state and confirmed legacy browser recovery shipped
 in PR #122. `feature/conflictAlertResolution` extends the existing per-user table
-to booking-conflict snapshots and confirmed browser recovery; implementation is
-local and unreleased, with no schema changes. The notification dropdown remains
+to booking-conflict snapshots and confirmed browser recovery, deployed in PR #124 on 2026-11-30 (America/Cancun), with no schema changes. The notification dropdown remains
 future work. See [the contract and rollout checks](docs/api/alert-user-state.md).
 
 On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
@@ -79,18 +78,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `7e1beb8` — `Persist per-user service alert read and dismissal state (#122)` (deployed 2026-11-30, America/Cancun. Rollback point `b0c1fa8`. One migration applied. Mobile S3 publishing and CloudFront invalidation completed per owner confirmation. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `7e1beb8` — `Persist per-user service alert read and dismissal state (#122)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `d100bdd` — `Persist per-user booking conflict alert dismissals (#124)` (deployed 2026-11-30, America/Cancun. Rollback point `7e1beb8`. No migrations. Mobile publishing not required and not performed for #124. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `d100bdd` — `Persist per-user booking conflict alert dismissals (#124)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `7e1beb8` build published to S3/CloudFront at `app.myhausin.com` on 2026-11-30 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `I311ED4T2JN8AQ98JYPQAJQPVX` completed and Safari/Home Screen smoke checks passed per owner confirmation. Main assets `main.34a3bf4b.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 245 executed, 245 available, 0 new, 0 executed unavailable. Latest `Version20261130000000` (verified after #122).
-- **Smoke tests:** owner confirmed server smoke tests passed after #122 and subsequently confirmed mobile invalidation and Safari/Home Screen verification were good.
-- **Database backup:** `s3://owners2-db-backups/owners2_dashboard_2026-11-29-22-30.sql` (3,612,001 bytes) was listed before #122. November 29 at 22:30 America/Mexico_City server time, 23:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `b0c1fa8` — `Set explicit requireTld option for Airbnb review URLs (#120)`. Retain the additive alert_user_state table on code rollback. Previous mobile index.html S3 version `RuUuPF3eS3pdcs4.l_ixyylnInl6sD4C` (last modified 2026-11-02 05:38:40 UTC). Existing assets were retained. Mobile rollback requires separately authorized restoration and CloudFront invalidation, with supporting-file versions reviewed as needed.
+- **Doctrine migrations:** 245 executed, 245 available, 0 new, 0 executed unavailable. Latest `Version20261130000000` (verified after #124).
+- **Smoke tests:** owner confirmed release #124 smoke tests passed after server verification, including the requested cross-domain conflict-dismissal, user-isolation, and service-alert checks.
+- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-11-30-00-49.sql` (3,616,177 bytes) was uploaded and listed before #124. November 30 at 00:49 America/Mexico_City server time, 01:49 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `7e1beb8` — `Persist per-user service alert read and dismissal state (#122)`. Retain alert_user_state on code rollback. Mobile remains at its verified #122 build, with previous index.html S3 version `RuUuPF3eS3pdcs4.l_ixyylnInl6sD4C` retained as the earlier mobile rollback reference.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #122 persists service-alert read/dismissal state per authenticated user and domain-independent occurrence. It adds an explicit, confirmed import for legacy browser dismissals and shared login wording. Migration `Version20261130000000` creates alert_user_state. Backend checks passed with 106 tests passing, 4 skipped, and 607 assertions. Frontend checks had 130 passing tests and one Service Jobs timeout, with all 5 Service Jobs tests passing alone. The production build compiled with warnings. No dependency changes were introduced. Mobile publishing also includes accumulated shared/frontend changes since its November 2 entry-page publish.
+Release #124 extends per-user alert state to booking-conflict snapshots, with confirmed legacy browser recovery. Changed conflict evidence creates a new occurrence. Dismissal does not alter bookings or reconciliation. Backend checks passed with 109 tests passing, 4 skipped, and 642 assertions. Frontend checks had 133 passing tests and one Service Jobs timeout, with all 5 Service Jobs tests passing alone. The production build compiled with warnings. No migrations or dependency changes were introduced.
 
 Mobile V2 in production supports administrators and the controlled Cleaner pilot. Verified Cleaner profiles receive only the cleanings page, are limited server-side to their assigned city (or both cities for `General`), and retain self-only completion authority. Manager access is not enabled.
 
