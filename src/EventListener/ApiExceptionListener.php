@@ -11,7 +11,7 @@ class ApiExceptionListener
         $req = $event->getRequest();
         // Let Symfony preserve HTTP error statuses for these admin endpoints.
         $route = (string) $req->attributes->get('_route');
-        if (str_starts_with($route, 'api_service_providers_') || str_starts_with($route, 'api_service_jobs_')) {
+        if ($route === 'api_airbnb_review_ratings_import' || str_starts_with($route, 'api_service_providers_') || str_starts_with($route, 'api_service_jobs_')) {
             return;
         }
 
