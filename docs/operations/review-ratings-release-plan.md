@@ -1,7 +1,24 @@
 # Review-rating import production release plan
 
-Prepared 2026-11-29 (America/Cancun). Not an authorization or deployment record.
+Prepared 2026-11-29 (America/Cancun). The execution record below documents subsequently authorized steps.
 Follow `DEPLOYMENT.md`; this plan adds the feature-specific checks.
+
+## Verified execution — 2026-11-29 (America/Cancun)
+
+All production commands were run by the owner, who supplied the following results.
+
+- Application deployed at `b0c1fa8` (#119 and #120), clean tree, Nginx active. Both migrations applied, with 244 executed, 244 available, 0 new, and 0 unavailable. General application smoke tests passed. Rollback commit is `bb4b1c1`.
+- Database backup listed before deployment — `s3://owners2-db-backups/owners2_dashboard_2026-11-29-02-30.sql`, 3,607,114 bytes. Restore integrity was not tested.
+- API DNS resolved to `13.58.201.248`. A new `hausin_api` Nginx site was installed using the versioned bootstrap and HTTPS configurations. Nginx backup — `/root/hausin-api-nginx-7RIrR71b/nginx-before.tar.gz`, archive listing verified.
+- Certificate issuance succeeded for `api.myhausin.com`, expiring 2027-02-28. Certbot reported automatic renewal configured. Renewal dry-run was not performed.
+- API health returned 200, unauthenticated import 401, root and phpMyAdmin 404. Both dashboard roots returned 200. Nginx remained active, the API error log was empty, and protocol-options warnings remained.
+- The dedicated production account was created through the provisioning command. Credentials are stored privately outside Git. No password or JWT is included in this record.
+- Production login returned 200. Preview returned 200 with persisted false. Authenticated requests to bookings, units, and service-jobs returned 401.
+- The owner ran an actual review through Power Automate. Preview matched unit 51 without warnings. Creation returned status created, persisted true, and internal ID 1. The identical retry returned duplicate, persisted false, and ID 1. Guest details and the review payload are omitted here.
+- The owner confirmed there is one review-import flow, it targets production, and it is On with dryRun false. Production endpoints do not require the local-only gateway key. No duplicate flow requires disabling.
+- Mobile publishing was not required. Other existing integrations remain outside this cutover.
+
+The following sections retain the original plan and preflight observations for context. The execution record above supersedes their pre-deployment status statements.
 
 ## Read-only preflight observations
 
