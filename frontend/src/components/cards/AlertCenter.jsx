@@ -4,6 +4,8 @@ import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import WaterDropOutlinedIcon from '@mui/icons-material/WaterDropOutlined';
 import WifiRoundedIcon from '@mui/icons-material/WifiRounded';
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import { IconButton, Tooltip } from '@mui/material';
 import { CANCUN_TZ } from '../../utils/dateTimeCancun';
 
 const SERVICE_ALERT_STYLES = {
@@ -36,7 +38,7 @@ function serviceAlertPriority(alert) {
   return 3;
 }
 
-export default function AlertCenter({ alerts, dismissAlert, embedded = false }) {
+export default function AlertCenter({ alerts, dismissAlert, onPayService, embedded = false }) {
   const handleServiceDismiss = async (alert) => {
     if (
       alert.type !== 'service-payment-overdue' &&
@@ -887,6 +889,18 @@ export default function AlertCenter({ alerts, dismissAlert, embedded = false }) 
                         >
                           {deadlinePillLabel}
                         </span>
+                      )}
+                      {onPayService && a.unitId && SERVICE_ALERT_STYLES[serviceLabel] && (
+                        <Tooltip title={`Register ${displayServiceLabel} payment`}>
+                          <IconButton
+                            size="small"
+                            aria-label={`Register ${displayServiceLabel} payment for ${unitLabel}`}
+                            onClick={() => onPayService(a)}
+                            sx={{ color: (theme) => theme.hausin?.colors?.primaryTeal || '#1E6F68' }}
+                          >
+                            <PaymentsOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                       )}
                       {a.type === 'service-payment-mismatch' && mismatchHref && (
                         <a

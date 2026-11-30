@@ -3,9 +3,11 @@ import { Card, CardContent, Box, Button } from '@mui/material';
 import AlertCenter from './AlertCenter';
 import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
+import ServicePaymentDialog from '../forms/ServicePaymentDialog';
 
 const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
-  const { alerts, dismissAlert, loading, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
+  const { alerts, dismissAlert, refresh, loading, error, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
+  const [paymentAlert, setPaymentAlert] = useState(null);
   const [tab, setTab] = useState('alerts');
   const [pendingReviews, setPendingReviews] = useState(null);
 
@@ -50,6 +52,11 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
       {stateError && (
         <Box role="alert" sx={{ color: 'error.main', fontSize: 13, mt: 1 }}>
           {stateError} <Button size="small" onClick={retryStates}>Reintentar</Button>
+        </Box>
+      )}
+      {error && (
+        <Box role="alert" sx={{ color: 'error.main', fontSize: 13 }}>
+          No se pudieron actualizar las alertas. <Button size="small" onClick={refresh}>Reintentar</Button>
         </Box>
       )}
       {legacyDismissalCount > 0 && (
@@ -121,6 +128,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
             dismissAlert={dismissAlert}
             loading={loading}
             embedded
+            onPayService={setPaymentAlert}
           />
         </Box>
         <Box
@@ -148,6 +156,13 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
           </Box>
         )}
       </CardContent>
+      {paymentAlert && (
+        <ServicePaymentDialog
+          alert={paymentAlert}
+          onClose={() => setPaymentAlert(null)}
+          onSaved={() => { setPaymentAlert(null); refresh(); }}
+        />
+      )}
     </Card>
   );
 };
