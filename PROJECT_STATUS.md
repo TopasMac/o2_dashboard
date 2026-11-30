@@ -66,6 +66,16 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 
 On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
 
+## Airbnb received-rating import — local development
+
+`feature/domainDifferences` adds a separate ratings entity and import endpoint,
+with preview, duplicate protection, optional Unit matching, and guest/stay fields.
+Both focused migrations are applied only to local `owners2_dev`. The dedicated
+`powerautomate@myhausin.com` account is provisioned locally with a restricted role;
+production account creation and deployment remain pending. Existing review queues
+and booking imports retain their current behavior. See [the import contract and
+account provisioning procedure](docs/api/airbnb-review-ratings-import.md).
+
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
