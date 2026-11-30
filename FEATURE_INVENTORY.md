@@ -137,6 +137,7 @@ Before simplifying these areas, identify every bucket/key convention, signed-lin
 
 | Domain | Initial classification | Evidence and recommendation |
 | --- | --- | --- |
+| Service-alert interaction state | In development | `feature/domainChange` adds per-user database read/dismiss state for service-payment occurrences, shared across dashboard domains and mobile API consumers. Payment calculations still determine resolution. Confirmed browser import recovers supported legacy service dismissals. Additive migration validated in disposable MySQL; production rollout pending. Conflicts, dropdown and review triggers remain future work. See [contract](docs/api/alert-user-state.md). |
 | Dashboard domains | Keep during transition | `dashboard.myhausin.com` and `dashboard.owners2.com` serve the same production application/database as of 2026-11-28. Infrastructure activation is complete; flow migration and old-domain retirement are pending. See [activation record, dependencies, and rollback](docs/operations/dashboard-domain-migration.md). |
 | Authentication and roles | Keep | Admin, manager, employee, supervisor, and client roles protect desktop and mobile routes. Simplify only after access requirements are documented. |
 | Clients, condos, and units | Keep | Core property master data: 30 clients, 25 condos, and 52 units. Used across nearly every operational domain. |

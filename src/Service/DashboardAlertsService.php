@@ -23,6 +23,7 @@ class DashboardAlertsService
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ServicesPaymentStatusService $servicesPaymentStatusService,
+        private readonly AlertStateStore $alertStateStore,
     ) {
     }
 
@@ -321,6 +322,20 @@ class DashboardAlertsService
 
             return 0;
         });
+
+        foreach ($alerts as &$alert) {
+            $alert['occurrenceKey'] = ServiceAlertIdentity::forAlert($alert);
+        }
+        unset($alert);
+
+        if ($user instanceof \App\Entity\User) {
+            $states = $this->alertStateStore->forUser($user->getId());
+            $alerts = array_values(array_filter($alerts, static fn (array $alert): bool => empty($states[$alert['occurrenceKey']]['dismissedAt'])));
+            foreach ($alerts as &$alert) {
+                $alert['readAt'] = $states[$alert['occurrenceKey']]['readAt'] ?? null;
+            }
+            unset($alert);
+        }
 
         return $alerts;
     }

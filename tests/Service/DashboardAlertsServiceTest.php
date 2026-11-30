@@ -5,6 +5,9 @@ namespace App\Tests\Service;
 use App\Entity\Unit;
 use App\Service\DashboardAlertsService;
 use App\Service\ServicesPaymentStatusService;
+use App\Service\AlertStateStore;
+use App\Entity\User;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
@@ -36,9 +39,10 @@ final class DashboardAlertsServiceTest extends TestCase
             ->with(Unit::class)
             ->willReturn($repository);
 
+        $paid = false;
         $paymentStatus = $this->createMock(ServicesPaymentStatusService::class);
         $paymentStatus->method('getStatusForUnitYearMonth')
-            ->willReturnCallback(static function (Unit $statusUnit, string $yearMonth) use ($unit, $currentYearMonth, $deadline): array {
+            ->willReturnCallback(static function (Unit $statusUnit, string $yearMonth) use ($unit, $currentYearMonth, $deadline, &$paid): array {
                 self::assertSame($unit, $statusUnit);
 
                 if ($yearMonth !== $currentYearMonth) {
@@ -57,14 +61,17 @@ final class DashboardAlertsServiceTest extends TestCase
                         'internetDeadline' => $deadline,
                         'internetOverdueThisMonth' => false,
                     ],
-                    'missing' => ['Internet'],
+                    'missing' => $paid ? [] : ['Internet'],
                     'valueWarnings' => [],
                     'paidTotalsThisMonth' => [],
                     'paidTransactionIdsThisMonth' => [],
                 ];
             });
 
-        $service = new DashboardAlertsService($entityManager, $paymentStatus);
+        $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $db->executeStatement('CREATE TABLE alert_user_state (user_id INT, occurrence_key VARCHAR(191), read_at DATETIME, dismissed_at DATETIME, PRIMARY KEY(user_id, occurrence_key))');
+        $states = new AlertStateStore($db);
+        $service = new DashboardAlertsService($entityManager, $paymentStatus, $states);
         $method = (new \ReflectionClass($service))->getMethod('buildServicePaymentAlerts');
         $method->setAccessible(true);
 
@@ -77,5 +84,17 @@ final class DashboardAlertsServiceTest extends TestCase
         self::assertSame('123456789012', $alerts[0]['paymentReference']);
         self::assertSame('Proveedor', $alerts[0]['serviceProvider']);
         self::assertSame(899.50, $alerts[0]['amount']);
+        $actor = new User();
+        (new \ReflectionProperty(User::class, 'id'))->setValue($actor, 1);
+        $other = new User();
+        (new \ReflectionProperty(User::class, 'id'))->setValue($other, 2);
+        $key = $alerts[0]['occurrenceKey'];
+        $states->mark(1, [$key], 'read');
+        self::assertCount(1, $method->invoke($service, $actor), 'Reading does not resolve or dismiss.');
+        $states->mark(1, [$key], 'dismiss');
+        self::assertSame([], $method->invoke($service, $actor), 'Every API consumer respects this user dismissal.');
+        self::assertCount(1, $method->invoke($service, $other), 'Other users still see the unpaid bill.');
+        $paid = true;
+        self::assertSame([], $method->invoke($service, $other), 'Recording payment resolves the condition for everyone.');
     }
 }
