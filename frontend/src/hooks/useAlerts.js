@@ -116,8 +116,8 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
 
   // Fetch bookings only when not provided and autoFetch enabled
   const refresh = useCallback(async () => {
-    if (hasServer || bookings || !autoFetch) return;
-    dbg('refresh:start', { hasServer, hasBookingsProp: !!bookings, autoFetch });
+    if (Array.isArray(serverAlerts) || bookings || !autoFetch) return;
+    dbg('refresh:start', { hasBookingsProp: !!bookings, autoFetch });
     setLoading(true);
     setError(null);
     try {
@@ -140,7 +140,7 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
       dbg('refresh:done');
       setLoading(false);
     }
-  }, [hasServer, bookings, autoFetch]);
+  }, [serverAlerts, bookings, autoFetch]);
 
   useEffect(() => { refresh(); }, [refresh]);
 

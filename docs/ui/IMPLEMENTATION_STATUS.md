@@ -193,6 +193,7 @@ Final branch verification (2026-11-26): all 124 frontend tests passed across 28 
 
 ## Service-alert persistence — local implementation
 
+
 The existing Pagos de Servicios X now waits for authenticated database persistence.
 Failed saves leave the alert visible and show an inline error with Reintentar.
 Supported legacy browser dismissals expose an optional import button with explicit
@@ -209,3 +210,28 @@ The existing optional browser-import action now includes matching current confli
 snapshots; confirmation warns that their dates may have changed. Legacy IDs no
 longer hide conflicts silently. Unpaid reservations are unchanged. No dropdown or
 new general UI pattern is introduced. This extension is not deployed.
+
+## Service-payment shortcut — local implementation
+
+`feature/paymentShortcut` adds a compact teal payment icon with a tooltip and accessible
+label to desktop dashboard service-alert rows. It opens a focused MUI dialog titled
+Register {service} Payment. Unit, Pago de Servicios (category ID 1), and description
+are fixed; date defaults to today in Cancun and remains editable, alongside amount,
+comments, and an optional PDF/JPG/PNG attachment. Water uses the existing Aguakan
+transaction description. Known alert amounts prefill the editable amount.
+Save uses the existing transaction/document APIs, closes on success, and reloads
+server alerts without dismissing them. The displayed alert period explains that
+reconciliation uses the chosen payment date. Failed creation retains the form;
+failed upload offers a retry against the saved transaction or Close with refresh.
+Existing mismatch Open links and dismissal controls remain. This is a focused
+workflow, not a new general form standard. No mobile rollout or production release.
+
+Validation: all 9 shortcut tests passed with synthetic mocked requests, including
+save/refresh, fixed fields, amount validation, failure retention, and upload retry
+without duplicate creation. The 6-suite focused alerts/Unit Transactions run passed
+23 tests before the final two amount cases were added. Local browser inspection
+verified HOA IT_001 defaults, layout, and Cancel. Production build passed with
+existing warnings; targeted ESLint had no errors and 6 existing hook warnings.
+The full frontend run passed 137/143 tests; rerunning its affected suites plus the
+shortcut passed 28/30, with 2 failures remaining in unchanged Service Jobs tests.
+No real S3 upload, production write, or live payment was performed.
