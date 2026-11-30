@@ -93,14 +93,14 @@ The original Nginx files were unchanged at activation. If later investigation re
 
 ## Outstanding dependencies and retirement gates
 
-### Service-alert state — implemented locally, release pending
+### Shared alert state — service release complete, conflict extension local
 
-`feature/domainChange` adds per-user database read/dismiss state for service alerts,
-preserving payment-based resolution. Supported browser dismissals can be imported
-after confirmation while the old domain remains available. Conflicts, dropdown and
-review triggers remain subsequent releases. See [the contract and rollout checks](../api/alert-user-state.md).
-The additive migration passed disposable MySQL checks; no shared snapshot or
-production migration has run. PR, merge and deployment are pending.
+PR #122 released per-user database read/dismiss state for service alerts while
+preserving payment-based resolution. `feature/conflictAlertResolution` adds
+booking-conflict snapshots and explicit import of matching legacy browser
+dismissals, using the same table without a new migration. This extension is local
+and unreleased. Recover old-browser dismissals while the old domain is available.
+The dropdown and review triggers remain future releases. See [the contract and rollout checks](../api/alert-user-state.md).
 
 | Dependency | Evidence and required follow-up |
 | --- | --- |

@@ -5,7 +5,9 @@
 Service-payment alerts use `alert_user_state`. Read and dismissed timestamps
 belong to the authenticated user and a domain-independent occurrence key. Both
 dashboard domains and dashboard-alert API consumers, including Mobile V2, respect
-that user's dismissals. Conflict, unpaid-reservation and review paths are unchanged.
+that user's dismissals. `feature/conflictAlertResolution` extends this state to
+iCal booking conflicts as described below. Unpaid-reservation and review paths
+retain their existing behavior.
 
 Payment calculations remain the authority for resolution. A qualifying payment
 removes its missing-payment condition for everyone on the next fetch. Interaction
@@ -65,7 +67,8 @@ origin. Ownership cannot be established retrospectively. After deployment:
 Import never runs automatically. Missing-payment IDs normalize across escalation
 and billing periods. Mismatch IDs import only when an active server alert supplies
 its current fingerprint: old IDs stored no amount, so confirmation applies to the
-current discrepancy. Unrecognized, conflict and unpaid-booking IDs are excluded.
+current discrepancy. Unrecognized and unpaid-booking IDs are excluded. The follow-on
+conflict implementation also imports matching current conflict IDs (see below).
 Source browser storage is retained. Imports batch at 200 keys and can be retried
 after partial failure. Failed saves leave alerts visible with an error and retry.
 The new origin cannot access old-origin storage: recover before releasing the domain.
@@ -91,7 +94,63 @@ the actual migration, idempotency and FK cleanup. The opt-in test uses
 Manual release checks: user A dismisses on the old domain and sees it hidden on the
 new domain after reload; user B still sees it; read alone does not hide; payment
 removes its alert; confirmed import and failed-save recovery work. Check Mobile V2
-after its next fetch. Conflict migration, dropdown and review triggers are later releases.
+after its next fetch. Dropdown and review triggers are later releases.
+
+## Booking-conflict extension — local implementation
+
+Conflict alerts reuse this table and API without a schema migration. Keys are
+`booking-conflict:<bookingId>:<conflictType>:<fingerprint>`, where conflict type is
+`date_mismatch`, `suspected_cancelled` or `overlap`. The fingerprint is the first
+32 hex characters of SHA256 over a fixed JSON object containing Unit ID, raw sync
+status, overlap flag, booking dates, iCal dates, linked event ID, iCal reservation
+code and block flag. Dates use their stored `Y-m-d` values. Display names, URLs
+and `lastIcalSyncAt` are excluded: routine syncs and hostname changes must not
+undo a dismissal. Changed conflict evidence produces a new occurrence.
+
+The dashboard API excludes dismissed conflict occurrences for the authenticated
+user and exposes read state without hiding read-only alerts. Existing conditions
+for showing the X remain unchanged: private date mismatches with no linked iCal
+dates. This release does not add X controls to overlaps, suspected cancellations
+or unpaid private reservations. The tab continues to contain both unpaid
+reservations and iCal conflicts; only the latter migrate to shared state here.
+
+Resolution still comes from existing reconciliation and candidate-query rules.
+Fixing dates may require the next reconciliation before stored conflict flags
+clear and the alert disappears. Neither dismissal nor loading alerts runs a
+sync, writes bookings, invokes Airbnb, or changes the reconciler/scheduled jobs.
+
+Legacy `booking-ical-conflict-<bookingId>` browser IDs have no saved dates or
+conflict evidence. Import therefore requires an active matching server alert
+that still meets the existing X eligibility, and explicit confirmation that the
+dismissal applies to the conflict as shown
+now. The confirmation warns that dates may have changed. No wildcard dismissal
+is created for absent/resolved conflicts. The original IDs remain in storage;
+they no longer silently hide conflicts and do not suppress a changed fingerprint.
+Use the original browser on the old domain before giving up the domain, then
+reload the same account on the new domain. Nothing is imported automatically.
+
+Limitations: an identical conflict snapshot returning after resolution keeps its
+previous dismissal; there is no reconciliation-generation history. For overlap
+alerts, the existing payload does not identify the other overlapping booking, so
+a changed counterpart with identical exposed evidence has the same fingerprint.
+The legacy email NotificationsCard dismissal path is outside this release.
+
+Release checks: import the two previously hidden private date mismatches from the
+old domain; verify matching counts on the new domain after reload; verify changed
+dates create a new alert; failed saves retain X and the row; unpaid reservations
+and service payments retain their behavior. No production state was changed
+during implementation; authenticated two-domain browser smoke checks are pending.
+
+Conflict-extension validation (2026-11-30): full backend suite passed with 113
+tests, 642 assertions and 4 guarded skips (109 passing). All 15 focused alert
+tests passed, including import consent, source preservation, changed evidence,
+read-only state, user isolation and failed-save recovery. The full frontend run
+passed 132/134 tests; two unchanged Service Jobs cases failed. All five Service
+Jobs tests passed on an isolated rerun with unchanged timeouts. Targeted ESLint
+passed with the six existing hook warnings. No live calendar, callback, production
+credential or production data was used.
+The optimized production build passed with existing lint, Browserslist and
+bundle-size warnings, including a final rebuild after the import-eligibility check.
 
 ## Local verification — 2026-11-30
 

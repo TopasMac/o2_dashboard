@@ -199,3 +199,13 @@ Supported legacy browser dismissals expose an optional import button with explic
 account-ownership confirmation; no automatic import runs. Read state alone never
 hides an alert. Existing card/tab layouts remain. This is a focused behavior change,
 not a new form or notification-dropdown standard. Production release is pending.
+
+## Booking-conflict persistence — local implementation
+
+Conflictos de Reservas retains its layout and existing X eligibility (private date
+mismatches with no iCal dates). The X now saves authenticated per-user state and
+leaves the row visible on failure using the existing inline error/retry treatment.
+The existing optional browser-import action now includes matching current conflict
+snapshots; confirmation warns that their dates may have changed. Legacy IDs no
+longer hide conflicts silently. Unpaid reservations are unchanged. No dropdown or
+new general UI pattern is introduced. This extension is not deployed.
