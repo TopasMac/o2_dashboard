@@ -208,7 +208,7 @@ function Login() {
             <Avatar sx={{ m: 1, bgcolor: '#1E6F68' }}>
               <LockOutlinedIcon fontSize="small" />
             </Avatar>
-            <Typography component="h1" variant="h5">Sign in to Owners2</Typography>
+            <Typography component="h1" variant="h5">Sign to HausIn</Typography>
           </Box>
 
           {expired && (
