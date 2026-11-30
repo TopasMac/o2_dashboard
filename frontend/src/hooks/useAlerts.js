@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import api from '../api';
-import useAlertStates, { isServiceAlert } from './useAlertStates';
+import useAlertStates, { usesSharedAlertState } from './useAlertStates';
 
 // ---- DEBUG TOGGLE (console.debug logs) ----
 const DEBUG_ALERTS = false;
@@ -155,7 +155,7 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
     dbg('compute:start', { hasServer, sourceCount: Array.isArray(source) ? source.length : 0 });
     if (hasServer) {
       const allDismissed = new Set(dismissed);
-      return alertsFromServer.filter(a => isServiceAlert(a)
+      return alertsFromServer.filter(a => usesSharedAlertState(a)
         ? !alertStates.states[a.occurrenceKey]?.dismissedAt
         : !allDismissed.has(a?.id));
     }
@@ -481,7 +481,7 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
 
   const dismissAlert = useCallback((id) => {
     const alert = alertsFromServer?.find((item) => item.id === id);
-    if (isServiceAlert(alert)) {
+    if (usesSharedAlertState(alert)) {
       if (!alert.occurrenceKey) return Promise.resolve(false);
       return markAlertState([alert.occurrenceKey], 'dismiss');
     }

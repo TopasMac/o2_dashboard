@@ -4,6 +4,7 @@ import api from '../api';
 const LEGACY_KEY = 'dashboard:dismissedAlerts';
 const CHANGE_EVENT = 'hausin:alert-states-changed';
 export const isServiceAlert = (alert) => String(alert?.type || '').startsWith('service-payment-');
+export const usesSharedAlertState = (alert) => isServiceAlert(alert) || alert?.type === 'booking-ical-conflict';
 
 // Missing-payment identities survive due-soon -> overdue escalation. Never infer
 // a mismatch fingerprint from an old ID: match that ID to a current server alert.
@@ -20,6 +21,17 @@ export function legacyServiceKeys(alerts, storage = localStorage) {
     const current = alerts.find((a) => a.id === id && isServiceAlert(a));
     return current?.occurrenceKey ? [current.occurrenceKey] : [];
   }))];
+}
+
+export function legacyConflictKeys(alerts, storage = localStorage) {
+  let ids;
+  try { ids = JSON.parse(storage.getItem(LEGACY_KEY) || '[]'); } catch { return []; }
+  if (!Array.isArray(ids)) return [];
+  return [...new Set(alerts.filter((alert) => alert.type === 'booking-ical-conflict'
+    && String(alert.bookingSource || '').toLowerCase() === 'private'
+    && alert.conflictType === 'date_mismatch'
+    && !alert.icalCheckIn && !alert.eventDtStart && !alert.icalCheckOut && !alert.eventDtEnd
+    && alert.occurrenceKey && ids.includes(alert.id)).map((alert) => alert.occurrenceKey))];
 }
 
 export default function useAlertStates(sourceAlerts) {
@@ -81,9 +93,10 @@ export default function useAlertStates(sourceAlerts) {
     }
   }, []);
 
-  const legacyKeys = legacyServiceKeys(sourceAlerts).filter((key) => !states[key]?.dismissedAt);
+  const legacyKeys = [...legacyServiceKeys(sourceAlerts), ...legacyConflictKeys(sourceAlerts)]
+    .filter((key) => !states[key]?.dismissedAt);
   const importLegacy = useCallback(async () => {
-    if (!legacyKeys.length || !window.confirm(`Importar ${legacyKeys.length} descartes de servicios de este navegador a tu cuenta actual? Si el navegador fue compartido, podrían pertenecer a otra persona.`)) return false;
+    if (!legacyKeys.length || !window.confirm(`Importar ${legacyKeys.length} descartes de este navegador a tu cuenta actual? Si el navegador fue compartido, podrían pertenecer a otra persona. Los conflictos se descartan tal como aparecen ahora; sus fechas podrían haber cambiado desde el descarte anterior.`)) return false;
     return mark(legacyKeys, 'dismiss');
   }, [legacyKeys, mark]);
 

@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Entity\User;
 use App\Service\AlertStateStore;
 use App\Service\ServiceAlertIdentity;
+use App\Service\ConflictAlertIdentity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,7 +35,7 @@ final class AlertStateController extends AbstractController
             return new JsonResponse(['error' => 'Expected action read/dismiss and 1–200 occurrence keys.'], 400);
         }
         foreach ($data['keys'] as $key) {
-            if (!ServiceAlertIdentity::isValid($key)) {
+            if (!ServiceAlertIdentity::isValid($key) && !ConflictAlertIdentity::isValid($key)) {
                 return new JsonResponse(['error' => 'Unsupported occurrence key.'], 400);
             }
         }

@@ -328,16 +328,7 @@ class DashboardAlertsService
         }
         unset($alert);
 
-        if ($user instanceof \App\Entity\User) {
-            $states = $this->alertStateStore->forUser($user->getId());
-            $alerts = array_values(array_filter($alerts, static fn (array $alert): bool => empty($states[$alert['occurrenceKey']]['dismissedAt'])));
-            foreach ($alerts as &$alert) {
-                $alert['readAt'] = $states[$alert['occurrenceKey']]['readAt'] ?? null;
-            }
-            unset($alert);
-        }
-
-        return $alerts;
+        return $this->applyInteractionStates($alerts, $user);
     }
 
     /**
@@ -555,6 +546,7 @@ class DashboardAlertsService
                 'type'                 => 'booking-ical-conflict',
                 'severity'             => 'error',
                 'bookingId'            => $id,
+                'unitId'               => $booking->getUnitId(),
                 'code'                 => $codeRaw,
                 'reservationCode'      => $reservationCode,
                 'unitName'             => $unitName,
@@ -588,6 +580,22 @@ class DashboardAlertsService
             ];
         }
 
+        foreach ($alerts as &$alert) {
+            $alert['occurrenceKey'] = ConflictAlertIdentity::forAlert($alert);
+        }
+        unset($alert);
+        return $this->applyInteractionStates($alerts, $user);
+    }
+
+    private function applyInteractionStates(array $alerts, ?UserInterface $user): array
+    {
+        if (!$user instanceof \App\Entity\User) return $alerts;
+        $states = $this->alertStateStore->forUser($user->getId());
+        $alerts = array_values(array_filter($alerts, static fn (array $alert): bool => empty($states[$alert['occurrenceKey']]['dismissedAt'])));
+        foreach ($alerts as &$alert) {
+            $alert['readAt'] = $states[$alert['occurrenceKey']]['readAt'] ?? null;
+        }
+        unset($alert);
         return $alerts;
     }
 

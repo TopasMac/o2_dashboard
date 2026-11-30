@@ -64,10 +64,11 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 
 ## Dashboard domain transition
 
-`feature/domainChange` implements service-alert read/dismiss state per user in the
-database, with confirmed legacy browser recovery. An isolated MySQL migration
-check passed; production rollout is pending. Conflict dismissal migration and the
-notification dropdown remain future work. See [the contract and rollout checks](docs/api/alert-user-state.md).
+Service-alert read/dismiss state and confirmed legacy browser recovery shipped
+in PR #122. `feature/conflictAlertResolution` extends the existing per-user table
+to booking-conflict snapshots and confirmed browser recovery; implementation is
+local and unreleased, with no schema changes. The notification dropdown remains
+future work. See [the contract and rollout checks](docs/api/alert-user-state.md).
 
 On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
 

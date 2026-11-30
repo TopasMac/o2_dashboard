@@ -12,7 +12,16 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class AlertStateControllerTest extends TestCase
 {
-    public function testOnlyAuthenticatedActorIsUsedAcrossHostsAndReadsDoNotDismiss(): void
+    public static function occurrenceKeys(): array
+    {
+        return [
+            'service payment' => ['service-payment:missing:cfe:42:2026-11'],
+            'booking conflict' => ['booking-conflict:42:date_mismatch:'.str_repeat('a', 32)],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('occurrenceKeys')]
+    public function testOnlyAuthenticatedActorIsUsedAcrossHostsAndReadsDoNotDismiss(string $key): void
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $db->executeStatement('CREATE TABLE alert_user_state (user_id INT NOT NULL, occurrence_key VARCHAR(191) NOT NULL, read_at DATETIME, dismissed_at DATETIME, PRIMARY KEY(user_id, occurrence_key))');
@@ -20,7 +29,6 @@ final class AlertStateControllerTest extends TestCase
         $controller = new AlertStateController();
         $actor = $this->user(1);
         $other = $this->user(2);
-        $key = 'service-payment:missing:cfe:42:2026-11';
         $request = static fn ($body, $host = 'dashboard.owners2.com') => Request::create('https://'.$host.'/api/alert-states', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body));
 
         // Validate the complete batch before any writes, including ownership spoofing.
