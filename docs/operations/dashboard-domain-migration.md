@@ -93,6 +93,15 @@ The original Nginx files were unchanged at activation. If later investigation re
 
 ## Outstanding dependencies and retirement gates
 
+### Service-alert state — implemented locally, release pending
+
+`feature/domainChange` adds per-user database read/dismiss state for service alerts,
+preserving payment-based resolution. Supported browser dismissals can be imported
+after confirmation while the old domain remains available. Conflicts, dropdown and
+review triggers remain subsequent releases. See [the contract and rollout checks](../api/alert-user-state.md).
+The additive migration passed disposable MySQL checks; no shared snapshot or
+production migration has run. PR, merge and deployment are pending.
+
 | Dependency | Evidence and required follow-up |
 | --- | --- |
 | Power Automate | User reports flows using the old domain. Inventory endpoints, authentication, retries, triggers, and side effects; migrate one flow at a time. Do not run duplicate live triggers against the shared database. No flow execution was tested here |

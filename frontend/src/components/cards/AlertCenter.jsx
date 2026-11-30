@@ -4,7 +4,6 @@ import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import WaterDropOutlinedIcon from '@mui/icons-material/WaterDropOutlined';
 import WifiRoundedIcon from '@mui/icons-material/WifiRounded';
-import api from '../../api';
 import { CANCUN_TZ } from '../../utils/dateTimeCancun';
 
 const SERVICE_ALERT_STYLES = {
@@ -51,30 +50,8 @@ export default function AlertCenter({ alerts, dismissAlert, embedded = false }) 
       return;
     }
 
-    const alertType =
-      alert.type === 'service-payment-overdue'
-        ? 'overdue'
-        : alert.type === 'service-payment-due-soon'
-        ? 'due_soon'
-        : 'mismatch';
-
-    const payload = {
-      alertType,
-      service: alert.service || null,
-      monthYear: alert.yearMonth || null,
-      unitId: alert.unitId ?? null,
-    };
-
-    try {
-      await api.post('/api/service-alert-dismissals', payload);
-    } catch (e) {
-      // Log and continue with local dismissal so UI doesn't get stuck
-      // eslint-disable-next-line no-console
-      console.error('Failed to persist service alert dismissal', e);
-    }
-
     if (dismissAlert) {
-      dismissAlert(alert.id);
+      await dismissAlert(alert.id);
     }
   };
   const getCancunYmd = (dateObj) => {

@@ -5,7 +5,7 @@ import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
 
 const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
-  const { alerts, dismissAlert, loading } = useAlerts();
+  const { alerts, dismissAlert, loading, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
   const [tab, setTab] = useState('alerts');
   const [pendingReviews, setPendingReviews] = useState(null);
 
@@ -46,6 +46,17 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
       <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
         Alertas
       </Box>
+
+      {stateError && (
+        <Box role="alert" sx={{ color: 'error.main', fontSize: 13, mt: 1 }}>
+          {stateError} <Button size="small" onClick={retryStates}>Reintentar</Button>
+        </Box>
+      )}
+      {legacyDismissalCount > 0 && (
+        <Button size="small" onClick={importLegacyDismissals} sx={{ alignSelf: 'flex-start', textTransform: 'none' }}>
+          Importar descartes de este navegador ({legacyDismissalCount})
+        </Button>
+      )}
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
         {[

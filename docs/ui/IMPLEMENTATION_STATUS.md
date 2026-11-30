@@ -190,3 +190,12 @@ Display-status validation: all nine focused Bookings layout/status/order tests p
 The Status toolbar uses combined “Block / Hold” and “Past / Expired” options. Past / Expired matches either displayed Past or Expired. It matches either displayed Block or displayed Hold, then combines with Unit and Guest filters using AND. Past and Expired soft rows use Past / Expired; Cancelled retains its own filter. The combined label stays on one line and uses Calendar grey for Block and Calendar amber for Hold, including when selected. Changing this option resets pagination.
 
 Final branch verification (2026-11-26): all 124 frontend tests passed across 28 suites; all 77 backend service and focused booking controller tests passed (299 assertions). Whitespace checks passed. The basic toolbar contains only + New Booking; combined status options preserve their individual text colors and match either status while combining with other filters.
+
+## Service-alert persistence — local implementation
+
+The existing Pagos de Servicios X now waits for authenticated database persistence.
+Failed saves leave the alert visible and show an inline error with Reintentar.
+Supported legacy browser dismissals expose an optional import button with explicit
+account-ownership confirmation; no automatic import runs. Read state alone never
+hides an alert. Existing card/tab layouts remain. This is a focused behavior change,
+not a new form or notification-dropdown standard. Production release is pending.
