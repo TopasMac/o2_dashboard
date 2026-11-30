@@ -1,7 +1,6 @@
 # Airbnb received-rating import
 
-Implemented locally on `feature/domainDifferences`. Not deployed to production;
-`api.myhausin.com` routing/TLS availability has not been verified in this task.
+Deployed to production on 2026-11-29 (America/Cancun) at `b0c1fa8` through PRs #119/#120. API TLS, restricted login, preview, production creation and duplicate handling were verified from owner-supplied results. The owner confirmed the production review flow is On. See [the execution record](../operations/review-ratings-release-plan.md).
 
 ## Request
 
@@ -20,9 +19,7 @@ if an Admin role is accidentally added. Existing normal users retain their
 previous access. Anonymous/public routes remain public; this is a restriction on
 authenticated integration privileges, not a redesign of public access.
 
-The local account has been provisioned and tested. A production account has NOT
-been created. Provision production separately with a different generated password
-only after explicit production authorization and deployment of these restrictions.
+The local and production accounts were provisioned separately with different generated passwords. The production account passed restricted-access checks. Credentials remain private outside Git.
 
 ```json
 {
@@ -88,8 +85,7 @@ events, or external calls. Existing managed records are never modified.
 - `Version20261129000000` creates the ratings table.
 - `Version20261129000100` makes its Unit relationship nullable. Its rollback
   refuses to restore NOT NULL while unmatched records exist; resolve links first.
-- Both migrations are applied to local `owners2_dev`. No production migration
-  has been applied. Do not edit the already-applied first migration to make the
+- Both migrations are applied locally and in production, which was verified at 244 executed migrations and 0 new. Do not edit the already-applied first migration to make the
   Unit relationship nullable.
 - Local integration coverage uses synthetic users, units, and ratings in one
   rolled-back transaction. It verifies real JWT authentication/authorization,
@@ -136,7 +132,5 @@ For the current local tunnel, use the updated private
 `/private/tmp/owners2-rating-tunnel/credentials.json`; it contains the new account
 and the unchanged gateway test key. The hostname remains temporary. Only the
 local gateway needs `X-Review-Test-Key`; the application endpoint does not.
-Production will use `https://api.myhausin.com/api/login_check` and
-`https://api.myhausin.com/api/airbnb-review-ratings/import` after hostname
-verification and authorized deployment. No production readiness is implied by
-the successful tunnel tests.
+Production uses `https://api.myhausin.com/api/login_check` and
+`https://api.myhausin.com/api/airbnb-review-ratings/import`. Production login and import checks are recorded separately from the earlier local tunnel tests.

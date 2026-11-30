@@ -66,31 +66,25 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 
 On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
 
-## Airbnb received-rating import — local development
+## Airbnb received-rating import — production active
 
-`feature/domainDifferences` adds a separate ratings entity and import endpoint,
-with preview, duplicate protection, optional Unit matching, and guest/stay fields.
-Both focused migrations are applied only to local `owners2_dev`. The dedicated
-`powerautomate@myhausin.com` account is provisioned locally with a restricted role;
-production account creation and deployment remain pending. Existing review queues
-and booking imports retain their current behavior. See [the import contract and
-account provisioning procedure](docs/api/airbnb-review-ratings-import.md).
+PRs #119 and #120 deployed the ratings entity, import endpoint, preview and duplicate handling, optional Unit matching, and restricted Power Automate authentication on 2026-11-29 (America/Cancun). Both migrations are applied in production. The API hostname is active with valid TLS. The restricted production account passed login, preview, and access-denial checks. One real review was created and its identical retry returned the same ID without saving again. The owner confirmed the sole review-import flow is On and targets production with dryRun false. General application smoke tests passed. See [the import contract](docs/api/airbnb-review-ratings-import.md) and [activation record and rollback](docs/operations/review-ratings-release-plan.md).
 
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `bb4b1c1` — `Improve booking cancellations and basic table workflows (#115)` (deployed 2026-11-26, America/Cancun. Rollback point `66ab7e0`. No migrations. Mobile S3/CloudFront publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `bb4b1c1` — `Improve booking cancellations and basic table workflows (#115)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `b0c1fa8` — `Set explicit requireTld option for Airbnb review URLs (#120)`, including `Add Airbnb rating imports and restricted Power Automate access (#119)` (deployed 2026-11-29, America/Cancun. Rollback point `bb4b1c1`. Two migrations applied. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `b0c1fa8` — `Set explicit requireTld option for Airbnb review URLs (#120)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** served through S3/CloudFront at `app.myhausin.com`; Admin and the controlled Cleaner pilot are deployed, with Mobile V2 as the only active mobile application.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 242 executed, 242 available, 0 new, 0 executed unavailable. Latest `Version20261113000100` (verified after #115).
-- **Smoke tests:** owner confirmed release #115 cancellation and booking-table workflow smoke tests passed after deployment.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-11-26-02-30.sql` (3,599,411 bytes) was listed before #115. Backup timestamp November 26 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** `66ab7e0` — `Update Service Jobs sorting and table layout (#112)`.
+- **Doctrine migrations:** 244 executed, 244 available, 0 new, 0 executed unavailable. Latest `Version20261129000100` (verified after #119/#120).
+- **Smoke tests:** owner confirmed general application smoke tests passed after #119/#120. API health returned 200, unauthenticated import 401, and root/phpMyAdmin 404. Restricted login and preview passed, unrelated authenticated routes returned 401, and real creation/duplicate checks passed.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-11-29-02-30.sql` (3,607,114 bytes) was listed before deployment. November 29 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** `bb4b1c1` — `Improve booking cancellations and basic table workflows (#115)`. Retain the additive ratings table on code rollback. Disable the provisioned integration account and stop its active flow before reverting restriction code, as described in the release plan.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #115 adds booking cancellation confirmation, zeroes initial cancellation payout and cleaning fee, and retains payout override support. The basic booking table adopts HausIn toolbar filters and pagination, current-month ongoing-stay inclusion, and revised status/date ordering. Backend checks passed with 83 tests passing, 2 skipped, and 338 assertions. Frontend checks had 122 passing tests and 2 Service Jobs failures. All 5 Service Jobs tests passed alone with unchanged timeouts. The production build compiled with warnings. No migrations or dependency changes were introduced. Local-only database refresh tooling from PR #114 is also present in this checkout.
+PRs #119/#120 add review-rating imports and restricted integration authentication. Migrations `Version20261129000000` and `Version20261129000100` create the isolated ratings table and allow unmatched units. Backend checks passed with 101 tests passing, 3 skipped, and 540 assertions after the URL constraint fix. Frontend checks had 123 passing tests and one Service Jobs timeout, with all 5 Service Jobs tests passing alone. The production build compiled with warnings. Migration SQL was reviewed here, but execution was verified from owner-supplied production output. No dependency changes were introduced.
 
 Mobile V2 in production supports administrators and the controlled Cleaner pilot. Verified Cleaner profiles receive only the cleanings page, are limited server-side to their assigned city (or both cities for `General`), and retain self-only completion authority. Manager access is not enabled.
 
