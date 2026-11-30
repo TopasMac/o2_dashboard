@@ -62,7 +62,7 @@ class ReviewsAirbnbRating
     #[ORM\Column(type: 'string', length: 2048)]
     #[Assert\NotBlank]
     #[Assert\Length(max: 2048)]
-    #[Assert\Url(protocols: ['https'])]
+    #[Assert\Url(protocols: ['https'], requireTld: false)]
     private ?string $url = null;
 
     public function getId(): ?int { return $this->id; }
