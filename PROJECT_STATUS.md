@@ -82,18 +82,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)` (deployed 2026-12-03, America/Cancun. Rollback point `5b84dca`. No migrations. Mobile publishing and a new database backup were excluded per owner instruction. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `23b56f4` — `Feature/hk report (#131)` (deployed 2026-12-03, America/Cancun. Rollback point `4b48ab8`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `23b56f4` — `Feature/hk report (#131)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 249 executed, 249 available, 0 new, 0 executed unavailable. Latest `Version20261202000300` (verified after #129).
-- **Smoke tests:** owner confirmed release #129 smoke tests passed after deployment. Requested checks covered ChatGPT in new/edit Software descriptions, A–Z ordering with Otro last, and preservation of existing/custom values.
-- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-12-02-23-20.sql` (3,633,076 bytes) was uploaded and listed before #127. No new backup was requested for #129, per owner instruction. December 2 at 23:20 America/Mexico_City server time, December 3 at 00:20 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `5b84dca` — `Add employee-linked Service Jobs to mobile agenda (#127)`. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference.
+- **Doctrine migrations:** 249 executed, 249 available, 0 new, 0 executed unavailable. Latest `Version20261202000300` (verified after #131).
+- **Smoke tests:** owner confirmed release #131 smoke tests passed after deployment. Requested checks included Playa/Tulum cleaning results, review drawers, Service Jobs, a Spanish owner-report PDF, and comparison of a known month’s totals.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-03-02-30.sql` (3,636,731 bytes) was listed before #131. December 3 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)`. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #129 adds ChatGPT to the Software description choices in new/edit O2 transaction forms, with A–Z sorting and Otro last. Existing/custom descriptions and required monthly expense alerts retain their behavior. Backend checks passed with 155 tests passing, 8 skipped, and 1,016 assertions. All 183 frontend tests passed across 37 suites. The production build compiled with warnings. No migrations or dependency changes were introduced.
+Release #131 updates Playa/Tulum cleaning results, canonical financial totals, in-page cleaning and Service Job review/allocation workflows, historical unit filters, linen categories, Spanish cleaning descriptions, and cancelled-booking amount warnings. Hold expiry now consistently zeroes unconfirmed expired Hold amounts across service and scheduled-command paths and excludes expired Holds from month slices. Backend checks passed with 182 tests passing, 8 skipped, and 1,437 assertions after the command fix. Frontend checks had 209 passing tests and one Service Jobs timeout, with all 9 Service Jobs tests passing alone. The production build compiled with warnings. No migrations or dependency changes were introduced.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
@@ -122,6 +122,8 @@ Use the approved local snapshot. Never connect local code to production. Load lo
 Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amounts by booking status refresh, recalculation and the existing expiry command. Monthly slices exclude expired Holds. Expiry timestamps remain available for audit; no production schedule changes or historical backfill were performed.
 
 ## Known risks
+
+- Owner-reported frontend dependency audit during #131 deployment: 75 vulnerabilities (10 low, 16 moderate, 44 high, 5 critical). Advisory details and runtime/build reachability remain unreviewed. Dedicated dependency-security work is planned.
 
 - The 234 historical migrations cannot reliably build a clean database from zero.
 - The production-derived schema is not fully synchronized with current Doctrine mappings; schema-update SQL may include unrelated destructive changes.
