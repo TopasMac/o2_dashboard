@@ -290,4 +290,4 @@ Assigned Provider stays disabled until a unit is selected. For Playa del Carmen,
 
 ## O2 Software description choices
 
-New and edit O2 transaction forms include ChatGPT under Software. Description choices display A–Z with Otro last; custom descriptions and saved values retain their existing behavior. ChatGPT is a form choice only and does not add a required monthly expense alert. This is a focused option update, not a form-layout standard. Not deployed.
+New and edit O2 transaction forms include ChatGPT under Software. Description choices display A–Z with Otro last; custom descriptions and saved values retain their existing behavior. ChatGPT is a form choice only and does not add a required monthly expense alert. This focused option update was deployed in release #129 at `4b48ab8` on 2026-12-03 (America/Cancun). Owner-confirmed smoke tests passed. General form-layout standards remain separate work.
