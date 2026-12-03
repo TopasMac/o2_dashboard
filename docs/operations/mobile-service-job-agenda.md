@@ -1,6 +1,18 @@
 # Mi agenda and Service Jobs — release contract
 
-Implementation is on `feature/tulumHK`; production has not been changed.
+Deployed through PR #127 at `5b84dca` on 2026-12-03 (America/Cancun).
+
+## Verified production rollout — 2026-12-03 (America/Cancun)
+
+The owner executed production commands and supplied the results. Release #127 is deployed at `5b84dca`, with a clean tree, Nginx active, and 249 executed/available migrations with none new or unavailable. All four migrations applied through `Version20261202000300`.
+
+Production identity checks and post-deploy queries confirmed Rosario provider 3 → employee 8, Jovita provider 4 → employee 4, and employee 8 → excluded cleaning unit 51 (Mayakoba_102C). Local jobs and financial records were not imported.
+
+The pre-deploy backup was `s3://owners2-db-backups/owners2_dashboard_2026-12-02-23-20.sql`, 3,633,076 bytes, uploaded December 2 at 23:20 America/Mexico_City server time (December 3 at 00:20 America/Cancun). Restore integrity was not tested.
+
+Server rollback point is `c2f72bc`. The additive schema/configuration is retained on code rollback. The custom UTC type remains necessary for schema introspection. Previous mobile index.html version is `AuU5L4RMJraulRjDoCClptF1hutAFoHV`. Supporting assets were uploaded before index.html, and existing assets retained. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. The owner confirmed desktop and mobile smoke tests passed.
+
+Independent release checks passed with 155 backend tests, 8 guarded skips, and 1,016 assertions. All 183 frontend tests passed using standard timeouts. The four-migration package passed in disposable MySQL with 17 assertions. Build, PHP syntax and whitespace checks passed, with existing build warnings.
 
 ## Worker schedule
 

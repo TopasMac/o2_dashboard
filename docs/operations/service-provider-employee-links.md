@@ -29,9 +29,11 @@ Rosario employee 8 has the unit-51 cleaning exclusion. These IDs are local verif
 
 The original local configuration snapshots remain outside Git in temporary storage: `/tmp/tulumHK-provider-links-before-20261203-031422.json` and `/tmp/tulumHK-cleaning-exclusions-before-20261203-043117.json`. They contain IDs/links only, are mode 0600, and may be removed by the OS. They are not production backups.
 
-## Production rollout — not performed
+## Production rollout — verified 2026-12-03 (America/Cancun)
 
-Follow [DEPLOYMENT.md](../../DEPLOYMENT.md) for explicit production authorization, current backup, exact target revision, reviewed SQL, rollback and mobile publishing. Inspect the target identities before deployment; never bypass migration guards to force a match. The normal migration run applies the schema and the three requested configuration changes. No separate copying of local database records is needed. Merging into main does not deploy.
+The owner verified release #127 at `5b84dca`, all four migrations applied, provider 3 → employee 8, provider 4 → employee 4, and employee 8 → excluded cleaning unit 51. Desktop and mobile smoke tests passed. See [the full release record](mobile-service-job-agenda.md).
+
+For subsequent rollouts, follow [DEPLOYMENT.md](../../DEPLOYMENT.md) for explicit production authorization, current backup, exact target revision, reviewed SQL, rollback and mobile publishing. Inspect the target identities before deployment; never bypass migration guards to force a match. The normal migration run applies the schema and the three requested configuration changes. No separate copying of local database records is needed. Merging into main does not deploy.
 
 If any identity differs or a link conflicts, stop and reconcile it through an explicitly authorized, reviewed change. Do not automatically unlink/reassign another employee/provider, create duplicates, reactivate accounts or change credentials.
 

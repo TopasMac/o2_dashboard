@@ -236,6 +236,10 @@ The full frontend run passed 137/143 tests; rerunning its affected suites plus t
 shortcut passed 28/30, with 2 failures remaining in unchanged Service Jobs tests.
 No real S3 upload, production write, or live payment was performed.
 
+## Release #127 status — 2026-12-03 (America/Cancun)
+
+The tulumHK changes described in the implementation notes below are now deployed at `5b84dca` on server and mobile. Desktop and mobile smoke tests passed per the owner. References below to local-only or undeployed status describe the implementation phase and are superseded by [the verified release record](../operations/mobile-service-job-agenda.md). Mi agenda, check-in-only activity, provider indicators, HR navigation, completion display, allocation billing and provider-city selection are available. Handyman access and shared Employee/Provider editing remain future work.
+
 ## Mobile check-in-only activity — local implementation
 
 `feature/tulumHK` removes the check-in-only filter from Mobile V2 Limpiezas for both Tulum and Playa del Carmen. Arrival-only cards use the existing arrival and unit-access presentation, without a cleaning-status chip or assignment footer. They contribute to arrival counts, not cleaning totals. Existing cleaning cards remain first, and server-enforced city permissions are unchanged. This is a focused visibility correction, not a new layout standard. Not deployed.
