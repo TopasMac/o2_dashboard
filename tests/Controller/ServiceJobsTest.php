@@ -52,7 +52,7 @@ final class ServiceJobsTest extends KernelTestCase
             self::assertArrayNotHasKey('SERVICE_JOB_INACTIVE', $units);
             self::assertArrayHasKey('Mantenimiento', $categories);
             self::assertSame(8, (int) ($categories['Limpieza_extra'] ?? 0));
-            self::assertSame([], array_diff(array_keys($categories), ['Mantenimiento', 'Limpieza_extra', 'Servicios Externos']));
+            self::assertSame([], array_diff(array_keys($categories), ['Mantenimiento', 'Limpieza_extra', 'Blancos_extra', 'Servicios Externos']));
 
             $directory = $this->json('GET', '/api/service-providers', $admin, 200);
             self::assertNotEmpty($directory['providers']);

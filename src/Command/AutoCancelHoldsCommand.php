@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Entity\AllBookings;
 use App\Service\MonthSliceRefresher;
+use App\Service\HoldExpiryPolicy;
 use App\Service\BookingStatusUpdaterService;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -32,6 +33,7 @@ class AutoCancelHoldsCommand extends Command
     protected function configure(): void
     {
         $this
+            ->addOption('month', null, InputOption::VALUE_REQUIRED, 'Only Holds whose stay overlaps YYYY-MM')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Simulate without saving')
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Max rows to process', '200');
     }
@@ -43,6 +45,12 @@ class AutoCancelHoldsCommand extends Command
         $limit    = max(1, (int) $input->getOption('limit'));
         $tzCancun = new DateTimeZone('America/Cancun');
         $now      = new DateTimeImmutable('now', $tzCancun);
+
+        $month = $input->getOption('month');
+        if ($month !== null && !preg_match('/^[1-9]\d{3}-(0[1-9]|1[0-2])$/D', (string) $month)) {
+            $io->error('Month must be YYYY-MM.');
+            return Command::INVALID;
+        }
 
         $qb = $this->em->getRepository(AllBookings::class)->createQueryBuilder('b');
         $qb
@@ -57,6 +65,13 @@ class AutoCancelHoldsCommand extends Command
             ->setParameter('skip', ['cancelled', 'expired'])
             ->setParameter('now', $now)
             ->setMaxResults($limit);
+
+        if ($month !== null) {
+            $monthStart = new DateTimeImmutable($month . '-01 00:00:00', $tzCancun);
+            $qb->andWhere('b.checkIn < :monthEnd AND b.checkOut > :monthStart')
+                ->setParameter('monthStart', $monthStart)
+                ->setParameter('monthEnd', $monthStart->modify('+1 month'));
+        }
 
         $expired = $qb->getQuery()->getResult();
 
@@ -87,7 +102,7 @@ class AutoCancelHoldsCommand extends Command
 
             if (!$dryRun) {
                 // mark as expired (keep policy & expiresAt for audit)
-                $b->setStatus('Expired');
+                if (!HoldExpiryPolicy::expireIfDue($b, $now)) continue;
                 if (method_exists($b, 'setLastUpdatedVia')) { $b->setLastUpdatedVia('sweeper'); }
                 if (method_exists($b, 'setLastUpdatedAt'))  { $b->setLastUpdatedAt(new DateTimeImmutable('now', $tzCancun)); }
 
@@ -114,7 +129,7 @@ class AutoCancelHoldsCommand extends Command
             }
         }
 
-        $io->success(sprintf('%s %d expired hold(s).', $dryRun ? 'Would cancel' : 'Cancelled', count($expired)));
+        $io->success(sprintf('%s %d expired hold(s).', $dryRun ? 'Would expire' : 'Expired', count($expired)));
         return Command::SUCCESS;
     }
 }

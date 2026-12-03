@@ -27,15 +27,20 @@ class HKTransactionsController extends AbstractController
     #[Route('/form-options', name: 'form_options', methods: ['GET'])]
     public function formOptions(EntityManagerInterface $em): JsonResponse
     {
-        // Units (minimal fields for selects)
-        $units = $em->getRepository('App\\Entity\\Unit')
-            ->createQueryBuilder('u')
-            ->select('u.id AS id', 'u.unitName AS unitName', 'u.city AS city')
-            ->where('LOWER(TRIM(COALESCE(u.status, \'\'))) NOT IN (:excludedStatuses)')
-            ->setParameter('excludedStatuses', ['inactive', 'alor'])
-            ->orderBy('u.unitName', 'ASC')
-            ->getQuery()
-            ->getArrayResult();
+        // Keep historical inactive units selectable only when HK transactions reference them.
+        $units = $em->getConnection()->fetchAllAssociative(<<<'SQL'
+            SELECT u.id, u.unit_name AS unitName, u.city
+            FROM unit u
+            WHERE LOWER(TRIM(COALESCE(u.status, ''))) = 'active'
+               OR (LOWER(TRIM(COALESCE(u.status, ''))) = 'inactive' AND EXISTS (
+                   SELECT 1 FROM hktransactions hk WHERE hk.unit_id = u.id
+               ))
+            ORDER BY u.unit_name ASC
+        SQL);
+        $units = array_map(static function (array $unit): array {
+            $unit['id'] = (int) $unit['id'];
+            return $unit;
+        }, $units);
 
         // Categories where allow_hk = 1
         $categories = $em->getRepository('App\\Entity\\TransactionCategory')

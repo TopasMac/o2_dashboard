@@ -3,6 +3,7 @@
 namespace App\Controller\Reports;
 
 use App\Service\Reports\HKMonthlySummaryService;
+use App\Service\Reports\CleaningResultsService;
 use App\Service\Reports\O2MonthlySummaryService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,7 +24,8 @@ class O2MonthlyResultsController extends AbstractController
     public function monthlyResults(
         Request $request,
         O2MonthlySummaryService $o2Svc,
-        HKMonthlySummaryService $hkSvc
+        HKMonthlySummaryService $hkSvc,
+        CleaningResultsService $cleaningResults
     ): Response {
         $scope = strtolower((string)($request->query->get('scope') ?? 'owners2'));
         if (!in_array($scope, ['owners2', 'hk', 'all'], true)) {
@@ -76,7 +78,7 @@ class O2MonthlyResultsController extends AbstractController
         }
 
         // Helpers
-        $buildHkBlock = function () use ($hkSvc, $yearOut, $monthOut, $city): array {
+        $buildHkBlock = function () use ($hkSvc, $cleaningResults, $yearOut, $monthOut, $city): array {
             $rows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $city);
             $hrRows = $hkSvc->getHrByMonth($yearOut, $monthOut);
             $hrRowsWithDeductions = $hkSvc->getHrByMonth($yearOut, $monthOut, true);
@@ -103,7 +105,8 @@ class O2MonthlyResultsController extends AbstractController
             }
             $hrAmount = $hrSalary + $hrAdvances;
 
-            $playaBalances = $hkSvc->getPlayaReportedCleaningBalances($yearOut, $monthOut);
+            $playaBalances = $cleaningResults->getMonth($yearOut, $monthOut, 'Playa del Carmen');
+            $tulumBalances = $cleaningResults->getMonth($yearOut, $monthOut, 'Tulum');
 
             // Legacy expense summary is also consumed by the HR breakdown.
             $playaCharged = $hkSvc->getCompletedCleaningChargesByMonth(
@@ -138,50 +141,18 @@ class O2MonthlyResultsController extends AbstractController
                 }
             }
 
-            // Tulum cleanings (simple: charged - paid on categories 7/8/14)
-            $tulumCharged = 0.0;
-            $tulumPaid = 0.0;
-            $tulumExternalHrCost = 0.0;
-            foreach ($rows as $r) {
-                $rawCity = strtolower(trim((string)($r['city'] ?? '')));
-                $isTulum = ($rawCity !== '' && str_contains($rawCity, 'tulum'));
+            $cleaningTypeTotals = $cleaningResults->getTotalsByType($yearOut, $monthOut, $city);
+            $financialTotals = CleaningResultsService::getFinancialTotals($rows, $cleaningTypeTotals, sprintf('%04d-%02d', $yearOut, $monthOut));
 
-                $catId = (int)($r['category_id'] ?? 0);
-                if ($isTulum && ($catId === 7 || $catId === 8 || $catId === 14)) {
-                    $tulumCharged += (float)($r['charged'] ?? 0);
-                    $tulumPaid += (float)($r['paid'] ?? 0);
-                }
-                if ($isTulum && $catId === 24 && ($r['cost_centre'] ?? '') === 'HK_Tulum') {
-                    $tulumExternalHrCost += (float)($r['paid'] ?? 0);
-                }
+            $byCity = [];
+            foreach (['Playa del Carmen', 'Tulum'] as $resultCity) {
+                $cityRows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $resultCity);
+                $cityCleanings = $cleaningResults->getTotalsByType($yearOut, $monthOut, $resultCity);
+                $byCity[] = ['city' => $resultCity] + CleaningResultsService::getFinancialTotals($cityRows, $cityCleanings, sprintf('%04d-%02d', $yearOut, $monthOut));
             }
-            $tulumResult = $tulumCharged - $tulumPaid - $tulumExternalHrCost;
-
-            $checkoutCleaningTotals = $hkSvc->getCompletedCleaningTotalsByTypeMonth(
-                $yearOut,
-                $monthOut,
-                'checkout'
-            );
-
-            $ownerCleaningTotals = $hkSvc->getCompletedCleaningTotalsByTypeMonth(
-                $yearOut,
-                $monthOut,
-                'owner'
-            );
-
-            $midStayCleaningTotals = $hkSvc->getCompletedCleaningTotalsByTypeMonth(
-                $yearOut,
-                $monthOut,
-                'Mid-stay'
-            );
-
-            $refreshCleaningTotals = $hkSvc->getCompletedCleaningTotalsByTypeMonth(
-                $yearOut,
-                $monthOut,
-                'Refresh'
-            );
 
             return [
+                'by_city' => $byCity,
                 'data' => $rows,
                 'hr' => [
                     'rows' => $hrRows,
@@ -194,22 +165,13 @@ class O2MonthlyResultsController extends AbstractController
                 ],
                 'summary' => [
                     'count' => count($rows),
-                    'charged' => round($charged, 2),
-                    'paid' => round($paid, 2),
-                    'balance' => round(($charged - $paid), 2),
+                    'charged' => $financialTotals['charged'],
+                    'paid' => $financialTotals['paid'],
+                    'balance' => $financialTotals['balance'],
                     'hr_amount' => round($hrAmount, 2),
                     'hr_salary' => round($hrSalary, 2),
                     'hr_advances' => round($hrAdvances, 2),
-                    'cleanings' => [
-                        'checkout' => round($checkoutCleaningTotals['charged'], 2),
-                        'checkout_paid' => round($checkoutCleaningTotals['paid'], 2),
-                        'owner' => round($ownerCleaningTotals['charged'], 2),
-                        'owner_paid' => round($ownerCleaningTotals['paid'], 2),
-                        'mid_stay' => round($midStayCleaningTotals['charged'], 2),
-                        'mid_stay_paid' => round($midStayCleaningTotals['paid'], 2),
-                        'refresh' => round($refreshCleaningTotals['charged'], 2),
-                        'refresh_paid' => round($refreshCleaningTotals['paid'], 2),
-                    ],
+                    'cleanings' => $cleaningTypeTotals,
                     'playa_cleanings' => [
                         'charged' => round($playaCharged, 2),
                         'laundry' => round($playaLaundry, 2),
@@ -218,13 +180,9 @@ class O2MonthlyResultsController extends AbstractController
                         'result' => $playaBalances['result'],
                         'categories' => $playaBalances['categories'],
                         'counts' => $playaBalances['counts'],
+                        'warnings' => $playaBalances['warnings'],
                     ],
-                    'tulum_cleanings' => [
-                        'charged' => round($tulumCharged, 2),
-                        'paid' => round($tulumPaid, 2),
-                        'external_hr_cost' => round($tulumExternalHrCost, 2),
-                        'result' => round($tulumResult, 2),
-                    ],
+                    'tulum_cleanings' => $tulumBalances,
                 ],
             ];
         };

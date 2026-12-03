@@ -14,6 +14,7 @@ class BookingCalculatorService
 
     public function recalculate(AllBookings $booking, ?Unit $unit, BookingConfig $config): AllBookings
     {
+        if (HoldExpiryPolicy::expireIfDue($booking)) return $booking;
         // Airbnb imports provide the displayed average nightly rate directly.
         // Capture it before null numeric fields are initialized below.
         $providedRoomFee = $booking->getRoomFee();

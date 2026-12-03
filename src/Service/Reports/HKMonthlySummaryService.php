@@ -17,29 +17,50 @@ class HKMonthlySummaryService
     {
     }
 
-    /** Balances of reported Playa transactions, grouped by the approved cleaning categories. */
-    public function getPlayaReportedCleaningBalances(int $year, int $month): array
+    /** Pending work for the cleaning-results card, independent of generated transactions. */
+    public function getPendingCleaningWorkByMonth(int $year, int $month, string $city): array
     {
         $start = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
-        $rows = $this->db->fetchAllAssociative(<<<'SQL'
-            SELECT hk.category_id, COUNT(*) AS count, SUM(COALESCE(hk.charged, 0) - COALESCE(hk.paid, 0)) AS balance
-            FROM hktransactions hk
-            INNER JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id
-            WHERE hk.date >= :start AND hk.date < :end
-              AND LOWER(TRIM(COALESCE(hk.city, ''))) = 'playa del carmen'
-              AND LOWER(TRIM(COALESCE(hc.report_status, ''))) = 'reported'
-              AND LOWER(TRIM(COALESCE(hc.status, ''))) <> 'cancelled'
-              AND hk.category_id IN (7, 8, 13)
-            GROUP BY hk.category_id
-        SQL, ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d')]);
-
-        $balances = [7 => 0.0, 8 => 0.0, 13 => 0.0];
-        $counts = [7 => 0, 8 => 0, 13 => 0];
-        foreach ($rows as $row) {
-            $counts[(int) $row['category_id']] = (int) $row['count'];
-            $balances[(int) $row['category_id']] = round((float) $row['balance'], 2);
+        $params = ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d'), 'city' => strtolower(trim($city))];
+        $cleaningTypeFilter = $start >= new DateTimeImmutable('2026-12-01')
+            ? " AND LOWER(TRIM(COALESCE(hc.cleaning_type, ''))) IN ('checkout', 'owner')" : '';
+        $cleanings = $this->db->fetchAllAssociative(<<<'SQL'
+            SELECT LOWER(TRIM(hc.status)) AS status, COUNT(*) AS count FROM hk_cleanings hc
+            LEFT JOIN unit u ON u.id = hc.unit_id
+            WHERE hc.checkout_date >= :start AND hc.checkout_date < :end
+              AND LOWER(TRIM(COALESCE(u.city, hc.city, ''))) = :city
+              AND LOWER(TRIM(COALESCE(hc.status, ''))) IN ('pending', 'done')
+              AND LOWER(TRIM(COALESCE(hc.report_status, ''))) <> 'reported'
+        SQL . $cleaningTypeFilter . ' GROUP BY LOWER(TRIM(hc.status))', $params);
+        $serviceCounts = $this->getServiceJobReviewCountsByMonth($year, $month, $city);
+        $counts = ['pending' => 0, 'jobs_pending' => 0, 'done_unreported' => 0, 'jobs_done_unallocated' => 0];
+        foreach ($cleanings as $row) {
+            $counts[$row['status'] === 'done' ? 'done_unreported' : 'pending'] = (int) $row['count'];
         }
-        return ['categories' => $balances, 'counts' => $counts, 'result' => round(array_sum($balances), 2)];
+        $counts = array_replace($counts, $serviceCounts);
+        return $counts;
+    }
+
+    /** All Service Job categories participate in workflow review, regardless of report cutover. */
+    public function getServiceJobReviewCountsByMonth(int $year, int $month, string $city): array
+    {
+        $start = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+        $params = ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d'), 'city' => strtolower(trim($city))];
+        $services = $this->db->fetchAllAssociative(<<<'SQL'
+            SELECT job.status, COUNT(*) AS count FROM service_job job
+            INNER JOIN unit u ON u.id = job.unit_id
+            WHERE job.scheduled_date >= :start AND job.scheduled_date < :end
+              AND LOWER(TRIM(u.city)) = :city
+              AND (job.status = 'pending' OR (job.status = 'done' AND NOT EXISTS (
+                  SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id
+              )))
+            GROUP BY job.status
+        SQL, $params);
+        $counts = ['jobs_pending' => 0, 'jobs_done_unallocated' => 0];
+        foreach ($services as $row) {
+            $counts[$row['status'] === 'done' ? 'jobs_done_unallocated' : 'jobs_pending'] = (int) $row['count'];
+        }
+        return $counts;
     }
 
     /**
@@ -67,6 +88,8 @@ class HKMonthlySummaryService
         $sql = "
             SELECT
               hk.id AS id,
+              job.category_id AS service_job_category_id,
+              job.status AS service_job_status,
               hk.unit_id AS unit_id,
               u.unit_name AS unit_name,
               DATE(hk.`date`) AS `date`,
@@ -80,6 +103,7 @@ class HKMonthlySummaryService
               hk.city AS city,
               hc.report_status AS report_status
             FROM hktransactions hk
+            LEFT JOIN service_job job ON job.id = hk.service_job_id
             LEFT JOIN unit u ON u.id = hk.unit_id
             LEFT JOIN transaction_category tc ON tc.id = hk.category_id
             LEFT JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id

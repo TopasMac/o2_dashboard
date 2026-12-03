@@ -502,7 +502,7 @@ export default function ServiceJobs() {
                     )}
                     {categories.map((category) => (
                       <MenuItem key={category.id} value={category.id}>
-                        {category.name === 'Limpieza_extra' ? 'Limpieza Extra' : category.name}
+                        {category.name === 'Limpieza_extra' ? 'Limpieza Extra' : category.name === 'Blancos_extra' ? 'Blancos Extra' : category.name}
                       </MenuItem>
                     ))}
                   </TextField>

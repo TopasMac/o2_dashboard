@@ -273,4 +273,38 @@ For the next review, answer **keep**, **remove**, or **unsure** for each:
 Until those decisions are recorded, all classifications above remain recommendations.
 
 
-O2 Results → Housekeepers → Cleaning Results: Playa del Carmen now sums charged minus paid from HK transactions dated in the selected month, with transaction city Playa del Carmen, categories 7 (Limpiezas), 8 (Limpiezas Extra), and 13 (Blancos Extra), linked to a reported, non-cancelled cleaning. The three category balances sum to Playa’s total; laundry and HR deductions are removed from this section. Tulum and other report cards retain their existing rules.
+O2 Results → Housekeepers → Cleaning Results: Playa uses reconciliation source records instead of requiring generated transactions. Through November 2026, reported non-cancelled checkout rows contribute to Limpiezas (7), other cleaning types to Limpiezas Extra (8), and separate Blancos Extra (13) transactions require a reported non-cancelled cleaning. From December 2026, checkout rows remain reported-only; categories 8 and 13 come from Done, unit-assigned Playa Service Jobs scheduled from December 1, using all linked allocation balances in the transaction month. A job counts once per category/month even with multiple lines. Cancelled/pending jobs and unallocated work contribute no balance. Job category determines the summary bucket, so labour/equipment allocation costs stay with the job. Workflow warnings use scheduled month: Done checkout cleanings not Reported, Pending checkout cleanings, Done jobs without allocations, and Pending jobs. Service Jobs are not copied into HK reconciliation. Historical extra-cleaning rows remain untouched. No schema/data migration is required. Tulum and other report cards retain their existing rules.
+
+Cleaning Results shows collapsed expandable “Cleanings to review” and “Services to review” totals for Playa and Tulum, including zero. Subcounts separate Pending from Done-but-unreported cleanings / Done-but-unallocated services. Services are categories 8/13 in the scheduled month. Tulum review counts use source records without changing its financial summary.
+
+Cleaning Results review subcounts open an in-page drawer for both cities. Users can explicitly complete work, report reviewed cleaning costs, or allocate Done services with the existing endpoints and shared allocation form. Saves refresh counts and balances. Service Job access remains Admin-only; the new read-only cleaning review route requires Manager/Admin and includes Pending Tulum rows without changing the reconciliation page.
+
+Cleanings to review now opens a combined compact inline reconciliation drawer for Pending and Not reported records, with per-row costs, notes, status and Save. Saved Reported rows leave the list while other unsaved row edits are retained. Service review behavior is unchanged.
+
+The cleaning review drawer preserves stored notes but no longer edits them. Entering Paid or Laundry (including zero) selects Reported in the unsaved draft; Save remains explicit. Unsaved row changes are guarded on close and refresh with Keep editing / Discard changes.
+
+Both review totals now directly open their combined drawer without a dropdown. Services shows Pending and Done-but-unallocated work together, reusing completion and allocation actions. The manual Refresh link is removed; saves automatically update review lists and Results totals.
+
+Service review scope: Pending and Done-but-unallocated Service Jobs of every category are included for both cities and every scheduled month, including November 2026. This workflow count/list is independent of the December cleaning-finance cutover; financial cleaning balances still restrict Service Jobs to categories 8/13.
+
+Services review uses the Service Jobs status/allocation pattern, description metadata and dd-mm-yyyy dates, without a financial-summary column. Jobs allocated during review remain visible in the open drawer, with Allocated status, Add, and editable Labour/Equipment icons for additional lines; counters still count only outstanding work.
+
+Tulum Cleaning Results now adopts Playa’s three category balances/counts and review links, backed by the shared CleaningResultsService. Reconciliation-derived balances subtract cleaning and laundry costs from Charged; December onward extra-service balances use Done allocated Service Jobs. The former Tulum category-7/8/14 transaction aggregate, HR deduction row and transaction-only attention message are replaced in this card.
+
+HK reconciliation now includes Pending Tulum cleanings without requiring an existing snapshot. This is a read-side visibility change; no rows are automatically completed, reported, or written.
+
+Client/owner stay cleanings count under normal Limpiezas in Cleaning Results, and continue as checkout activity in the Housekeepers app and desktop Actividad Hoy. Their separate cleaning row supplies its own charge while the owner checkout placeholder is skipped; stored booking fees/types remain unchanged. The category breakdown now uses the same Reported, reservation-aware reconciliation charges and cleaning-plus-laundry costs; its All row substitutes these for raw cleaning transactions to avoid omissions/double counting.
+
+HK Transactions form-options returns Active units plus Inactive units with at least one existing hktransactions record. Other statuses and unused Inactive units are excluded; transaction history itself is not filtered or modified. The eligibility check is independent of the selected transaction month.
+
+HK Transactions’ historical Unit/City table filter now applies the same status policy to unit names: Active and Inactive-with-transactions only. Alor and other statuses are excluded from unit choices while their transaction records remain untouched and city filtering remains available.
+
+HK monthly-results headline totals are now built from canonical cleaning totals plus non-cleaning transactions, matching By Type / Category instead of the old transaction-only aggregate. Raw cleaning/laundry lines and cleaning-job equipment allocations are not counted a second time; HR remains separately deducted once.
+
+HK monthly-results now supplies Playa/Tulum by-city financial totals for the Month result menu, using the same calculation as All and respecting allocation city. HR is deducted once in the existing city result presentation.
+
+Expired Hold policy: unconfirmed Holds whose expiry deadline is reached are marked Expired and have payout, cleaning fee, tax amount, net payout, commission base/value, client income, O2 total and room fee set to zero. Status refresh, calculator/aggregator recalculation, and app:holds:auto-cancel use the same policy; expiry metadata is retained. Expired Holds cannot contribute booking-month slices, including legacy Private-source Holds. Unexpired, confirmed, cancelled and non-Hold reservations are unaffected. No cron changes or historical data operation is bundled with this change.
+
+The Hold expiry command supports --month=YYYY-MM to scope processing to stays overlapping that month (checkout exclusive), including a dry-run preview. A local November 2026 run found no eligible pending expiry: the two already-Expired Holds were already zero; Cancelled Holds were left unchanged.
+
+Owners2 monthly results flags Cancelled/Canceled reservations with nonzero monetary amounts when their stay overlaps the selected month or they have a slice in it. The read-only warning includes expandable unit/reference, dates and nonzero amounts; retained cancellation fees are described as potentially valid. Records and commission/income calculations are not changed by this warning.

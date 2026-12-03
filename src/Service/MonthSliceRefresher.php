@@ -44,7 +44,9 @@ class MonthSliceRefresher
         if ($ab) {
             // Enforce source eligibility: only 'Private' or 'Airbnb' bookings are sliced
             $source = strtolower((string)($ab['source'] ?? ''));
-            $eligible = in_array($source, ['private', 'airbnb'], true);
+            $isExpiredHold = strtolower(trim((string) ($ab['guest_type'] ?? ''))) === 'hold'
+                    && strtolower(trim((string) ($ab['status'] ?? ''))) === 'expired';
+            $eligible = in_array($source, ['private', 'airbnb'], true) && !$isExpiredHold;
             if (!$eligible) {
                 // Clean up any previous slices if present and skip
                 $deleted = $this->conn->executeStatement(

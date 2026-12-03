@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Box, Typography, Paper, Grid, Menu, MenuItem } from '@mui/material';
+import { Box, Typography, Paper, Grid, Menu, MenuItem, Button } from '@mui/material';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Divider } from '@mui/material';
+import CleaningReviewDrawer from './CleaningReviewDrawer';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 
@@ -18,13 +19,31 @@ function fmtInt(n) {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(num);
 }
 
+function CleaningReviewRow({ city, kind, pending = 0, done = 0, onReview }) {
+  const total = Number(pending) + Number(done);
+  const label = kind === 'cleanings' ? 'Cleanings to review' : 'Services to review';
+  return (
+    <TableRow>
+      <TableCell colSpan={2} sx={{ borderBottom: 'none', py: 0.25 }}>
+        <Button size="small" onClick={() => onReview({ city, kind, filter: 'all' })}
+          aria-label={`${city}: ${label}: ${fmtInt(total)}`}
+          sx={{ p: 0, minWidth: 0, textTransform: 'none', typography: 'caption', color: total > 0 ? 'warning.main' : 'text.secondary' }}>
+          {label}: {fmtInt(total)}
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 export default function HKResults({
   yearMonth,
   report = null,
   rows = [],
   loading = false,
   error = null,
+  onReviewSaved,
 }) {
+  const [review, setReview] = useState(null);
   const [expanded, setExpanded] = useState({}); // { [key: string]: boolean } (e.g. "City::Category")
   const toggleExpanded = (cat) => setExpanded(prev => ({ ...prev, [cat]: !prev[cat] }));
 
@@ -107,8 +126,11 @@ export default function HKResults({
 
   // Source rows for the By Type / Category table: HK transactions + HR rows.
   const typeCategorySourceRows = useMemo(() => {
-    return [...filteredRows, ...hrRowsNormalized];
-  }, [filteredRows, hrRowsNormalized]);
+    const normalized = filteredRows.filter((row) => !(yearMonth >= '2026-12' && [8, 13].includes(Number(row.service_job_category_id)) && row.service_job_status !== 'done')).map((row) =>
+      yearMonth >= '2026-12' && [8, 13].includes(Number(row.service_job_category_id))
+        ? { ...row, category_id: row.service_job_category_id, category_name: Number(row.service_job_category_id) === 8 ? 'Limpieza_extra' : 'Blancos_extra' } : row);
+    return [...normalized, ...hrRowsNormalized];
+  }, [filteredRows, hrRowsNormalized, yearMonth]);
 
   // ===== HR aggregation for the By Type / Category card (special nested rendering) =====
   const hrAgg = useMemo(() => {
@@ -309,6 +331,7 @@ export default function HKResults({
       const catName = (r.category_name != null && String(r.category_name).trim() !== '')
         ? String(r.category_name)
         : (catId && categoryIdToName[catId] ? categoryIdToName[catId] : null);
+      if (['7', '8', '14'].includes(catId)) continue;
       const isPlayaExternalHr = catId === '24' && (r.cost_centre || '') === 'HK_Playa';
       const isHiddenCleaningCategory = catId === '8' || catId === '14';
       if (isPlayaExternalHr || isHiddenCleaningCategory) {
@@ -400,8 +423,10 @@ export default function HKResults({
   const midStayCleaningPaid = Number(serverSummary?.cleanings?.mid_stay_paid ?? 0) || 0;
   const refreshCleaningCharged = Number(serverSummary?.cleanings?.refresh ?? 0) || 0;
   const refreshCleaningPaid = Number(serverSummary?.cleanings?.refresh_paid ?? 0) || 0;
-  const cleaningsChargedTotal = checkoutCleaningCharged + ownerCleaningCharged + midStayCleaningCharged + refreshCleaningCharged;
-  const cleaningsPaidTotal = checkoutCleaningPaid + ownerCleaningPaid + midStayCleaningPaid + refreshCleaningPaid;
+  const extraCleaningCharged = Number(serverSummary?.cleanings?.extra ?? 0) || 0;
+  const extraCleaningPaid = Number(serverSummary?.cleanings?.extra_paid ?? 0) || 0;
+  const cleaningsChargedTotal = checkoutCleaningCharged + ownerCleaningCharged + midStayCleaningCharged + refreshCleaningCharged + extraCleaningCharged;
+  const cleaningsPaidTotal = checkoutCleaningPaid + ownerCleaningPaid + midStayCleaningPaid + refreshCleaningPaid + extraCleaningPaid;
   const cleaningsBalance = cleaningsChargedTotal - cleaningsPaidTotal;
   const serverCleaningSummary = report?.cleaning_summary && typeof report.cleaning_summary === 'object' ? report.cleaning_summary : null;
   const serverByCity = Array.isArray(report?.by_city) ? report.by_city : [];
@@ -579,45 +604,10 @@ export default function HKResults({
     };
   }, [filteredRows, EPS]);
 
-  // ===== Tulum cleanings requiring attention (report_status pending / needs_review) =====
-  const tulumAttention = useMemo(() => {
-    const wants = [];
-    for (const r of filteredRows) {
-      // Only HK checkout/owner cleanings (cat 7/8) in Tulum
-      const city = String(r?.city || '').toLowerCase();
-      if (!city.includes('tulum')) continue;
-
-      const cat = Number(r?.category_id);
-      if (![7, 8].includes(cat)) continue;
-
-      const rs = String(r?.report_status || '').toLowerCase().trim();
-      if (rs !== 'pending' && rs !== 'needs_review') continue;
-
-      wants.push({
-        ...r,
-        _rs: rs,
-      });
-    }
-
-    // sort oldest first (date then unit)
-    wants.sort((a, b) => {
-      const da = String(a?.date || a?.checkout_date || '');
-      const db = String(b?.date || b?.checkout_date || '');
-      if (da !== db) return da.localeCompare(db);
-      return String(displayUnit(a)).localeCompare(String(displayUnit(b)));
-    });
-
-    const counts = { pending: 0, needs_review: 0 };
-    for (const r of wants) {
-      if (r._rs === 'pending') counts.pending += 1;
-      if (r._rs === 'needs_review') counts.needs_review += 1;
-    }
-
-    return { rows: wants, counts, total: wants.length };
-  }, [filteredRows]);
 
   return (
     <Box sx={{ pb: 3 }}>
+      {review && <CleaningReviewDrawer key={`${yearMonth}-${review.city}-${review.kind}-${review.filter}`} review={review} month={yearMonth} onClose={() => setReview(null)} onSaved={onReviewSaved} />}
       {error && (
         <Box sx={{ mb: 2 }}>
           <Typography color="error">{error}</Typography>
@@ -818,13 +808,13 @@ export default function HKResults({
                         All
                       </TableCell>
                       <TableCell align="right" sx={{ borderBottom: 'none', fontWeight: 700 }}>
-                        {fmtMoney(categoryAgg.totals.paid)}
+                        {fmtMoney(categoryAgg.totals.paid + cleaningsPaidTotal)}
                       </TableCell>
                       <TableCell align="right" sx={{ borderBottom: 'none', fontWeight: 700 }}>
-                        {fmtMoney(categoryAgg.totals.charged)}
+                        {fmtMoney(categoryAgg.totals.charged + cleaningsChargedTotal)}
                       </TableCell>
                       <TableCell align="right" sx={{ borderBottom: 'none', fontWeight: 700 }}>
-                        {fmtMoney((categoryAgg.totals.charged || 0) - (categoryAgg.totals.paid || 0))}
+                        {fmtMoney((categoryAgg.totals.charged || 0) - (categoryAgg.totals.paid || 0) + cleaningsBalance)}
                       </TableCell>
                     </TableRow>
 
@@ -972,7 +962,7 @@ export default function HKResults({
                               ) : (
                                 <ExpandMoreIcon fontSize="small" style={{ verticalAlign: 'middle', marginRight: 6 }} />
                               )}
-                              Limpezas
+                              Limpiezas
                             </TableCell>
                             <TableCell align="right" sx={{ borderBottom: 'none', color: 'text.secondary' }}>{fmtMoney(cleaningsPaidTotal)}</TableCell>
                             <TableCell align="right" sx={{ borderBottom: 'none', color: 'text.secondary' }}>{fmtMoney(cleaningsChargedTotal)}</TableCell>
@@ -1024,6 +1014,12 @@ export default function HKResults({
                                   {fmtMoney(refreshCleaningCharged - refreshCleaningPaid)}
                                 </TableCell>
                               </TableRow>
+                              {(extraCleaningCharged !== 0 || extraCleaningPaid !== 0) && <TableRow>
+                                <TableCell sx={{ borderBottom: 'none', pl: 6, color: 'text.secondary' }}>Other extra cleanings</TableCell>
+                                <TableCell align="right">{fmtMoney(extraCleaningPaid)}</TableCell>
+                                <TableCell align="right">{fmtMoney(extraCleaningCharged)}</TableCell>
+                                <TableCell align="right">{fmtMoney(extraCleaningCharged - extraCleaningPaid)}</TableCell>
+                              </TableRow>}
                             </>
                           )}
                         </React.Fragment>
@@ -1149,6 +1145,13 @@ export default function HKResults({
                       </TableRow>
                     ))}
 
+                    <CleaningReviewRow key={`playa-cleanings-${yearMonth}`} city="Playa del Carmen" kind="cleanings" onReview={setReview}
+                      pending={serverSummary?.playa_cleanings?.warnings?.pending ?? 0}
+                      done={serverSummary?.playa_cleanings?.warnings?.done_unreported ?? 0} />
+                    <CleaningReviewRow key={`playa-services-${yearMonth}`} city="Playa del Carmen" kind="services" onReview={setReview}
+                      pending={serverSummary?.playa_cleanings?.warnings?.jobs_pending ?? 0}
+                      done={serverSummary?.playa_cleanings?.warnings?.jobs_done_unallocated ?? 0} />
+
                     <TableRow>
                       <TableCell colSpan={2} sx={{ borderBottom: 'none', py: 0.6 }}>
                         <Divider />
@@ -1164,82 +1167,26 @@ export default function HKResults({
                         {fmtMoney(serverSummary?.tulum_cleanings?.result ?? 0)}
                       </TableCell>
                     </TableRow>
-                    <TableRow>
-                      <TableCell sx={{ borderBottom: 'none', py: 0.35, pl: 2, color: 'text.secondary' }}>
-                        Charged (cat 7 + 8 + 14)
-                      </TableCell>
-                      <TableCell align="right" sx={{ borderBottom: 'none', py: 0.35, color: 'text.secondary' }}>
-                        {fmtMoney(serverSummary?.tulum_cleanings?.charged ?? 0)}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell sx={{ borderBottom: 'none', py: 0.35, pl: 2, color: 'text.secondary' }}>
-                        Paid (incl. laundry)
-                      </TableCell>
-                      <TableCell align="right" sx={{ borderBottom: 'none', py: 0.35, color: 'text.secondary' }}>
-                        {fmtMoney(serverSummary?.tulum_cleanings?.paid ?? 0)}
-                      </TableCell>
-                    </TableRow>
-                    {Number(serverSummary?.tulum_cleanings?.external_hr_cost ?? 0) !== 0 && (
-                      <TableRow>
+                    {[[7, 'Limpiezas'], [8, 'Limpiezas Extra'], [13, 'Blancos Extra']].map(([category, label]) => (
+                      <TableRow key={`tulum-cleaning-${category}`}>
                         <TableCell sx={{ borderBottom: 'none', py: 0.35, pl: 2, color: 'text.secondary' }}>
-                          External HR cost
+                          {label}
+                          {Number(serverSummary?.tulum_cleanings?.counts?.[category] ?? 0) !== 0
+                            ? ` (${fmtInt(serverSummary.tulum_cleanings.counts[category])})` : ''}
                         </TableCell>
                         <TableCell align="right" sx={{ borderBottom: 'none', py: 0.35, color: 'text.secondary' }}>
-                          {fmtMoney(serverSummary?.tulum_cleanings?.external_hr_cost ?? 0)}
+                          {fmtMoney(serverSummary?.tulum_cleanings?.categories?.[category] ?? 0)}
                         </TableCell>
                       </TableRow>
-                    )}
+                    ))}
 
-                    {/* Attention: pending / needs_review cleanings */}
-                    <TableRow>
-                      <TableCell colSpan={2} sx={{ borderBottom: 'none', pt: 1.0, pb: 0.25 }}>
-                        {tulumAttention.total === 0 ? (
-                          <Typography variant="caption" color="text.secondary">
-                            All Tulum cleanings are reported.
-                          </Typography>
-                        ) : (
-                          <Box>
-                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                              Needs attention: {fmtInt(tulumAttention.total)}
-                              {tulumAttention.counts.pending ? ` • Pending: ${fmtInt(tulumAttention.counts.pending)}` : ''}
-                              {tulumAttention.counts.needs_review ? ` • Needs review: ${fmtInt(tulumAttention.counts.needs_review)}` : ''}
-                            </Typography>
+                    <CleaningReviewRow key={`tulum-cleanings-${yearMonth}`} city="Tulum" kind="cleanings" onReview={setReview}
+                      pending={serverSummary?.tulum_cleanings?.warnings?.pending ?? 0}
+                      done={serverSummary?.tulum_cleanings?.warnings?.done_unreported ?? 0} />
+                    <CleaningReviewRow key={`tulum-services-${yearMonth}`} city="Tulum" kind="services" onReview={setReview}
+                      pending={serverSummary?.tulum_cleanings?.warnings?.jobs_pending ?? 0}
+                      done={serverSummary?.tulum_cleanings?.warnings?.jobs_done_unallocated ?? 0} />
 
-                            <Table size="small" sx={{ mt: 0.5, '& td, & th': { borderBottom: 'none', py: 0.25, px: 0 } }}>
-                              <TableBody>
-                                {tulumAttention.rows.slice(0, 12).map((r) => (
-                                  <TableRow key={`tulum-attn-${r.id}`}>
-                                    <TableCell sx={{ pr: 1 }}>
-                                      <Typography variant="caption" color="text.secondary">
-                                        <strong>{String(r.date || '').slice(0, 10) || '—'}</strong>
-                                        {' • '}{displayUnit(r)}
-                                        {r.description ? ` • ${r.description}` : ''}
-                                      </Typography>
-                                    </TableCell>
-                                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                                      <Typography variant="caption" color="text.secondary">
-                                        {String(r.report_status || r._rs) === 'needs_review' ? 'Needs review' : 'Pending'}
-                                      </Typography>
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
-
-                                {tulumAttention.total > 12 && (
-                                  <TableRow>
-                                    <TableCell colSpan={2}>
-                                      <Typography variant="caption" color="text.secondary">
-                                        Showing 12 of {fmtInt(tulumAttention.total)}
-                                      </Typography>
-                                    </TableCell>
-                                  </TableRow>
-                                )}
-                              </TableBody>
-                            </Table>
-                          </Box>
-                        )}
-                      </TableCell>
-                    </TableRow>
                   </TableBody>
                 </Table>
               </TableContainer>
