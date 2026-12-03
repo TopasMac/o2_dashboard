@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import api from '../api';
+import useAlertStates, { usesSharedAlertState } from './useAlertStates';
 
 // ---- DEBUG TOGGLE (console.debug logs) ----
 const DEBUG_ALERTS = false;
@@ -109,12 +110,14 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
     return null;
   }, [serverAlerts, internalServerAlerts]);
   const hasServer = alertsFromServer !== null;
+  const alertStates = useAlertStates(alertsFromServer || []);
+  const markAlertState = alertStates.mark;
   dbg('init', { hasServer, usingServerAlerts: !!alertsFromServer });
 
   // Fetch bookings only when not provided and autoFetch enabled
   const refresh = useCallback(async () => {
-    if (hasServer || bookings || !autoFetch) return;
-    dbg('refresh:start', { hasServer, hasBookingsProp: !!bookings, autoFetch });
+    if (Array.isArray(serverAlerts) || bookings || !autoFetch) return;
+    dbg('refresh:start', { hasBookingsProp: !!bookings, autoFetch });
     setLoading(true);
     setError(null);
     try {
@@ -137,7 +140,7 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
       dbg('refresh:done');
       setLoading(false);
     }
-  }, [hasServer, bookings, autoFetch]);
+  }, [serverAlerts, bookings, autoFetch]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -152,7 +155,9 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
     dbg('compute:start', { hasServer, sourceCount: Array.isArray(source) ? source.length : 0 });
     if (hasServer) {
       const allDismissed = new Set(dismissed);
-      return alertsFromServer.filter(a => !allDismissed.has(a?.id));
+      return alertsFromServer.filter(a => usesSharedAlertState(a)
+        ? !alertStates.states[a.occurrenceKey]?.dismissedAt
+        : !allDismissed.has(a?.id));
     }
     if (!Array.isArray(source) || !source.length) return [];
 
@@ -472,16 +477,21 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
     const filtered = raw.filter(a => !allDismissed.has(a.id));
     dbg('compute:final', { rawCount: raw.length, filteredCount: filtered.length, dismissedLocal: dismissed.size });
     return filtered;
-  }, [hasServer, alertsFromServer, source, dismissed, units, u2tx, condos]);
+  }, [hasServer, alertsFromServer, source, dismissed, units, u2tx, condos, alertStates.states]);
 
   const dismissAlert = useCallback((id) => {
+    const alert = alertsFromServer?.find((item) => item.id === id);
+    if (usesSharedAlertState(alert)) {
+      if (!alert.occurrenceKey) return Promise.resolve(false);
+      return markAlertState([alert.occurrenceKey], 'dismiss');
+    }
     setDismissed((prev) => {
       const next = new Set(prev);
       next.add(id);
       saveDismissed(next);
       return next;
     });
-  }, []);
+  }, [alertsFromServer, markAlertState]);
 
   const refreshGlobalDismissals = useCallback(async () => {
     // No-op: global server-side alert_dismissals are deprecated; kept for API compatibility.
@@ -491,6 +501,12 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
   return {
     alerts,
     dismissAlert,
+    stateError: alertStates.error,
+    retryStates: alertStates.refresh,
+    legacyDismissalCount: alertStates.ready ? alertStates.legacyCount : 0,
+    importLegacyDismissals: alertStates.importLegacy,
+    markRead: (keys) => alertStates.mark(keys, 'read'),
+    interactionStates: alertStates.states,
     count: alerts.length,
     refresh,
     refreshGlobalDismissals,

@@ -5,6 +5,8 @@ namespace App\Entity;
 use App\Repository\EmployeeRepository;
 use Doctrine\ORM\Mapping as ORM;
 use App\Entity\User;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 
 #[ORM\Entity(repositoryClass: EmployeeRepository::class)]
 class Employee
@@ -72,8 +74,27 @@ class Employee
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', unique: true, nullable: true)]
     private ?User $user = null;
 
+    /** @var Collection<int, Unit> */
+    #[ORM\ManyToMany(targetEntity: Unit::class)]
+    #[ORM\JoinTable(name: 'employee_cleaning_unit_exclusion')]
+    #[ORM\JoinColumn(name: 'employee_id', referencedColumnName: 'id', onDelete: 'RESTRICT')]
+    #[ORM\InverseJoinColumn(name: 'unit_id', referencedColumnName: 'id', onDelete: 'RESTRICT')]
+    private Collection $cleaningExcludedUnits;
+
+    /** @return Collection<int, Unit> */
+    public function getCleaningExcludedUnits(): Collection
+    {
+        return $this->cleaningExcludedUnits;
+    }
+
+    public function excludeCleaningUnit(Unit $unit): void
+    {
+        if (!$this->cleaningExcludedUnits->contains($unit)) $this->cleaningExcludedUnits->add($unit);
+    }
+
     public function __construct()
     {
+        $this->cleaningExcludedUnits = new ArrayCollection();
         // Safe defaults to prevent uninitialized typed property access
         $this->employeeCode = '';
         $this->name = '';

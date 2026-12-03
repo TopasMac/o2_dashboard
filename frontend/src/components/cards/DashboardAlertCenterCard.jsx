@@ -3,9 +3,11 @@ import { Card, CardContent, Box, Button } from '@mui/material';
 import AlertCenter from './AlertCenter';
 import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
+import ServicePaymentDialog from '../forms/ServicePaymentDialog';
 
 const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
-  const { alerts, dismissAlert, loading } = useAlerts();
+  const { alerts, dismissAlert, refresh, loading, error, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
+  const [paymentAlert, setPaymentAlert] = useState(null);
   const [tab, setTab] = useState('alerts');
   const [pendingReviews, setPendingReviews] = useState(null);
 
@@ -46,6 +48,22 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
       <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
         Alertas
       </Box>
+
+      {stateError && (
+        <Box role="alert" sx={{ color: 'error.main', fontSize: 13, mt: 1 }}>
+          {stateError} <Button size="small" onClick={retryStates}>Reintentar</Button>
+        </Box>
+      )}
+      {error && (
+        <Box role="alert" sx={{ color: 'error.main', fontSize: 13 }}>
+          No se pudieron actualizar las alertas. <Button size="small" onClick={refresh}>Reintentar</Button>
+        </Box>
+      )}
+      {legacyDismissalCount > 0 && (
+        <Button size="small" onClick={importLegacyDismissals} sx={{ alignSelf: 'flex-start', textTransform: 'none' }}>
+          Importar descartes de este navegador ({legacyDismissalCount})
+        </Button>
+      )}
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
         {[
@@ -110,6 +128,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
             dismissAlert={dismissAlert}
             loading={loading}
             embedded
+            onPayService={setPaymentAlert}
           />
         </Box>
         <Box
@@ -137,6 +156,13 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
           </Box>
         )}
       </CardContent>
+      {paymentAlert && (
+        <ServicePaymentDialog
+          alert={paymentAlert}
+          onClose={() => setPaymentAlert(null)}
+          onSaved={() => { setPaymentAlert(null); refresh(); }}
+        />
+      )}
     </Card>
   );
 };

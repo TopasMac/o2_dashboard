@@ -9,6 +9,8 @@ use App\Entity\ServiceJob;
 use App\Entity\ServiceProvider;
 use App\Entity\TransactionCategory;
 use App\Entity\Unit;
+use App\Entity\User;
+use App\Service\ServiceJobBilling;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -19,7 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/service-jobs', name: 'api_service_jobs_')]
 final class ServiceJobsController extends AbstractController
 {
-    private const CATEGORY_NAMES = ['Mantenimiento', 'Servicios Externos', 'Blancos_extra'];
+    private const CATEGORY_NAMES = ['Mantenimiento', 'Otros', 'Servicios Externos', 'Blancos_extra'];
     private const EXTRA_CLEANING_CATEGORY_ID = 8;
     private const ALLOCATION_CATEGORY_NAMES = ['Equipamiento', 'Limpieza_extra', 'Blancos_extra', 'Mantenimiento', 'Otros', 'Servicios Externos'];
 
@@ -96,7 +98,7 @@ final class ServiceJobsController extends AbstractController
     public function options(): JsonResponse
     {
         $units = $this->em->createQueryBuilder()
-            ->select('unit.id', 'unit.unitName AS name')
+            ->select('unit.id', 'unit.unitName AS name', 'unit.city AS city')
             ->from(Unit::class, 'unit')
             ->where('unit.status = :status')
             ->setParameter('status', 'Active')
@@ -166,8 +168,8 @@ final class ServiceJobsController extends AbstractController
         }
 
         $target = $data['allocationTarget'] ?? null;
-        if (!in_array($target, [HKTransactions::ALLOC_CLIENT, HKTransactions::ALLOC_OWNERS2], true)) {
-            return $this->respond(['error' => 'Choose Client or Owners2 for Charge to.'], 400);
+        if (!in_array($target, HKTransactions::ALLOCATION_TARGETS, true)) {
+            return $this->respond(['error' => 'Choose Client, Owners2, Guest or Housekeepers for Charge to.'], 400);
         }
 
         $categoryId = filter_var($data['categoryId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -244,11 +246,7 @@ final class ServiceJobsController extends AbstractController
             $transaction
                 ->setUnit($unit)
                 ->setCity($city)
-                ->setCostCentre(match ($city) {
-                    'Playa del Carmen' => 'HK_Playa',
-                    'Tulum' => 'HK_Tulum',
-                    default => 'HK_General',
-                })
+                ->setCostCentre(ServiceJobBilling::costCentre($city, $target))
                 ->setDate($transactionDate)
                 ->setCategory($category)
                 ->setAllocationTarget($target)
@@ -292,6 +290,7 @@ final class ServiceJobsController extends AbstractController
             'date' => $allocation->getDate()?->format('Y-m-d'),
             'categoryId' => $allocation->getCategory()?->getId(),
             'allocationTarget' => $allocation->getAllocationTarget(),
+            'costCentre' => $allocation->getCostCentre(),
             'description' => $allocation->getDescription(),
             'notes' => $allocation->getNotes(),
             'paid' => $allocation->getPaid(),
@@ -339,8 +338,11 @@ final class ServiceJobsController extends AbstractController
         $provider = null;
         if ($data['providerId'] !== null) {
             $provider = is_int($data['providerId']) ? $this->em->find(ServiceProvider::class, $data['providerId']) : null;
-            if ($provider === null || (!$provider->isActive() && $provider !== $job?->getProvider())) {
+            if ($provider === null || (!$provider->isActive() && ($provider !== $job?->getProvider() || $unit !== $job?->getUnit()))) {
                 return $this->respond(['error' => 'Choose an active service provider or leave the provider blank.'], 400);
+            }
+            if (!$provider->servesCity($unit->getCity()) && ($provider !== $job?->getProvider() || $unit !== $job?->getUnit())) {
+                return $this->respond(['error' => 'Choose a provider serving the selected unit city or Both.'], 400);
             }
         }
 
@@ -366,14 +368,22 @@ final class ServiceJobsController extends AbstractController
         if (!is_string($data['status']) || ($job === null && $data['status'] !== ServiceJob::PENDING)) {
             return $this->respond(['error' => 'New jobs must start as Pending.'], 400);
         }
-        if (!is_string($data['bill_to']) || !in_array($data['bill_to'], [ServiceJob::BILL_TO_CLIENT, ServiceJob::BILL_TO_OWNERS2], true)) {
-            return $this->respond(['error' => 'Choose Client or Owners2 for Bill To.'], 400);
+        if (!is_string($data['bill_to']) || !in_array($data['bill_to'], ServiceJob::BILL_TO_CHOICES, true)) {
+            return $this->respond(['error' => 'Choose Client, Owners2, Guest or Housekeepers for Bill To.'], 400);
         }
 
         $creating = $job === null;
         $job ??= new ServiceJob($unit, $category, $scheduledDate, $description, $provider, $notes);
         try {
-            $job->setStatus($data['status']);
+            if ($data['status'] === ServiceJob::DONE && $job->getStatus() !== ServiceJob::DONE) {
+                $actor = $this->getUser();
+                if (!$actor instanceof User) throw $this->createAccessDeniedException();
+                // Explicit Admin completion uses the same audit fields as mobile.
+                if ($job->getStatus() === ServiceJob::CANCELLED) $job->setStatus(ServiceJob::PENDING);
+                $job->complete($actor);
+            } else {
+                $job->setStatus($data['status']);
+            }
         } catch (\InvalidArgumentException $exception) {
             return $this->respond(['error' => $exception->getMessage()], 400);
         }
@@ -396,12 +406,12 @@ final class ServiceJobsController extends AbstractController
         $category = $job->getCategory();
         $provider = $job->getProvider();
 
-        return [
+        return MobileServiceJobsController::completion($job) + [
             'id' => $job->getId(),
             'unit' => ['id' => $unit->getId(), 'name' => $unit->getUnitName(), 'city' => $unit->getCity()],
             'allocations' => array_values($job->getAllocations()->map(self::allocationRow(...))->toArray()),
             'category' => ['id' => $category->getId(), 'name' => $category->getName()],
-            'provider' => $provider ? ['id' => $provider->getId(), 'name' => $provider->getName()] : null,
+            'provider' => $provider ? ['id' => $provider->getId(), 'name' => $provider->getName(), 'area' => $provider->getArea()] : null,
             'scheduledDate' => $job->getScheduledDate()->format('Y-m-d'),
             'description' => $job->getDescription(),
             'status' => $job->getStatus(),

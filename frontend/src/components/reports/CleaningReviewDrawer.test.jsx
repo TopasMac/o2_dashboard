@@ -6,7 +6,7 @@ import CleaningReviewDrawer, { matchesCleaningReview } from './CleaningReviewDra
 
 let mockUploadFailure = false;
 jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn() }));
-jest.mock('../forms/HKTransactionNewFormRHF', () => (props) => <button onClick={async () => {
+jest.mock('../forms/HKTransactionNewFormRHF', () => (props) => <button data-billing-target={props.initialValues?.allocationTarget} onClick={async () => {
   const saved = await props.onSubmit({ date: '2026-12-04', categoryId: 8, paid: 50, charged: 100 });
   if (saved) { if (mockUploadFailure) props.onUploadError(new Error('Upload failed')); else props.onSubmitComplete(); }
 }}>Save allocation</button>);
@@ -210,4 +210,13 @@ test('allocated jobs stay visible and allow adding another line or editing its i
   fireEvent.click(screen.getByRole('button', { name: 'Equipment · HK-material' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save allocation' }));
   await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/api/service-jobs/8/allocations', expect.objectContaining({ allocationId: 2 })));
+});
+
+
+test.each([['CLIENT', 'Client'], ['OWNERS2', 'Owners2'], ['GUEST', 'Guest'], ['HOUSEKEEPERS', 'Housekeepers']])('service review preserves %s as allocation default', async (bill_to, expected) => {
+  const job = { id: 8, unit: { id: 5, name: 'Synthetic unit', city: 'Tulum' }, category: { id: 8 }, scheduledDate: '2026-12-04', status: 'done', description: 'Refresh', bill_to, allocations: [] };
+  api.get.mockImplementation(async (url) => ({ data: url.endsWith('/options') ? { allocationCategories: [] } : { jobs: [job] } }));
+  render(<CleaningReviewDrawer month="2026-12" review={{ city: 'Tulum', kind: 'services', filter: 'jobs_done_unallocated' }} onClose={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Synthetic unit' }));
+  expect(screen.getByRole('button', { name: 'Save allocation' })).toHaveAttribute('data-billing-target', expected);
 });

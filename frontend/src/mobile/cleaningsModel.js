@@ -107,7 +107,6 @@ export function buildDailyCleaningCards(rows, selectedYmd) {
   });
 
   return Array.from(byUnit.values())
-    .filter((card) => Boolean(card.cleaningId || card.checkOuts.length > 0))
     .sort((a, b) => {
       const aHasCleaning = a.cleaningId || a.checkOuts.length > 0 ? 0 : 1;
       const bHasCleaning = b.cleaningId || b.checkOuts.length > 0 ? 0 : 1;

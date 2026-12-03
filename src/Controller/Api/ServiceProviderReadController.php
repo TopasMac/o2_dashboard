@@ -22,8 +22,9 @@ class ServiceProviderReadController extends AbstractController
         $includeInactive = $request->query->get('includeInactive') === '1';
 
         $qb = $this->em->createQueryBuilder()
-            ->select('sp')
+            ->select('sp', 'employee')
             ->from(ServiceProvider::class, 'sp')
+            ->leftJoin('sp.employee', 'employee')
             ->orderBy('sp.name', 'ASC');
 
         if (!$includeInactive) {
@@ -77,6 +78,7 @@ class ServiceProviderReadController extends AbstractController
         return [
             'id' => $provider->getId(),
             'provider_id' => $provider->getProviderId(),
+            'employee_id' => $provider->getEmployee()?->getId(),
             'name' => $provider->getName(),
             'occupation' => $provider->getOccupation(),
             'area' => $provider->getArea(),

@@ -1,3 +1,4 @@
+import { serviceJobCostCentre } from '../../utils/serviceJobBilling';
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Controller, useForm } from 'react-hook-form';
@@ -50,17 +51,14 @@ export default function HKTransactionNewFormRHF({
 
   // Compute costCentre and allocationTarget default values according to new backend semantics
   const initCity = effectiveInitial.city || '';
-  const initCityKey = (initCity ?? '').toString().trim().toLowerCase();
-  const initCostCentre = (initCityKey === 'tulum')
-    ? 'HK_Tulum'
-    : ((initCityKey === 'playa del carmen' || initCityKey === 'playa') ? 'HK_Playa' : 'HK_General');
-
   // Normalize incoming allocationTarget (backward compatible)
   let initAllocationTarget = effectiveInitial.allocationTarget || effectiveInitial.allocation_target || 'Client';
   if (initAllocationTarget === 'Unit') initAllocationTarget = 'Client';
   if (initAllocationTarget === 'Housekeepers_Both') initAllocationTarget = 'Housekeepers';
   if (['Housekeepers_Playa', 'Housekeepers_Tulum', 'Housekeepers_General'].includes(initAllocationTarget)) initAllocationTarget = 'Housekeepers';
   if (!['Client', 'Owners2', 'Guest', 'Housekeepers'].includes(initAllocationTarget)) initAllocationTarget = 'Client';
+
+  const initCostCentre = serviceJobCostCentre(initCity, serviceJobAllocation ? initAllocationTarget : 'Housekeepers');
 
   const methods = useForm({
     defaultValues: {
@@ -87,7 +85,7 @@ export default function HKTransactionNewFormRHF({
   const [categories, setCategories] = React.useState(categoryOptions || []);
   const [cityOptions, setCityOptions] = React.useState(['Playa del Carmen', 'Tulum', 'General']);
   const [costCentreOptions, setCostCentreOptions] = React.useState([initCostCentre]);
-  const [allocationTargetOptions] = React.useState(serviceJobAllocation ? ['Client', 'Owners2'] : ['Client', 'Owners2', 'Guest', 'Housekeepers']);
+  const [allocationTargetOptions] = React.useState(['Client', 'Guest', 'Housekeepers', 'Owners2']);
   const [hkEmployeeOptions, setHkEmployeeOptions] = React.useState([]);
   const norm = (s) => (s ?? '').toString().trim().toLowerCase();
 
@@ -144,18 +142,16 @@ export default function HKTransactionNewFormRHF({
   }, [selectedUnitId, units, setValue, watch]);
 
   const cityVal = watch('city');
+  const allocationTargetVal = watch('allocationTarget');
   React.useEffect(() => {
     const current = watch('costCentre');
-    let cc = 'HK_General';
-    const c = norm(cityVal);
-    if (c === 'tulum') cc = 'HK_Tulum';
-    else if (c === 'playa del carmen' || c === 'playa') cc = 'HK_Playa';
+    const cc = serviceJobCostCentre(cityVal, serviceJobAllocation ? allocationTargetVal : 'Housekeepers');
 
     setCostCentreOptions([cc]);
     if (current !== cc) {
       setValue('costCentre', cc, { shouldValidate: true, shouldDirty: true });
     }
-  }, [cityVal, setValue, watch]);
+  }, [cityVal, allocationTargetVal, serviceJobAllocation, setValue, watch]);
 
   const [categoryType, setCategoryType] = React.useState(null); // 'Gasto' | 'Ingreso' | 'Both' | null
 
@@ -268,7 +264,6 @@ export default function HKTransactionNewFormRHF({
   }, [isNomina]);
 
   const paidVal = watch('paid');
-  const allocationTargetVal = watch('allocationTarget');
 
   // When this form is opened from EmployeeCash allocation (sourceType = 'employeeCash')
   // and we already have a Paid value but no Charged, call the markup API once to prefill Charged.
@@ -338,8 +333,10 @@ export default function HKTransactionNewFormRHF({
       allocationTarget = 'Client';
     }
 
-    // costCentre is HK_* derived from city (also enforced by backend)
-    const costCentreOut = values.costCentre || initCostCentre || 'HK_General';
+    // Service Job allocations derive the centre from city and target; other flows retain HK_* semantics.
+    const costCentreOut = serviceJobAllocation
+      ? serviceJobCostCentre(values.city || effectiveInitial.city, allocationTarget)
+      : values.costCentre || initCostCentre || 'HK_General';
 
     const paid = values.paid === '' || values.paid == null ? null : Number(values.paid);
     const charged = values.charged === '' || values.charged == null ? null : Number(values.charged);

@@ -44,6 +44,8 @@ class CheckActivityController extends AbstractController
             is_string($requestedCity) ? $requestedCity : null,
         );
 
+        $excludedUnitIds = $cityScope->excludedUnitIds($employee instanceof Employee ? $employee : null, $this->isGranted('ROLE_ADMIN'));
+
         if (!$start || !$end) {
             return $this->json(['error' => 'Start and end dates are required.'], 400);
         }
@@ -98,6 +100,7 @@ class CheckActivityController extends AbstractController
                       ->setParameter('city', $city);
         }
 
+        if ($excludedUnitIds) $qbCheckIn->andWhere('(b.unitId IS NULL OR b.unitId NOT IN (:excludedUnits))')->setParameter('excludedUnits', $excludedUnitIds);
         $checkInBookings = $qbCheckIn->getQuery()->getResult();
         $checkInBookings = array_values(array_filter($checkInBookings, fn($b) => !$shouldSkip($b)));
 
@@ -112,6 +115,7 @@ class CheckActivityController extends AbstractController
                        ->setParameter('city', $city);
         }
 
+        if ($excludedUnitIds) $qbCheckOut->andWhere('(b.unitId IS NULL OR b.unitId NOT IN (:excludedUnits))')->setParameter('excludedUnits', $excludedUnitIds);
         $checkOutBookings = $qbCheckOut->getQuery()->getResult();
         $checkOutBookings = array_values(array_filter($checkOutBookings, fn($b) => !$shouldSkip($b)));
 
@@ -284,6 +288,7 @@ class CheckActivityController extends AbstractController
         if ($city) {
             $hkSql[] = '  AND COALESCE(u.city, h.city) = :hkCity';
         }
+        if ($excludedUnitIds) $hkSql[] = ' AND h.unit_id NOT IN (' . implode(',', $excludedUnitIds) . ')';
         $hkSql[] = 'ORDER BY u.unit_name ASC, h.id ASC';
 
         $stmt = $conn->prepare(implode("\n", $hkSql));

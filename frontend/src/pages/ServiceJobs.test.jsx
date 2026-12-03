@@ -1,15 +1,94 @@
 import { randomUUID } from 'crypto';
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from '../theme';
 import api from '../api';
+
+const render = (ui) => rtlRender(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
 import ServiceJobs from './ServiceJobs';
 
 jest.mock('../components/layout/AppShell', () => ({ children }) => <div>{children}</div>);
 jest.mock('../components/layout/SectionHeader', () => () => null);
 jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn(), delete: jest.fn() }));
+
+test('shows jobs newest scheduled date first, with newer IDs first on the same date', async () => {
+  const job = {
+    unit: { id: 1, name: 'Test unit' }, category: { id: 2, name: 'Mantenimiento' },
+    status: 'pending', bill_to: 'CLIENT',
+  };
+  const jobs = [
+    { ...job, id: 1, scheduledDate: '2020-02-01', description: 'Oldest job' },
+    { ...job, id: 2, scheduledDate: '2020-02-20', description: 'Later job' },
+    { ...job, id: 3, scheduledDate: '2020-02-20', description: 'Newest job' },
+  ];
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs },
+    '/api/service-jobs/options': { units: [], categories: [] },
+    '/api/service-providers': { providers: [] },
+  }[url] }));
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, '', '/service-jobs?job=1');
+  try {
+    render(<ServiceJobs />);
+    await screen.findByText('Newest job');
+    const rows = screen.getAllByRole('row').filter((row) => /Oldest job|Later job|Newest job/.test(row.textContent));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Newest job');
+    expect(rows[1]).toHaveTextContent('Later job');
+    expect(rows[2]).toHaveTextContent('Oldest job');
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+  }
+});
+
+test('paginates newest jobs and resets the page when toolbar filters change', async () => {
+  const jobs = Array.from({ length: 27 }, (_, index) => ({
+    id: index + 1, scheduledDate: '2020-02-20', description: `Task ${index + 1}`,
+    unit: index === 0 ? { id: 2, name: 'Historical unit' } : { id: 1, name: 'Test unit' }, category: { id: 2, name: 'Mantenimiento' },
+    status: index === 0 ? 'done' : 'pending', bill_to: 'CLIENT',
+  }));
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs },
+    '/api/service-jobs/options': { units: [], categories: [] },
+    '/api/service-providers': { providers: [] },
+  }[url] }));
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, '', '/service-jobs?job=27');
+  try {
+    render(<ServiceJobs />);
+    await screen.findByText('Task 27');
+    expect(screen.getByRole('heading', { name: 'Service Jobs' })).toBeInTheDocument();
+    expect(screen.getByText('Showing 1–25 of 27')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByText('Task 1')).toBeInTheDocument();
+    const filters = within(screen.getByRole('group', { name: 'Table filters' }));
+    fireEvent.mouseDown(filters.getByRole('combobox', { name: 'Status' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Pending' }));
+    expect(screen.getByText('Showing 1–25 of 26')).toBeInTheDocument();
+    expect(screen.getByText('Task 27')).toBeInTheDocument();
+    expect(screen.queryByText('Task 1')).not.toBeInTheDocument();
+    const unitInput = filters.getByRole('combobox', { name: 'Unit' });
+    expect(screen.getAllByRole('combobox', { name: 'Unit' })).toHaveLength(1);
+    expect(screen.queryByRole('combobox', { name: 'Provider' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Description' })).not.toBeInTheDocument();
+    fireEvent.change(unitInput, { target: { value: 'Historical' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Historical unit' }));
+    expect(screen.getByText('Showing 0 of 0')).toBeInTheDocument();
+    fireEvent.mouseDown(filters.getByRole('combobox', { name: 'Status' }));
+    fireEvent.click(screen.getByRole('option', { name: 'All' }));
+    expect(screen.getByText('Task 1')).toBeInTheDocument();
+    expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
+    fireEvent.click(filters.getByRole('button', { name: 'Clear Filters' }));
+    expect(screen.getByText('Showing 1–25 of 27')).toBeInTheDocument();
+    expect(filters.getByRole('button', { name: 'Clear Filters' })).toBeDisabled();
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+  }
+});
 
 test('opens the linked job month and scrolls to its row', async () => {
   const job = {
@@ -38,9 +117,9 @@ test('opens the linked job month and scrolls to its row', async () => {
 });
 
 test('schedules an unassigned job, then edits it to assign a provider and complete it', async () => {
-  const unit = { id: 1, name: 'IT_001' };
+  const unit = { id: 1, name: 'IT_001', city: 'Playa del Carmen' };
   const category = { id: 2, name: 'Mantenimiento' };
-  const provider = { id: 3, name: 'Test Plumber' };
+  const provider = { id: 3, name: 'Test Plumber', area: 'Both' };
   const pending = {
     id: 4, unit, category, provider: null, status: 'pending', bill_to: 'CLIENT',
     description: 'Clean pipes', scheduledDate: '2026-11-12', notes: null,
@@ -76,7 +155,7 @@ test('schedules an unassigned job, then edits it to assign a provider and comple
   expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({
     unitId: unit.id, categoryId: category.id, providerId: null, status: 'pending', bill_to: 'CLIENT',
   }));
-  expect(screen.getByRole('cell', { name: 'Unassigned' })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: 'Unassigned -' })).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   fireEvent.click(edit);
   fireEvent.change(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Assigned Provider' }), {
@@ -88,7 +167,7 @@ test('schedules an unassigned job, then edits it to assign a provider and comple
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
 
   expect(await screen.findByRole('combobox', { name: 'Status for HKSJ00004' }, { timeout: 3000 })).toHaveTextContent('Done');
-  expect(screen.getByRole('cell', { name: provider.name })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: `${provider.name} -` })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: 'Clean pipes Mantenimiento * Owners2' })).toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Status' }));
   fireEvent.click(screen.getByRole('option', { name: 'Pending' }));
@@ -139,7 +218,7 @@ test('allocates and reopens Labour and Equipment through the HK form', async () 
   let dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByRole('combobox', { name: 'Unit' })).toHaveValue('IT_001');
   expect(dialog.getByRole('combobox', { name: 'Charge to' })).toHaveTextContent('Owners2');
-  expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue('Clean pipes');
+  expect(dialog.getByRole('textbox', { name: /Description/ })).toHaveValue('Clean pipes');
   fireEvent.change(dialog.getByRole('textbox', { name: 'Paid' }), { target: { value: '100' } });
   const receipt = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' });
   const photo = new File(['photo'], 'photo.png', { type: 'image/png' });
@@ -153,6 +232,7 @@ test('allocates and reopens Labour and Equipment through the HK form', async () 
   expect(dialog.queryByText('receipt.pdf')).not.toBeInTheDocument();
   fireEvent.change(document.querySelector('input[name=doc1]'), { target: { files: [receipt] } });
   fireEvent.change(document.querySelector('input[name=doc2]'), { target: { files: [photo] } });
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled());
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
   await screen.findByRole('button', { name: 'Labour · HK-labour' });
   expect(api.put).toHaveBeenLastCalledWith('/api/service-jobs/4/allocations', expect.objectContaining({
@@ -180,6 +260,7 @@ test('allocates and reopens Labour and Equipment through the HK form', async () 
   fireEvent.click(screen.getByRole('option', { name: 'Equipamiento' }));
   fireEvent.change(dialog.getByRole('textbox', { name: 'Paid' }), { target: { value: '25' } });
   fireEvent.change(dialog.getByRole('textbox', { name: 'Charged' }), { target: { value: '30' } });
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled());
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('button', { name: 'Equipment · HK-equipment' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Labour · HK-labour' })).toBeInTheDocument();
@@ -234,4 +315,100 @@ test('extra cleaning type is conditional, clears on category change, and survive
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   fireEvent.click(edit);
   expect(dialog().getByRole('combobox', { name: 'Cleaning Type' })).toHaveTextContent('Mid-stay');
+});
+
+test('offers alphabetical categories with Otros last and creates category 15', async () => {
+  const unit = { id: 1, name: 'Synthetic unit', city: 'Tulum' };
+  const categories = [
+    { id: 3, name: 'Servicios Externos' }, { id: 15, name: 'Otros' },
+    { id: 2, name: 'Mantenimiento' }, { id: 8, name: 'Limpieza_extra' }, { id: 13, name: 'Blancos_extra' },
+  ];
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs: [] },
+    '/api/service-jobs/options': { units: [unit], categories },
+    '/api/service-providers': { providers: [] },
+  }[url] }));
+  api.post.mockResolvedValue({ data: { job: { id: 99, unit, category: categories[1], scheduledDate: '2026-12-04', description: 'Synthetic other service', status: 'pending', bill_to: 'CLIENT' } } });
+  render(<ServiceJobs />);
+  const addService = await screen.findByRole('button', { name: '+ Add Service' });
+  await waitFor(() => expect(addService).toBeEnabled());
+  fireEvent.click(addService);
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Category' }));
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Blancos Extra', 'Limpieza Extra', 'Mantenimiento', 'Servicios Externos', 'Otros']);
+  fireEvent.click(screen.getByRole('option', { name: 'Otros', exact: true }));
+  fireEvent.change(dialog.getByLabelText(/Scheduled Date/), { target: { value: '2026-12-04' } });
+  fireEvent.change(dialog.getByRole('textbox', { name: /Description/ }), { target: { value: 'Synthetic other service' } });
+  fireEvent.change(dialog.getByRole('combobox', { name: 'Unit' }), { target: { value: 'Synthetic' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Synthetic unit' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 15 })));
+});
+
+test('renders assignment/provider notes and completion attribution in separate two-line columns', async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, '', '/service-jobs?job=91');
+  const base = {
+    unit: { id: 1, name: 'Synthetic unit' }, category: { id: 2, name: 'Mantenimiento' },
+    scheduledDate: '2026-12-03', bill_to: 'CLIENT', provider: { id: 3, name: 'Jovita' },
+    notes: 'Assigned instructions', allocations: [],
+  };
+  const jobs = [
+    { ...base, id: 91, description: 'Pending work', status: 'pending', workerNotes: 'Draft not yet completed' },
+    { ...base, id: 92, description: 'Worker completed', status: 'done', workerNotes: 'Delivered towels', doneAt: '2026-12-03T19:20:00Z', doneBy: { name: 'Jovita', isAdmin: false } },
+    { ...base, id: 93, description: 'Admin completed', status: 'done', workerNotes: '  ', doneAt: '2026-12-03T20:30:00Z', doneBy: { name: 'Admin · Test account', isAdmin: true } },
+    { ...base, id: 94, description: 'Historical done', status: 'done', workerNotes: null },
+  ];
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs }, '/api/service-jobs/options': { units: [], categories: [] }, '/api/service-providers': { providers: [] },
+  }[url] }));
+  try {
+    render(<ServiceJobs />);
+    await screen.findByText('Pending work');
+    const pending = within(screen.getByRole('row', { name: /Pending work/ }));
+    expect(pending.getByRole('cell', { name: 'Assigned instructions -' })).toBeInTheDocument();
+    expect(screen.queryByText('Draft not yet completed')).not.toBeInTheDocument();
+    const completed = within(screen.getByRole('row', { name: /Worker completed/ }));
+    expect(completed.getByRole('cell', { name: 'Assigned instructions Delivered towels' })).toBeInTheDocument();
+    expect(completed.getByRole('cell', { name: 'Jovita 03-12-2026, 14:20 (Jovita)' })).toBeInTheDocument();
+    const admin = within(screen.getByRole('row', { name: /Admin completed/ }));
+    expect(admin.getByRole('cell', { name: 'Jovita 03-12-2026, 15:30 (Admin)' })).toBeInTheDocument();
+    expect(admin.getByText('sin notas').tagName).toBe('EM');
+    const historical = within(screen.getByRole('row', { name: /Historical done/ }));
+    expect(historical.getByRole('cell', { name: 'Jovita -' })).toBeInTheDocument();
+    expect(historical.getByText('sin notas').tagName).toBe('EM');
+  } finally { window.history.replaceState(null, '', originalUrl); }
+});
+
+
+test('requires a unit before provider selection and filters coverage when changing city', async () => {
+  const units = [{ id: 1, name: 'Playa unit', city: 'Playa del Carmen' }, { id: 2, name: 'Tulum unit', city: 'Tulum' }];
+  const providers = [{ id: 3, name: 'Playa provider', area: 'Playa' }, { id: 4, name: 'Tulum provider', area: 'Tulum' }, { id: 5, name: 'Both provider', area: 'Both' }];
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs: [] }, '/api/service-jobs/options': { units, categories: [] }, '/api/service-providers': { providers },
+  }[url] }));
+  render(<ServiceJobs />);
+  const add = await screen.findByRole('button', { name: '+ Add Service' });
+  await waitFor(() => expect(add).toBeEnabled()); fireEvent.click(add);
+  const dialog = within(screen.getByRole('dialog'));
+  const unitInput = dialog.getByRole('combobox', { name: 'Unit' });
+  const providerInput = dialog.getByRole('combobox', { name: 'Assigned Provider' });
+  expect(providerInput).toBeDisabled();
+  fireEvent.change(unitInput, { target: { value: 'Playa' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Playa unit' }));
+  expect(providerInput).toBeEnabled();
+  fireEvent.mouseDown(providerInput);
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Playa provider', 'Both provider']);
+  fireEvent.click(screen.getByRole('option', { name: 'Playa provider' }));
+  fireEvent.change(unitInput, { target: { value: 'Tulum' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Tulum unit' }));
+  expect(providerInput).toHaveValue('');
+  fireEvent.mouseDown(providerInput);
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Tulum provider', 'Both provider']);
+  fireEvent.click(screen.getByRole('option', { name: 'Both provider' }));
+  fireEvent.change(unitInput, { target: { value: 'Playa' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Playa unit' }));
+  expect(providerInput).toHaveValue('Both provider');
+  fireEvent.click(within(unitInput.closest('.MuiAutocomplete-root')).getByTitle('Clear'));
+  expect(providerInput).toBeDisabled(); expect(providerInput).toHaveValue('');
 });

@@ -35,6 +35,7 @@ import {
   getCleaningTypeLabel,
   summarizeCleaningCards,
 } from './cleaningsModel';
+import { MobileServiceJobCard, MobileServiceJobPanel } from './MobileServiceJob';
 import { formatMobileGuestName } from './mobileFormatters';
 
 const CITY_OPTIONS = [
@@ -399,7 +400,7 @@ function CleaningCard({ card, onOpenAccess, onOpenCleaning }) {
             >
               <VpnKeyRoundedIcon sx={{ fontSize: 19 }} />
             </IconButton>
-            <Chip
+            {hasCleaning && <Chip
               size="small"
               label={status}
               clickable={Boolean(card.cleaningId)}
@@ -413,7 +414,7 @@ function CleaningCard({ card, onOpenAccess, onOpenCleaning }) {
                 fontSize: 10.5,
               }}
               variant="outlined"
-            />
+            />}
           </Box>
         </Box>
 
@@ -460,6 +461,23 @@ export default function MobileV2Cleanings({ access }) {
   const [reloadToken, setReloadToken] = React.useState(0);
   const [accessCard, setAccessCard] = React.useState(null);
   const [cleaningCard, setCleaningCard] = React.useState(null);
+  const [jobs, setJobs] = React.useState([]);
+  const [jobsLoading, setJobsLoading] = React.useState(true);
+  const [jobsError, setJobsError] = React.useState('');
+  const [selectedJob, setSelectedJob] = React.useState(null);
+
+  React.useEffect(() => {
+    let active = true;
+    setJobsLoading(true); setJobsError(''); setJobs([]);
+    api.get('/api/mobile/service-jobs', { params: { date: selectedDate, ...(access?.isAdmin && city ? { city } : {}) } })
+      .then(({ data }) => {
+        if (!Array.isArray(data?.jobs)) throw new Error('Unexpected services response');
+        if (active) setJobs(data.jobs);
+      })
+      .catch(() => { if (active) setJobsError('No pudimos cargar los servicios. Intenta actualizar la agenda.'); })
+      .finally(() => { if (active) setJobsLoading(false); });
+    return () => { active = false; };
+  }, [selectedDate, city, reloadToken, access?.isAdmin]);
 
   React.useEffect(() => {
     if (!scope.canSeeAll) setCity(scope.city);
@@ -504,11 +522,11 @@ export default function MobileV2Cleanings({ access }) {
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.75 }}>
         <Box>
           <Typography component="h1" sx={{ color: '#173f3b', fontSize: 18, fontWeight: 850, lineHeight: 1.15 }}>
-            Limpiezas
+            Mi agenda
           </Typography>
         </Box>
-        <IconButton aria-label="Actualizar limpiezas" onClick={() => setReloadToken((value) => value + 1)} disabled={loading}>
-          {loading ? <CircularProgress size={20} /> : <RefreshRoundedIcon />}
+        <IconButton aria-label="Actualizar agenda" onClick={() => setReloadToken((value) => value + 1)} disabled={loading || jobsLoading}>
+          {loading || jobsLoading ? <CircularProgress size={20} /> : <RefreshRoundedIcon />}
         </IconButton>
       </Box>
 
@@ -575,10 +593,11 @@ export default function MobileV2Cleanings({ access }) {
       ) : null}
 
       <Card variant="outlined" sx={{ borderColor: '#dfe8e5', mb: 1.25 }}>
-        <CardContent sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', px: 1.25, py: 1, '&:last-child': { pb: 1 } }}>
+        <CardContent sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', px: 1.25, py: 1, '&:last-child': { pb: 1 } }}>
           <SummaryItem value={summary.checkOuts} label="Salidas" color="#d64f61" />
           <SummaryItem value={summary.checkIns} label="Entradas" color="#2f8f62" />
           <SummaryItem value={`${summary.completed}/${summary.cleanings}`} label="Limpiezas" color="#1E6F68" />
+          <SummaryItem value={jobsLoading || jobsError ? '—' : `${jobs.filter((job) => job.status === 'done').length}/${jobs.length}`} label="Servicios" color="#1E6F68" />
         </CardContent>
       </Card>
 
@@ -592,7 +611,7 @@ export default function MobileV2Cleanings({ access }) {
         <Card variant="outlined" sx={{ borderColor: '#dfe8e5' }}>
           <CardContent sx={{ textAlign: 'center', py: 3 }}>
             <CleaningServicesRoundedIcon sx={{ color: '#7aa49f', fontSize: 32, mb: 0.5 }} />
-            <Typography sx={{ fontWeight: 800 }}>Sin actividad</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Sin actividad de limpieza</Typography>
             <Typography variant="body2" color="text.secondary">No hay entradas, salidas o limpiezas para este día.</Typography>
           </CardContent>
         </Card>
@@ -618,6 +637,19 @@ export default function MobileV2Cleanings({ access }) {
         </Stack>
       )}
 
+      <Box sx={{ mt: 1.5 }}>
+        <Typography sx={{ color: '#1E6F68', fontSize: 14, fontWeight: 850, mb: 0.75 }}>Servicios</Typography>
+        {jobsError && <Alert severity="error">{jobsError}</Alert>}
+        {jobsLoading ? <Skeleton variant="rounded" height={116} /> : (
+          <Stack spacing={0.8}>
+            {jobs.map((job) => <MobileServiceJobCard key={job.id} job={job} onOpenAccess={setAccessCard} onOpenJob={setSelectedJob} />)}
+            {!jobs.length && !jobsError && <Typography variant="body2" color="text.secondary">No hay servicios para este día.</Typography>}
+          </Stack>
+        )}
+      </Box>
+      <MobileServiceJobPanel job={selectedJob} isAdmin={Boolean(access?.isAdmin)} onClose={() => setSelectedJob(null)} onSaved={() => {
+        setSelectedJob(null); setReloadToken((value) => value + 1);
+      }} />
       <AccessPanel card={accessCard} open={Boolean(accessCard)} onClose={() => setAccessCard(null)} />
       <CleaningPanel
         card={cleaningCard}

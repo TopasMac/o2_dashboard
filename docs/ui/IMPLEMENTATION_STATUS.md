@@ -121,8 +121,10 @@ intentionally migrated and tested.
 ## Rollout Status and Remaining Work
 
 - Converted and deployed — Unit Transactions.
-- Pending migration — Reservations, Units, Clients, Owners2 Transactions, HK Transactions, and other comparable table pages.
-- Service Jobs and Service Providers retain their existing presentation; compatibility was checked during the pilot.
+- Pending migration — Reservations full view, Units, Clients, Owners2 Transactions, HK Transactions, and other comparable table pages.
+- Service Jobs now opts into the shared stacked TableToolbar, HausIn table styling, and fixed 25-row client pagination. Month, Unit, and Status are top filters with Clear Filters; Unit options derive from all jobs, including historical units. Unit, Description, and Provider column filters are removed. Add Service sits in the title/actions row. Month/unit/status changes reset pagination. Filter labels appear above the boxes, matching Unit Transactions. Forms and operational actions retain their existing behavior.
+- Service Providers retains its existing presentation; compatibility was checked during the pilot.
+- Service Jobs displays scheduled dates newest first, with higher job IDs first for equal dates. This order also applies after filtering and saving; the existing table presentation is retained.
 - General form layouts, typography beyond the documented table controls, and other new patterns require design and approval.
 - Server-side filtering, sorting, and pagination remain future work. The current pilot uses client-side pagination. Plan backend changes separately when dataset size or performance requires them.
 - Review loading and error treatments during each page migration. The pilot's empty and final-page states were verified.
@@ -220,3 +222,138 @@ HK Monthly Result headline/API totals now use the same category-card basis: Repo
 The Month result menu now includes Playa del Carmen and Tulum alongside All. City figures use the same canonical Reported cleaning and non-cleaning transaction basis as the global headline, with Service Job allocations scoped to the unit city and HR deducted once. Selecting a city updates the Month result label/value; global Charged/Paid totals remain global.
 
 Owners2 Results includes a warning above the monthly summary when cancelled reservations relevant to the selected month retain monetary amounts. Expand “Review reservations” for unit/reference, dd-mm-yyyy dates and nonzero amounts. The wording explicitly acknowledges legitimate retained cancellation fees. No warning renders for an empty result; the warning is hidden while the selected month has not finished loading. It does not modify or exclude financial records.
+
+## Booking cancellation confirmation
+
+The shared booking edit form retains its current layout. Selecting Cancelled sets Payout and Cleaning Fee to zero; Payout remains editable and Cleaning Fee is disabled at zero. Save opens the existing shared confirmation dialog with “Confirm Cancellation?” and Confirm/Cancel actions. Confirm submits the displayed values through the existing save handler, which closes the editor on success. Cancel, Escape, or backdrop dismissal retains the editor and its edits without saving. Existing cancelled bookings retain their saved payout override. The backend cleaning-fee cancellation rule remains unchanged. This is a focused workflow change, not a new general form standard.
+
+## Bookings basic table layout
+
+`/bookings?view=basic` adopts the Unit Transactions table-page layout with the shared stacked TableToolbar, HausIn TableLite styling, full-height internal scrolling, sticky headers, and fixed 25-row pagination. The header contains Bookings and the sole creation action + New Booking. The refresh-shaped full-view toggle beside New Booking is removed from the basic view. + New Block is removed from this view. Filters are Check-in month, Status, Unit, and Guest, with labels above the boxes and Clear Filters after them. Table-header filters are hidden. Status matches exactly; Unit and Guest use case-insensitive substring matching and combine with AND. Unit options come from the complete fetched window before local filtering. The Status toolbar dropdown always lists Ongoing, Upcoming, Block / Hold, Past / Expired, Cancelled after All statuses, including options with no current matches. Dropdown options and the selected value share the table status text colors, including Calendar amber and grey for Hold/Block.
+
+Check-in month defaults to the current month and requests its inclusive first/last check-in dates. Current-month requests additionally opt into ongoing stays from earlier check-in months, including live Holds/Blocks; historical month selections retain strict check-in bounds. The opt-in uses the shared Cancun arrival/departure boundaries and excludes Cancelled/Expired rows from the extra ongoing branch. Clearing it restores the existing backend default booking window. Focus links still include and open the requested booking outside that window. Existing status-priority/date sorting, two-line cells, booking edit/create drawers, payment actions, and source/city row actions remain. Filters reset pagination; dataset changes clamp it. The full view retains its existing controls and table presentation. Narrow toolbars retain horizontal scrolling, with a minimum usable Guest field width.
+
+Validation: all three new Bookings layout tests passed, including combined filters, pagination, exact leap-month request bounds, a focus link to page three, drawer actions, and full-view compatibility. The full frontend suite passed 116 of 117 tests; the unchanged Service Jobs scheduling test hit its existing five-second timeout. All five Service Jobs tests passed when rerun alone. The frontend production build passed with existing lint warnings. Local visual checks covered 59 selected-month bookings, the header/action layout, hidden header filters, pagination, narrow-toolbar horizontal scrolling, Guest empty results, and Clear Filters.
+
+### Booking row order
+
+Rows load in Ongoing, Upcoming, Past, Cancelled, Expired order; unknown statuses follow. Ongoing and Upcoming groups sort earliest check-in first. Holds/Blocks (including Owners2 Active rows) join those groups by their stored stay dates using the Cancun 15:00 arrival and 11:00 departure cutoffs, without changing stored statuses. Finished Holds/Blocks join Past; explicit Cancelled/Expired statuses retain their own groups regardless of type. Past/Cancelled/Expired retain newest-checkout-first ordering, with missing dates last. Sorting happens before filtering and 25-row pagination.
+
+Sorting validation: all 121 frontend tests and 75 backend/controller tests passed. Focused sorting/layout checks passed after lint cleanup. New coverage includes the October ongoing → November Block → November ongoing example, future Holds, terminal status precedence, Cancun arrival/departure cutoffs, date aliases, missing dates, and opt-in API query/unit/focus constraints. Targeted ESLint reports no errors and only existing page warnings. Local visual verification confirmed an October 25 ongoing stay leads the current November table.
+
+### Hold and Block display statuses
+
+The Bookings table derives the display label from `guestType`/`guest_type` while retaining the raw API status for edit/save and lifecycle operations. Active Holds render Hold in Calendar amber (`holdAmber`, `#FBBF24`); active Blocks render Block in Calendar grey (`blockGrey`, `#9AA3A7`). These match the existing Bookings Timeline bar colors. Existing Owners2 block reasons such as Maintenance also use Block. Cancelled and Expired take precedence; blocks past their checkout boundary render Past using the existing Cancun cutoff. Hold expiry continues to use the saved Expired status from the existing lifecycle. Both toolbar and full-view status filters use the same display labels as cells. No stored statuses or expiry jobs are changed.
+
+Display-status validation: all nine focused Bookings layout/status/order tests passed, including the amber/grey cells, matching Hold filtering, and Expired/Cancelled/Past precedence. Local inspection confirmed the saved test Hold and Block show their type labels. The full frontend run passed 121 of 123 tests, with failures in unchanged Service Jobs allocation and Service Providers creation tests. A focused rerun of those suites plus the Bookings suites passed all 22 tests. Targeted ESLint passed with existing page warnings only; whitespace checks passed. Calendar-matching color values were verified against `BookingsTimeline.css`.
+
+The Status toolbar uses combined “Block / Hold” and “Past / Expired” options. Past / Expired matches either displayed Past or Expired. It matches either displayed Block or displayed Hold, then combines with Unit and Guest filters using AND. Past and Expired soft rows use Past / Expired; Cancelled retains its own filter. The combined label stays on one line and uses Calendar grey for Block and Calendar amber for Hold, including when selected. Changing this option resets pagination.
+
+Final branch verification (2026-11-26): all 124 frontend tests passed across 28 suites; all 77 backend service and focused booking controller tests passed (299 assertions). Whitespace checks passed. The basic toolbar contains only + New Booking; combined status options preserve their individual text colors and match either status while combining with other filters.
+
+## Service-alert persistence — local implementation
+
+
+The existing Pagos de Servicios X now waits for authenticated database persistence.
+Failed saves leave the alert visible and show an inline error with Reintentar.
+Supported legacy browser dismissals expose an optional import button with explicit
+account-ownership confirmation; no automatic import runs. Read state alone never
+hides an alert. Existing card/tab layouts remain. This is a focused behavior change,
+not a new form or notification-dropdown standard. Production release is pending.
+
+## Booking-conflict persistence — local implementation
+
+Conflictos de Reservas retains its layout and existing X eligibility (private date
+mismatches with no iCal dates). The X now saves authenticated per-user state and
+leaves the row visible on failure using the existing inline error/retry treatment.
+The existing optional browser-import action now includes matching current conflict
+snapshots; confirmation warns that their dates may have changed. Legacy IDs no
+longer hide conflicts silently. Unpaid reservations are unchanged. No dropdown or
+new general UI pattern is introduced. This extension is not deployed.
+
+## Service-payment shortcut — local implementation
+
+`feature/paymentShortcut` adds a compact teal payment icon with a tooltip and accessible
+label to desktop dashboard service-alert rows. It opens a focused MUI dialog titled
+Register {service} Payment. Unit, Pago de Servicios (category ID 1), and description
+are fixed; date defaults to today in Cancun and remains editable, alongside amount,
+comments, and an optional PDF/JPG/PNG attachment. Water uses the existing Aguakan
+transaction description. Known alert amounts prefill the editable amount.
+Save uses the existing transaction/document APIs, closes on success, and reloads
+server alerts without dismissing them. The displayed alert period explains that
+reconciliation uses the chosen payment date. Failed creation retains the form;
+failed upload offers a retry against the saved transaction or Close with refresh.
+Existing mismatch Open links and dismissal controls remain. This is a focused
+workflow, not a new general form standard. No mobile rollout or production release.
+
+Validation: all 9 shortcut tests passed with synthetic mocked requests, including
+save/refresh, fixed fields, amount validation, failure retention, and upload retry
+without duplicate creation. The 6-suite focused alerts/Unit Transactions run passed
+23 tests before the final two amount cases were added. Local browser inspection
+verified HOA IT_001 defaults, layout, and Cancel. Production build passed with
+existing warnings; targeted ESLint had no errors and 6 existing hook warnings.
+The full frontend run passed 137/143 tests; rerunning its affected suites plus the
+shortcut passed 28/30, with 2 failures remaining in unchanged Service Jobs tests.
+No real S3 upload, production write, or live payment was performed.
+
+## Release #127 status — 2026-12-03 (America/Cancun)
+
+The tulumHK changes described in the implementation notes below are now deployed at `5b84dca` on server and mobile. Desktop and mobile smoke tests passed per the owner. References below to local-only or undeployed status describe the implementation phase and are superseded by [the verified release record](../operations/mobile-service-job-agenda.md). Mi agenda, check-in-only activity, provider indicators, HR navigation, completion display, allocation billing and provider-city selection are available. Handyman access and shared Employee/Provider editing remain future work.
+
+## Mobile check-in-only activity — local implementation
+
+`feature/tulumHK` removes the check-in-only filter from Mobile V2 Limpiezas for both Tulum and Playa del Carmen. Arrival-only cards use the existing arrival and unit-access presentation, without a cleaning-status chip or assignment footer. They contribute to arrival counts, not cleaning totals. Existing cleaning cards remain first, and server-enforced city permissions are unchanged. This is a focused visibility correction, not a new layout standard. Not deployed.
+
+## Service Provider employee indicator — local implementation
+
+Linked providers show a compact badge icon beside the provider name, using the HausIn primary teal token and an “Employee — view HR record” tooltip. The accessible link opens `/employees?focusId=<employee ID>`, loads that exact record, and highlights its existing table row. Clear Filters restores the normal employee list. Unlinked providers have no icon, and provider-name editing retains its behavior. No broader table migration or form redesign is included. Not deployed.
+
+Validation: 13 focused provider/employee frontend tests passed. Backend summary checks verify the nullable employee ID without exposing nested employee details.
+
+## Management navigation order — local implementation
+
+Both the sidebar submenu and top section menu use the shared Management order: Clients, Units, Condos, HR, Service Providers, Unit Media. Tasks is removed from these menus only; its route, data, and workflows remain. Existing role restrictions are preserved, including Admin-only Service Providers. This updates navigation only, not the global shell layout. Not deployed.
+
+## Mi agenda and Service Jobs — local implementation
+
+Approved in the feature chat: rename mobile Limpiezas to Mi agenda (retain its URL), keep the daily date strip and cleaning activity, and add a separate Servicios section with one card per job. Summary has Salidas, Entradas, Limpiezas completed/total, and Servicios completed/total; Service Jobs never inflate cleaning totals. The bottom navigation uses the agenda icon and label.
+
+Service cards use the existing category icon, unit/city, description and instructions, teal left border, key button, and status badge. The key reuses the unit-access drawer; the badge opens Actualizar servicio using the existing mobile drawer/footer. Worker notes are separate from Admin instructions. Selecting Marcar como completado then Guardar saves completion; Cancel discards changes. Completed jobs show actor and Cancun date/time, and are read-only for workers. Admins can reopen through the drawer and save. Job load failures leave cleaning activity usable and show a retry-via-refresh message.
+
+No new general form standard is introduced. No production deployment or mobile publishing has occurred.
+
+Validation: 19 focused mobile frontend tests passed; 25 focused backend tests and the isolated MySQL migration test passed. Production build compiled with warnings. The final unchanged desktop Service Jobs suite had 4 passing tests and one scheduling-test timeout. Physical iPhone service-card/drawer visual verification remains pending.
+
+Service Job completion control now matches the existing Limpiezas control: white background, muted teal outline and text, 8px corners, bold 13px label and check icon; selected state uses green with white text. Wording remains “Marcar como completado” for a service. Save behavior is unchanged.
+
+The Service Job drawer uses a fixed “Notas del servicio” label above the multiline box, associated through label/field IDs. It does not float into the outline on focus. This focused correction applies to this field only; other forms are unchanged.
+
+Service Jobs Notes cells use the shared two-line cell: assignment instructions above provider notes. Provider notes show “-” until the underlying job is Done (including Allocated display rows), then the saved text or italic “sin notas”. Provider cells show provider name above completion date/time and actor, formatted in America/Cancun as “03-12-2026, 14:20 (Jovita)”, or “(Admin)” for Admin completion. Missing historical timestamps show “-”; they are not fabricated. Unassigned jobs retain “Unassigned”. Job editing behavior is unchanged.
+
+## Service Job allocation billing — local implementation
+
+Service Job Bill To and allocation Charge to offer Client, Owners2, Guest and Housekeepers. New allocation lines default to the job's Bill To; an existing line opens with its saved target. Charge to remains editable. Cost Centre is derived from unit city and the chosen target: Owners2_Playa/Owners2_Tulum for Owners2, and existing HK_Playa/HK_Tulum for Housekeepers, Client and Guest. The disabled Cost Centre field updates immediately after a target change. Ordinary HK forms retain their existing HK_* behavior.
+
+Validation: 14 frontend tests passed across the billing form and desktop Service Jobs suite (all 5 desktop cases passed), plus 33 backend tests. A rolled-back local synthetic API check verified all targets/cities, zero amounts, edited allocation centres, preserved job defaults, and Client-only owner-report inclusion. Existing allocations are not rewritten. Not deployed.
+
+Service Job Bill To and Charge to options are ordered alphabetically: Client, Guest, Housekeepers, Owners2. Selected defaults and allocation behavior are unchanged.
+
+New Service Job categories now include Otros (transaction category 15). Category choices display A-Z: Limpieza Extra, Mantenimiento, Otros, Servicios Externos. The local API verified category 15 and synthetic creation/editing with it; all synthetic rows were rolled back. The focused frontend category-order/create test passed. No schema change or production action.
+
+Category-order adjustment: Otros (ID 15) is pinned last in the Service Job form; the remaining categories stay alphabetical: Limpieza Extra, Mantenimiento, Servicios Externos, Otros.
+
+Service Jobs provider notes and completion-time secondary lines now opt into the existing HausIn two-line-cell class, matching Description metadata at 12px (instead of the shared component's legacy 11px). Other consumers are unchanged.
+
+## Service Job provider selection by unit city — local implementation
+
+Assigned Provider stays disabled until a unit is selected. For Playa del Carmen, choices are active Playa/Both providers; for Tulum, active Tulum/Both providers. Unit changes retain a compatible provider and clear an incompatible selection; clearing the unit also clears/disables provider selection. Provider remains optional. Existing inactive or outside-city assignments can be displayed as unavailable during editing, preserving unrelated edits; they cannot be selected for a new assignment. The server independently enforces coverage for new/changed assignments. Unit options now carry city, and job provider summaries carry area. No schema/data migration.
+
+## O2 Software description choices
+
+New and edit O2 transaction forms include ChatGPT under Software. Description choices display A–Z with Otro last; custom descriptions and saved values retain their existing behavior. ChatGPT is a form choice only and does not add a required monthly expense alert. This focused option update was deployed in release #129 at `4b48ab8` on 2026-12-03 (America/Cancun). Owner-confirmed smoke tests passed. General form-layout standards remain separate work.
+
+## hkReport integration with current main
+
+The local integration retains Service Jobs' newer table, provider-city rules, completion attribution, all four billing targets and Otros (last in category choices), alongside Blancos Extra and the category-8 Cleaning Type field. In-page Services review uses the shared billing labels when defaulting allocations, including Guest and Housekeepers; existing allocation overrides are preserved. No schema changes or data writes are added by this compatibility adjustment.
+
+Integration validation: backend 187 tests with 8 guarded skips; container lint and production build passed (build retains lint warnings). Full frontend run passed 209/210, with one allocation test clicking Save before async validation finished. That test now waits for Save to enable; all 9 Service Jobs tests pass on the focused rerun. The full suite was not repeated after this test-only adjustment. Local frontend/backend/proxy respond; the local database already has Service Job completion columns. No migrations were executed.

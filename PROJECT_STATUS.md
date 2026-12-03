@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-09-17
+Last updated: 2026-11-30
 
 ## Objective
 
@@ -62,23 +62,40 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 - Prevented automatic cleaning completion from booking status changes, edits, or backfills.
 - Preserved production booking safeguards for calendar conflicts, back-to-back stays, status refresh, incomplete dates, and Cancun timezone handling.
 
+## Mobile Service Jobs — production active
+
+Release #127 links existing Service Providers to Employees and adds assignment-scoped Service Jobs to Mi agenda alongside city-scoped cleaning work. Completion records the authenticated actor and UTC timestamp, displayed in America/Cancun, with separate worker notes and Admin-only reopening. All four migrations were applied. Production links were verified as Rosario provider 3 → employee 8 and Jovita provider 4 → employee 4. Employee 8 has the unit-51 cleaning exclusion, while explicit Service Job assignments remain accessible. No local jobs or financial records were copied. Handyman access and employee/provider shared-field inheritance remain future work. See [the release contract and rollback notes](docs/operations/mobile-service-job-agenda.md).
+
+## Dashboard domain transition
+
+Service-alert read/dismiss state and confirmed legacy browser recovery shipped
+in PR #122. `feature/conflictAlertResolution` extends the existing per-user table
+to booking-conflict snapshots and confirmed browser recovery, deployed in PR #124 on 2026-11-30 (America/Cancun), with no schema changes. The notification dropdown remains
+future work. See [the contract and rollout checks](docs/api/alert-user-state.md).
+
+On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
+
+## Airbnb received-rating import — production active
+
+PRs #119 and #120 deployed the ratings entity, import endpoint, preview and duplicate handling, optional Unit matching, and restricted Power Automate authentication on 2026-11-29 (America/Cancun). Both migrations are applied in production. The API hostname is active with valid TLS. The restricted production account passed login, preview, and access-denial checks. One real review was created and its identical retry returned the same ID without saving again. The owner confirmed the sole review-import flow is On and targets production with dryRun false. General application smoke tests passed. See [the import contract](docs/api/airbnb-review-ratings-import.md) and [activation record and rollback](docs/operations/review-ratings-release-plan.md).
+
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `b1d4603` — `Support cancelled HK reconciliation cleanings and waive related charges (#110)` (deployed 2026-11-23, America/Cancun. Rollback point `2311d9c`. No migrations. Mobile S3/CloudFront publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `b1d4603` — `Support cancelled HK reconciliation cleanings and waive related charges (#110)` (release target. Subsequent release-record commits are documentation only.)
-- **Mobile frontend:** served through S3/CloudFront at `app.myhausin.com`; Admin and the controlled Cleaner pilot are deployed, with Mobile V2 as the only active mobile application.
+- **Production server checkout last verified:** `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)` (deployed 2026-12-03, America/Cancun. Rollback point `5b84dca`. No migrations. Mobile publishing and a new database backup were excluded per owner instruction. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)` (release target. Subsequent release-record commits are documentation only.)
+- **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 242 executed, 242 available, 0 new, 0 executed unavailable. Latest `Version20261113000100` (verified after #110).
-- **Smoke tests:** owner confirmed release #110 smoke tests passed after deployment.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-11-23-02-30.sql` (3,586,319 bytes) was listed before #110. Backup timestamp November 23 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** `2311d9c` — `Prevent invalid booking date ranges in forms and API (#108)`.
+- **Doctrine migrations:** 249 executed, 249 available, 0 new, 0 executed unavailable. Latest `Version20261202000300` (verified after #129).
+- **Smoke tests:** owner confirmed release #129 smoke tests passed after deployment. Requested checks covered ChatGPT in new/edit Software descriptions, A–Z ordering with Otro last, and preservation of existing/custom values.
+- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-12-02-23-20.sql` (3,633,076 bytes) was uploaded and listed before #127. No new backup was requested for #129, per owner instruction. December 2 at 23:20 America/Mexico_City server time, December 3 at 00:20 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `5b84dca` — `Add employee-linked Service Jobs to mobile agenda (#127)`. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #110 keeps cancelled and reopened cleanings visible in HK reconciliation, adds explicit cancellation/reopening controls, and waives related report charges. Cancellation removes linked HK transactions transactionally while retaining cleaning details. Booking synchronization preserves manual cancellation. Report-time fee adjustments apply to existing cancelled/reopened work. Backend checks passed with 81 tests passing, 2 skipped, and 315 assertions. Frontend checks had 108 passing tests and one Service Jobs timeout. All 3 Service Jobs tests passed alone with unchanged timeouts. The production build compiled with warnings. No migrations or dependency changes were introduced.
+Release #129 adds ChatGPT to the Software description choices in new/edit O2 transaction forms, with A–Z sorting and Otro last. Existing/custom descriptions and required monthly expense alerts retain their behavior. Backend checks passed with 155 tests passing, 8 skipped, and 1,016 assertions. All 183 frontend tests passed across 37 suites. The production build compiled with warnings. No migrations or dependency changes were introduced.
 
-Mobile V2 in production supports administrators and the controlled Cleaner pilot. Verified Cleaner profiles receive only the cleanings page, are limited server-side to their assigned city (or both cities for `General`), and retain self-only completion authority. Manager access is not enabled.
+Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
 Mobile V2 remains a clean restart. Installed-app and old `/m/*` entry points enter Mobile V2, while pre-V2 Client, task, cash, unit-detail, and inventory workflows remain unsupported until they are rebuilt.
 

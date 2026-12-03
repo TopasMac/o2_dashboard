@@ -14,10 +14,16 @@ import {
   Stack,
   TextField,
   Tooltip,
+  Typography,
 } from '@mui/material';
+import { alpha, darken, useTheme } from '@mui/material/styles';
+import TableToolbar from '../components/layout/TableToolbar';
+
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
 import api from '../api';
+import { SERVICE_JOB_BILL_TO } from '../utils/serviceJobBilling';
+import { formatServiceJobCompletionCell, providerServesUnit } from '../utils/serviceJobPresentation';
 import HKTransactionNewFormRHF from '../components/forms/HKTransactionNewFormRHF';
 import PageScaffoldTable from '../components/layout/PageScaffoldTable';
 import TableLite from '../components/layout/TableLite';
@@ -37,7 +43,7 @@ function displayStatus(job) {
 }
 
 const STATUS_COLORS = { pending: '#D4A017', done: '#1E6F68', cancelled: '#C62828', allocated: '#1565C0' };
-const BILL_TO = { CLIENT: 'Client', OWNERS2: 'Owners2' };
+const BILL_TO = SERVICE_JOB_BILL_TO;
 const CLEANING_TYPES = ['Initial', 'Mid-stay', 'Redo', 'Refresh', 'Other', 'Sofa cleaning', 'Deep cleaning'];
 const EMPTY_FORM = {
   scheduledDate: '',
@@ -51,9 +57,33 @@ const EMPTY_FORM = {
 };
 
 export default function ServiceJobs() {
+  const theme = useTheme();
+  const tokens = theme.hausin;
+  const controlSx = {
+    '& .MuiOutlinedInput-root': {
+      height: tokens.controls.height,
+      borderRadius: `${tokens.controls.borderRadius}px`,
+      backgroundColor: theme.palette.common.white,
+      fontSize: tokens.controls.fontSize,
+      '& .MuiOutlinedInput-notchedOutline': { borderColor: tokens.colors.border },
+      '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: tokens.colors.primaryTeal },
+      '&.Mui-focused': { boxShadow: `0 0 0 2px ${alpha(tokens.colors.primaryTeal, 0.18)}` },
+      '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: tokens.colors.primaryTeal, borderWidth: 1 },
+    },
+  };
+  const filterFieldSx = { display: 'flex', flexDirection: 'column', gap: 0.5, flex: '0 0 auto' };
+  const filterLabelSx = {
+    color: tokens.colors.textSecondary, fontSize: '0.75rem', fontWeight: 600, lineHeight: 1.25, pl: '1px',
+  };
+  const buttonSx = {
+    height: tokens.controls.height, borderRadius: `${tokens.controls.borderRadius}px`,
+    px: 2, fontSize: tokens.controls.fontSize, fontWeight: tokens.controls.fontWeight,
+    '&.Mui-focusVisible': { outline: `2px solid ${tokens.colors.primaryTeal}`, outlineOffset: 2 },
+  };
   const [defaultMonth] = useState(() => monthFormatter.format(new Date()));
   const [monthFilter, setMonth] = useState(null);
   const [status, setStatus] = useState('');
+  const [unitFilter, setUnitFilter] = useState(null);
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -118,9 +148,7 @@ export default function ServiceJobs() {
     if (!job?.id) throw new Error('Unexpected save response.');
     setData((previous) => ({
       ...previous,
-      jobs: [...previous.jobs.filter((row) => row.id !== job.id), job].sort((a, b) =>
-        a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id
-      ),
+      jobs: [...previous.jobs.filter((row) => row.id !== job.id), job],
     }));
   }
 
@@ -227,7 +255,6 @@ export default function ServiceJobs() {
     {
       accessor: 'unit', header: 'Unit', width: 170,
       render: (unit) => unit.name,
-      filter: { type: 'autocomplete', inline: true, placeholder: 'Unit', valueAccessor: (row) => row.unit.name },
     },
     {
       accessor: 'category', header: 'Description', width: 250,
@@ -236,16 +263,26 @@ export default function ServiceJobs() {
         primary: job.description,
         meta: `${category.name} * ${BILL_TO[job.bill_to]}`,
       }),
-      filter: { type: 'select', inline: true, placeholder: 'Description', valueAccessor: (row) => row.category.name },
     },
-    { accessor: 'notes', header: 'Notes', width: 240 },
+    {
+      accessor: 'notes', header: 'Notes', width: 240,
+      render: (notes, job) => (
+        <TableLiteTwoLineCell
+          className="o2-cell-two-line--hausin"
+          main={notes?.trim() || '-'}
+          sub={job.status === 'done' ? (job.workerNotes?.trim() || <em>sin notas</em>) : '-'}
+        />
+      ),
+    },
     {
       accessor: 'provider', header: 'Provider', width: 210,
-      render: (provider) => provider?.name ?? 'Unassigned',
-      filter: {
-        type: 'autocomplete', inline: true, placeholder: 'Provider',
-        valueAccessor: (row) => row.provider?.name ?? 'Unassigned',
-      },
+      render: (provider, job) => (
+        <TableLiteTwoLineCell
+          className="o2-cell-two-line--hausin"
+          main={provider?.name ?? 'Unassigned'}
+          sub={formatServiceJobCompletionCell(job)}
+        />
+      ),
     },
     {
       accessor: 'status', header: 'Status', width: 140,
@@ -311,20 +348,33 @@ export default function ServiceJobs() {
   ];
 
   const visibleJobs = (data?.jobs ?? []).filter((job) =>
-    (!month || job.scheduledDate.startsWith(month)) && (!status || displayStatus(job) === status)
+    (!month || job.scheduledDate.startsWith(month)) &&
+    (!unitFilter || job.unit.id === unitFilter.id) &&
+    (!status || displayStatus(job) === status)
+  ).sort((a, b) =>
+    b.scheduledDate.localeCompare(a.scheduledDate) || b.id - a.id
   );
+  const filterUnits = Array.from(new Map((data?.jobs ?? []).map((job) => [job.unit.id, job.unit])).values())
+    .sort((a, b) => a.name.localeCompare(b.name));
   const selectedJob = data?.jobs.find((job) => job.id === form?.id);
   const activeUnits = data?.units ?? [];
   const existingUnit = selectedJob?.unit;
   const units = existingUnit && !activeUnits.some(({ id }) => id === existingUnit.id)
     ? [...activeUnits, { ...existingUnit, inactive: true }]
     : activeUnits;
+  const selectedUnit = units.find(({ id }) => id === form?.unitId);
   const activeProviders = data?.providers ?? [];
   const existingProvider = selectedJob?.provider;
-  const providers = existingProvider && !activeProviders.some(({ id }) => id === existingProvider.id)
-    ? [...activeProviders, { ...existingProvider, inactive: true }]
-    : activeProviders;
-  const categories = data?.categories ?? [];
+  const compatibleProviders = selectedUnit ? activeProviders.filter((provider) => providerServesUnit(provider, selectedUnit)) : [];
+  const currentProvider = form?.providerId && (activeProviders.find(({ id }) => id === form.providerId) || existingProvider);
+  // Preserve existing assignments for review/editing, without offering them as new selections.
+  const providers = selectedUnit && currentProvider && !compatibleProviders.some(({ id }) => id === currentProvider.id)
+    ? [...compatibleProviders, { ...currentProvider, unavailable: true }]
+    : compatibleProviders;
+  const categories = [...(data?.categories ?? [])].sort((a, b) => {
+    const othersLast = Number(a.id === 15) - Number(b.id === 15);
+    return othersLast || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+  });
   const field = (name) => ({
     value: form[name],
     onChange: (event) => {
@@ -338,41 +388,83 @@ export default function ServiceJobs() {
       title="Service Jobs"
       sectionKey="housekeepers"
       currentPath={PATH}
-      stickyHeader={
-        <Stack direction="row" spacing={2} alignItems="center">
-          <YearMonthPicker value={month} onChange={setMonth} sx={{ width: 240 }} />
-          <TextField
-            label="Status" select size="small" value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            sx={{ width: 150 }}
-            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-          >
-            <MenuItem value="">All</MenuItem>
-            {Object.entries(FILTER_STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-          </TextField>
-          <Button variant="contained" disabled={!data} onClick={() => open()}>
-            + Add Service
-          </Button>
-          {loadError && (
-            <Button onClick={() => {
-              setLoadError('');
-              setLoadAttempt((attempt) => attempt + 1);
-            }}>Retry</Button>
+      tableToolbar
+      stickyHeader={(
+        <TableToolbar
+          title="Service Jobs"
+          layout="stacked"
+          actions={(
+            <>
+              <Button variant="contained" disabled={!data} onClick={() => open()}
+                sx={{ ...buttonSx, backgroundColor: tokens.colors.primaryTeal,
+                  '&:hover': { backgroundColor: darken(tokens.colors.primaryTeal, 0.12) } }}>
+                + Add Service
+              </Button>
+              {loadError && (
+                <Button onClick={() => {
+                  setLoadError('');
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}>Retry</Button>
+              )}
+            </>
           )}
-        </Stack>
-      }
+          filters={(
+            <>
+              <Box sx={filterFieldSx}>
+                <Typography component="span" sx={filterLabelSx}>Month</Typography>
+                <YearMonthPicker label="" inputAriaLabel="Month" value={month} onChange={setMonth}
+                  sx={{ ...controlSx, width: 260 }} />
+              </Box>
+              <Box sx={filterFieldSx}>
+                <Typography component="span" sx={filterLabelSx}>Unit</Typography>
+                <Autocomplete
+                  size="small"
+                  options={filterUnits}
+                  value={unitFilter}
+                  onChange={(_, value) => setUnitFilter(value)}
+                  getOptionLabel={(unit) => unit.name}
+                  isOptionEqualToValue={(option, value) => option.id === value.id}
+                  sx={{ ...controlSx, width: 220, flexShrink: 0 }}
+                  renderInput={(params) => <TextField {...params} placeholder="All units"
+                    inputProps={{ ...params.inputProps, 'aria-label': 'Unit' }} />}
+                />
+              </Box>
+              <Box sx={filterFieldSx}>
+                <Typography component="span" sx={filterLabelSx}>Status</Typography>
+                <TextField
+                  select size="small" value={status}
+                  onChange={(event) => setStatus(event.target.value)}
+                  sx={{ ...controlSx, width: 150, flexShrink: 0 }}
+                  slotProps={{ select: { displayEmpty: true, inputProps: { 'aria-label': 'Status' } } }}
+                >
+                  <MenuItem value="">All</MenuItem>
+                  {Object.entries(FILTER_STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                </TextField>
+              </Box>
+              <Button variant="outlined" disabled={!month && !unitFilter && !status}
+                sx={{ ...buttonSx, color: tokens.colors.primaryTeal, borderColor: tokens.colors.primaryTeal, flexShrink: 0, alignSelf: 'flex-end' }}
+                onClick={() => { setMonth(''); setUnitFilter(null); setStatus(''); }}>
+                Clear Filters
+              </Button>
+            </>
+          )}
+        />
+      )}
     >
       {attachmentWarning && (
         <Alert severity="warning" onClose={() => setAttachmentWarning('')}>{attachmentWarning}</Alert>
       )}
       {statusError && <Alert severity="error" onClose={() => setStatusError('')}>{statusError}</Alert>}
       {data && linkedJobId && !linkedJob && <Alert severity="info">The linked service job could not be found.</Alert>}
-      <Box sx={{ flex: 1, minHeight: 0, mt: 2 }}>
+      <Box sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
         <TableLite
           columns={columns}
           rows={visibleJobs}
           height="100%"
-          enableFilters
+          showHeaderFilters={false}
+          visualVariant="hausin"
+          clientPagination
+          paginationResetKey={`${month}|${unitFilter?.id ?? ''}|${status}`}
           loading={!data && !loadError}
           error={loadError}
           defaultStringTransform={null}
@@ -487,7 +579,10 @@ export default function ServiceJobs() {
                     getOptionLabel={(unit) => unit.name}
                     getOptionDisabled={(unit) => Boolean(unit.inactive)}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_, unit) => setForm((previous) => ({ ...previous, unitId: unit?.id ?? '' }))}
+                    onChange={(_, unit) => setForm((previous) => {
+                      const provider = activeProviders.find(({ id }) => id === previous.providerId);
+                      return { ...previous, unitId: unit?.id ?? '', providerId: unit && provider && providerServesUnit(provider, unit) ? previous.providerId : '' };
+                    })}
                     renderInput={(params) => <TextField {...params} label="Unit" required />}
                   />
                   <TextField label="Bill To" select required {...field('bill_to')}>
@@ -508,9 +603,10 @@ export default function ServiceJobs() {
                   </TextField>
                   <Autocomplete
                     options={providers}
+                    disabled={!selectedUnit}
                     value={providers.find(({ id }) => id === form.providerId) ?? null}
-                    getOptionLabel={(provider) => provider.inactive ? provider.name + ' (inactive)' : provider.name}
-                    getOptionDisabled={(provider) => Boolean(provider.inactive)}
+                    getOptionLabel={(provider) => provider.unavailable ? provider.name + ' (unavailable)' : provider.name}
+                    getOptionDisabled={(provider) => Boolean(provider.unavailable)}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     onChange={(_, provider) => setForm((previous) => ({ ...previous, providerId: provider?.id ?? '' }))}
                     renderInput={(params) => <TextField {...params} label="Assigned Provider" />}

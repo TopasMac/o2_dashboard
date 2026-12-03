@@ -52,11 +52,16 @@ final class ServiceJobsTest extends KernelTestCase
             self::assertArrayNotHasKey('SERVICE_JOB_INACTIVE', $units);
             self::assertArrayHasKey('Mantenimiento', $categories);
             self::assertSame(8, (int) ($categories['Limpieza_extra'] ?? 0));
-            self::assertSame([], array_diff(array_keys($categories), ['Mantenimiento', 'Limpieza_extra', 'Blancos_extra', 'Servicios Externos']));
+            self::assertSame(15, (int) ($categories['Otros'] ?? 0));
+            self::assertSame([], array_diff(array_keys($categories), ['Mantenimiento', 'Limpieza_extra', 'Blancos_extra', 'Otros', 'Servicios Externos']));
 
             $directory = $this->json('GET', '/api/service-providers', $admin, 200);
             self::assertNotEmpty($directory['providers']);
-            $providerId = $directory['providers'][0]['id'];
+            $unitDetails = array_column($options['units'], null, 'id');
+            $unitArea = ($unitDetails[$units['IT_001']]['city'] ?? '') === 'Tulum' ? 'Tulum' : 'Playa';
+            $eligibleProviders = array_values(array_filter($directory['providers'], static fn ($provider) => in_array($provider['area'], [$unitArea, 'Both'], true)));
+            self::assertNotEmpty($eligibleProviders, 'Requires a provider covering the fixture unit city.');
+            $providerId = $eligibleProviders[0]['id'];
 
             $payload = [
                 'unitId' => $units['IT_001'],
@@ -111,7 +116,7 @@ final class ServiceJobsTest extends KernelTestCase
                 ['categoryId' => (int) $uncurated],
                 ['status' => 'invalid'],
                 ['bill_to' => null],
-                ['bill_to' => 'GUEST'],
+                ['bill_to' => 'INVALID'],
                 ['description' => '   '],
             ] as $invalid) {
                 $response = $this->request('PATCH', $path, $admin, $invalid);
