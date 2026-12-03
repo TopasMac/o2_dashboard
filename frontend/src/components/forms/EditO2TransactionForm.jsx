@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import FormLayoutInline from '../layouts/FormLayoutInline';
 import '../layouts/FormLayoutInline.css';
 import SoftwareDescriptionFields from './SoftwareDescriptionFields';
-import { getActiveSoftwareServices, softwareServices, SOFTWARE_CATEGORY_ID } from '../../utils/recurringSoftware';
+import { getSoftwareDescriptionOptions, softwareDescriptionServices, SOFTWARE_CATEGORY_ID } from '../../utils/recurringSoftware';
 import api from '../../api';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -207,11 +207,12 @@ export default function EditO2TransactionForm({ id, onSaved, onCancel }) {
   );
 
   const isSoftware = Number(formData.category) === SOFTWARE_CATEGORY_ID;
-  const softwareOptions = getActiveSoftwareServices(formData.date.slice(0, 7));
-  const isStandardSoftware = softwareServices.some(({ name }) => name === formData.description);
+  const softwareOptions = getSoftwareDescriptionOptions(formData.date.slice(0, 7));
+  const isStandardSoftware = softwareDescriptionServices.some(({ name }) => name === formData.description);
   const keepsSavedSoftwareDescription = formData.description === savedSoftwareDescription;
   if (keepsSavedSoftwareDescription && isStandardSoftware && !softwareOptions.includes(formData.description)) {
     softwareOptions.push(formData.description);
+    softwareOptions.sort((a, b) => a.localeCompare(b));
   }
   const showSoftwareCustom = softwareCustom || (!!formData.description && !isStandardSoftware);
   const softwareSelection = showSoftwareCustom

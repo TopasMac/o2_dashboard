@@ -3,7 +3,7 @@ import FormLayoutInline from '../layouts/FormLayoutInline';
 import '../layouts/FormLayoutInline.css';
 import SoftwareDescriptionFields from './SoftwareDescriptionFields';
 import api from '../../api';
-import { getActiveSoftwareServices, softwareServices, SOFTWARE_CATEGORY_ID } from '../../utils/recurringSoftware';
+import { getSoftwareDescriptionOptions, softwareDescriptionServices, SOFTWARE_CATEGORY_ID } from '../../utils/recurringSoftware';
 import { useNavigate } from 'react-router-dom';
 
 export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated, onCancel, hideFileUpload = false, expenseOnly = false }) {
@@ -172,8 +172,8 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
 
   const isSoftware = Number(selectedCategory?.id) === SOFTWARE_CATEGORY_ID;
   const softwareMonth = formData.date.slice(0, 7);
-  const softwareOptions = getActiveSoftwareServices(softwareMonth);
-  const isStandardSoftware = softwareServices.some(({ name }) => name === formData.description);
+  const softwareOptions = getSoftwareDescriptionOptions(softwareMonth);
+  const isStandardSoftware = softwareDescriptionServices.some(({ name }) => name === formData.description);
   const showSoftwareCustom = softwareCustom || (!!formData.description && !isStandardSoftware);
   const softwareSelection = showSoftwareCustom
     ? 'Otro'

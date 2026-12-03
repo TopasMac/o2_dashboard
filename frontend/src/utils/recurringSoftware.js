@@ -17,6 +17,14 @@ export function getActiveSoftwareServices(month) {
     .map(({ name }) => name);
 }
 
+// Form choices can include software that is not a required recurring expense.
+export const softwareDescriptionServices = [...softwareServices, { name: 'ChatGPT' }];
+
+export function getSoftwareDescriptionOptions(month) {
+  return [...getActiveSoftwareServices(month), 'ChatGPT']
+    .sort((a, b) => a.localeCompare(b));
+}
+
 export function summarizeSoftwareExpenses(month, items) {
   const counts = new Map();
   for (const { description } of items) {
