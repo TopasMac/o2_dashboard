@@ -53,6 +53,12 @@ class HKCleaningReadService
         $types  = [];
 
         $where = [];
+        $excluded = array_values(array_filter($opts['excludedUnitIds'] ?? [], static fn ($id) => is_int($id) && $id > 0));
+        if ($excluded) {
+            $where[] = '(hc.unit_id IS NULL OR hc.unit_id NOT IN (:excludedUnits))';
+            $params['excludedUnits'] = $excluded;
+            $types['excludedUnits'] = \Doctrine\DBAL\ArrayParameterType::INTEGER;
+        }
         if ($start !== null && $end !== null) {
             $where[] = 'hc.checkout_date BETWEEN :d1 AND :d2';
             $params['d1'] = $start; $types['d1'] = ParameterType::STRING;

@@ -3,6 +3,8 @@
 namespace App\Controller\Api;
 
 use App\Service\HKCleaningReadService;
+use App\Service\CleaningCityScopeService;
+use App\Entity\Employee;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -11,7 +13,7 @@ use Symfony\Component\Routing\Annotation\Route;
 
 class HKCleaningsReadController extends AbstractController
 {
-    public function __construct(private HKCleaningReadService $read)
+    public function __construct(private HKCleaningReadService $read, private CleaningCityScopeService $scope)
     {
     }
 
@@ -30,6 +32,10 @@ class HKCleaningsReadController extends AbstractController
             'sort'     => $req->query->get('sort', 'checkout_date'),
             'dir'      => $req->query->get('dir', 'asc'),
         ];
+
+        $user = $this->getUser();
+        $employee = $user && method_exists($user, 'getEmployee') ? $user->getEmployee() : null;
+        $opts['excludedUnitIds'] = $this->scope->excludedUnitIds($employee instanceof Employee ? $employee : null, $this->isGranted('ROLE_ADMIN'));
 
         try {
             $result = $this->read->list($opts);

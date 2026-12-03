@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { Box, Stack, TextField, MenuItem, Button, Typography, Paper } from '@mui/material';
 import api from '../api';
@@ -16,6 +17,10 @@ const statusOptions = ['Active', 'OnLeave', 'Terminated'];
 const cityOptions = ['General', 'Playa del Carmen', 'Tulum', 'Puerto Morelos'];
 
 export default function Employees() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const rawFocusId = new URLSearchParams(location.search).get('focusId');
+  const focusId = /^[1-9]\d*$/.test(rawFocusId || '') ? rawFocusId : null;
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -183,22 +188,41 @@ export default function Employees() {
       if (status) params.status = status;
 
       // Use explicit /api path since baseURL is just origin
-      const { data } = await api.get('/api/employees', { params });
-      setRows(data?.member || []);
-      setTotal(data?.total || 0);
+      if (focusId) {
+        const { data } = await api.get(`/api/employees/${focusId}`);
+        setRows([data]);
+        setTotal(1);
+      } else {
+        const { data } = await api.get('/api/employees', { params });
+        setRows(data?.member || []);
+        setTotal(data?.total || 0);
+      }
     } catch (err) {
+      if (focusId) setRows([]);
       console.error('Failed to load employees', err);
       setError(err?.response?.data?.message || err.message || 'Failed to load');
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q, division, area, city, status]);
+  }, [page, pageSize, q, division, area, city, status, focusId]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
+  useEffect(() => {
+    if (!loading && focusId && rows.some((row) => String(row.id) === focusId)) {
+      window.dispatchEvent(new CustomEvent('datatable:highlight', { detail: { id: focusId } }));
+    }
+  }, [loading, focusId, rows]);
+
   const handleClearFilters = () => {
+    if (rawFocusId !== null) {
+      const params = new URLSearchParams(location.search);
+      params.delete('focusId');
+      navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+    }
+    setQ('');
     setDivision('');
     setArea('');
     setCity('');

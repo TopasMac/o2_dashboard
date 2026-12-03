@@ -7,7 +7,7 @@ import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
-import CleaningServicesRoundedIcon from '@mui/icons-material/CleaningServicesRounded';
+import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { getAccessibleMobileFeatures } from './mobileFeatures';
@@ -16,10 +16,10 @@ const NAV_ICONS = {
   units: HomeRoundedIcon,
   calendar: CalendarMonthRoundedIcon,
   dashboard: null,
-  cleanings: CleaningServicesRoundedIcon,
+  cleanings: EventNoteRoundedIcon,
 };
 
-// Left to right: Unidades, Calendario, Inicio (HausIn logo), Limpiezas.
+// Left to right: Unidades, Calendario, Inicio (HausIn logo), Mi agenda.
 const NAV_ORDER = ['units', 'calendar', 'dashboard', 'cleanings'];
 
 function HausInLogo() {

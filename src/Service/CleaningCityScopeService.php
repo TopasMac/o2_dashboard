@@ -29,7 +29,14 @@ final class CleaningCityScopeService
         };
     }
 
-    public function assertCleaningAccess(?Employee $employee, bool $isAdmin, string $cleaningCity): void
+    /** @return list<int> */
+    public function excludedUnitIds(?Employee $employee, bool $isAdmin): array
+    {
+        if ($isAdmin || !$employee || $this->normalize($employee->getArea()) !== 'CLEANER') return [];
+        return array_values(array_filter(array_map(static fn ($unit) => $unit->getId(), $employee->getCleaningExcludedUnits()->toArray()), static fn ($id) => is_int($id) && $id > 0));
+    }
+
+    public function assertCleaningAccess(?Employee $employee, bool $isAdmin, string $cleaningCity, ?int $unitId = null): void
     {
         if ($isAdmin || !$employee instanceof Employee) {
             return;
@@ -37,6 +44,10 @@ final class CleaningCityScopeService
 
         if ($this->normalize($employee->getArea()) !== 'CLEANER') {
             return;
+        }
+
+        if ($unitId !== null && in_array($unitId, $this->excludedUnitIds($employee, $isAdmin), true)) {
+            throw new AccessDeniedHttpException('Cleaning access to this unit is excluded for your employee account.');
         }
 
         $employeeCity = $this->cityGroup($employee->getCity());

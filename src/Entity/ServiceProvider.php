@@ -67,6 +67,22 @@ class ServiceProvider
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
+    #[ORM\OneToOne(targetEntity: Employee::class)]
+    #[ORM\JoinColumn(name: 'employee_id', referencedColumnName: 'id', unique: true, nullable: true, onDelete: 'RESTRICT')]
+    private ?Employee $employee = null;
+
+    public function getEmployee(): ?Employee
+    {
+        return $this->employee;
+    }
+
+    public function setEmployee(?Employee $employee): self
+    {
+        $this->employee = $employee;
+
+        return $this;
+    }
+
     public function __construct()
     {
         // Keep providerId generation outside the entity for now (service / controller).
@@ -157,6 +173,16 @@ class ServiceProvider
         $this->occupation = $occupation;
 
         return $this;
+    }
+
+    public function servesCity(?string $city): bool
+    {
+        if ($this->area === self::AREA_BOTH) return true;
+        return match (strtolower(trim((string) $city))) {
+            'playa', 'playa del carmen' => $this->area === self::AREA_PLAYA,
+            'tulum' => $this->area === self::AREA_TULUM,
+            default => false,
+        };
     }
 
     public function getArea(): string
