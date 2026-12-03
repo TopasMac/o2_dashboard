@@ -97,6 +97,21 @@ final class CleaningCityScopeServiceTest extends TestCase
         self::assertTrue(true);
     }
 
+    public function testEmployeeSpecificCleaningUnitExclusionDoesNotAffectOthersOrAdmins(): void
+    {
+        $unit = new \App\Entity\Unit();
+        (new \ReflectionProperty(\App\Entity\Unit::class, 'id'))->setValue($unit, 51);
+        $rosario = $this->employee('Cleaner', 'Playa del Carmen');
+        $rosario->excludeCleaningUnit($unit);
+        self::assertSame([51], $this->scope->excludedUnitIds($rosario, false));
+        self::assertSame([], $this->scope->excludedUnitIds($rosario, true));
+        self::assertSame([], $this->scope->excludedUnitIds($this->employee('Cleaner', 'Playa del Carmen'), false));
+        $this->scope->assertCleaningAccess($rosario, true, 'Playa del Carmen', 51);
+        $this->scope->assertCleaningAccess($rosario, false, 'Playa del Carmen', 50);
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->scope->assertCleaningAccess($rosario, false, 'Playa del Carmen', 51);
+    }
+
     private function employee(string $area, string $city): Employee
     {
         return (new Employee())

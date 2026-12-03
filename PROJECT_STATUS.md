@@ -62,6 +62,18 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 - Prevented automatic cleaning completion from booking status changes, edits, or backfills.
 - Preserved production booking safeguards for calendar conflicts, back-to-back stays, status refresh, incomplete dates, and Cancun timezone handling.
 
+## Local feature — tulumHK (not deployed)
+
+`feature/tulumHK` links existing Service Providers to Employees and extends mobile
+Mi agenda with assignment-scoped Service Jobs alongside city-scoped cleanings.
+Worker notes and explicit completion record the authenticated actor and a UTC
+instant displayed in Cancun. Admins alone can reopen jobs; completion creates no
+financial transactions. Four migrations (three additive schema changes and one guarded configuration
+migration) are applied to local `owners2_dev` only. Rosario has a local employee-specific cleaning exclusion for unit 51; explicit
+Service Job assignments to that unit remain permitted. The release includes the two provider links and Rosario’s exclusion, without
+copying local Service Jobs. Handyman access and employee/provider shared-field
+inheritance remain future work. See [the local contract and rollout notes](docs/operations/mobile-service-job-agenda.md).
+
 ## Dashboard domain transition
 
 Service-alert read/dismiss state and confirmed legacy browser recovery shipped

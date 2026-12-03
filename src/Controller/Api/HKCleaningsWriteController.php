@@ -106,6 +106,7 @@ class HKCleaningsWriteController extends AbstractController
             $this->currentEmployee(),
             $this->isGranted('ROLE_ADMIN'),
             $cleaning->getCity(),
+            $cleaning->getUnit()?->getId(),
         );
     }
 
@@ -189,6 +190,9 @@ class HKCleaningsWriteController extends AbstractController
         }
 
         $unitId = (int) $unitIdRaw;
+        if (in_array($unitId, $this->cleaningCityScope->excludedUnitIds($this->currentEmployee(), $this->isGranted('ROLE_ADMIN')), true)) {
+            throw new AccessDeniedHttpException('Cleaning access to this unit is excluded.');
+        }
         if ($unitId <= 0) {
             return $this->json(['ok' => false, 'error' => 'unit_id must be a positive integer'], Response::HTTP_BAD_REQUEST);
         }
@@ -631,6 +635,8 @@ SQL;
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
 
+        $this->assertCurrentUserCanAccessCleaning($hk);
+
         $dirty = false;
 
         // Update status to done if not already
@@ -733,6 +739,10 @@ public function markDoneBy(Request $request): JsonResponse
 
     // If no row and createIfMissing is true → create exactly one row with sane defaults and then proceed.
     if (!$hk && $createIf) {
+        $excludedUnitIds = $this->cleaningCityScope->excludedUnitIds($this->currentEmployee(), $this->isGranted('ROLE_ADMIN'));
+        if ($excludedUnitIds && (!$unitId || in_array((int) $unitId, $excludedUnitIds, true))) {
+            throw new AccessDeniedHttpException('An explicitly allowed unit is required to create a missing cleaning.');
+        }
         $payload = [[
             'unitId'          => $unitId ? (int)$unitId : null, // only to prefill; manager may infer city
             'city'            => null,
@@ -767,6 +777,8 @@ public function markDoneBy(Request $request): JsonResponse
     if (!$hk) {
         return $this->json(['ok' => false, 'error' => 'Cleaning entry not found'], Response::HTTP_NOT_FOUND);
     }
+
+    $this->assertCurrentUserCanAccessCleaning($hk);
 
     $dirty = false;
 
@@ -833,6 +845,8 @@ public function markDoneBy(Request $request): JsonResponse
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
+
+        $this->assertCurrentUserCanAccessCleaning($hk);
 
         $oldStatus = method_exists($hk, 'getStatus') ? strtolower((string)$hk->getStatus()) : null;
 
@@ -1180,6 +1194,8 @@ public function markDoneBy(Request $request): JsonResponse
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
+
+        $this->assertCurrentUserCanAccessCleaning($hk);
 
         $conn = $this->em->getConnection();
         try {

@@ -22,6 +22,8 @@ import TableToolbar from '../components/layout/TableToolbar';
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
 import api from '../api';
+import { SERVICE_JOB_BILL_TO } from '../utils/serviceJobBilling';
+import { formatServiceJobCompletionCell, providerServesUnit } from '../utils/serviceJobPresentation';
 import HKTransactionNewFormRHF from '../components/forms/HKTransactionNewFormRHF';
 import PageScaffoldTable from '../components/layout/PageScaffoldTable';
 import TableLite from '../components/layout/TableLite';
@@ -41,7 +43,7 @@ function displayStatus(job) {
 }
 
 const STATUS_COLORS = { pending: '#D4A017', done: '#1E6F68', cancelled: '#C62828', allocated: '#1565C0' };
-const BILL_TO = { CLIENT: 'Client', OWNERS2: 'Owners2' };
+const BILL_TO = SERVICE_JOB_BILL_TO;
 const EMPTY_FORM = {
   scheduledDate: '',
   unitId: '',
@@ -261,10 +263,25 @@ export default function ServiceJobs() {
         meta: `${category.name} * ${BILL_TO[job.bill_to]}`,
       }),
     },
-    { accessor: 'notes', header: 'Notes', width: 240 },
+    {
+      accessor: 'notes', header: 'Notes', width: 240,
+      render: (notes, job) => (
+        <TableLiteTwoLineCell
+          className="o2-cell-two-line--hausin"
+          main={notes?.trim() || '-'}
+          sub={job.status === 'done' ? (job.workerNotes?.trim() || <em>sin notas</em>) : '-'}
+        />
+      ),
+    },
     {
       accessor: 'provider', header: 'Provider', width: 210,
-      render: (provider) => provider?.name ?? 'Unassigned',
+      render: (provider, job) => (
+        <TableLiteTwoLineCell
+          className="o2-cell-two-line--hausin"
+          main={provider?.name ?? 'Unassigned'}
+          sub={formatServiceJobCompletionCell(job)}
+        />
+      ),
     },
     {
       accessor: 'status', header: 'Status', width: 140,
@@ -344,12 +361,19 @@ export default function ServiceJobs() {
   const units = existingUnit && !activeUnits.some(({ id }) => id === existingUnit.id)
     ? [...activeUnits, { ...existingUnit, inactive: true }]
     : activeUnits;
+  const selectedUnit = units.find(({ id }) => id === form?.unitId);
   const activeProviders = data?.providers ?? [];
   const existingProvider = selectedJob?.provider;
-  const providers = existingProvider && !activeProviders.some(({ id }) => id === existingProvider.id)
-    ? [...activeProviders, { ...existingProvider, inactive: true }]
-    : activeProviders;
-  const categories = data?.categories ?? [];
+  const compatibleProviders = selectedUnit ? activeProviders.filter((provider) => providerServesUnit(provider, selectedUnit)) : [];
+  const currentProvider = form?.providerId && (activeProviders.find(({ id }) => id === form.providerId) || existingProvider);
+  // Preserve existing assignments for review/editing, without offering them as new selections.
+  const providers = selectedUnit && currentProvider && !compatibleProviders.some(({ id }) => id === currentProvider.id)
+    ? [...compatibleProviders, { ...currentProvider, unavailable: true }]
+    : compatibleProviders;
+  const categories = [...(data?.categories ?? [])].sort((a, b) => {
+    const othersLast = Number(a.id === 15) - Number(b.id === 15);
+    return othersLast || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+  });
   const field = (name) => ({
     value: form[name],
     onChange: (event) => {
@@ -554,7 +578,10 @@ export default function ServiceJobs() {
                     getOptionLabel={(unit) => unit.name}
                     getOptionDisabled={(unit) => Boolean(unit.inactive)}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_, unit) => setForm((previous) => ({ ...previous, unitId: unit?.id ?? '' }))}
+                    onChange={(_, unit) => setForm((previous) => {
+                      const provider = activeProviders.find(({ id }) => id === previous.providerId);
+                      return { ...previous, unitId: unit?.id ?? '', providerId: unit && provider && providerServesUnit(provider, unit) ? previous.providerId : '' };
+                    })}
                     renderInput={(params) => <TextField {...params} label="Unit" required />}
                   />
                   <TextField label="Bill To" select required {...field('bill_to')}>
@@ -574,9 +601,10 @@ export default function ServiceJobs() {
                   </TextField>
                   <Autocomplete
                     options={providers}
+                    disabled={!selectedUnit}
                     value={providers.find(({ id }) => id === form.providerId) ?? null}
-                    getOptionLabel={(provider) => provider.inactive ? provider.name + ' (inactive)' : provider.name}
-                    getOptionDisabled={(provider) => Boolean(provider.inactive)}
+                    getOptionLabel={(provider) => provider.unavailable ? provider.name + ' (unavailable)' : provider.name}
+                    getOptionDisabled={(provider) => Boolean(provider.unavailable)}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     onChange={(_, provider) => setForm((previous) => ({ ...previous, providerId: provider?.id ?? '' }))}
                     renderInput={(params) => <TextField {...params} label="Assigned Provider" />}

@@ -188,3 +188,17 @@ test.each([
     }
   }
 });
+
+
+test('identifies linked employees with a separate HR link and leaves external providers unmarked', async () => {
+  api.get.mockResolvedValue(directory([
+    { ...provider, employee_id: 8 },
+    { ...provider, id: 9, name: 'External provider', employee_id: null },
+  ]));
+  render(<ServiceProviders />);
+  const link = await screen.findByRole('link', { name: `View employee record for ${provider.name}` });
+  expect(link).toHaveAttribute('href', '/employees?focusId=8');
+  expect(screen.getAllByRole('link', { name: /View employee record/ })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: `Edit ${provider.name}` })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /External provider/ })).not.toBeInTheDocument();
+});

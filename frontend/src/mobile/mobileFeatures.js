@@ -17,8 +17,8 @@ export const MOBILE_FEATURES = Object.freeze({
   }),
   cleanings: Object.freeze({
     id: 'cleanings',
-    label: 'Limpiezas',
-    description: 'Actividad diaria de entradas, salidas y limpiezas',
+    label: 'Mi agenda',
+    description: 'Entradas, salidas, limpiezas y servicios asignados',
     path: '/m/v2/cleanings',
     permission: 'mobile.cleanings.view',
     available: true,

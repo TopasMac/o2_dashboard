@@ -20,7 +20,9 @@ import {
   Snackbar,
   Stack,
   TextField,
+  Tooltip,
 } from '@mui/material';
+import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 
@@ -249,26 +251,42 @@ export default function ServiceProviders() {
       filter: { type: 'text', inline: true, placeholder: 'Provider' },
       cell: (row) => (
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'start', lineHeight: 1.25 }}>
-          <Box
-            component="button"
-            type="button"
-            aria-label={`Edit ${row.name}`}
-            onClick={() => openEdit(row)}
-            sx={{
-              maxWidth: '100%',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              font: 'inherit',
-              fontWeight: 600,
-              cursor: 'pointer',
-              color: 'var(--o2-teal, #0d9488)',
-              border: 0,
-              background: 'none',
-              p: 0,
-              '&:hover': { color: 'var(--o2-orange, #f97316)', textDecoration: 'underline' },
-            }}
-          >
-            {row.name}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, maxWidth: '100%' }}>
+            <Box
+              component="button"
+              type="button"
+              aria-label={`Edit ${row.name}`}
+              onClick={() => openEdit(row)}
+              sx={{
+                maxWidth: '100%',
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                font: 'inherit',
+                fontWeight: 600,
+                cursor: 'pointer',
+                color: 'var(--o2-teal, #0d9488)',
+                border: 0,
+                background: 'none',
+                p: 0,
+                '&:hover': { color: 'var(--o2-orange, #f97316)', textDecoration: 'underline' },
+              }}
+            >
+              {row.name}
+            </Box>
+            {row.employee_id && (
+              <Tooltip title="Employee — view HR record">
+                <IconButton
+                  component="a"
+                  href={`/employees?focusId=${encodeURIComponent(row.employee_id)}`}
+                  size="small"
+                  aria-label={`View employee record for ${row.name}`}
+                  sx={{ color: (theme) => theme.hausin?.colors?.primaryTeal || 'primary.main', flexShrink: 0 }}
+                >
+                  <BadgeOutlinedIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
           <Box component="span" sx={{ fontSize: 12, color: 'text.secondary' }}>
             {AREA_OPTIONS.find(({ value }) => value === row.area)?.label ?? row.area}

@@ -118,12 +118,13 @@ describe('Mobile V2 cleanings model', () => {
     expect(getCleaningTypeLabel('Re-do')).toBe('Rehacer');
   });
 
-  test('hides check-in-only units but keeps a same-day turnover entry', () => {
+  test.each(['Tulum', 'Playa del Carmen'])('shows check-in-only units and turnovers in %s', (city) => {
     const cards = buildDailyCleaningCards([
       {
         id: 10,
         unit_id: 10,
         unit_name: 'Arrival only',
+        city,
         check_in: '2026-09-16',
         event_check_in: true,
         guest: 'New guest',
@@ -148,7 +149,15 @@ describe('Mobile V2 cleanings model', () => {
       },
     ], '2026-09-16');
 
-    expect(cards).toHaveLength(1);
+    expect(cards).toHaveLength(2);
+    expect(cards[1]).toMatchObject({
+      unitName: 'Arrival only', city, cleaningId: null, cleaningDone: false,
+    });
+    expect(cards[1].checkIns).toHaveLength(1);
+    expect(cards[1].checkOuts).toHaveLength(0);
+    expect(summarizeCleaningCards(cards)).toEqual({
+      checkIns: 2, checkOuts: 1, cleanings: 1, completed: 0,
+    });
     expect(cards[0].unitName).toBe('Turnover');
     expect(cards[0].checkOuts).toHaveLength(1);
     expect(cards[0].checkIns).toHaveLength(1);

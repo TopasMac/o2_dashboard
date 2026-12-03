@@ -14,6 +14,9 @@ class ServiceJob
 {
     public const BILL_TO_CLIENT = 'CLIENT';
     public const BILL_TO_OWNERS2 = 'OWNERS2';
+    public const BILL_TO_GUEST = 'GUEST';
+    public const BILL_TO_HOUSEKEEPERS = 'HOUSEKEEPERS';
+    public const BILL_TO_CHOICES = [self::BILL_TO_CLIENT, self::BILL_TO_OWNERS2, self::BILL_TO_GUEST, self::BILL_TO_HOUSEKEEPERS];
 
     public const PENDING = 'pending';
     public const DONE = 'done';
@@ -49,6 +52,32 @@ class ServiceJob
 
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $notes = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'done_by_user_id', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
+    private ?User $doneBy = null;
+
+    #[ORM\Column(type: 'service_job_utc_datetime', nullable: true)]
+    private ?\DateTimeImmutable $doneAt = null;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $workerNotes = null;
+
+    public function getDoneBy(): ?User { return $this->doneBy; }
+    public function getDoneAt(): ?\DateTimeImmutable { return $this->doneAt; }
+    public function getWorkerNotes(): ?string { return $this->workerNotes; }
+    public function setWorkerNotes(?string $notes): void { $this->workerNotes = $notes; }
+
+    public function complete(User $actor, ?\DateTimeImmutable $now = null): void
+    {
+        if ($this->status === self::DONE) return;
+        if ($this->status === self::CANCELLED) {
+            throw new \DomainException('Cancelled jobs cannot be completed.');
+        }
+        $this->status = self::DONE;
+        $this->doneBy = $actor;
+        $this->doneAt = ($now ?? new \DateTimeImmutable())->setTimezone(new \DateTimeZone('UTC'));
+    }
 
     /** @var Collection<int, HKTransactions> */
     #[ORM\OneToMany(mappedBy: 'serviceJob', targetEntity: HKTransactions::class)]
@@ -93,6 +122,10 @@ class ServiceJob
             throw new \InvalidArgumentException('Choose a valid status.');
         }
 
+        if ($status !== self::DONE) {
+            $this->doneBy = null;
+            $this->doneAt = null;
+        }
         $this->status = $status;
     }
 
@@ -138,8 +171,8 @@ class ServiceJob
 
     public function setBillTo(string $billTo): void
     {
-        if (!in_array($billTo, [self::BILL_TO_CLIENT, self::BILL_TO_OWNERS2], true)) {
-            throw new \InvalidArgumentException('Choose Client or Owners2 for Bill To.');
+        if (!in_array($billTo, self::BILL_TO_CHOICES, true)) {
+            throw new \InvalidArgumentException('Choose Client, Owners2, Guest or Housekeepers for Bill To.');
         }
 
         $this->billTo = $billTo;

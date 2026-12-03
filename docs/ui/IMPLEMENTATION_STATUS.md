@@ -235,3 +235,51 @@ existing warnings; targeted ESLint had no errors and 6 existing hook warnings.
 The full frontend run passed 137/143 tests; rerunning its affected suites plus the
 shortcut passed 28/30, with 2 failures remaining in unchanged Service Jobs tests.
 No real S3 upload, production write, or live payment was performed.
+
+## Mobile check-in-only activity — local implementation
+
+`feature/tulumHK` removes the check-in-only filter from Mobile V2 Limpiezas for both Tulum and Playa del Carmen. Arrival-only cards use the existing arrival and unit-access presentation, without a cleaning-status chip or assignment footer. They contribute to arrival counts, not cleaning totals. Existing cleaning cards remain first, and server-enforced city permissions are unchanged. This is a focused visibility correction, not a new layout standard. Not deployed.
+
+## Service Provider employee indicator — local implementation
+
+Linked providers show a compact badge icon beside the provider name, using the HausIn primary teal token and an “Employee — view HR record” tooltip. The accessible link opens `/employees?focusId=<employee ID>`, loads that exact record, and highlights its existing table row. Clear Filters restores the normal employee list. Unlinked providers have no icon, and provider-name editing retains its behavior. No broader table migration or form redesign is included. Not deployed.
+
+Validation: 13 focused provider/employee frontend tests passed. Backend summary checks verify the nullable employee ID without exposing nested employee details.
+
+## Management navigation order — local implementation
+
+Both the sidebar submenu and top section menu use the shared Management order: Clients, Units, Condos, HR, Service Providers, Unit Media. Tasks is removed from these menus only; its route, data, and workflows remain. Existing role restrictions are preserved, including Admin-only Service Providers. This updates navigation only, not the global shell layout. Not deployed.
+
+## Mi agenda and Service Jobs — local implementation
+
+Approved in the feature chat: rename mobile Limpiezas to Mi agenda (retain its URL), keep the daily date strip and cleaning activity, and add a separate Servicios section with one card per job. Summary has Salidas, Entradas, Limpiezas completed/total, and Servicios completed/total; Service Jobs never inflate cleaning totals. The bottom navigation uses the agenda icon and label.
+
+Service cards use the existing category icon, unit/city, description and instructions, teal left border, key button, and status badge. The key reuses the unit-access drawer; the badge opens Actualizar servicio using the existing mobile drawer/footer. Worker notes are separate from Admin instructions. Selecting Marcar como completado then Guardar saves completion; Cancel discards changes. Completed jobs show actor and Cancun date/time, and are read-only for workers. Admins can reopen through the drawer and save. Job load failures leave cleaning activity usable and show a retry-via-refresh message.
+
+No new general form standard is introduced. No production deployment or mobile publishing has occurred.
+
+Validation: 19 focused mobile frontend tests passed; 25 focused backend tests and the isolated MySQL migration test passed. Production build compiled with warnings. The final unchanged desktop Service Jobs suite had 4 passing tests and one scheduling-test timeout. Physical iPhone service-card/drawer visual verification remains pending.
+
+Service Job completion control now matches the existing Limpiezas control: white background, muted teal outline and text, 8px corners, bold 13px label and check icon; selected state uses green with white text. Wording remains “Marcar como completado” for a service. Save behavior is unchanged.
+
+The Service Job drawer uses a fixed “Notas del servicio” label above the multiline box, associated through label/field IDs. It does not float into the outline on focus. This focused correction applies to this field only; other forms are unchanged.
+
+Service Jobs Notes cells use the shared two-line cell: assignment instructions above provider notes. Provider notes show “-” until the underlying job is Done (including Allocated display rows), then the saved text or italic “sin notas”. Provider cells show provider name above completion date/time and actor, formatted in America/Cancun as “03-12-2026, 14:20 (Jovita)”, or “(Admin)” for Admin completion. Missing historical timestamps show “-”; they are not fabricated. Unassigned jobs retain “Unassigned”. Job editing behavior is unchanged.
+
+## Service Job allocation billing — local implementation
+
+Service Job Bill To and allocation Charge to offer Client, Owners2, Guest and Housekeepers. New allocation lines default to the job's Bill To; an existing line opens with its saved target. Charge to remains editable. Cost Centre is derived from unit city and the chosen target: Owners2_Playa/Owners2_Tulum for Owners2, and existing HK_Playa/HK_Tulum for Housekeepers, Client and Guest. The disabled Cost Centre field updates immediately after a target change. Ordinary HK forms retain their existing HK_* behavior.
+
+Validation: 14 frontend tests passed across the billing form and desktop Service Jobs suite (all 5 desktop cases passed), plus 33 backend tests. A rolled-back local synthetic API check verified all targets/cities, zero amounts, edited allocation centres, preserved job defaults, and Client-only owner-report inclusion. Existing allocations are not rewritten. Not deployed.
+
+Service Job Bill To and Charge to options are ordered alphabetically: Client, Guest, Housekeepers, Owners2. Selected defaults and allocation behavior are unchanged.
+
+New Service Job categories now include Otros (transaction category 15). Category choices display A-Z: Limpieza Extra, Mantenimiento, Otros, Servicios Externos. The local API verified category 15 and synthetic creation/editing with it; all synthetic rows were rolled back. The focused frontend category-order/create test passed. No schema change or production action.
+
+Category-order adjustment: Otros (ID 15) is pinned last in the Service Job form; the remaining categories stay alphabetical: Limpieza Extra, Mantenimiento, Servicios Externos, Otros.
+
+Service Jobs provider notes and completion-time secondary lines now opt into the existing HausIn two-line-cell class, matching Description metadata at 12px (instead of the shared component's legacy 11px). Other consumers are unchanged.
+
+## Service Job provider selection by unit city — local implementation
+
+Assigned Provider stays disabled until a unit is selected. For Playa del Carmen, choices are active Playa/Both providers; for Tulum, active Tulum/Both providers. Unit changes retain a compatible provider and clear an incompatible selection; clearing the unit also clears/disables provider selection. Provider remains optional. Existing inactive or outside-city assignments can be displayed as unavailable during editing, preserving unrelated edits; they cannot be selected for a new assignment. The server independently enforces coverage for new/changed assignments. Unit options now carry city, and job provider summaries carry area. No schema/data migration.
