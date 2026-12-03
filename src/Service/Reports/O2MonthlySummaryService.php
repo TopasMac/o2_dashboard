@@ -24,6 +24,31 @@ class O2MonthlySummaryService
         $this->metrics = $metrics;
     }
 
+    /** Read-only review of retained or stale amounts; these can be legitimate cancellation fees. */
+    public function getCancelledBookingsWithAmounts(int $year, int $month): array
+    {
+        if ($month < 1 || $month > 12) throw new \InvalidArgumentException('Month must be 1..12');
+        $start = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+        return $this->db->fetchAllAssociative(<<<'SQL'
+            SELECT b.id, COALESCE(u.unit_name, b.unit_name) AS unit_name,
+                   b.confirmation_code, b.check_in, b.check_out,
+                   b.payout, b.cleaning_fee, b.tax_amount, b.net_payout,
+                   b.commission_value, b.commission_base, b.client_income, b.o2_total, b.room_fee
+            FROM all_bookings b
+            LEFT JOIN unit u ON u.id = b.unit_id
+            WHERE LOWER(TRIM(COALESCE(b.status, ''))) IN ('cancelled', 'canceled')
+              AND ((b.check_in < :end AND b.check_out > :start) OR EXISTS (
+                  SELECT 1 FROM booking_month_slice s WHERE s.booking_id = b.id AND s.year_month = :month
+              ))
+              AND (ABS(COALESCE(b.payout,0)) >= 0.005 OR ABS(COALESCE(b.cleaning_fee,0)) >= 0.005
+                OR ABS(COALESCE(b.tax_amount,0)) >= 0.005 OR ABS(COALESCE(b.net_payout,0)) >= 0.005
+                OR ABS(COALESCE(b.commission_value,0)) >= 0.005 OR ABS(COALESCE(b.commission_base,0)) >= 0.005
+                OR ABS(COALESCE(b.client_income,0)) >= 0.005 OR ABS(COALESCE(b.o2_total,0)) >= 0.005
+                OR ABS(COALESCE(b.room_fee,0)) >= 0.005)
+            ORDER BY b.check_in ASC, b.id ASC
+        SQL, ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d'), 'month' => $start->format('Y-m')]);
+    }
+
     /**
      * @return array{
      *   year:int,
@@ -275,6 +300,7 @@ class O2MonthlySummaryService
                 'end' => $end->format('Y-m-d'),
             ],
             'bookings' => $bookings,
+            'cancelledBookingsWithAmounts' => $this->getCancelledBookingsWithAmounts($year, $month),
             'slices' => $slices,
             'commissionByUnit' => $commissionByUnit,
             'commissionByCity' => $commissionByCity,

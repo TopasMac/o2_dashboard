@@ -1,3 +1,4 @@
+import { eligibleHKTransactionUnitNames } from './hkTransactionFilters';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 // import DataTable from '../components/layouts/DataTable';
@@ -234,13 +235,7 @@ const HKTransactions = () => {
 
   const unitFilterOptions = useMemo(() => {
     const base = Array.isArray(allTransactions) ? allTransactions : [];
-    const values = Array.from(
-      new Set(
-        base
-          .map((tx) => tx.unitName)
-          .filter((name) => !!name)
-      )
-    ).sort((a, b) => String(a).localeCompare(String(b)));
+    const values = eligibleHKTransactionUnitNames(base);
     return values.map((value) => ({
       value,
       label: formatUnitLabel(value),
@@ -251,9 +246,7 @@ const HKTransactions = () => {
   const unitOrCityFilterOptions = useMemo(() => {
     const base = Array.isArray(allTransactions) ? allTransactions : [];
 
-    const unitValues = Array.from(
-      new Set(base.map((tx) => tx.unitName).filter((v) => !!v))
-    ).sort((a, b) => String(a).localeCompare(String(b)));
+    const unitValues = eligibleHKTransactionUnitNames(base);
 
     const cityValues = Array.from(
       new Set(base.map((tx) => tx.cityLabel).filter((v) => !!v))

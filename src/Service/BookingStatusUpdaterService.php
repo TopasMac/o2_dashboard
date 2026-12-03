@@ -24,6 +24,10 @@ class BookingStatusUpdaterService
         $today = ReservationStatus::transitionDates($now)['today'];
 
         foreach ($bookings as $booking) {
+            if (HoldExpiryPolicy::expireIfDue($booking, $now)) {
+                $this->entityManager->persist($booking);
+                continue;
+            }
             // Respect explicit Cancelled/Canceled first
             $currentStatus = strtolower((string)$booking->getStatus());
             if (in_array($currentStatus, ['cancelled','canceled'], true)) {

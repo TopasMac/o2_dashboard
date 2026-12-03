@@ -44,6 +44,7 @@ export default function O2Results() {
     return opts;
   }, [ym]);
 
+  const [cancelledBookingsWithAmounts, setCancelledBookingsWithAmounts] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [slices, setSlices] = useState([]);
   const [commissionByUnit, setCommissionByUnit] = useState([]);
@@ -220,6 +221,7 @@ export default function O2Results() {
         if (cancelled) return;
 
         const payload = res?.data?.data ?? null;
+        setCancelledBookingsWithAmounts(Array.isArray(payload?.cancelledBookingsWithAmounts) ? payload.cancelledBookingsWithAmounts : []);
         setBookings(Array.isArray(payload?.bookings) ? payload.bookings : []);
         setSlices(Array.isArray(payload?.slices) ? payload.slices : []);
         setCommissionByUnit(Array.isArray(payload?.commissionByUnit) ? payload.commissionByUnit : []);
@@ -236,6 +238,7 @@ export default function O2Results() {
         console.error('Failed to load monthly results (owners2)', e);
         const msg = e?.response?.data?.message || e?.message || 'Failed to load';
         setError(msg);
+        setCancelledBookingsWithAmounts([]);
         setBookings([]);
         setSlices([]);
         setCommissionByUnit([]);
@@ -546,6 +549,7 @@ export default function O2Results() {
             fmt={fmt}
             fmtDate={fmtDate}
             slices={slices}
+            cancelledBookingsWithAmounts={loadedOwnersMonth === ym ? cancelledBookingsWithAmounts : []}
             commissionSummary={commissionSummary}
             expandedCities={expandedCities}
             toggleCity={toggleCity}
@@ -564,6 +568,7 @@ export default function O2Results() {
 
         {tab === 1 && (
           <HKResults
+            onReviewSaved={() => setReloadKey((value) => value + 1)}
             yearMonth={hkData?.yearMonth || ym}
             report={hkData}
             rows={Array.isArray(hkData?.data) ? hkData.data : []}

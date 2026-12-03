@@ -603,6 +603,7 @@ class BookingAggregatorService
      */
     public function recalculateAllBookingFields(AllBookings $booking): void
     {
+        if (HoldExpiryPolicy::expireIfDue($booking)) return;
         $unit = $this->entityManager->getRepository(Unit::class)->find($booking->getUnitId());
         if (!$unit) {
             throw new \Exception("Unit not found for unitId: " . $booking->getUnitId());

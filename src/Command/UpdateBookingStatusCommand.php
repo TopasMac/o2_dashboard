@@ -5,6 +5,9 @@ namespace App\Command;
 use Doctrine\ORM\EntityManagerInterface;
 use App\Entity\AllBookings;
 use App\Service\HKCleaningManager;
+use App\Service\HoldExpiryPolicy;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
 use App\Service\ReservationStatus;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -29,50 +32,83 @@ class UpdateBookingStatusCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $dates = ReservationStatus::transitionDates();
+        $now = new \DateTimeImmutable('now', new \DateTimeZone(ReservationStatus::TIMEZONE));
+        $dates = ReservationStatus::transitionDates($now);
         $connection = $this->entityManager->getConnection();
+
+        // Expiry takes precedence over date-derived status, including legacy Private Holds.
+        // Only hydrate expiry candidates so ordinary bulk-updated rows are not cached stale
+        // before the housekeeping pass below.
+        $expiredHoldIds = [];
+        $holdIds = $connection->fetchFirstColumn(
+            "SELECT id FROM all_bookings
+             WHERE confirmed_at IS NULL
+               AND (LOWER(TRIM(COALESCE(guest_type, ''))) = 'hold' OR LOWER(TRIM(COALESCE(status, ''))) = 'hold')
+               AND LOWER(TRIM(COALESCE(status, ''))) NOT IN ('cancelled', 'canceled')
+               AND (LOWER(TRIM(COALESCE(status, ''))) = 'expired' OR hold_expires_at <= :now)",
+            ['now' => $now],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        );
+        foreach ($holdIds as $holdId) {
+            $hold = $this->entityManager->getRepository(AllBookings::class)->find((int) $holdId);
+            if ($hold instanceof AllBookings && HoldExpiryPolicy::expireIfDue($hold, $now)) {
+                $this->entityManager->persist($hold);
+                $expiredHoldIds[] = (int) $holdId;
+            }
+        }
+        if ($expiredHoldIds) {
+            $this->entityManager->flush();
+        }
+        // Use the policy's result rather than reproducing its rules in every UPDATE.
+        $holdExclusion = $expiredHoldIds ? ' AND id NOT IN (:expiredHolds)' : '';
+        $holdParams = $expiredHoldIds ? ['expiredHolds' => $expiredHoldIds] : [];
+        $holdTypes = $expiredHoldIds ? ['expiredHolds' => ArrayParameterType::INTEGER] : [];
 
         $past = $connection->executeStatement(
             "UPDATE all_bookings
              SET status = 'Past'
-             WHERE source <> 'Owners2'
+             WHERE source <> 'Owners2'{$holdExclusion}
                AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
                AND check_out <= :lastDeparted
                AND status <> 'Past'",
-            ['lastDeparted' => $dates['lastDeparted']]
+            ['lastDeparted' => $dates['lastDeparted']] + $holdParams,
+            $holdTypes,
         );
 
         $upcoming = $connection->executeStatement(
             "UPDATE all_bookings
              SET status = 'Upcoming'
-             WHERE source <> 'Owners2'
+             WHERE source <> 'Owners2'{$holdExclusion}
                AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
                AND check_in > :lastArrived
                AND check_out > :lastDeparted
                AND status <> 'Upcoming'",
-            ['lastArrived' => $dates['lastArrived'], 'lastDeparted' => $dates['lastDeparted']]
+            ['lastArrived' => $dates['lastArrived'], 'lastDeparted' => $dates['lastDeparted']] + $holdParams,
+            $holdTypes,
         );
 
         $ongoing = $connection->executeStatement(
             "UPDATE all_bookings
              SET status = 'Ongoing'
-             WHERE source <> 'Owners2'
+             WHERE source <> 'Owners2'{$holdExclusion}
                AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
                AND check_in <= :lastArrived
                AND check_out > :lastDeparted
                AND status <> 'Ongoing'",
-            ['lastArrived' => $dates['lastArrived'], 'lastDeparted' => $dates['lastDeparted']]
+            ['lastArrived' => $dates['lastArrived'], 'lastDeparted' => $dates['lastDeparted']] + $holdParams,
+            $holdTypes,
         );
 
         $pastBlocks = $connection->executeStatement(
             "UPDATE all_bookings
              SET status = 'Past'
-             WHERE source = 'Owners2'
+             WHERE source = 'Owners2'{$holdExclusion}
                AND LOWER(guest_type) IN ('block', 'cleaning', 'maintenance', 'late check-out')
                AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
                AND check_out < :today
                AND status <> 'Past'",
-            ['today' => $dates['today']]
+            ['today' => $dates['today']] + $holdParams,
+            $holdTypes,
         );
 
         // Apply the idempotent booking -> cleaning policy only from the cutoff onward.

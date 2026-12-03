@@ -30,7 +30,7 @@ class HKReconcileService
      *   totals: array{expected: string, charged: string, diff: string}
      * }
      */
-    public function getMonthView(string $month, string|array $city): array
+    public function getMonthView(string $month, string|array $city, bool $includePending = false): array
     {
         $cities = is_array($city) ? $city : [$city];
         $cities = array_values(array_unique(array_filter(array_map(
@@ -78,7 +78,7 @@ class HKReconcileService
             ->andWhere('COALESCE(u.city, hc.city) IN (:cities)')
             ->andWhere('hc.checkoutDate BETWEEN :d1 AND :d2')
             ->andWhere(
-                "COALESCE(u.city, hc.city) = :playa"
+                ($includePending ? '1 = 1 OR ' : '') . "COALESCE(u.city, hc.city) = :playa"
                 . " OR LOWER(COALESCE(hc.status, '')) IN ('done', 'cancelled')"
                 . " OR EXISTS (SELECT snapshot.id FROM App\\Entity\\HKCleaningsReconcile snapshot WHERE snapshot.hkCleaning = hc)"
             )

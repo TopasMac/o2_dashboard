@@ -36,7 +36,7 @@ class HKCleaningsReconcileController extends AbstractController
         }
 
         try {
-            $view = $reconcileService->getMonthView($month, $cities);
+            $view = $reconcileService->getMonthView($month, $cities, true);
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
@@ -54,6 +54,20 @@ class HKCleaningsReconcileController extends AbstractController
             // extra month totals for later UI (optional to render now)
             'totals' => $view['totals'] ?? null,
         ]);
+    }
+
+    #[Route('/review', name: 'api_hk_reconcile_review', methods: ['GET'])]
+    #[\Symfony\Component\Security\Http\Attribute\IsGranted('ROLE_MANAGER')]
+    public function review(Request $request, HKReconcileService $reconcileService): JsonResponse
+    {
+        $month = (string) $request->query->get('month', '');
+        $city = (string) $request->query->get('city', '');
+        if (!preg_match('/^[1-9]\d{3}-(0[1-9]|1[0-2])$/D', $month)
+            || !in_array($city, ['Playa del Carmen', 'Tulum'], true)) {
+            return $this->json(['message' => 'Choose a valid month and city.'], 400);
+        }
+        $view = $reconcileService->getMonthView($month, $city, true);
+        return $this->json(['data' => $view['rows']], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     #[Route('', name: 'api_hk_reconcile_create', methods: ['POST'])]

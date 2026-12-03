@@ -119,6 +119,8 @@ Use `LOCAL_DEVELOPMENT.md` as the authoritative setup guide.
 
 Use the approved local snapshot. Never connect local code to production. Load local fixtures with `--append` when retaining snapshot data.
 
+Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amounts by booking status refresh, recalculation and the existing expiry command. Monthly slices exclude expired Holds. Expiry timestamps remain available for audit; no production schedule changes or historical backfill were performed.
+
 ## Known risks
 
 - The 234 historical migrations cannot reliably build a clean database from zero.

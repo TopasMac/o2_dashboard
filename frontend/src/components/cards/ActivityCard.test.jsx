@@ -128,3 +128,22 @@ test('edits checkout and checklist notes together and retries only the failed up
     ['/api/hk-cleanings/73/notes', { cleanerNotes: 'Replace towels' }],
   ]);
 });
+
+test('owner stay cleaning is normal checkout activity rather than an extra service', async () => {
+  api.get.mockImplementation(async (url, { params }) => {
+    if (url === '/api/service-jobs/activity') return { data: { jobs: [] } };
+    const day = new Date(params.start + 'T12:00:00Z');
+    day.setUTCDate(day.getUTCDate() + 1);
+    return { data: [{
+      id: 42, city: 'Tulum', unit_name: 'Owner checkout unit', guest: 'Client stay',
+      guest_type: 'owner', check_out: day.toISOString().slice(0, 10), event_check_out: true,
+      hk_cleaning_id: 73, hk_cleaning_type: 'owner',
+    }] };
+  });
+  render(<ActivityCard showServiceJobs />);
+  const city = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
+  const checkout = within(city).getByText('CheckOut').closest('details');
+  expect(within(checkout).getByText('Owner checkout unit')).toBeInTheDocument();
+  const services = within(city).queryByText('Servicios')?.closest('details');
+  if (services) expect(within(services).queryByText('Owner checkout unit')).toBeNull();
+});

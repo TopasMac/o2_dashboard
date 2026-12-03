@@ -21,9 +21,9 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/service-jobs', name: 'api_service_jobs_')]
 final class ServiceJobsController extends AbstractController
 {
-    private const CATEGORY_NAMES = ['Mantenimiento', 'Otros', 'Servicios Externos'];
+    private const CATEGORY_NAMES = ['Mantenimiento', 'Otros', 'Servicios Externos', 'Blancos_extra'];
     private const EXTRA_CLEANING_CATEGORY_ID = 8;
-    private const ALLOCATION_CATEGORY_NAMES = ['Equipamiento', 'Limpieza_extra', 'Mantenimiento', 'Otros', 'Servicios Externos'];
+    private const ALLOCATION_CATEGORY_NAMES = ['Equipamiento', 'Limpieza_extra', 'Blancos_extra', 'Mantenimiento', 'Otros', 'Servicios Externos'];
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
