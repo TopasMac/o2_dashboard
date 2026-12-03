@@ -62,17 +62,9 @@ Booking synchronization may create or update a checkout cleaning, but it must no
 - Prevented automatic cleaning completion from booking status changes, edits, or backfills.
 - Preserved production booking safeguards for calendar conflicts, back-to-back stays, status refresh, incomplete dates, and Cancun timezone handling.
 
-## Local feature — tulumHK (not deployed)
+## Mobile Service Jobs — production active
 
-`feature/tulumHK` links existing Service Providers to Employees and extends mobile
-Mi agenda with assignment-scoped Service Jobs alongside city-scoped cleanings.
-Worker notes and explicit completion record the authenticated actor and a UTC
-instant displayed in Cancun. Admins alone can reopen jobs; completion creates no
-financial transactions. Four migrations (three additive schema changes and one guarded configuration
-migration) are applied to local `owners2_dev` only. Rosario has a local employee-specific cleaning exclusion for unit 51; explicit
-Service Job assignments to that unit remain permitted. The release includes the two provider links and Rosario’s exclusion, without
-copying local Service Jobs. Handyman access and employee/provider shared-field
-inheritance remain future work. See [the local contract and rollout notes](docs/operations/mobile-service-job-agenda.md).
+Release #127 links existing Service Providers to Employees and adds assignment-scoped Service Jobs to Mi agenda alongside city-scoped cleaning work. Completion records the authenticated actor and UTC timestamp, displayed in America/Cancun, with separate worker notes and Admin-only reopening. All four migrations were applied. Production links were verified as Rosario provider 3 → employee 8 and Jovita provider 4 → employee 4. Employee 8 has the unit-51 cleaning exclusion, while explicit Service Job assignments remain accessible. No local jobs or financial records were copied. Handyman access and employee/provider shared-field inheritance remain future work. See [the release contract and rollback notes](docs/operations/mobile-service-job-agenda.md).
 
 ## Dashboard domain transition
 
@@ -90,20 +82,20 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `d100bdd` — `Persist per-user booking conflict alert dismissals (#124)` (deployed 2026-11-30, America/Cancun. Rollback point `7e1beb8`. No migrations. Mobile publishing not required and not performed for #124. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `d100bdd` — `Persist per-user booking conflict alert dismissals (#124)` (release target. Subsequent release-record commits are documentation only.)
-- **Mobile frontend:** `7e1beb8` build published to S3/CloudFront at `app.myhausin.com` on 2026-11-30 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `I311ED4T2JN8AQ98JYPQAJQPVX` completed and Safari/Home Screen smoke checks passed per owner confirmation. Main assets `main.34a3bf4b.js` and `main.397e7955.css`.
+- **Production server checkout last verified:** `5b84dca` — `Add employee-linked Service Jobs to mobile agenda (#127)` (deployed 2026-12-03, America/Cancun. Rollback point `c2f72bc`. Four migrations applied. Mobile S3 publishing and CloudFront invalidation completed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `5b84dca` — `Add employee-linked Service Jobs to mobile agenda (#127)` (release target. Subsequent release-record commits are documentation only.)
+- **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 245 executed, 245 available, 0 new, 0 executed unavailable. Latest `Version20261130000000` (verified after #124).
-- **Smoke tests:** owner confirmed release #124 smoke tests passed after server verification, including the requested cross-domain conflict-dismissal, user-isolation, and service-alert checks.
-- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-11-30-00-49.sql` (3,616,177 bytes) was uploaded and listed before #124. November 30 at 00:49 America/Mexico_City server time, 01:49 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `7e1beb8` — `Persist per-user service alert read and dismissal state (#122)`. Retain alert_user_state on code rollback. Mobile remains at its verified #122 build, with previous index.html S3 version `RuUuPF3eS3pdcs4.l_ixyylnInl6sD4C` retained as the earlier mobile rollback reference.
+- **Doctrine migrations:** 249 executed, 249 available, 0 new, 0 executed unavailable. Latest `Version20261202000300` (verified after #127).
+- **Smoke tests:** owner confirmed desktop smoke tests passed and then mobile checks passed after completed invalidation. Requested mobile checks included Safari/Home Screen, Mi agenda, assigned jobs, completion/reopening, unit-51 exclusion and existing cleaning workflows.
+- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-12-02-23-20.sql` (3,633,076 bytes) was uploaded and listed before #127. December 2 at 23:20 America/Mexico_City server time, December 3 at 00:20 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `c2f72bc` — `Add service payment shortcut to dashboard alerts (#126)`. Retain all four additive migrations and their provider links, completion metadata, notes and exclusions. Keep the custom UTC type available for schema-introspection tools while its column remains. Previous mobile index.html S3 version `AuU5L4RMJraulRjDoCClptF1hutAFoHV`. Assets were retained. Any mobile rollback requires reviewed supporting-file versions and CloudFront invalidation.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #124 extends per-user alert state to booking-conflict snapshots, with confirmed legacy browser recovery. Changed conflict evidence creates a new occurrence. Dismissal does not alter bookings or reconciliation. Backend checks passed with 109 tests passing, 4 skipped, and 642 assertions. Frontend checks had 133 passing tests and one Service Jobs timeout, with all 5 Service Jobs tests passing alone. The production build compiled with warnings. No migrations or dependency changes were introduced.
+Release #127 adds employee-linked Service Jobs to mobile Mi agenda, explicit completion attribution, worker notes, provider city validation, and revised allocation targets/cost centres. It includes four migrations, with guarded production configuration for Rosario/Jovita and Rosario’s unit-51 cleaning exclusion. Backend checks passed with 155 tests passing, 8 skipped, and 1,016 assertions. All 183 frontend tests passed with standard timeouts. The complete migration package passed in disposable MySQL with 17 assertions. PHP syntax and whitespace checks passed. The production build compiled with warnings. No dependency changes were introduced.
 
-Mobile V2 in production supports administrators and the controlled Cleaner pilot. Verified Cleaner profiles receive only the cleanings page, are limited server-side to their assigned city (or both cities for `General`), and retain self-only completion authority. Manager access is not enabled.
+Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
 Mobile V2 remains a clean restart. Installed-app and old `/m/*` entry points enter Mobile V2, while pre-V2 Client, task, cash, unit-detail, and inventory workflows remain unsupported until they are rebuilt.
 
