@@ -287,3 +287,7 @@ Service Jobs provider notes and completion-time secondary lines now opt into the
 ## Service Job provider selection by unit city — local implementation
 
 Assigned Provider stays disabled until a unit is selected. For Playa del Carmen, choices are active Playa/Both providers; for Tulum, active Tulum/Both providers. Unit changes retain a compatible provider and clear an incompatible selection; clearing the unit also clears/disables provider selection. Provider remains optional. Existing inactive or outside-city assignments can be displayed as unavailable during editing, preserving unrelated edits; they cannot be selected for a new assignment. The server independently enforces coverage for new/changed assignments. Unit options now carry city, and job provider summaries carry area. No schema/data migration.
+
+## O2 Software description choices
+
+New and edit O2 transaction forms include ChatGPT under Software. Description choices display A–Z with Otro last; custom descriptions and saved values retain their existing behavior. ChatGPT is a form choice only and does not add a required monthly expense alert. This is a focused option update, not a form-layout standard. Not deployed.
