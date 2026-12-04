@@ -1045,15 +1045,16 @@ class HKCleaningManager
         ];
     }
 
-    public function completionEmployee(HKCleanings $hk, ?Employee $fallback = null): ?Employee
+    public function completionEmployee(HKCleanings $hk, ?Employee $fallback = null, ?User $actor = null): ?Employee
     {
+        if ($actor && !$actor->isAdmin() && $actor->getEmployee()) return $actor->getEmployee();
         return ($this->checkoutDefaults ?? new CheckoutCleaningDefaults($this->em))->resolve($hk, $fallback);
     }
 
     private function recordCompletion(HKCleanings $hk, ?Employee $employee, ?User $actor): void
     {
-        $employee = $this->completionEmployee($hk, $employee);
-        if (in_array(strtolower(trim($hk->getCleaningType())), ['checkout', 'owner'], true) || $hk->getDoneByEmployee() === null) {
+        $employee = $this->completionEmployee($hk, $employee, $actor);
+        if (($actor && !$actor->isAdmin() && $actor->getEmployee()) || in_array(strtolower(trim($hk->getCleaningType())), ['checkout', 'owner'], true) || $hk->getDoneByEmployee() === null) {
             $hk->setDoneByEmployee($employee);
         }
         $now = new \DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -1435,7 +1436,7 @@ class HKCleaningManager
         }
 
         $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
-        $performedBy = $newCompletion ? $this->completionEmployee($hk, $cleaner) : $hk->getDoneByEmployee();
+        $performedBy = $newCompletion ? $this->completionEmployee($hk, $cleaner, $actor) : $hk->getDoneByEmployee();
 
         // Derive hasIssues flag: notes present OR any checklist item explicitly signals an issue
         $hasIssues = false;
@@ -1540,7 +1541,7 @@ class HKCleaningManager
         // Update HKCleaning with doneBy + doneAt + status DONE
         if ($newCompletion) {
             $hk->setDoneByEmployee($performedBy);
-            $hk->setDoneAt($now);
+            $hk->setDoneAt($now->setTimezone(new DateTimeZone('America/Cancun')));
             $hk->setDoneByUser($actor);
             $hk->setCompletionRecordedAt($actor ? $now : null);
         }

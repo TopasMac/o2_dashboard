@@ -136,6 +136,15 @@ Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amount
 - Some public report endpoints require a dedicated access-control review.
 - Several feature generations and data models overlap; low usage or an empty table is not evidence that removal is safe.
 
+## Completion integration — not deployed
+
+`feature/jobTelegramAlert` adds Entra-authenticated completion delivery
+(migration `Version20261203000200`, applied locally). Each completion has
+its own event ID, retries keep that ID, and Admin completions are suppressed.
+The shared DEV flow was tested with Telegram. Production configuration is
+supported and delivery requires explicit enablement. See
+`docs/api/completion-notifications.md`.
+
 ## Current priorities
 
 1. Verify production-critical operations read-only: Airbnb email sender, cron command names/logs, iCal freshness, and duplicate booking-status schedules.

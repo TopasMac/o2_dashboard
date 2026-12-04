@@ -150,6 +150,19 @@ final class HKCleaningManagerCompletionTest extends TestCase
         self::assertSame($at, $cleaning->getCompletionRecordedAt());
     }
 
+    public function testAuthenticatedCleanerOverridesDefaultAndPreviousPerformer(): void
+    {
+        $employee = (new Employee())->setShortName('Actual cleaner');
+        $actor = (new \App\Entity\User())->setRoles(['ROLE_EMPLOYEE'])->setEmployee($employee);
+        $cleaning = (new HKCleanings())->setCleaningType('Refresh')->setDoneByEmployee(new Employee());
+        $manager = $this->managerExpectingCompletionPersistence($cleaning);
+        $manager->method('markDoneAndCreateTransaction')->willReturn([]);
+        $manager->completeCleaning($cleaning, null, $actor);
+        self::assertSame($employee, $cleaning->getDoneByEmployee());
+        self::assertSame($actor, $cleaning->getDoneByUser());
+        self::assertSame('America/Cancun', $cleaning->getDoneAt()->getTimezone()->getName());
+    }
+
     private function managerExpectingCompletionPersistence(HKCleanings $cleaning): HKCleaningManager
     {
         $connection = $this->createMock(Connection::class);
