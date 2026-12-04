@@ -70,24 +70,24 @@ Release #127 links existing Service Providers to Employees and adds assignment-s
 
 ## Dashboard domain transition
 
-Local `feature/guestreview` extends notification intake with informational Airbnb
+Release #139 (`7bf9d96`) extends notification intake with informational Airbnb
 `review_published` events for all 1–5 ratings. It preserves supplied metadata and
 adds rating/stay/publication-date presentation with a View review link. Stay dates
 and unit ID may be null; incomplete stays are hidden and no unit lookup is done. No new
 schema, permanent review records, analysis, owner reports or Telegram changes.
-Production remains on release #137 until separately authorized deployment.
+Production release #139 and owner intake/duplicate/UI verification are complete.
 
-Local `feature/dashnot` adds the backend foundation for persistent Admin dashboard
+Release #137 added the backend foundation for persistent Admin dashboard
 notifications from Power Automate: shared event content, private recipient state,
 deduplicated review-received intake, and 30-day auto-archive including unread items.
-The Admin dashboard bell is implemented locally with type icons, visible-row reading,
+The deployed Admin dashboard bell has type icons, visible-row reading,
 Active/Archived views and archive/restore. New arrivals show a three-second banner
 with hover pause/dismiss, leaving inbox read state unchanged (10-second polling).
 The full history table remains deferred.
-Migration `Version20261204000100` was
-applied to local `owners2_dev` on 2026-12-04, with local Admin recipient ID 1.
-Restricted temporary tunnel checks passed with synthetic events; the owner confirmed
-Power Automate creation and identical-retry deduplication (notification ID 3). Production is unchanged. See [the contract](docs/api/dashboard-notifications.md).
+Migration `Version20261204000100` is applied in production, with enabled Admin
+recipient ID 1. Restricted temporary tunnel checks used synthetic local events;
+production review_received intake and UI were verified after #137. See
+[the contract](docs/api/dashboard-notifications.md).
 
 Service-alert read/dismiss state and confirmed legacy browser recovery shipped
 in PR #122. `feature/conflictAlertResolution` extends the existing per-user table
@@ -102,18 +102,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `ff826fc` — `feat: add persistent Admin dashboard notifications and banners (#137)` (deployed 2026-12-04, America/Cancun. Rollback point `5696896`. One migration: `Version20261204000100`. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `ff826fc` — `feat: add persistent Admin dashboard notifications and banners (#137)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `7bf9d96` — `Add published Airbnb review dashboard notifications (#139)` (deployed 2026-12-04, America/Cancun. Rollback point `ff826fc`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `7bf9d96` — `Add published Airbnb review dashboard notifications (#139)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #137).
-- **Smoke tests:** owner confirmed release #137 application and notification UI checks passed. Production notification ID 1 (review_received, normal priority) was verified assigned to enabled Admin 1, with intact context/action link, active/read state, and a 2027-01-03 auto-archive deadline. No missing recipient state or duplicate event keys were reported.
-- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-01-35.sql` (3,710,949 bytes) uploaded and listed before #137. December 4 at 01:35 America/Mexico_City server time, 02:35 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `5696896` — `Feature/job telegram alert (#135)`. Retain the additive notification tables and recipient history on application rollback; the down migration deliberately aborts. A code rollback removes the new notification intake endpoint, so coordinate its Power Automate caller separately. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #139).
+- **Smoke tests:** owner confirmed release #139 server/application smoke tests and published-review intake/UI checks passed. Owner also confirmed identical-payload retry returned duplicate with the same ID. No response bodies or test notification ID were supplied in this chat.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes) was listed before #139. December 4 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
+- **Rollback point:** server `ff826fc` — `feat: add persistent Admin dashboard notifications and banners (#137)`. No schema rollback is required. Previous code rejects review_published; coordinate that Power Automate caller before rollback and retain original inputs for replay. Notification history and existing review_received intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #137 adds persistent Admin dashboard notifications, a recipient-scoped bell with Active/Archived views and visible-row reading, archive/restore, and three-second new-arrival banners. Restricted Power Automate intake initially supports Airbnb review_received events with duplicate/conflict handling. One additive migration creates notification content and recipient state; there is no historical backfill. Production recipient configuration was verified as enabled Admin 1 (Pedro), and `.env.local` loads `DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1`; container validation passed and the checkout remained clean. The owner confirmed intake and UI checks. Release verification: 227 backend tests passed, 11 skipped, 1,702 assertions; all 247 frontend tests passed across 46 suites. Disposable MySQL migration/JWT checks passed (1 test, 62 assertions). Symfony container, PHP syntax and whitespace checks passed; production build compiled with warnings. No dependency changes, production cron changes or mobile publishing. Existing Telegram delivery remains unchanged.
+Release #139 extends existing notification intake with informational Airbnb review_published events for ratings 1–5 at normal priority. It retains nullable unit IDs and partial stay metadata, displays read-only stars, guest/unit context, publication dates and View review, and hides incomplete stays. Existing read/archive semantics, rating imports and Telegram delivery are unchanged. Owner-confirmed production creation, same-ID duplicate retry and UI checks passed. No migrations, dependencies, credentials, cron changes or mobile publishing. Backend: 231 passed, 11 skipped, 1,883 assertions; disposable MySQL/JWT checks passed with 75 assertions. Full frontend: 257 passed, 1 Service Jobs failure; isolated Service Jobs: 7 passed, 2 failed. Scheduling timeout also reproduced on main (8 passed, 1 failed); allocation failure occurred in the feature rerun with unchanged Service Jobs code/tests. Container, PHP syntax and whitespace checks passed; production build compiled with warnings. The frontend limitation remains recorded.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
