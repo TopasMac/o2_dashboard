@@ -374,9 +374,9 @@ Final validation: 203 backend tests passed, 9 guarded tests skipped; 30 focused 
 Release verification: all 221 frontend tests passed across 42 suites, 203 backend tests passed with 9 guarded skips, and the production build compiled with warnings. Mobile publishing was not required or performed.
 
 
-## Admin dashboard notification bell — local implementation
+## Admin dashboard notification bell — deployed #137
 
-`feature/dashnot` implements the approved compact notification dropdown only on
+Release #137 implements the approved compact notification dropdown only on
 Admin `/dashboard`. `AppShell.enableNotifications` is opt-in, so nested/outer
 legacy shells do not mount a second live notification consumer. Other pages and
 roles retain their existing header behavior. Existing dashboard alert cards are
@@ -422,7 +422,7 @@ keyboard focus return, and exactly one live bell despite the existing nested
 shells. No commit, push, PR or deployment was performed.
 
 
-## New-notification banner — local implementation
+## New-notification banner — deployed #137
 
 New Admin dashboard arrivals show the approved top-right white banner beneath
 the header, with a teal accent strip, type icon, short title, dot-separated
@@ -462,7 +462,7 @@ SQL verified unread/active state before test-fixture archival. No migration,
 production operation, commit, push or PR was performed for the banner change.
 
 
-## Desktop header utilities — local adjustment
+## Desktop header utilities — deployed #137
 
 Removed the unused read-only Search placeholder from the shared `TopBar`.
 Header right padding is now at least 52px, visually matching the logo-to-Dashboard
@@ -477,3 +477,12 @@ currently assigns normal in Symfony. Per-type/dynamic rules and Settings UI are
 future work; Power Automate supplies factual fields only. High uses the existing
 semantic accent token; critical uses danger. Priority is independent of inbox
 read/archive state and future delivery-channel decisions.
+
+
+Release #137 deployed the bell, banners and shared header adjustment at `ff826fc`
+on 2026-12-04 (America/Cancun). Admin recipient 1 was verified and configured;
+production intake created review notification 1 with intact context/link and
+recipient state. The owner confirmed application and notification UI checks
+passed. No mobile publishing was required. Final release review passed all 247
+frontend tests across 46 suites; the production build compiled with warnings.
+Earlier stage-specific validation above records local development history.
