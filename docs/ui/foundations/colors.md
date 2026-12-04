@@ -67,3 +67,10 @@ separation.
   testing rather than invented independently per page.
 
 The Bookings table uses `theme.hausin.colors.holdAmber` for active Hold status text and `blockGrey` for active Block status text. These match the existing Bookings Timeline `--bt-hold` and `--bt-block` colors. Labels identify the state alongside color.
+
+
+## Review ratings
+
+`theme.hausin.colors.ratingGold` (`#D89B0B`) is the filled-star color for read-only
+published Airbnb review notifications; empty stars use muted. Rating color does
+not imply notification priority, warning severity, or financial status.

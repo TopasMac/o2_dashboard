@@ -172,3 +172,18 @@ test.each([['normal', null], ['high', 'High'], ['critical', 'Critical']])('uses 
   }
   expect(within(row).queryByText('Warning')).not.toBeInTheDocument();
 });
+
+test('published reviews show stars, stay/publication dates and a view-only Airbnb link', async () => {
+  rows = [{ ...example(71), notification_type: 'review_published', title: 'New Airbnb Review', action_label: 'View review',
+    message: 'Synthetic Review Guest left a 4-star review.', action_url: 'https://www.airbnb.com/progress/reviews/details/9900000000000000701',
+    payload: { rating: 4, unit_id: null, unit_name: 'Synthetic_Review_Unit', guest_name: 'Synthetic Review Guest', review_date: '2026-11-29', check_in: '2026-11-11', check_out: '2026-11-15' } }];
+  show(); fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+  await screen.findByText('Synthetic_Review_Unit');
+  expect(screen.getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
+  expect(screen.getByText('29 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByText('Stay: 11–15 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View review' })).toHaveAttribute('href', rows[0].action_url);
+  expect(screen.queryByText('Write review')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});

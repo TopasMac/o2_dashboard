@@ -486,3 +486,38 @@ recipient state. The owner confirmed application and notification UI checks
 passed. No mobile publishing was required. Final release review passed all 247
 frontend tests across 46 suites; the production build compiled with warnings.
 Earlier stage-specific validation above records local development history.
+
+
+## Published-review notifications — local `feature/guestreview`
+
+Published reviews reuse the Admin bell and three-second banner. The bell row shows
+New Airbnb Review, read-only five-star rating, unit, guest message, stay range and
+publication date, plus View review and the existing Archive/Restore action. The
+banner uses a compact rating/unit/message body. All 1–5 scores use normal priority;
+no resolution/completion controls are added. Existing received-review rows remain
+unchanged. Read-on-visible and archive semantics are preserved.
+
+Calendar dates render as submitted without timezone conversion: same-month stays
+use “11–15 Nov 2026”; cross-month/year stays include enough date context. Publication
+date is distinct from portal receipt, which still controls automatic archival.
+`theme.hausin.colors.ratingGold` (#D89B0B) supplies filled stars; muted supplies
+empty stars. This rating color does not encode urgency or change shared status
+colors. The field is read-only and exposes a numeric accessible rating label.
+
+
+Published-review validation (2026-12-04): all 255 frontend tests passed across
+47 suites. Backend suite passed with 230 passing tests, 11 guarded skips and
+1,773 assertions. The separate empty disposable MySQL JWT/import/list test passed
+with 73 assertions, then its container was removed. The optimized production build
+passed with existing warnings; container lint, targeted ESLint, PHP syntax and
+whitespace checks passed. An isolated browser preview of the actual MUI review
+component was visually inspected with synthetic metadata. Automated integration
+covers the bell link and read-only rating presentation; no live Power Automate or
+Airbnb interaction was used. No shared local business data, production data,
+credentials, migrations or integrations were changed. No commit, push or deploy.
+
+
+Published-review nullable stays: either check-in or checkout may be null. A missing
+endpoint suppresses the entire Stay line, while rating, unit, guest message,
+publication date and action link remain. The available endpoint (if any) remains
+in server metadata; the client never invents a date or year.

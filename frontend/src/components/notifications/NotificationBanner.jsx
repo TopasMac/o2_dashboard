@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, IconButton, Portal, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { XMarkIcon } from '@heroicons/react/24/outline';
+import PublishedReviewDetails from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
 // No API calls: showing, timing out or dismissing this banner never changes inbox state.
@@ -48,7 +49,8 @@ export default function NotificationBanner({ item, onDismiss }) {
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography component="div" sx={{ fontSize: 16, fontWeight: 600, overflowWrap: 'anywhere' }}>{title}</Typography>
-          <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>
+          {item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} compact />
+            : <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
           {item.notification_type === 'review_received' && <Typography sx={{ fontSize: 13, color: colors.textSecondary }}>wrote a review</Typography>}
         </Box>
         <IconButton size="small" aria-label="Dismiss notification banner" onClick={onDismiss} sx={{ mt: -0.5, mr: -0.5 }}><XMarkIcon width={19} height={19} /></IconButton>

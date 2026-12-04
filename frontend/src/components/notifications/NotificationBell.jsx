@@ -7,6 +7,7 @@ import {
 } from '@heroicons/react/24/outline';
 import useNotifications from './useNotifications';
 import NotificationBanner from './NotificationBanner';
+import PublishedReviewDetails, { reviewDateLabel } from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
 export function notificationActionUrl(value) {
@@ -130,10 +131,13 @@ export default function NotificationBell() {
                 <Typography component="h3" sx={{ flex: 1, fontSize: 14, fontWeight: 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>{item.title}</Typography>
                 {!item.read_at && <Box component="span" aria-label="Unread" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors.primaryTeal, flexShrink: 0 }} />}
               </Box>
-              <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>
+              {item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} />
+                : <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
               {priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
-                <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary }}>{receivedLabel(item.received_at)}</Typography>
+                <Typography component="time" dateTime={item.notification_type === 'review_published' ? item.payload?.review_date : item.received_at} sx={{ fontSize: 12, color: colors.textSecondary }}>
+                  {item.notification_type === 'review_published' ? reviewDateLabel(item.payload?.review_date) : receivedLabel(item.received_at)}
+                </Typography>
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer" sx={actionStyle}>
                   {item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
                 </Button>}
