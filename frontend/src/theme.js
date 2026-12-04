@@ -6,6 +6,7 @@ const theme = createTheme({
   hausin: {
     colors: {
       primaryTeal: '#1E6F68',
+      ratingGold: '#D89B0B',
       textPrimary: '#1F2937',
       textSecondary: '#6B7280',
       muted: '#9CA3AF',

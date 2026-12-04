@@ -70,6 +70,13 @@ Release #127 links existing Service Providers to Employees and adds assignment-s
 
 ## Dashboard domain transition
 
+Local `feature/guestreview` extends notification intake with informational Airbnb
+`review_published` events for all 1–5 ratings. It preserves supplied metadata and
+adds rating/stay/publication-date presentation with a View review link. Stay dates
+and unit ID may be null; incomplete stays are hidden and no unit lookup is done. No new
+schema, permanent review records, analysis, owner reports or Telegram changes.
+Production remains on release #137 until separately authorized deployment.
+
 Local `feature/dashnot` adds the backend foundation for persistent Admin dashboard
 notifications from Power Automate: shared event content, private recipient state,
 deduplicated review-received intake, and 30-day auto-archive including unread items.

@@ -45,3 +45,13 @@ test('inactive windows pause the timer instead of losing notifications in the ba
   fireEvent(window, new Event('focus'));
   act(() => jest.advanceTimersByTime(2000)); expect(dismiss).toHaveBeenCalledTimes(1);
 });
+
+test('published review banner shows the rating and view-only informational message', () => {
+  const item = { id: 71, notification_type: 'review_published', message: 'Synthetic Review Guest left a 1-star review.',
+    payload: { rating: 1, unit_name: 'Synthetic_Review_Unit', guest_name: 'Synthetic Review Guest' } };
+  render(<ThemeProvider theme={theme}><NotificationBanner item={item} onDismiss={jest.fn()} /></ThemeProvider>);
+  expect(screen.getByText('New Airbnb Review')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '1 out of 5 stars' })).toBeInTheDocument();
+  expect(screen.getByText('Synthetic Review Guest left a 1-star review.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+});

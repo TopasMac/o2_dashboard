@@ -25,10 +25,13 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $published = $payload['notification_type'] === 'review_published';
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
-                    'title' => 'Guest wrote a review', 'message' => $payload['guest_name'].' has written you a review.', 'priority' => 'normal',
-                    'action_url' => $payload['action_url'], 'action_label' => 'Write review',
+                    'title' => $published ? 'New Airbnb Review' : 'Guest wrote a review',
+                    'message' => $published ? $payload['guest_name'].' left a '.$payload['rating'].'-star review.' : $payload['guest_name'].' has written you a review.',
+                    'priority' => 'normal',
+                    'action_url' => $payload['action_url'], 'action_label' => $published ? 'View review' : 'Write review',
                     'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'email_received_at' => (new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
                     'received_at' => $now->format('Y-m-d H:i:s'),

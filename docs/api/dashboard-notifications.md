@@ -59,7 +59,7 @@ Uses the existing `/api/login_check` authentication. Admin or the existing dedic
 this endpoint; rating import remains allowed. Integration credentials cannot access
 notification lists or state, even with an accidental Admin role.
 
-First supported adapter, using synthetic sample values:
+Existing `review_received` adapter, using synthetic sample values:
 
 ```json
 {
@@ -76,7 +76,7 @@ First supported adapter, using synthetic sample values:
 
 All fields are required; unknown fields are rejected. IDs are digits-only strings
 (maximum 64 characters). Guest/unit names allow 255 characters; booking dates are
-display text, maximum 100. Source/type must match this adapter. Timestamp requires
+display text, maximum 100. Source/type must match the selected adapter. Timestamp requires
 seconds and a timezone, normalized to UTC. This `received_at` is **email receipt**;
 the backend records a separate **portal receipt** when saving the new event.
 URL must be the HTTPS `www.airbnb.com/hosting/reviews/<external_id>/edit` link with
@@ -281,3 +281,83 @@ dynamic rules and a future Settings UI are deferred. Priority is already persist
 independently of recipient state; future delivery-channel policy remains separate.
 The bell/banner presentation reserves high and critical treatments without adding
 rules or changing existing Telegram delivery.
+
+
+## Published Airbnb reviews — local `feature/guestreview`
+
+`POST /api/notifications/import` also accepts `airbnb / review_published`. This is
+an informational dashboard notification for **every integer rating from 1 to 5**.
+Priority is normal regardless of rating. It requires no business action or
+resolution; “View review” is an optional user action to open the supplied external
+link, not a completion signal. Existing read/archive/restore, banner and 30-day
+portal-receipt archival behavior are reused unchanged. No Telegram is sent.
+
+Expected JSON contract (all keys required; `unit_id`, `check_in` and `check_out` may be null):
+
+```json
+{
+  "source": "airbnb",
+  "notification_type": "review_published",
+  "external_id": "9900000000000000701",
+  "rating": 4,
+  "unit_id": null,
+  "unit_name": "Synthetic_Review_Unit",
+  "guest_name": "Synthetic Review Guest",
+  "action_url": "https://www.airbnb.com/progress/reviews/details/9900000000000000701",
+  "review_date": "2026-11-29",
+  "check_in": null,
+  "check_out": null,
+  "received_at": "2026-11-29T06:38:35+00:00"
+}
+```
+
+- `external_id`: digits-only string, maximum 64 characters; never a JSON number.
+- `rating`: JSON integer 1–5, including both endpoints. No filtering by score.
+- `unit_id`: positive JSON integer up to 2147483647 or null for unknown. Retained
+  as submitted metadata only: no Unit lookup, foreign key, creation or reassignment.
+- `unit_name`, `guest_name`: non-empty strings, maximum 255 characters.
+- `review_date`: required valid exact `YYYY-MM-DD` publication date.
+- `check_in`, `check_out`: each is a valid exact `YYYY-MM-DD` date or JSON null.
+  If either date is unavailable or cannot be reliably extracted, send null for
+  that field. Both-null and partially known stays are accepted. When both are
+  present, checkout must follow check-in. Empty/unknown/malformed date strings
+  are rejected rather than guessed. No year is inferred.
+- `received_at`: original email receipt timestamp with seconds and a timezone,
+  normalized to UTC. Portal receipt is recorded separately for expiry.
+- `action_url`: HTTPS `www.airbnb.com/progress/reviews/details/<external_id>`,
+  maximum 2048 characters. ID must match; credentials, ports, queries and fragments
+  are rejected. The backend never follows the link.
+- Unknown fields (including priority, recipients and resolution) are rejected.
+  The older `booking_dates` text belongs only to the existing `review_received` type.
+
+All supplied fields are preserved in notification JSON `payload` after the same
+string trimming/timestamp normalization used by the existing adapter. Dates and
+`unit_id` remain available even when not displayed. Null and partially supplied
+stay metadata are preserved; the UI omits the entire Stay line unless both dates
+are available. Unit-name resolution is intentionally not performed. Identical normalized retries
+return 200/duplicate and the same notification ID without changing personal state;
+changed content returns 409/conflict. Identity remains source + type + external ID,
+so a received and a published notification may use the same external ID independently.
+Creation is 201; malformed/unauthorized/invalid input uses the existing HTTP contract.
+
+The bell displays “New Airbnb Review”, read-only five-star rating, unit, guest
+message, stay range, publication date and View review. The temporary banner uses
+the same rating, unit and message in compact form. Calendar dates do not shift
+with browser timezone. Existing `review_received` presentation remains unchanged.
+
+No new entity, schema migration, permanent review/rating record, analytical data,
+property metric, owner report or Telegram integration is created or changed.
+This type is not routed into `/api/airbnb-review-ratings/import` or its entities.
+Testing uses synthetic data only; production and live flows are unchanged.
+
+
+Published-review validation (2026-12-04): all 255 frontend tests passed across
+47 suites. Backend suite passed with 230 passing tests, 11 guarded skips and
+1,773 assertions. The separate empty disposable MySQL JWT/import/list test passed
+with 73 assertions, then its container was removed. The optimized production build
+passed with existing warnings; container lint, targeted ESLint, PHP syntax and
+whitespace checks passed. An isolated browser preview of the actual MUI review
+component was visually inspected with synthetic metadata. Automated integration
+covers the bell link and read-only rating presentation; no live Power Automate or
+Airbnb interaction was used. No shared local business data, production data,
+credentials, migrations or integrations were changed. No commit, push or deploy.

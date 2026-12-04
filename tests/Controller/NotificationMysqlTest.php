@@ -100,6 +100,24 @@ final class NotificationMysqlTest extends KernelTestCase
             // ORM mappings hydrate against the migration SQL; neither entity has a generic API resource.
             self::assertInstanceOf(Notification::class, $em->find(Notification::class, $id));
             self::assertInstanceOf(NotificationUserState::class, $em->getRepository(NotificationUserState::class)->findOneBy(['notification' => $id, 'user' => 1]));
+            // Published reviews use the same restricted endpoint and only the notification tables.
+            $published = \App\Tests\Service\PublishedReviewNotificationTest::payload($p['external_id']);
+            $published['unit_id'] = null;
+            $published['check_in'] = null;
+            $published['check_out'] = null;
+            $tablesBefore = $db->createSchemaManager()->listTableNames();
+            $publishedId = $request('/api/notifications/import', 'POST', $published, $tokens[4], 201)['id'];
+            self::assertNotSame($id, $publishedId, 'Identity includes type, not just Airbnb ID.');
+            self::assertSame('duplicate', $request('/api/notifications/import', 'POST', $published, $tokens[4], 200)['status']);
+            $request('/api/notifications/import', 'POST', array_replace($published, ['rating' => 1]), $tokens[4], 409);
+            $request('/api/notifications/import', 'POST', array_replace($published, ['rating' => 6]), $tokens[4], 422);
+            $publishedRows = $request('/api/notifications', 'GET', [], $tokens[1], 200)['items'];
+            self::assertSame('View review', $publishedRows[0]['action_label']);
+            self::assertSame(4, $publishedRows[0]['payload']['rating']);
+            self::assertNull($publishedRows[0]['payload']['unit_id']);
+            self::assertNull($publishedRows[0]['payload']['check_in']);
+            self::assertNull($publishedRows[0]['payload']['check_out']);
+            self::assertSame($tablesBefore, $db->createSchemaManager()->listTableNames());
             $db->update('user', ['is_enabled' => 0], ['id' => 4]); $em->clear();
             $request('/api/notifications/import', 'POST', $p, $tokens[4], 401);
             // Both uniqueness constraints are exercised on the actual engine.
@@ -110,7 +128,7 @@ final class NotificationMysqlTest extends KernelTestCase
             catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) { self::assertTrue(true); }
             $db->delete('user', ['id' => 1]);
             self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM notification_user_state'));
-            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM notification')); // History retained.
+            self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM notification')); // Both event types' history retained.
         } finally {
             self::ensureKernelShutdown(); $db->close();
         }
