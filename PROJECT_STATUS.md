@@ -49,7 +49,7 @@ Bookings feed calendar availability, month slices, reports, holds, housekeeping 
 
 Booking synchronization may create or update a checkout cleaning, but it must not mark that cleaning `done`. New and overdue cleanings remain `pending` until an authenticated Cleaner acting as themselves, or an Admin/Manager, explicitly completes them. Cancellation synchronization remains active.
 
-Local `feature/cleaningDone` adds an Actividad hoy status/notes form and separate authenticated completion-user/UTC audit fields (migration `Version20261203000100`, applied locally only). New normal checkout/owner completions assume Rosario in Playa except unit 51 (Admin), and Jovita in Tulum. Historical audit data and Service Jobs are unchanged; not deployed.
+Release #133 adds an Actividad hoy status/notes form and separate authenticated completion-user/UTC audit fields (migration `Version20261203000100`, applied in production). New normal checkout/owner completions assume Rosario in Playa except unit 51 (Admin), and Jovita in Tulum. Historical audit data and Service Jobs are unchanged; deployed at `7176558` on 2026-12-03 (America/Cancun).
 
 ## Completed foundation and safety work
 
@@ -84,18 +84,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `23b56f4` — `Feature/hk report (#131)` (deployed 2026-12-03, America/Cancun. Rollback point `4b48ab8`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `23b56f4` — `Feature/hk report (#131)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `7176558` — `feat: add checkout cleaning status and completion attribution (#133)` (deployed 2026-12-03, America/Cancun. Rollback point `23b56f4`. One migration: `Version20261203000100`. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `7176558` — `feat: add checkout cleaning status and completion attribution (#133)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 249 executed, 249 available, 0 new, 0 executed unavailable. Latest `Version20261202000300` (verified after #131).
-- **Smoke tests:** owner confirmed release #131 smoke tests passed after deployment. Requested checks included Playa/Tulum cleaning results, review drawers, Service Jobs, a Spanish owner-report PDF, and comparison of a known month’s totals.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-03-02-30.sql` (3,636,731 bytes) was listed before #131. December 3 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `4b48ab8` — `Add ChatGPT to sorted O2 Software description choices (#129)`. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 250 executed, 250 available, 0 new, 0 executed unavailable. Latest `Version20261203000100` (verified after #133).
+- **Smoke tests:** owner confirmed release #133 smoke tests passed after deployment. Requested checks covered Actividad hoy cleaning badges, notes, completion, performer/recorded-by details, and existing housekeeping reconciliation.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-03-02-30.sql` (3,636,731 bytes) was listed before #133. December 3 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `23b56f4` — `Feature/hk report (#131)`. Retain the additive completion-audit migration on application rollback; its down migration deliberately aborts. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #131 updates Playa/Tulum cleaning results, canonical financial totals, in-page cleaning and Service Job review/allocation workflows, historical unit filters, linen categories, Spanish cleaning descriptions, and cancelled-booking amount warnings. Hold expiry now consistently zeroes unconfirmed expired Hold amounts across service and scheduled-command paths and excludes expired Holds from month slices. Backend checks passed with 182 tests passing, 8 skipped, and 1,437 assertions after the command fix. Frontend checks had 209 passing tests and one Service Jobs timeout, with all 9 Service Jobs tests passing alone. The production build compiled with warnings. No migrations or dependency changes were introduced.
+Release #133 adds desktop checkout-cleaning status/notes controls and separates assumed cleaning performer from the authenticated user recording completion. Historical attribution is not backfilled. One additive migration adds nullable completion-user and UTC timestamp fields. Release verification: 203 backend tests passed, 9 skipped, 1,529 assertions; all 221 frontend tests passed across 42 suites. The migration passed independently on disposable MySQL (1 test, 7 assertions). PHP syntax and whitespace checks passed; the production build compiled with warnings. No dependency changes or mobile publishing.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
