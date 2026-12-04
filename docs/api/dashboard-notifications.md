@@ -1,8 +1,39 @@
 # Dashboard notifications — backend foundation
 
-Stages 1–2 on `feature/dashnot`: backend and Admin dashboard bell implemented locally,
-not deployed. The separate full history table is deferred. Existing calculated alerts, legacy notification paths,
+Release #137 deployed backend intake, the Admin dashboard bell and new-arrival
+banners at `ff826fc` on 2026-12-04 (America/Cancun). The separate full history table is deferred. Existing calculated alerts, legacy notification paths,
 Telegram and completion-delivery integrations are unchanged.
+
+## Production activation — release #137
+
+The owner verified server revision `ff826fc`, a clean checkout, active Nginx and
+252 executed/available migrations with none pending or unavailable. Migration
+`Version20261204000100` is applied. Rollback code is `5696896`; retain both additive
+notification tables and recipient history. Coordinate the notification Power
+Automate caller separately if rolling back to code without this endpoint.
+
+Read-only account verification identified Pedro, enabled Admin user ID 1.
+The owner authorized adding `DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1` to the ignored
+production `.env.local`, with a private backup before editing. A targeted Symfony
+Dotenv check returned recipient 1, container validation passed, and the checkout
+remained clean. No credentials are recorded here and no account/password change
+was required for production activation.
+
+Production intake was confirmed by notification ID 1, type `review_received`,
+normal priority, assigned to Admin 1. Context and action link were intact; it was
+active and already read, with an auto-archive deadline of 2027-01-03. The handover
+reported no missing recipient state or duplicate event keys. This is not evidence
+of a separate production duplicate-retry test. The owner subsequently confirmed
+the notification UI checks passed after checks were requested for bell/link,
+archive/restore and a new-arrival banner. Existing read records do not replay a
+banner or increase the unread badge on reload.
+
+Server/application smoke tests passed. No mobile publishing or production cron
+change was required. Existing ratings and Telegram flows remain separate.
+Release review used synthetic local tests only: 227 backend tests passed with
+11 guarded skips; all 247 frontend tests passed. Disposable MySQL migration/JWT
+checks passed with 62 assertions. Container, PHP syntax and whitespace checks
+passed; the production build compiled with warnings.
 
 ## Storage and recipient
 
