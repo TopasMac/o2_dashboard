@@ -1,6 +1,7 @@
 <?php
 namespace App\Service;
 
+use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
 use Symfony\Contracts\HttpClient\{HttpClientInterface, ResponseInterface};
 
 class CompletionNotificationDelivery
@@ -28,7 +29,15 @@ class CompletionNotificationDelivery
             'timeout' => 10, 'max_duration' => 20, 'max_redirects' => 0,
         ]);
         $this->checkStatus($response);
-        if (($response->toArray()['status'] ?? '') !== 'received') throw new CompletionDeliveryException(false);
+        try {
+            $acknowledgement = $response->toArray();
+        } catch (DecodingExceptionInterface) {
+            throw new CompletionDeliveryException(false);
+        }
+
+        if (($acknowledgement['status'] ?? '') !== 'received') {
+            throw new CompletionDeliveryException(false);
+        }
     }
     private function checkStatus(ResponseInterface $response): void
     {

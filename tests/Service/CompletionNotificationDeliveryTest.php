@@ -59,4 +59,19 @@ final class CompletionNotificationDeliveryTest extends TestCase
         $this->expectException(\RuntimeException::class);
         (new CompletionNotificationDelivery($http, new CompletionNotificationConfig($this->dir, 'dev')))->send(['event_id' => 'service_job:42']);
     }
+    public function testMalformedAcknowledgementIsTerminal(): void
+    {
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"synthetic-token"}'),
+            new MockResponse('<html>invalid JSON</html>', ['http_code' => 200]),
+        ]);
+        $delivery = new CompletionNotificationDelivery($http, new CompletionNotificationConfig($this->dir, 'dev'));
+
+        try {
+            $delivery->send(['event_id' => 'cleaning:42']);
+            self::fail('Expected malformed acknowledgement to be rejected.');
+        } catch (\App\Service\CompletionDeliveryException $exception) {
+            self::assertFalse($exception->retryable);
+        }
+    }
 }
