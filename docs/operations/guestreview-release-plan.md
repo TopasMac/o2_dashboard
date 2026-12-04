@@ -4,6 +4,30 @@ Prepared for `feature/guestreview`, 2026-12-04 (America/Cancun). Local changes o
 no commit, push, PR, production deployment or production notification test is
 performed by this plan.
 
+## Production release #139 — verified
+
+Deployed `7bf9d96` on 2026-12-04 (America/Cancun). The owner verified the exact
+revision, a clean checkout, active Nginx, and 252 executed/available migrations,
+none pending or unavailable. This release adds no migrations. Rollback code is
+`ff826fc`; coordinate the published-review flow before rollback because that code
+rejects review_published. Preserve inputs for replay and retained notification
+history. No mobile publishing was required or performed.
+
+After deployment, the owner confirmed published-review intake creation and UI
+checks passed, then separately confirmed identical-payload retry returned a
+duplicate with the same ID. Response bodies and notification IDs were not supplied
+to this release chat. Synthetic-fixture archival was requested if applicable but
+not separately confirmed. No additional production data cleanup is authorized by
+this record.
+
+Release verification: 231 backend tests passed, 11 skipped, 1,883 assertions;
+disposable MySQL/JWT checks passed (75 assertions). The full frontend run passed
+257/258 tests; the isolated Service Jobs rerun passed 7/9. Scheduling failed on
+current main too (8/9 passed); the allocation test failed only in the feature
+rerun, with Service Jobs code/tests unchanged. These failures remain a validation
+limitation. Container, PHP syntax and whitespace checks passed; the production
+build compiled with warnings. Release review invoked no live integrations.
+
 ## Release scope
 
 - Extend the existing authenticated `POST /api/notifications/import` with

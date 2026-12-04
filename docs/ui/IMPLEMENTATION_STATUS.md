@@ -488,7 +488,7 @@ frontend tests across 46 suites; the production build compiled with warnings.
 Earlier stage-specific validation above records local development history.
 
 
-## Published-review notifications — local `feature/guestreview`
+## Published-review notifications — deployed #139
 
 Published reviews reuse the Admin bell and three-second banner. The bell row shows
 New Airbnb Review, read-only five-star rating, unit, guest message, stay range and
@@ -521,3 +521,13 @@ Published-review nullable stays: either check-in or checkout may be null. A miss
 endpoint suppresses the entire Stay line, while rating, unit, guest message,
 publication date and action link remain. The available endpoint (if any) remains
 in server metadata; the client never invents a date or year.
+
+
+Release #139 deployed published-review presentation at `7bf9d96` on 2026-12-04
+(America/Cancun). Owner confirmed server smoke checks, published-review intake/UI
+checks and identical-payload duplicate retry with the same ID. No mobile publishing.
+Final release review: 257 frontend tests passed with one Service Jobs failure;
+the isolated Service Jobs rerun had 7 passing and 2 failing tests. The scheduling
+failure also reproduced on main; unchanged allocation coverage failed in the
+feature rerun. These limitations remain recorded. Production build compiled with
+warnings. Earlier validation above describes local development stages.
