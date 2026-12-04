@@ -5,6 +5,50 @@ Automate flow. The flow uses the `environment` label to prefix local messages
 with [TEST]. The HTTP trigger allowlist authorizes the DEV and PROD Entra service
 principals.
 
+## Production release status
+
+Release #135 deployed server code `5696896` on 2026-12-03 (America/Cancun).
+The owner verified a clean checkout, active Nginx, 251 executed/available
+migrations with none pending or unavailable, and passing application smoke tests.
+Migration `Version20261203000200` is applied. Rollback code is `7176558`;
+retain the forward-only notification ledger on application rollback.
+
+Production Telegram delivery is enabled. Configuration is outside the checkout at
+`/etc/owners2/completion-notifications.env`, owned by `root:www-data`, mode `0640`.
+No credentials or trigger URL are recorded here. Delivery defaults to disabled
+when this configuration is absent or not enabled.
+
+The installed `/etc/cron.d/owners2-completion-notifications` entry runs every
+five minutes as `www-data`, using America/Mexico_City server time (UTC-6).
+Cancun/app time is UTC-5, one hour ahead; this interval has the same minute marks
+in either timezone. A scheduled invocation was verified in the journal.
+
+```cron
+*/5 * * * * www-data cd /home/ubuntu/owners2_main && APP_ENV=prod /usr/bin/php bin/console app:deliver-completion-notifications --no-interaction 2>&1 | /usr/bin/logger -t owners2-completion-retry
+```
+
+Production verification reported by the owner and feature-chat handover:
+
+- Cleaning `1114` reached Telegram without `[TEST]`; its ledger entry is
+  `delivered` on attempt 1.
+- The owner completed a cleaning as Admin and received no Telegram message,
+  verifying Admin suppression.
+- Service Job notification delivery and failure-retry/reopen/recompletion have
+  not been verified in production. Cron invocation alone does not verify retry
+  delivery after a failure.
+- No synthetic production records were created. The normal delivery record and
+  835 historical baseline entries require no cleanup.
+- Activation changed only the private configuration and retry schedule; the
+  feature chat reported a clean application checkout.
+
+No mobile publishing was required or performed.
+
+Release checks: 211 backend tests passed, 10 skipped; all 221 frontend tests
+passed. Disposable MySQL migration/retry tests, Symfony container validation,
+PHP syntax and whitespace checks passed. The production build compiled with
+warnings. Malformed HTTP 200 acknowledgements are terminal failures, covered by
+a regression test. Release review sent no real notifications.
+
 ## Enable locally
 
 Apply migration `Version20261203000200` to the verified local `owners2_dev` only.
@@ -32,8 +76,8 @@ shared trigger URL. Keep the file outside the checkout and grant read access
 only to the PHP-FPM and retry command service identities (for example,
 root-owned mode 0640 with a dedicated group). Provision with
 `HAUSIN_PA_ENABLED=0`. Apply the ledger migration through the reviewed release
-process before enabling. The command can be invoked once per minute from an
-explicitly authorized production schedule using `APP_ENV=prod`.
+process before enabling. The deployed production schedule invokes the command every five minutes using
+`APP_ENV=prod`, as recorded above. Schedule changes require separate authorization.
 Symfony uses an uninstrumented HTTP client to keep secrets and bearer tokens out
 of profiler traces. The Entra scope is
 `https://service.flow.microsoft.com//.default`.

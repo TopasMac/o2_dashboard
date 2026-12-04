@@ -84,18 +84,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `7176558` — `feat: add checkout cleaning status and completion attribution (#133)` (deployed 2026-12-03, America/Cancun. Rollback point `23b56f4`. One migration: `Version20261203000100`. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `7176558` — `feat: add checkout cleaning status and completion attribution (#133)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `5696896` — `Feature/job telegram alert (#135)` (deployed 2026-12-03, America/Cancun. Rollback point `7176558`. One migration: `Version20261203000200`. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `5696896` — `Feature/job telegram alert (#135)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 250 executed, 250 available, 0 new, 0 executed unavailable. Latest `Version20261203000100` (verified after #133).
-- **Smoke tests:** owner confirmed release #133 smoke tests passed after deployment. Requested checks covered Actividad hoy cleaning badges, notes, completion, performer/recorded-by details, and existing housekeeping reconciliation.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-03-02-30.sql` (3,636,731 bytes) was listed before #133. December 3 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `23b56f4` — `Feature/hk report (#131)`. Retain the additive completion-audit migration on application rollback; its down migration deliberately aborts. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 251 executed, 251 available, 0 new, 0 executed unavailable. Latest `Version20261203000200` (verified after #135).
+- **Smoke tests:** owner confirmed release #135 smoke tests passed after deployment. Requested checks covered cleaning completion, notes, and Service Jobs. Production cleaning 1114 reached Telegram without [TEST], delivered on attempt 1. Owner also confirmed an Admin cleaning completion sent no Telegram message. Retry cron invocation was verified in the journal; Service Job notification delivery and failure-retry/recompletion remain unverified in production.
+- **Database backup:** manual backup `s3://owners2-db-backups/owners2_dashboard_2026-12-03-22-11.sql` (3,652,663 bytes) uploaded and listed before #135. December 3 at 22:11 America/Mexico_City server time, 23:11 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `7176558` — `feat: add checkout cleaning status and completion attribution (#133)`. Retain the notification ledger on application rollback to preserve delivery history; its down migration deliberately aborts. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #133 adds desktop checkout-cleaning status/notes controls and separates assumed cleaning performer from the authenticated user recording completion. Historical attribution is not backfilled. One additive migration adds nullable completion-user and UTC timestamp fields. Release verification: 203 backend tests passed, 9 skipped, 1,529 assertions; all 221 frontend tests passed across 42 suites. The migration passed independently on disposable MySQL (1 test, 7 assertions). PHP syntax and whitespace checks passed; the production build compiled with warnings. No dependency changes or mobile publishing.
+Release #135 adds Entra-authenticated completion notifications through Power Automate, with a durable ledger, Admin/unknown-actor suppression, post-commit delivery, and bounded retries. Malformed HTTP 200 acknowledgements fail without retrying. One migration creates the ledger and records historical completions without queueing them. Employee completion uses the authenticated linked Employee; Admin completion retains existing defaults. Release verification: 211 backend tests passed, 10 skipped, 1,574 assertions; all 221 frontend tests passed across 42 suites. The ledger migration and retry checks passed independently on disposable MySQL (1 test, 25 assertions). Symfony container, PHP syntax and whitespace checks passed; the production build compiled with warnings. No dependency changes or mobile publishing. Production delivery is enabled through private configuration outside the checkout. A five-minute retry job runs as www-data in America/Mexico_City server time; scheduled invocation was verified. A lost acknowledgement after successful Telegram delivery may cause a duplicate on retry.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
@@ -136,13 +136,19 @@ Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amount
 - Some public report endpoints require a dedicated access-control review.
 - Several feature generations and data models overlap; low usage or an empty table is not evidence that removal is safe.
 
-## Completion integration — not deployed
+## Completion integration — production active
 
-`feature/jobTelegramAlert` adds Entra-authenticated completion delivery
-(migration `Version20261203000200`, applied locally). Each completion has
+Release #135 deployed Entra-authenticated completion delivery at `5696896`
+(migration `Version20261203000200`, applied in production). Each completion has
 its own event ID, retries keep that ID, and Admin completions are suppressed.
-The shared DEV flow was tested with Telegram. Production configuration is
-supported and delivery requires explicit enablement. See
+Production delivery is enabled using `/etc/owners2/completion-notifications.env`
+(root:www-data, mode 0640). The retry job in
+`/etc/cron.d/owners2-completion-notifications` runs every five minutes as www-data
+in America/Mexico_City server time; journal evidence confirms scheduled invocation.
+Cleaning 1114 delivered on attempt 1 without [TEST]. The owner verified Admin
+suppression by completing a cleaning and receiving no message. Service Job
+notification delivery and failure-retry/recompletion remain unverified in
+production. No synthetic production records require cleanup. See
 `docs/api/completion-notifications.md`.
 
 ## Current priorities
