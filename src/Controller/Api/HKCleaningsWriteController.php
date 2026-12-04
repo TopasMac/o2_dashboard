@@ -428,7 +428,7 @@ class HKCleaningsWriteController extends AbstractController
                 ? (int) $data['employeeId']
                 : null;
             $completionActor = $this->resolveCompletionActor($requestedEmployeeId);
-            $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
+            $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor, $this->completionUser());
         }
 
         // Set status
@@ -632,20 +632,27 @@ SQL;
     #[Route('/api/hk-cleanings/{id}/mark-done', name: 'api_hk_cleanings_mark_done', methods: ['POST'])]
     public function markDone(int $id, Request $request): JsonResponse
     {
+        return $this->em->getConnection()->transactional(
+            fn () => $this->markDoneInTransaction($id, $request)
+        );
+    }
+
+    private function markDoneInTransaction(int $id, Request $request): JsonResponse
+    {
         $data = json_decode($request->getContent() ?: '[]', true) ?: [];
         $requestedEmployeeId = isset($data['employeeId']) && is_numeric($data['employeeId'])
             ? (int) $data['employeeId']
             : null;
         $completionActor = $this->resolveCompletionActor($requestedEmployeeId);
 
-        $hk = $this->em->getRepository(HKCleanings::class)->find($id);
+        $hk = $this->em->find(HKCleanings::class, $id, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
 
         $this->assertCurrentUserCanAccessCleaning($hk);
         $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
-        if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
+        if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor, $this->completionUser());
 
         $dirty = false;
 
@@ -709,6 +716,13 @@ SQL;
     #[Route('/api/hk-cleanings/mark-done-by', name: 'api_hk_cleanings_mark_done_by', methods: ['POST'])]
 public function markDoneBy(Request $request): JsonResponse
 {
+        return $this->em->getConnection()->transactional(
+            fn () => $this->markDoneByInTransaction($request)
+        );
+    }
+
+    private function markDoneByInTransaction(Request $request): JsonResponse
+    {
     $data = json_decode($request->getContent() ?: '[]', true) ?: [];
     $requestedEmployeeId = isset($data['employeeId']) && is_numeric($data['employeeId'])
         ? (int) $data['employeeId']
@@ -788,9 +802,10 @@ public function markDoneBy(Request $request): JsonResponse
         return $this->json(['ok' => false, 'error' => 'Cleaning entry not found'], Response::HTTP_NOT_FOUND);
     }
 
+    $this->em->refresh($hk, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
     $this->assertCurrentUserCanAccessCleaning($hk);
     $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
-    if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
+    if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor, $this->completionUser());
 
     $dirty = false;
 
@@ -853,7 +868,14 @@ public function markDoneBy(Request $request): JsonResponse
     #[Route('/api/hk-cleanings/{id<\d+>}', name: 'api_hk_cleanings_update', methods: ['PUT'])]
     public function updateCleaning(int $id, Request $request, \App\Service\HKCleaningCancellation $cancellation): JsonResponse
     {
-        $hk = $this->em->getRepository(HKCleanings::class)->find($id);
+        return $this->em->getConnection()->transactional(
+            fn () => $this->updateCleaningInTransaction($id, $request, $cancellation)
+        );
+    }
+
+    private function updateCleaningInTransaction(int $id, Request $request, \App\Service\HKCleaningCancellation $cancellation): JsonResponse
+    {
+        $hk = $this->em->find(HKCleanings::class, $id, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
@@ -935,7 +957,7 @@ public function markDoneBy(Request $request): JsonResponse
                     ? (int) $data['employeeId']
                     : null;
                 $completionActor = $this->resolveCompletionActor($requestedEmployeeId);
-                $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
+                $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor, $this->completionUser());
             }
             if (method_exists($hk, 'setStatus')) {
                 // Map back to canonical constant if available
@@ -1441,7 +1463,14 @@ public function markDoneBy(Request $request): JsonResponse
     #[Route('/api/hk-cleanings/{id}/submit-checklist', name: 'api_hk_cleanings_submit_checklist', methods: ['POST'])]
     public function submitChecklist(int $id, Request $request): JsonResponse
     {
-        $hk = $this->em->getRepository(HKCleanings::class)->find($id);
+        return $this->em->getConnection()->transactional(
+            fn () => $this->submitChecklistInTransaction($id, $request)
+        );
+    }
+
+    private function submitChecklistInTransaction(int $id, Request $request): JsonResponse
+    {
+        $hk = $this->em->find(HKCleanings::class, $id, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }

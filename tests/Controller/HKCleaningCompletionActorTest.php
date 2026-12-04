@@ -80,6 +80,10 @@ final class HKCleaningCompletionActorTest extends TestCase
         $repo->method('find')->willReturn($cleaning);
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('getRepository')->willReturn($repo);
+        $em->method('find')->with(HKCleanings::class, self::anything(), \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE)->willReturn($cleaning);
+        $connection = $this->createMock(\Doctrine\DBAL\Connection::class);
+        $connection->method('transactional')->willReturnCallback(static fn ($callback) => $callback());
+        $em->method('getConnection')->willReturn($connection);
         $manager = $this->createMock(HKCleaningManager::class);
         $controller = new HKCleaningsWriteController($em, $manager, new CleaningCityScopeService());
         $storage = new TokenStorage();

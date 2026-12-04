@@ -123,6 +123,15 @@ The local production-derived snapshot contains 40 post-2026-06-01 `done` cleanin
 
 These operations must become covered by repeatable tests before booking entities, statuses, or date rules are refactored.
 
+### Completion notifications — tested locally
+
+Cleanings and Service Jobs record each authenticated completion in a delivery
+ledger. Admin completions are suppressed. Recompletion after reopening records
+a new event with the same task ID. Retries keep the event ID and payload.
+Cleaner attribution uses the authenticated user's linked Employee. Power
+Automate and Telegram were tested locally. Production delivery requires
+explicit enablement. See [the delivery contract](docs/api/completion-notifications.md).
+
 ### Documents, S3, reports, and email — Protect external writes
 
 - `unit_document` contains 1,476 records.

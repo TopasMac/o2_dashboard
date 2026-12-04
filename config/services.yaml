@@ -163,3 +163,13 @@ services:
     App\EventSubscriber\CorsSanitizerSubscriber:
         tags:
             - { name: 'kernel.event_subscriber' }
+
+    # Uninstrumented client: Entra secrets/tokens must not enter the Symfony profiler.
+    hausin.completion_http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+        autoconfigure: false
+
+    App\Service\CompletionNotificationDelivery:
+        arguments:
+            $http: '@hausin.completion_http_client'
