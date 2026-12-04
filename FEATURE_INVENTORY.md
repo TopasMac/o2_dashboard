@@ -123,14 +123,19 @@ The local production-derived snapshot contains 40 post-2026-06-01 `done` cleanin
 
 These operations must become covered by repeatable tests before booking entities, statuses, or date rules are refactored.
 
-### Completion notifications — tested locally
+### Completion notifications — production active
 
 Cleanings and Service Jobs record each authenticated completion in a delivery
 ledger. Admin completions are suppressed. Recompletion after reopening records
 a new event with the same task ID. Retries keep the event ID and payload.
 Cleaner attribution uses the authenticated user's linked Employee. Power
-Automate and Telegram were tested locally. Production delivery requires
-explicit enablement. See [the delivery contract](docs/api/completion-notifications.md).
+Automate and Telegram were tested locally. Release #135 deployed the server code
+and ledger migration at `5696896` on 2026-12-03 (America/Cancun). Owner smoke
+tests passed. Production delivery is enabled, with a five-minute retry cron as
+www-data in America/Mexico_City server time. Cleaning 1114 delivered on attempt 1
+without [TEST]; the owner verified Admin suppression. Scheduled invocation is
+verified, while Service Job notification delivery and failure-retry/recompletion
+remain unverified in production. See [the delivery contract](docs/api/completion-notifications.md).
 
 ### Documents, S3, reports, and email — Protect external writes
 
