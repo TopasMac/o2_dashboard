@@ -49,6 +49,8 @@ Bookings feed calendar availability, month slices, reports, holds, housekeeping 
 
 Booking synchronization may create or update a checkout cleaning, but it must not mark that cleaning `done`. New and overdue cleanings remain `pending` until an authenticated Cleaner acting as themselves, or an Admin/Manager, explicitly completes them. Cancellation synchronization remains active.
 
+Local `feature/cleaningDone` adds an Actividad hoy status/notes form and separate authenticated completion-user/UTC audit fields (migration `Version20261203000100`, applied locally only). New normal checkout/owner completions assume Rosario in Playa except unit 51 (Admin), and Jovita in Tulum. Historical audit data and Service Jobs are unchanged; not deployed.
+
 ## Completed foundation and safety work
 
 - Added reproducible local development with isolated MySQL and Mailpit.

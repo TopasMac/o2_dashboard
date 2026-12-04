@@ -15,6 +15,38 @@ use Symfony\Component\HttpFoundation\Request;
 
 class CheckActivityController extends AbstractController
 {
+    /**
+     * Explicit status actions store Cancun wall time; checklist submissions store UTC.
+     * Match the recorded submission timestamp/employee to identify the latter path.
+     * Never infer an unknown actor from the assigned cleaner.
+     */
+    public static function cleaningCompletion(array $row): array
+    {
+        $utc = !empty($row['completionRecordedAt']);
+        $rawAt = $utc ? $row['completionRecordedAt'] : ($row['doneAt'] ?? null);
+        $at = $rawAt ? new \DateTimeImmutable($rawAt,
+            new \DateTimeZone($utc || !empty($row['checklistCompletion']) ? 'UTC' : 'America/Cancun')) : null;
+        $roles = json_decode($row['actorRoles'] ?? '[]', true) ?: [];
+        $performer = !empty($row['doneById']) ? [
+            'id' => (int) $row['doneById'],
+            'name' => ($row['doneByShortName'] ?? null) ?: ($row['doneByName'] ?? 'Empleado'),
+        ] : null;
+        if ($utc && !$performer && (int) ($row['unitId'] ?? 0) === 51
+            && ($row['unitCity'] ?? '') === 'Playa del Carmen'
+            && in_array(strtolower($row['cleaningType'] ?? ''), ['checkout', 'owner'], true)) {
+            $performer = ['id' => null, 'name' => 'Admin'];
+        }
+        return [
+            'doneAt' => $at?->format(\DateTimeInterface::ATOM),
+            'performedBy' => $performer,
+            'doneBy' => !empty($row['actorId']) ? [
+                'id' => (int) $row['actorId'],
+                'name' => ($row['actorShortName'] ?? null) ?: ($row['actorEmployeeName'] ?? null) ?: ($row['actorName'] ?? 'Empleado'),
+                'isAdmin' => in_array('ROLE_ADMIN', $roles, true),
+            ] : null,
+        ];
+    }
+
     #[Route('/api/bookings/check-activity', name: 'api_check_activity', methods: ['GET'])]
     public function __invoke(
         Request $request,
@@ -267,6 +299,9 @@ class CheckActivityController extends AbstractController
         $hkSql[] = '       h.reservation_code AS reservationCode,';
         $hkSql[] = '       h.assign_notes AS cleaningNotes,';
         $hkSql[] = '       h.status,';
+        $hkSql[] = '       h.done_at AS doneAt, h.done_by_employee_id AS doneById, h.completion_recorded_at AS completionRecordedAt,';
+        $hkSql[] = '       EXISTS(SELECT 1 FROM hk_cleaning_checklist audit_checklist WHERE audit_checklist.cleaning_id = h.id AND audit_checklist.submitted_at = h.done_at AND audit_checklist.cleaner_id = h.done_by_employee_id) AS checklistCompletion,';
+        $hkSql[] = '       completed.short_name AS doneByShortName, completed.name AS doneByName, completion_user.id AS actorId, completion_user.roles AS actorRoles, completion_user.name AS actorName, actor_employee.short_name AS actorShortName, actor_employee.name AS actorEmployeeName,';
         $hkSql[] = '       h.report_status AS reportStatus,';
         $hkSql[] = '       h.o2_collected_fee AS collectedFee,';
         $hkSql[] = '       h.assigned_to_id AS assignedToId,';
@@ -284,6 +319,9 @@ class CheckActivityController extends AbstractController
         $hkSql[] = 'LEFT JOIN unit u ON u.id = h.unit_id';
         $hkSql[] = 'LEFT JOIN condo c ON c.id = u.condo_id';
         $hkSql[] = 'LEFT JOIN employee e ON e.id = h.assigned_to_id';
+        $hkSql[] = 'LEFT JOIN employee completed ON completed.id = h.done_by_employee_id';
+        $hkSql[] = 'LEFT JOIN user completion_user ON completion_user.id = h.done_by_user_id';
+        $hkSql[] = 'LEFT JOIN employee actor_employee ON actor_employee.user_id = completion_user.id';
         $hkSql[] = 'WHERE h.checkout_date BETWEEN :d1 AND :d2';
         if ($city) {
             $hkSql[] = '  AND COALESCE(u.city, h.city) = :hkCity';
@@ -303,6 +341,7 @@ class CheckActivityController extends AbstractController
         $hkIndex = [];
         foreach ($hkRowsRaw as $h) {
             $normalized = [
+                ...self::cleaningCompletion($h),
                 'id' => (int)($h['id'] ?? 0),
                 'unitId' => (int)($h['unitId'] ?? 0),
                 'unitName' => (string)($h['unitName'] ?? 'Unidad'),
@@ -341,6 +380,9 @@ class CheckActivityController extends AbstractController
             // Default flat fields
             $row['hk_cleaning_id'] = null;
             $row['hk_done'] = false;
+            $row['hk_done_at'] = null;
+            $row['hk_done_by'] = null;
+            $row['hk_performed_by'] = null;
             $row['hk_assigned_to_id'] = null;
             $row['hk_assigned_to_short_name'] = null;
             $row['hk_cleaning_type'] = null;
@@ -386,6 +428,9 @@ class CheckActivityController extends AbstractController
                     ];
                     $row['hk_cleaning_id'] = $h['id'];
                     $row['hk_done'] = $isDone;
+                    $row['hk_done_at'] = $h['doneAt'];
+                    $row['hk_done_by'] = $h['doneBy'];
+                    $row['hk_performed_by'] = $h['performedBy'];
                     $row['hk_cleaning_type'] = $h['cleaningType'];
                     $row['hk_status'] = $h['status'];
                     $row['hk_report_status'] = $h['reportStatus'];
@@ -431,6 +476,9 @@ class CheckActivityController extends AbstractController
                 'event_cleaning_only' => true,
                 'hk_cleaning_id' => $h['id'],
                 'hk_done' => $isDone,
+                'hk_done_at' => $h['doneAt'],
+                'hk_done_by' => $h['doneBy'],
+                'hk_performed_by' => $h['performedBy'],
                 'hk_cleaning_type' => $h['cleaningType'],
                 'hk_status' => $h['status'],
                 'hk_report_status' => $h['reportStatus'],

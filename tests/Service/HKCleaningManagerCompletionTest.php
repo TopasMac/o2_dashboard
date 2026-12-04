@@ -80,6 +80,76 @@ final class HKCleaningManagerCompletionTest extends TestCase
         self::assertSame('Keep manual notes', $cleaning->getAssignNotes());
     }
 
+    public function testNewCompletionSeparatesDefaultCleanerFromAuthenticatedAdmin(): void
+    {
+        $unit = (new \App\Entity\Unit())->setCity('Playa del Carmen');
+        (new \ReflectionProperty(\App\Entity\Unit::class, 'id'))->setValue($unit, 7);
+        $cleaning = (new HKCleanings())->setUnit($unit)->setCity('Playa del Carmen');
+        $rosario = (new Employee())->setShortName('Rosario');
+        $admin = (new \App\Entity\User())->setRoles(['ROLE_ADMIN']);
+        $defaults = $this->createMock(\App\Service\CheckoutCleaningDefaults::class);
+        $defaults->expects(self::once())->method('resolve')->with($cleaning, null)->willReturn($rosario);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($this->createMock(Connection::class));
+        $manager = $this->getMockBuilder(HKCleaningManager::class)->setConstructorArgs([
+            $em, $this->createMock(HKCleaningRateResolver::class), $this->createMock(DocumentUploadService::class),
+            new HKCleaningBookingSyncPolicy(), $defaults,
+        ])->onlyMethods(['markDoneAndCreateTransaction'])->getMock();
+        $manager->method('markDoneAndCreateTransaction')->willReturn([]);
+        $manager->completeCleaning($cleaning, null, $admin, true);
+        self::assertSame($rosario, $cleaning->getDoneByEmployee());
+        self::assertSame($admin, $cleaning->getDoneByUser());
+        self::assertSame('UTC', $cleaning->getCompletionRecordedAt()->getTimezone()->getName());
+        $at = $cleaning->getCompletionRecordedAt();
+        $manager->completeCleaning($cleaning, new Employee(), new \App\Entity\User(), false);
+        self::assertSame($rosario, $cleaning->getDoneByEmployee());
+        self::assertSame($admin, $cleaning->getDoneByUser());
+        self::assertSame($at, $cleaning->getCompletionRecordedAt());
+    }
+
+    public function testHistoricalDoneCleaningIsNotBackfilledWithTheCurrentUser(): void
+    {
+        $cleaning = (new HKCleanings())->setStatus('done')->setDoneAt(new \DateTimeImmutable('2026-11-01'));
+        $manager = $this->managerExpectingCompletionPersistence($cleaning);
+        $manager->method('markDoneAndCreateTransaction')->willReturn([]);
+        $manager->completeCleaning($cleaning, null, new \App\Entity\User(), false);
+        self::assertNull($cleaning->getDoneByUser());
+        self::assertNull($cleaning->getCompletionRecordedAt());
+    }
+
+    public function testChecklistRecordsSubmitterSeparatelyFromDefaultPerformerAndPreservesRetryAudit(): void
+    {
+        $unit = (new \App\Entity\Unit())->setCity('Tulum');
+        (new \ReflectionProperty(\App\Entity\Unit::class, 'id'))->setValue($unit, 7);
+        $cleaning = (new HKCleanings())->setUnit($unit)->setCity('Tulum');
+        (new \ReflectionProperty(HKCleanings::class, 'id'))->setValue($cleaning, 42);
+        $jovita = (new Employee())->setShortName('Jovita');
+        $submitter = new Employee();
+        $actor = (new \App\Entity\User())->setRoles(['ROLE_ADMIN']);
+        $defaults = $this->createMock(\App\Service\CheckoutCleaningDefaults::class);
+        $defaults->expects(self::once())->method('resolve')->with($cleaning, $submitter)->willReturn($jovita);
+        $repo = $this->createMock(\Doctrine\ORM\EntityRepository::class);
+        $repo->method('findOneBy')->willReturn(null);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($this->createMock(Connection::class));
+        $em->method('getRepository')->with(\App\Entity\HKCleaningChecklist::class)->willReturn($repo);
+        $em->method('persist')->willReturnCallback(static function ($entity) use ($submitter) {
+            if ($entity instanceof \App\Entity\HKCleaningChecklist) self::assertSame($submitter, $entity->getCleaner());
+        });
+        $manager = $this->getMockBuilder(HKCleaningManager::class)->setConstructorArgs([
+            $em, $this->createMock(HKCleaningRateResolver::class), $this->createMock(DocumentUploadService::class),
+            new HKCleaningBookingSyncPolicy(), $defaults,
+        ])->onlyMethods(['markDoneAndCreateTransaction'])->getMock();
+        $manager->method('markDoneAndCreateTransaction')->willReturn([]);
+        $manager->completeWithChecklist($cleaning, $submitter, [], 'Notes', [], $actor);
+        self::assertSame($jovita, $cleaning->getDoneByEmployee());
+        self::assertSame($actor, $cleaning->getDoneByUser());
+        $at = $cleaning->getCompletionRecordedAt();
+        $manager->completeWithChecklist($cleaning, $submitter, [], 'Notes', [], new \App\Entity\User());
+        self::assertSame($actor, $cleaning->getDoneByUser());
+        self::assertSame($at, $cleaning->getCompletionRecordedAt());
+    }
+
     private function managerExpectingCompletionPersistence(HKCleanings $cleaning): HKCleaningManager
     {
         $connection = $this->createMock(Connection::class);

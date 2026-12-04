@@ -6,6 +6,7 @@ use App\Entity\HKCleanings;
 use App\Entity\HKCleaningChecklist;
 use App\Entity\Unit;
 use App\Entity\Employee;
+use App\Entity\User;
 use App\Service\CleaningCityScopeService;
 use App\Service\HKCleaningManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -82,6 +83,12 @@ class HKCleaningsWriteController extends AbstractController
             }
         }
         return null;
+    }
+
+    private function completionUser(): ?User
+    {
+        $user = $this->getUser();
+        return $user instanceof User ? $user : null;
     }
 
     private function currentEmployee(): ?Employee
@@ -421,6 +428,7 @@ class HKCleaningsWriteController extends AbstractController
                 ? (int) $data['employeeId']
                 : null;
             $completionActor = $this->resolveCompletionActor($requestedEmployeeId);
+            $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
         }
 
         // Set status
@@ -449,7 +457,7 @@ class HKCleaningsWriteController extends AbstractController
         $createdStatus = method_exists($hk, 'getStatus') ? strtolower((string)$hk->getStatus()) : $statusRaw;
         if ($createdStatus === 'done') {
             try {
-                $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor);
+                $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor, $this->completionUser(), true);
             } catch (\Throwable $e) {
                 // Do not fail create if tx creation fails
                 return $this->json([
@@ -636,6 +644,8 @@ SQL;
         }
 
         $this->assertCurrentUserCanAccessCleaning($hk);
+        $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
+        if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
 
         $dirty = false;
 
@@ -666,7 +676,7 @@ SQL;
         // Delegate transaction creation to the manager (idempotent inside the service)
         $txResult = null;
         try {
-            $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor);
+            $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor, $this->completionUser(), $newCompletion);
         } catch (\Throwable $e) {
             // We do not fail the status update if tx creation fails; return warning for UI
             return $this->json([
@@ -779,6 +789,8 @@ public function markDoneBy(Request $request): JsonResponse
     }
 
     $this->assertCurrentUserCanAccessCleaning($hk);
+    $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
+    if ($newCompletion) $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
 
     $dirty = false;
 
@@ -808,7 +820,7 @@ public function markDoneBy(Request $request): JsonResponse
     // Call the manager to create/reuse the transaction (idempotent)
     $txResult = null;
     try {
-        $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor);
+        $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor, $this->completionUser(), $newCompletion);
     } catch (\Throwable $e) {
         // Do not roll back status; surface warning for UI.
         return $this->json([
@@ -923,6 +935,7 @@ public function markDoneBy(Request $request): JsonResponse
                     ? (int) $data['employeeId']
                     : null;
                 $completionActor = $this->resolveCompletionActor($requestedEmployeeId);
+                $completionActor = $this->hkCleaningManager->completionEmployee($hk, $completionActor);
             }
             if (method_exists($hk, 'setStatus')) {
                 // Map back to canonical constant if available
@@ -1073,7 +1086,7 @@ public function markDoneBy(Request $request): JsonResponse
         if ($transitionToDone) {
             $txResult = null;
             try {
-                $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor);
+                $txResult = $this->hkCleaningManager->completeCleaning($hk, $completionActor, $this->completionUser(), true);
             } catch (\Throwable $e) {
                 return $this->json([
                     'ok' => true,
@@ -1482,7 +1495,8 @@ public function markDoneBy(Request $request): JsonResponse
                 $employee,
                 $checklistData,
                 $notes,
-                $files
+                $files,
+                $this->completionUser(),
             );
         } catch (\Throwable $e) {
             return $this->json([

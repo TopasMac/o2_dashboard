@@ -28,7 +28,7 @@ class HKCleaningController
 
     #[Route('/api/hk-cleanings/bulk', name: 'api_hk_cleanings_bulk', methods: ['POST'])]
     #[IsGranted('ROLE_MANAGER')]
-    public function bulk(Request $request): JsonResponse
+    public function bulk(Request $request, #[\Symfony\Component\Security\Http\Attribute\CurrentUser] ?\App\Entity\User $actor = null): JsonResponse
     {
         try {
             $payload = json_decode($request->getContent(), true);
@@ -63,7 +63,7 @@ class HKCleaningController
                 ];
             }
 
-            $result = $this->manager->bulkCreate($normalized, $withLedger);
+            $result = $this->manager->bulkCreate($normalized, $withLedger, $actor);
 
             return new JsonResponse(array_merge(['ok' => true], $result));
         } catch (\Throwable $e) {

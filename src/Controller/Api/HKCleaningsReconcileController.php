@@ -105,7 +105,7 @@ class HKCleaningsReconcileController extends AbstractController
                 $hk->setReportStatus($choice);
                 if ($choice === 'reported') {
                     // Explicit Admin/Manager reporting means the work was performed.
-                    $manager->completeCleaning($hk);
+                    $manager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
                 }
                 $em->flush();
             });
@@ -397,6 +397,9 @@ class HKCleaningsReconcileController extends AbstractController
                 );
             }
         }
+            if (HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
+                $cleaningManager->completionEmployee($hk);
+            }
             $conn->commit();
         } catch (\Throwable $e) {
             try {
@@ -409,7 +412,7 @@ class HKCleaningsReconcileController extends AbstractController
 
         // Reporting a cleaning means it was performed: complete it explicitly (Admin/Manager action).
         if (HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
-            $cleaningManager->completeCleaning($hk);
+            $cleaningManager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
         }
 
         return $this->json([

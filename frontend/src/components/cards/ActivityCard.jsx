@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from '@mui/material';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
 import Link from '@mui/material/Link';
 import {
   ArrowLeftIcon,
@@ -13,7 +13,10 @@ import {
 import api from '../../api';
 import ServiceJobIcon from '../ServiceJobIcon';
 import BookingEditFormRHF from '../forms/BookingEditFormRHF';
+import { formatServiceJobCompletionCell } from '../../utils/serviceJobPresentation';
 import { getCleaningTypeLabel } from '../../mobile/cleaningsModel';
+
+const CLEANING_STATUS_LABELS = { pending: 'Pendiente', done: 'Completada', cancelled: 'Cancelada' };
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
@@ -133,7 +136,7 @@ function ActivitySection({ icon, iconColor, title, items, emptyMessage, children
 }
 
 function ReservationRow({ item, type, onEdit }) {
-  const editable = Boolean(onEdit && item.id > 0);
+  const editable = Boolean(type === 'checkIn' && onEdit && item.id > 0);
   const Row = editable ? Button : 'div';
   const buttonProps = editable ? {
     type: 'button',
@@ -157,6 +160,23 @@ function ReservationRow({ item, type, onEdit }) {
       <span style={{ display: 'block', minWidth: 0 }}>
         <span style={{ display: 'block', color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
           <strong>{item.unitName}</strong>
+          {type === 'checkOut' && (
+            <Button
+              size="small" variant="outlined"
+              disabled={!(item.cleaningId > 0)}
+              onClick={() => onEdit({ item, type })}
+              aria-label={`Actualizar limpieza de ${item.unitName}: ${CLEANING_STATUS_LABELS[item.status] || 'Sin limpieza'}`}
+              sx={(theme) => ({
+                display: 'block', mt: 0.75, minWidth: 0, px: 1, py: 0.25,
+                borderRadius: '16px', fontSize: 11, lineHeight: 1.5, textTransform: 'none',
+                color: item.status === 'done' ? theme.hausin.colors.success
+                  : item.status === 'cancelled' ? theme.hausin.colors.danger : '#c98b0a',
+                borderColor: 'currentColor',
+              })}
+            >
+              {item.cleaningId > 0 ? CLEANING_STATUS_LABELS[item.status] : 'Sin limpieza'}
+            </Button>
+          )}
         </span>
         <span style={{ display: 'block', color: '#4c5964', fontSize: 13, marginTop: 2 }}>{formatGuestName(item.guestName) || '-'}</span>
         {type === 'checkIn' ? (
@@ -170,7 +190,7 @@ function ReservationRow({ item, type, onEdit }) {
         ) : (
           <>
             <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}><strong>Notas CheckOut:</strong> {item.checkOutNotes || '-'}</span>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas Limpieza:</strong> {item.cleanerNotes || '-'}</span>
+            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas Limpieza:</strong> {item.cleaningNotes || '-'}</span>
           </>
         )}
       </span>
@@ -339,19 +359,28 @@ function ActivityBookingDialog({ item, onClose, onSaved }) {
 
 function ActivityCheckoutDialog({ item, onClose }) {
   const formId = 'activity-checkout-edit-form';
-  const hasCleaning = item.cleaningId > 0;
   const [checkOutNotes, setCheckOutNotes] = useState(item.checkOutNotes);
-  const [cleanerNotes, setCleanerNotes] = useState(item.cleanerNotes);
+  const [cleaningNotes, setCleaningNotes] = useState(item.cleaningNotes);
+  const [status, setStatus] = useState(item.status);
   const [savedCheckoutNotes, setSavedCheckoutNotes] = useState(item.checkOutNotes);
+  const [savedCleaning, setSavedCleaning] = useState({ notes: item.cleaningNotes, status: item.status });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmCancellation, setConfirmCancellation] = useState(false);
   const checkoutChanged = checkOutNotes !== savedCheckoutNotes;
-  const cleaningChanged = hasCleaning && cleanerNotes !== item.cleanerNotes;
-  const cancel = () => onClose(savedCheckoutNotes !== item.checkOutNotes);
+  const cleaningChanged = cleaningNotes !== savedCleaning.notes || status !== savedCleaning.status;
+  const hasSavedChanges = savedCheckoutNotes !== item.checkOutNotes
+    || savedCleaning.notes !== item.cleaningNotes || savedCleaning.status !== item.status;
+  const cancel = () => onClose(hasSavedChanges);
 
-  async function save(event) {
-    event.preventDefault();
+  async function save(event, confirmed = false) {
+    event?.preventDefault();
     if (saving || (!checkoutChanged && !cleaningChanged)) return;
+    if (status === 'cancelled' && status !== savedCleaning.status && !confirmed) {
+      setConfirmCancellation(true);
+      return;
+    }
+    setConfirmCancellation(false);
     setSaving(true);
     setError('');
     let checkoutSaved = savedCheckoutNotes !== item.checkOutNotes;
@@ -362,7 +391,16 @@ function ActivityCheckoutDialog({ item, onClose }) {
         checkoutSaved = true;
       }
       if (cleaningChanged) {
-        await api.put(`/api/hk-cleanings/${item.cleaningId}/notes`, { cleanerNotes });
+        const changes = {};
+        if (cleaningNotes !== savedCleaning.notes) changes.notes = cleaningNotes;
+        if (status !== savedCleaning.status) changes.status = status;
+        const { data } = await api.put(`/api/hk-cleanings/${item.cleaningId}`, changes);
+        setSavedCleaning({ notes: cleaningNotes, status });
+        if (data?.warning) {
+          setError(data.warning);
+          setSaving(false);
+          return;
+        }
       }
       onClose(true);
     } catch (requestError) {
@@ -374,29 +412,55 @@ function ActivityCheckoutDialog({ item, onClose }) {
   }
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : cancel} aria-labelledby="activity-checkout-title">
-      <DialogTitle id="activity-checkout-title">Editar check-out</DialogTitle>
-      <DialogContent dividers>
-        <Stack component="form" id={formId} onSubmit={save} spacing={2}>
-          <div>
-            <div><strong>Unidad</strong> <span>{item.unitName || '—'}</span></div>
-            <div><strong>Huésped</strong> <span>{item.guestName || '—'}</span></div>
-          </div>
-          <TextField label="Notas Checkout" multiline minRows={2} value={checkOutNotes}
-            onChange={(event) => setCheckOutNotes(event.target.value)} disabled={saving} />
-          <TextField label="Notas Limpieza" multiline minRows={2} value={cleanerNotes}
-            onChange={(event) => setCleanerNotes(event.target.value)} disabled={saving || !hasCleaning}
-            helperText={hasCleaning ? undefined : 'Esta reserva no tiene una limpieza vinculada.'} />
-          {error && <p role="alert">{error}</p>}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={cancel} disabled={saving}>Cancelar</Button>
-        <Button type="submit" form={formId} variant="contained" disabled={saving || (!checkoutChanged && !cleaningChanged)}>
-          {saving ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <>
+      <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : cancel} aria-labelledby="activity-checkout-title">
+        <DialogTitle id="activity-checkout-title">Actualizar limpieza</DialogTitle>
+        <DialogContent dividers>
+          <Stack component="form" id={formId} onSubmit={save} spacing={2} sx={{ pt: 1 }}>
+            <div>
+              <div><strong>Unidad</strong> <span>{item.unitName || '—'}</span></div>
+              <div><strong>Huésped</strong> <span>{item.guestName || '—'}</span></div>
+            </div>
+            {item.status === 'done' && (
+              <div>
+                <div><strong>Limpieza realizada por:</strong> {item.performedBy?.name || '-'}</div>
+                <strong>Registrada como completada</strong>
+                <div role="group" aria-label="Registro de finalización">{formatServiceJobCompletionCell(item)}</div>
+              </div>
+            )}
+            <TextField select label="Estado de limpieza" value={status}
+              onChange={(event) => setStatus(event.target.value)} disabled={saving}>
+              {Object.entries(CLEANING_STATUS_LABELS).map(([value, label]) => (
+                <MenuItem key={value} value={value}>{label}</MenuItem>
+              ))}
+            </TextField>
+            <TextField label="Notas Checkout" multiline minRows={2} value={checkOutNotes}
+              onChange={(event) => setCheckOutNotes(event.target.value)} disabled={saving} />
+            <TextField label="Notas Limpieza" multiline minRows={2} value={cleaningNotes}
+              onChange={(event) => setCleaningNotes(event.target.value)} disabled={saving} />
+            <div>
+              <strong>Notas de la housekeeper</strong>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{item.cleanerNotes || 'Sin notas'}</div>
+            </div>
+            {error && <p role="alert">{error}</p>}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={cancel} disabled={saving}>Cancelar</Button>
+          <Button type="submit" form={formId} variant="contained" disabled={saving || (!checkoutChanged && !cleaningChanged)}>
+            {saving ? 'Guardando…' : 'Guardar'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={confirmCancellation} onClose={() => setConfirmCancellation(false)} aria-labelledby="activity-cancel-title">
+        <DialogTitle id="activity-cancel-title">¿Cancelar limpieza de {item.unitName}?</DialogTitle>
+        <DialogContent>Se eliminarán las transacciones vinculadas y se excluirá la limpieza de los cargos y totales financieros.</DialogContent>
+        <DialogActions>
+          <Button color="error" onClick={() => setConfirmCancellation(false)}>Volver</Button>
+          <Button variant="contained" onClick={() => save(null, true)}>Confirmar</Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }
 
@@ -484,6 +548,11 @@ export default function ActivityCard({ showServiceJobs = false }) {
                 checkOutNotes: row.check_out_notes || row.checkOutNotes || '',
                 cleanerNotes: row.cleaner_notes ?? row.checklist_cleaning_notes ?? '',
                 cleaningId: row.hk_cleaning_id ?? row.hk?.id,
+                cleaningNotes: row.cleaning_notes ?? row.hk?.cleaningNotes ?? '',
+                status: toLower(row.hk_status ?? row.hk?.status ?? 'pending'),
+                doneAt: row.hk_done_at ?? null,
+                doneBy: row.hk_done_by ?? null,
+                performedBy: row.hk_performed_by ?? null,
               });
             }
           }
