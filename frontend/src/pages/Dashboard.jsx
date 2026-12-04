@@ -691,7 +691,7 @@ const Dashboard = ({ showAirbnbReviews, showServiceJobs }) => {
 
 
   return (
-    <AppShell title="Dashboard">
+    <AppShell title="Dashboard" enableNotifications>
       <PageScaffold>
         <MonthSummaryCard />
 

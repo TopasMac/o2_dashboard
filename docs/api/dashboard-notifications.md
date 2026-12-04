@@ -1,0 +1,252 @@
+# Dashboard notifications — backend foundation
+
+Stages 1–2 on `feature/dashnot`: backend and Admin dashboard bell implemented locally,
+not deployed. The separate full history table is deferred. Existing calculated alerts, legacy notification paths,
+Telegram and completion-delivery integrations are unchanged.
+
+## Storage and recipient
+
+- `notification`: immutable normalized input, display title/message, priority,
+  action link/label, email receipt and portal receipt timestamps (UTC).
+- `notification_user_state`: composite key `(notification_id, user_id)`, nullable
+  `read_at` and `archived_at`, plus `auto_archive_at`. Read and archive are independent.
+- Unique event key: `(source, notification_type, external_id)`, case-sensitive.
+- No generic API Platform resources, resolution state, or business-record writes.
+
+Configure `DASHBOARD_NOTIFICATION_ADMIN_USER_ID` with the intended enabled Admin
+user ID. Default `0` fails new intake with 503 rather than guessing a recipient.
+An integration account cannot be the recipient, even with an accidental Admin role.
+No accounts are created or modified. Recipient is server-selected, never supplied
+by Power Automate or the browser. Notification and recipient creation are atomic.
+A retry never reassigns the event when this configuration changes.
+
+## Intake
+
+`POST /api/notifications/import`, JSON and `Authorization: Bearer <JWT>`.
+Uses the existing `/api/login_check` authentication. Admin or the existing dedicated
+`ROLE_POWER_AUTOMATE` account may import. Its exact route/path/POST allowlist gains
+this endpoint; rating import remains allowed. Integration credentials cannot access
+notification lists or state, even with an accidental Admin role.
+
+First supported adapter, using synthetic sample values:
+
+```json
+{
+  "source": "airbnb",
+  "notification_type": "review_received",
+  "external_id": "9900000000000000001",
+  "guest_name": "Synthetic Guest",
+  "unit_name": "Synthetic_Unit",
+  "booking_dates": "15–27 Nov",
+  "action_url": "https://www.airbnb.com/hosting/reviews/9900000000000000001/edit",
+  "received_at": "2026-11-29T06:38:35+00:00"
+}
+```
+
+All fields are required; unknown fields are rejected. IDs are digits-only strings
+(maximum 64 characters). Guest/unit names allow 255 characters; booking dates are
+display text, maximum 100. Source/type must match this adapter. Timestamp requires
+seconds and a timezone, normalized to UTC. This `received_at` is **email receipt**;
+the backend records a separate **portal receipt** when saving the new event.
+URL must be the HTTPS `www.airbnb.com/hosting/reviews/<external_id>/edit` link with
+no credentials, port, query or fragment. No URL is fetched by the backend.
+Body limit is 16 KiB; strings are trimmed and control characters rejected.
+
+The adapter generates `Guest wrote a review`, the guest message, `Write review`
+action label and `normal` priority. Future types add explicit validation/display
+adapters without introducing separate lifecycle tables. Clients do not supply
+HTML, icons, recipient IDs or lifecycle timestamps.
+
+| HTTP | Result |
+| --- | --- |
+| 201 | `created`, `persisted: true`, internal `id` |
+| 200 | `duplicate`, `persisted: false`, existing `id` |
+| 400 / 413 / 415 | Invalid JSON/object, oversized body, or non-JSON content type |
+| 401 / 403 | Missing/invalid/restricted authentication, or insufficient role |
+| 409 | Same identity with different normalized data; no overwrite |
+| 422 | Validation errors; no writes |
+| 503 | New event's recipient is unconfigured, missing, disabled or not an eligible Admin |
+
+Identical normalized payloads are duplicates regardless of JSON field order or
+equivalent timestamp offsets. Changed content conflicts. The unique index protects
+concurrent intake; after rollback, the loser checks the committed record and returns
+duplicate/conflict (or asks for a retry if no record is visible). Existing event
+content, personal state, original receipt time and deadline remain unchanged.
+
+## Admin API
+
+All responses are `private, no-store`. Lists and state require Admin authorization
+and use the authenticated user ID. No recipient/owner parameter is accepted.
+
+- `GET /api/notifications?view=active&page=1&limit=25`.
+  `view` is `active` or `archived`, page is 1–999999, limit 1–100.
+  Returns `items`, `total` for that view, page/limit and `unread_count` across all
+  active notifications. Also returns recipient-scoped `latest_id`, the highest assigned
+  notification ID including read/archived records, or 0 for an empty recipient.
+  This arrival snapshot is captured before fetching rows; later inserts are picked
+  up on the next fetch. Ordered by portal receipt descending, then internal ID
+  descending. Page-based results may shift when new events arrive.
+  Items include immutable payload, display/action fields and UTC ISO timestamps
+  `email_received_at`, `received_at`, `read_at`, `archived_at`, `auto_archive_at`.
+- `POST /api/notifications/state`:
+  `{"action":"read","ids":[1,2]}`. Actions: `read`, `unread`, `archive`, `restore`.
+  1–200 positive integer IDs; duplicates within the batch are harmless.
+  Complete validation/ownership checks precede action writes. Any unavailable ID
+  returns 404 without partially applying the batch. Owner spoofing is rejected.
+  A successful action returns `{"status":"updated"}`; fetch to refresh counts.
+
+Listing never marks items read. The bell submits only IDs visibly displayed
+when opening/scrolling the bell. Read clears unread state without archiving;
+unread clears `read_at`; archive preserves read state. First read/archive times
+are preserved across retries. No action opens or resolves business records.
+
+## Automatic archive
+
+Initial deadline is **portal receipt + 30 days, including unread notifications**.
+At or after the deadline, state is archived and excluded from active unread counts.
+Content, original links and read state remain in the archived list.
+Restoring an archived notification clears its archive timestamp and sets a fresh
+30-day deadline from restore time. Repeated restore while active is a no-op.
+Marking unread does not extend the deadline.
+
+Expiry is materialized for the authenticated recipient during list/state requests,
+and can also be processed globally with `php bin/console app:notifications:archive`.
+This idempotent command only updates recipient archive timestamps. No production
+cron is added or changed. Without a scheduler, elapsed deadlines become visible
+on the next API request; it does not require the browser to remain open.
+
+## Migration and validation
+
+Focused migration `Version20261204000100` creates only these two tables and indexes.
+No existing tables or historical rows are changed. User deletion cascades personal
+state; notification content remains. Notification deletion is restricted while
+recipient state exists. Application rollback retains both tables; down deliberately
+refuses destructive history removal. Do not use schema synchronization.
+
+Apply the reviewed migration before enabling intake or serving notification APIs;
+then configure the intended recipient. Production requires separate authorization,
+backup/SQL review and the procedure in `DEPLOYMENT.md`. The initial stage did not apply a shared local or production migration or change
+accounts/flows. The separately authorized local activation is recorded below. Keep the existing intake and Telegram flows operational.
+
+Fast synthetic checks:
+
+```bash
+vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php \
+  tests/Service/NotificationFoundationTest.php \
+  tests/Controller/NotificationControllerTest.php \
+  tests/Entity/NotificationMappingTest.php tests/Security/UserCheckerTest.php
+```
+
+Real migration/JWT checks use `tests/Controller/NotificationMysqlTest.php` with
+`NOTIFICATION_DISPOSABLE_MYSQL_PORT` set to a separate, empty, disposable MySQL
+8.0.43 database named `owners2_dev` on loopback. The test refuses ports 3306–3308
+and non-empty databases. It overrides the test kernel connection to that explicit
+port, uses only synthetic users/events, and never touches the shared snapshot.
+Destroy that disposable container after testing. No live Power Automate, Airbnb,
+Telegram, mailbox, calendar, email or S3 calls are needed.
+
+Stage 1 verification (2026-12-04): backend suite completed with 226 passing tests,
+11 guarded skips and 1,696 assertions. The separately opted-in disposable MySQL
+migration/JWT lifecycle test passed with 62 assertions. Symfony container lint,
+Doctrine mapping validation (without schema synchronization), PHP syntax and
+whitespace checks passed. The disposable test container was removed. Shared local
+and production databases were not migrated or used for these tests.
+
+
+## Authorized local activation — 2026-12-04
+
+The owner authorized the local migration and tunnel setup. The exact additive
+migration was dry-run reviewed and applied only to `127.0.0.1:3308/owners2_dev`:
+252 executed, none pending or unavailable. Local ignored configuration assigns
+Admin user ID 1 (the sole eligible enabled Admin). The existing restricted
+Power Automate account was retained with its password unchanged.
+
+A temporary Cloudflare tunnel forwards through a loopback gateway that exposes
+only POST login and POST notification import, requires a private
+`X-Notification-Test-Key`, limits login to the integration email, bounds body
+size/login attempts, and suppresses backend development exception pages. No
+history/state API or other application route is exposed. Gateway/tunnel runtime
+files are outside Git. URLs and the temporary header key are in the private
+supporting file `HausIn_Portal/Local_Testing/dashnot/tunnel-access.json`; no password
+is copied there. The tunnel URL is temporary and valid only while its process runs.
+
+Local and public-tunnel smoke checks passed for endpoint isolation, test-key
+protection, invalid-password login forwarding, Bearer authentication, creation,
+duplicate retry and conflict rejection. A locally issued token for the existing
+integration account was used privately for intake checks; no password was reset.
+Synthetic event IDs `9900000000000000401` and `9900000000000000402` created local
+notification IDs 1 and 2. They remain unread/active for Admin 1 with original
+content and portal-receipt +30-day deadlines. No business records were changed.
+The owner subsequently confirmed successful flow creation and identical-retry
+deduplication for notification ID 3; see local credential reset below. No production action was performed.
+
+
+### Local credential reset — 2026-12-04
+
+After the previously supplied password failed direct and tunnel login, the owner
+explicitly authorized a local-only reset. Only the password hash for local
+`powerautomate@myhausin.com` (user 9) was changed; enabled state and restricted
+roles were retained. New credentials were saved privately outside Git, and both
+direct `/api/login_check` and the existing public tunnel returned HTTP 200 with
+a restricted JWT. No production credential or account was accessed or changed.
+The owner will manually update the Power Automate test flow; no browser flow edit
+was performed. Other local flows using this account need the new local password.
+
+
+## Stage 2 — Admin bell
+
+The opt-in Admin dashboard bell consumes the recipient-scoped list/state APIs.
+It supports Active/Archived, icons by type, retained HTTPS links, archive/restore,
+server-paged scrolling and an unread-active badge. Only genuinely visible rows
+are submitted for automatic reading; archive and action-link access do not resolve
+business work. The bell does not change intake, Telegram or existing alert paths.
+See `docs/ui/IMPLEMENTATION_STATUS.md` for layout, refresh and keyboard behavior.
+
+Local browser checks with eight new synthetic notifications confirmed that only
+the first six visible rows were read initially, two remained unread until scroll,
+and archive/restore retained the original action link. All ten explicitly synthetic
+local fixtures (including the earlier tunnel checks) were archived after verification,
+retaining history. The owner’s flow notification ID 3 remains active. No real Airbnb
+link was followed, no live flow was invoked for stage 2, and no production action
+was performed. Stage 2 introduces no further schema migration.
+
+
+Stage 2 validation (2026-12-04): all 14 focused notification/header tests passed.
+The full frontend run passed 234/235 tests across 43/44 suites; one unchanged
+Service Jobs scheduling test exceeded its 5-second timeout. All nine Service Jobs
+tests passed on an isolated rerun with unchanged timeouts. The final optimized
+production build passed with existing lint/Browserslist/bundle-size warnings.
+Targeted implementation ESLint and whitespace checks passed. Browser checks
+verified the six-row scroll/read boundary, retained archive links, restore,
+keyboard focus return, and exactly one live bell despite the existing nested
+shells. No commit, push, PR or deployment was performed.
+
+
+## New-arrival banner
+
+The existing list API now supplies `latest_id` for new-event detection; it remains
+Admin-only and recipient-scoped. No intake or schema change is required. New
+unread active arrivals detected after the first successful snapshot are shown in
+a local three-second banner queue. X dismissal and automatic expiry send no state
+writes; hover/focus pauses the remaining display time. Detection polls every 10
+seconds while visible and refreshes on focus. This is polling, not push delivery.
+The first snapshot and restored/read-state changes do not replay old events.
+
+
+Banner validation (2026-12-04): all 244 frontend tests passed across 46 suites.
+Backend checks passed with 227 passing tests, 11 guarded skips and 1,702 assertions.
+Final production build passed with existing lint/Browserslist/bundle-size warnings;
+targeted new-source/test ESLint, PHP syntax and whitespace checks passed. Local
+browser checks covered top-right placement, dismiss and unchanged unread badge;
+SQL verified unread/active state before test-fixture archival. No migration,
+production operation, commit, push or PR was performed for the banner change.
+
+
+## Priority terminology
+
+The agreed levels are normal (default), high and critical. Current intake assigns
+normal in Symfony; Power Automate cannot supply priority. Per-type defaults,
+dynamic rules and a future Settings UI are deferred. Priority is already persisted
+independently of recipient state; future delivery-channel policy remains separate.
+The bell/banner presentation reserves high and critical treatments without adding
+rules or changing existing Telegram delivery.

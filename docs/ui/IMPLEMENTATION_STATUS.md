@@ -372,3 +372,108 @@ Migration Version20261203000100 adds nullable done_by_user_id (User foreign key,
 Final validation: 203 backend tests passed, 9 guarded tests skipped; 30 focused frontend tests passed. The additive migration passed independently on disposable MySQL (including preservation of historical employee/time and foreign-key checks), and was applied locally. Container lint, targeted ESLint, whitespace checks and production build passed; the build retains existing warnings. Production release #133 and owner smoke checks are complete.
 
 Release verification: all 221 frontend tests passed across 42 suites, 203 backend tests passed with 9 guarded skips, and the production build compiled with warnings. Mobile publishing was not required or performed.
+
+
+## Admin dashboard notification bell — local implementation
+
+`feature/dashnot` implements the approved compact notification dropdown only on
+Admin `/dashboard`. `AppShell.enableNotifications` is opt-in, so nested/outer
+legacy shells do not mount a second live notification consumer. Other pages and
+roles retain their existing header behavior. Existing dashboard alert cards are
+unchanged. The separate full history table remains deferred.
+
+The white rounded panel uses HausIn tokens and MUI controls, with Active/Archived
+tabs, type-specific outline icons (review star, service wrench, cleaning sparkles,
+reservation calendar, default bell), and separate high/critical color and text.
+It shrinks for short lists and scrolls after approximately six compact rows;
+height also respects the viewport. Items retain titles, context, portal-receipt
+dates in America/Cancun, HTTPS links and Archive/Restore actions. Links open a
+separate tab without asserting business completion. No manual Mark as read button.
+
+Only rows at least 80% visible in the open scroll panel are marked read, including
+rows revealed by scrolling; hidden browser tabs never mark rows. Archived items
+can also be read when actually displayed, but never contribute to the badge.
+Loading a list or opening the bell does not mark the entire fetched page read.
+The client fetches 25-row pages, appends on scrolling near the bottom, and provides
+Load more as a keyboard fallback. Failed saves retain state and expose retry.
+Archive/restore refetches from page 1 to avoid skipping rows after list removal.
+
+Unread-active badge refreshes on mount, browser focus/visibility, mutations and
+every 10 seconds while the page is visible (including when the bell is open). Reopening, changing views, Refresh or
+returning focus reloads the list; it is not a push stream. An open list stays
+stable between those refreshes. State lives on the server; no browser dismissal
+migration or client-side notification storage is added. Remount by session token
+prevents retaining another account’s in-memory notification state.
+
+The dialog explicitly restores MUI focus management despite the app’s global
+modal defaults: focus is contained while open, Escape closes, and focus returns
+to the bell. Tabs support arrow keys/Home/End. These are focused dropdown decisions,
+not a redesign of other modal or form standards. No new dependencies.
+
+
+Stage 2 validation (2026-12-04): all 14 focused notification/header tests passed.
+The full frontend run passed 234/235 tests across 43/44 suites; one unchanged
+Service Jobs scheduling test exceeded its 5-second timeout. All nine Service Jobs
+tests passed on an isolated rerun with unchanged timeouts. The final optimized
+production build passed with existing lint/Browserslist/bundle-size warnings.
+Targeted implementation ESLint and whitespace checks passed. Browser checks
+verified the six-row scroll/read boundary, retained archive links, restore,
+keyboard focus return, and exactly one live bell despite the existing nested
+shells. No commit, push, PR or deployment was performed.
+
+
+## New-notification banner — local implementation
+
+New Admin dashboard arrivals show the approved top-right white banner beneath
+the header, with a teal accent strip, type icon, short title, dot-separated
+context, close button and countdown line. Review-received text uses “New review”,
+guest · unit · booking dates, then “wrote a review”. Display duration is 3 seconds;
+hover pauses and resumes the remaining time. Keyboard focus and inactive windows
+also pause the timer. Reduced-motion preference disables the animated line.
+
+The initial successful API snapshot is silent. Subsequent 10-second polling or
+focus refreshes detect new unread active events, queue simultaneous arrivals in
+ID order, and show them once for that mounted dashboard session. Existing backlog,
+retries, read/unread changes and restored archive items are not replayed as new
+banners. The recipient-scoped `latest_id` cursor includes archived/read records;
+page-based collection handles bursts beyond 25 rows and inserts during collection.
+Reloading/re-entering the dashboard takes a new silent baseline. No push transport
+or new dependency is introduced.
+
+Banner rendering, timeout and X dismissal change only the local banner queue.
+They never call the state API, mark read, archive, open Airbnb or resolve business
+actions. A notification remains unread until actually displayed in the open bell
+under the existing visible-row rule. Banner behavior does not move the open list.
+
+Synthetic timer tests verify exact 3-second expiry, hover/resume, dismiss, focus and
+inactive-window pause; arrival tests verify silent baseline, duplicates, restore
+suppression, recovery and multi-page/concurrent bursts. Local browser checks
+confirmed the banner layout and unchanged unread badge; database verification
+confirmed unread/active state after expiry and dismissal. The two synthetic banner
+fixtures were then archived without deleting history; no real flow was triggered.
+
+
+Banner validation (2026-12-04): all 244 frontend tests passed across 46 suites.
+Backend checks passed with 227 passing tests, 11 guarded skips and 1,702 assertions.
+Final production build passed with existing lint/Browserslist/bundle-size warnings;
+targeted new-source/test ESLint, PHP syntax and whitespace checks passed. Local
+browser checks covered top-right placement, dismiss and unchanged unread badge;
+SQL verified unread/active state before test-fixture archival. No migration,
+production operation, commit, push or PR was performed for the banner change.
+
+
+## Desktop header utilities — local adjustment
+
+Removed the unused read-only Search placeholder from the shared `TopBar`.
+Header right padding is now at least 52px, visually matching the logo-to-Dashboard
+gap and moving the bell/profile group inward
+without changing the existing left gutter or page content placement. This applies
+to current shared-header consumers. Live notification scope remains Admin dashboard
+only; enabling it throughout the desktop application is deferred.
+
+
+Notification priority terminology is normal (default), high and critical. Intake
+currently assigns normal in Symfony. Per-type/dynamic rules and Settings UI are
+future work; Power Automate supplies factual fields only. High uses the existing
+semantic accent token; critical uses danger. Priority is independent of inbox
+read/archive state and future delivery-channel decisions.

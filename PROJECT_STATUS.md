@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-11-30
+Last updated: 2026-12-04
 
 ## Objective
 
@@ -70,10 +70,21 @@ Release #127 links existing Service Providers to Employees and adds assignment-s
 
 ## Dashboard domain transition
 
+Local `feature/dashnot` adds the backend foundation for persistent Admin dashboard
+notifications from Power Automate: shared event content, private recipient state,
+deduplicated review-received intake, and 30-day auto-archive including unread items.
+The Admin dashboard bell is implemented locally with type icons, visible-row reading,
+Active/Archived views and archive/restore. New arrivals show a three-second banner
+with hover pause/dismiss, leaving inbox read state unchanged (10-second polling).
+The full history table remains deferred.
+Migration `Version20261204000100` was
+applied to local `owners2_dev` on 2026-12-04, with local Admin recipient ID 1.
+Restricted temporary tunnel checks passed with synthetic events; the owner confirmed
+Power Automate creation and identical-retry deduplication (notification ID 3). Production is unchanged. See [the contract](docs/api/dashboard-notifications.md).
+
 Service-alert read/dismiss state and confirmed legacy browser recovery shipped
 in PR #122. `feature/conflictAlertResolution` extends the existing per-user table
-to booking-conflict snapshots and confirmed browser recovery, deployed in PR #124 on 2026-11-30 (America/Cancun), with no schema changes. The notification dropdown remains
-future work. See [the contract and rollout checks](docs/api/alert-user-state.md).
+to booking-conflict snapshots and confirmed browser recovery, deployed in PR #124 on 2026-11-30 (America/Cancun), with no schema changes. Service/conflict alerts remain outside the new notification bell. See [the contract and rollout checks](docs/api/alert-user-state.md).
 
 On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2.com` on the existing production application and database. Both domains passed TLS, page/static-asset, and unauthenticated API checks; mobile redirect availability also passed. No application deployment, database change, or Power Automate migration was performed. Authenticated workflow checks remain pending. Keep the old domain operational until flows, calendar references, mobile backend configuration, and existing links have been assessed and migrated. See [the activation record and rollback procedure](docs/operations/dashboard-domain-migration.md).
 
