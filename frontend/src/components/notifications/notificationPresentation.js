@@ -1,0 +1,15 @@
+import { BellIcon, CalendarDaysIcon, SparklesIcon, StarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+
+const TYPES = {
+  review_received: { Icon: StarIcon, title: 'New review' },
+  review_published: { Icon: StarIcon, title: 'Review published' },
+  service_job_completed: { Icon: WrenchScrewdriverIcon, title: 'Service job completed' },
+  cleaning_completed: { Icon: SparklesIcon, title: 'Cleaning completed' },
+  reservation_confirmed: { Icon: CalendarDaysIcon, title: 'Reservation confirmed' },
+};
+
+export function notificationPresentation(item) {
+  const known = Object.prototype.hasOwnProperty.call(TYPES, item.notification_type);
+  return known ? { ...TYPES[item.notification_type], key: item.notification_type }
+    : { Icon: BellIcon, title: item.title || 'New notification', key: 'default' };
+}

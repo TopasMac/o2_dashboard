@@ -1,7 +1,8 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { BellIcon, MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import { BellIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { NavLink } from 'react-router-dom';
+import NotificationBell from '../notifications/NotificationBell';
 
 /**
  * TopBar – desktop-wide navigation context and utility header.
@@ -14,6 +15,8 @@ export default function TopBar({
   rightActions,
   height = 64,
   gutterX = 24,
+  notificationsEnabled = false,
+  notificationSessionKey,
 }) {
   let userName = 'User name';
   try {
@@ -34,6 +37,7 @@ export default function TopBar({
         display: 'flex',
         alignItems: 'center',
         padding: `0 ${gutterX}px`,
+        paddingRight: Math.max(gutterX, 52),
         boxSizing: 'border-box',
         position: 'sticky',
         top: 0,
@@ -130,39 +134,7 @@ export default function TopBar({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            width: 220,
-            height: 38,
-            gap: 8,
-            padding: '0 12px',
-            color: '#98a2b3',
-            background: '#f8fafc',
-            border: '1px solid #eaecf0',
-            borderRadius: 8,
-            boxSizing: 'border-box',
-          }}
-        >
-          <MagnifyingGlassIcon style={{ width: 18, height: 18 }} />
-          <input
-            aria-label="Search"
-            placeholder="Search"
-            readOnly
-            style={{
-              width: '100%',
-              padding: 0,
-              color: '#475467',
-              background: 'transparent',
-              border: 'none',
-              outline: 'none',
-              font: 'inherit',
-              fontSize: 14,
-            }}
-          />
-        </label>
-        <button
+        {notificationsEnabled ? <NotificationBell key={notificationSessionKey} /> : <button
           type="button"
           aria-label="Notifications"
           style={{
@@ -178,7 +150,7 @@ export default function TopBar({
           }}
         >
           <BellIcon style={{ width: 21, height: 21 }} />
-        </button>
+        </button>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <UserCircleIcon style={{ width: 34, height: 34, color: '#98a2b3', flexShrink: 0 }} />
           <div style={{ minWidth: 0, lineHeight: 1.2 }}>
@@ -205,4 +177,6 @@ TopBar.propTypes = {
   rightActions: PropTypes.node,
   height: PropTypes.number,
   gutterX: PropTypes.number,
+  notificationsEnabled: PropTypes.bool,
+  notificationSessionKey: PropTypes.string,
 };

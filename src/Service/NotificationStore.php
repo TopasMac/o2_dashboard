@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+
+/** DBAL writes keep event creation and recipient assignment atomic, with no business listeners. */
+final class NotificationStore
+{
+    public function __construct(private readonly Connection $db, private readonly NotificationClock $clock) {}
+
+    public function import(array $payload, int $recipientId): array
+    {
+        try {
+            return $this->db->transactional(function () use ($payload, $recipientId): array {
+                $existing = $this->existing($payload);
+                if ($existing) return $this->duplicate($existing, $payload);
+                // Do not guess which administrator should receive incoming events.
+                $recipient = $this->db->fetchAssociative('SELECT roles, is_enabled FROM user WHERE id = ?', [$recipientId]);
+                $roles = $recipient ? json_decode($recipient['roles'], true, flags: JSON_THROW_ON_ERROR) : [];
+                if (!$recipient || !$recipient['is_enabled'] || !in_array('ROLE_ADMIN', $roles, true) || in_array('ROLE_POWER_AUTOMATE', $roles, true)) {
+                    return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
+                }
+                $now = $this->clock->now();
+                $this->db->insert('notification', [
+                    'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
+                    'title' => 'Guest wrote a review', 'message' => $payload['guest_name'].' has written you a review.', 'priority' => 'normal',
+                    'action_url' => $payload['action_url'], 'action_label' => 'Write review',
+                    'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'email_received_at' => (new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
+                    'received_at' => $now->format('Y-m-d H:i:s'),
+                ]);
+                $id = (int) $this->db->lastInsertId();
+                $this->db->insert('notification_user_state', ['notification_id' => $id, 'user_id' => $recipientId,
+                    'read_at' => null, 'archived_at' => null, 'auto_archive_at' => $now->modify('+30 days')->format('Y-m-d H:i:s')]);
+                return [201, ['status' => 'created', 'persisted' => true, 'id' => $id]];
+            });
+        } catch (UniqueConstraintViolationException) {
+            // The transaction has rolled back. A competing intake must not reset personal state.
+            $existing = $this->existing($payload);
+            return $existing ? $this->duplicate($existing, $payload)
+                : [409, ['status' => 'conflict', 'persisted' => false, 'message' => 'Concurrent import; retry the same payload.']];
+        }
+    }
+
+    private function existing(array $payload): array|false
+    {
+        return $this->db->fetchAssociative('SELECT id, payload FROM notification WHERE source = ? AND notification_type = ? AND external_id = ?',
+            [$payload['source'], $payload['notification_type'], $payload['external_id']]);
+    }
+
+    private function duplicate(array $existing, array $payload): array
+    {
+        // JSON key order is not meaningful, but every submitted normalized value is.
+        $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
+        ksort($original);
+        ksort($payload);
+        $same = $original === $payload;
+        return [$same ? 200 : 409, ['status' => $same ? 'duplicate' : 'conflict', 'persisted' => false, 'id' => (int) $existing['id']]];
+    }
+
+    /** No read state changes on GET. Only elapsed archival deadlines are materialized. */
+    public function inbox(int $userId, string $view, int $page, int $limit): array
+    {
+        $this->archiveDue($userId);
+        // Snapshot the arrival cursor before fetching rows. A concurrent insert is picked up next time.
+        $latestId = (int) $this->db->fetchOne('SELECT COALESCE(MAX(notification_id), 0) FROM notification_user_state WHERE user_id = ?', [$userId]);
+        $where = 's.user_id = ? AND s.archived_at IS '.($view === 'active' ? 'NULL' : 'NOT NULL');
+        $rows = $this->db->fetchAllAssociative('SELECT n.*, s.read_at, s.archived_at, s.auto_archive_at FROM notification n JOIN notification_user_state s ON s.notification_id = n.id WHERE '.$where.' AND n.id <= '.$latestId.' ORDER BY n.received_at DESC, n.id DESC LIMIT '.$limit.' OFFSET '.(($page - 1) * $limit), [$userId]);
+        foreach ($rows as &$row) {
+            $row['id'] = (int) $row['id'];
+            $row['payload'] = json_decode($row['payload'], true, flags: JSON_THROW_ON_ERROR);
+            foreach (['email_received_at', 'received_at', 'read_at', 'archived_at', 'auto_archive_at'] as $key) {
+                if ($row[$key] !== null) $row[$key] = str_replace(' ', 'T', $row[$key]).'Z';
+            }
+        }
+        unset($row);
+        return ['items' => $rows, 'view' => $view, 'page' => $page, 'limit' => $limit,
+            'total' => (int) $this->db->fetchOne('SELECT COUNT(*) FROM notification_user_state s WHERE '.$where, [$userId]),
+            'unread_count' => $this->unreadCount($userId),
+            // Include archived/read records so restores never look like new arrivals.
+            'latest_id' => $latestId];
+    }
+
+    /** Complete ownership validation before any batch action; a hidden ID never leaks another recipient's data. */
+    public function mark(int $userId, array $ids, string $action): bool
+    {
+        return $this->db->transactional(function () use ($userId, $ids, $action): bool {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $params = [$userId, ...$ids];
+            $where = 'user_id = ? AND notification_id IN ('.$placeholders.')';
+            $lock = $this->db->getDatabasePlatform()->getName() === 'mysql' ? ' FOR UPDATE' : '';
+            $owned = $this->db->fetchFirstColumn('SELECT notification_id FROM notification_user_state WHERE '.$where.$lock, $params);
+            if (count($owned) !== count($ids)) return false;
+            $this->archiveDue($userId);
+            $now = $this->clock->now();
+            $stamp = $now->format('Y-m-d H:i:s');
+            switch ($action) {
+                case 'read':
+                    $sql = 'read_at = COALESCE(read_at, ?)'; $values = [$stamp]; break;
+                case 'unread':
+                    $sql = 'read_at = NULL'; $values = []; break;
+                case 'archive':
+                    $sql = 'archived_at = COALESCE(archived_at, ?)'; $values = [$stamp]; break;
+                case 'restore':
+                    // Repeated restore is a no-op; it must not keep extending the deadline.
+                    $where .= ' AND archived_at IS NOT NULL';
+                    $sql = 'archived_at = NULL, auto_archive_at = ?'; $values = [$now->modify('+30 days')->format('Y-m-d H:i:s')]; break;
+                default:
+                    throw new \InvalidArgumentException('Unsupported notification action.');
+            }
+            $this->db->executeStatement('UPDATE notification_user_state SET '.$sql.' WHERE '.$where, [...$values, ...$params]);
+            return true;
+        });
+    }
+
+    public function archiveDue(?int $userId = null): int
+    {
+        $sql = 'UPDATE notification_user_state SET archived_at = auto_archive_at WHERE archived_at IS NULL AND auto_archive_at <= ?';
+        $params = [$this->clock->now()->format('Y-m-d H:i:s')];
+        if ($userId !== null) { $sql .= ' AND user_id = ?'; $params[] = $userId; }
+        return $this->db->executeStatement($sql, $params);
+    }
+
+    private function unreadCount(int $userId): int
+    {
+        return (int) $this->db->fetchOne('SELECT COUNT(*) FROM notification_user_state WHERE user_id = ? AND read_at IS NULL AND archived_at IS NULL', [$userId]);
+    }
+}

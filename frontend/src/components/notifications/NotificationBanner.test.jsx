@@ -1,0 +1,47 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from '../../theme';
+import NotificationBanner from './NotificationBanner';
+
+const item = { notification_type: 'review_received', payload: { guest_name: 'Jasmin', unit_name: 'Xifra_4C', booking_dates: '15–27 Nov' } };
+const show = (dismiss = jest.fn()) => {
+  render(<ThemeProvider theme={theme}><NotificationBanner item={item} onDismiss={dismiss} /></ThemeProvider>);
+  return dismiss;
+};
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
+
+test('shows the agreed text, expires after exactly three seconds and has no read/archive controls', () => {
+  const dismiss = show();
+  expect(screen.getByText('New review')).toBeInTheDocument();
+  expect(screen.getByText('Jasmin · Xifra_4C · 15–27 Nov')).toBeInTheDocument();
+  expect(screen.getByText('wrote a review')).toBeInTheDocument();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  act(() => jest.advanceTimersByTime(2999)); expect(dismiss).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(1)); expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+test('hover pauses the countdown and leaving resumes only the remaining time', () => {
+  const dismiss = show(); const banner = screen.getByRole('status');
+  act(() => jest.advanceTimersByTime(900)); fireEvent.mouseEnter(banner);
+  act(() => jest.advanceTimersByTime(5000)); expect(dismiss).not.toHaveBeenCalled();
+  fireEvent.mouseLeave(banner);
+  act(() => jest.advanceTimersByTime(2099)); expect(dismiss).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(1)); expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+test('dismiss button closes immediately; keyboard focus also pauses the timer', () => {
+  const dismiss = show(); const close = screen.getByRole('button', { name: 'Dismiss notification banner' });
+  fireEvent.focus(close); act(() => jest.advanceTimersByTime(5000));
+  expect(dismiss).not.toHaveBeenCalled();
+  fireEvent.click(close); expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+test('inactive windows pause the timer instead of losing notifications in the background', () => {
+  const dismiss = show();
+  act(() => jest.advanceTimersByTime(1000)); fireEvent(window, new Event('blur'));
+  act(() => jest.advanceTimersByTime(10000)); expect(dismiss).not.toHaveBeenCalled();
+  fireEvent(window, new Event('focus'));
+  act(() => jest.advanceTimersByTime(2000)); expect(dismiss).toHaveBeenCalledTimes(1);
+});

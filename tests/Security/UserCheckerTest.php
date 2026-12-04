@@ -25,10 +25,10 @@ final class UserCheckerTest extends TestCase
         return new UserChecker($stack);
     }
 
-    public function testIntegrationCanOnlyAuthenticateForLoginAndRatingImport(): void
+    public function testIntegrationCanOnlyAuthenticateForLoginAndApprovedImports(): void
     {
         $user = (new User())->setRoles(['ROLE_POWER_AUTOMATE']);
-        foreach ([['/api/login_check', 'api_login_check'], ['/api/airbnb-review-ratings/import', 'api_airbnb_review_ratings_import']] as [$path, $route]) {
+        foreach ([['/api/login_check', 'api_login_check'], ['/api/airbnb-review-ratings/import', 'api_airbnb_review_ratings_import'], ['/api/notifications/import', 'api_notifications_import']] as [$path, $route]) {
             $this->checker($path, route: $route)->checkPreAuth($user);
         }
         self::assertNotContains('ROLE_ADMIN', $user->getRoles());
@@ -56,5 +56,18 @@ final class UserCheckerTest extends TestCase
         }
         $this->expectException(DisabledException::class);
         $checker->checkPreAuth((new User())->setRoles(['ROLE_POWER_AUTOMATE'])->setIsEnabled(false));
+    }
+
+    public function testNotificationHistoryAndStateAreNeverAvailableToIntegrationAccounts(): void
+    {
+        $user = (new User())->setRoles(['ROLE_POWER_AUTOMATE', 'ROLE_ADMIN']);
+        foreach ([['/api/notifications', 'GET', 'api_notifications_list'], ['/api/notifications/state', 'POST', 'api_notifications_state'], ['/api/notifications/import', 'GET', 'api_notifications_import'], ['/api/notifications/import/extra', 'POST', 'api_notifications_import'], ['/api/notifications/import', 'POST', 'other']] as [$path, $method, $route]) {
+            try {
+                $this->checker($path, $method, $route)->checkPreAuth($user);
+                self::fail('Notification access must be denied.');
+            } catch (CustomUserMessageAccountStatusException) {
+                self::assertTrue(true);
+            }
+        }
     }
 }
