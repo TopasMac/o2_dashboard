@@ -7,6 +7,7 @@ use App\Entity\HKTransactions;
 use App\Entity\HKCleaningChecklist;
 use App\Entity\HKCleaningChecklistFile;
 use App\Entity\Employee;
+use App\Entity\User;
 use App\Entity\Unit;
 use App\Entity\TransactionCategory;
 use App\Service\HKCleaningRateResolver;
@@ -34,6 +35,7 @@ class HKCleaningManager
         HKCleaningRateResolver $rateResolver,
         DocumentUploadService $documentUploadService,
         HKCleaningBookingSyncPolicy $bookingSyncPolicy,
+        private ?CheckoutCleaningDefaults $checkoutDefaults = null,
     ) {
         $this->em = $em;
         $this->conn = $em->getConnection();
@@ -368,7 +370,7 @@ class HKCleaningManager
      *
      * @return array Summary: [created => int, skipped => int, ledgerCreated => int (always 0)]
      */
-    public function bulkCreate(array $items, bool $createLedgerForTulum = true): array
+    public function bulkCreate(array $items, bool $createLedgerForTulum = true, ?User $actor = null): array
     {
         $created = 0;
         $skipped = 0;
@@ -488,6 +490,9 @@ class HKCleaningManager
                     if ($curRc === null || trim((string)$curRc) === '') {
                         $existing->setReservationCode($reservationCode);
                     }
+                }
+                if ($actor && strtolower((string)$status) === HKCleanings::STATUS_DONE && $existing->getStatus() !== HKCleanings::STATUS_DONE) {
+                    $this->recordCompletion($existing, null, $actor);
                 }
                 // Update status to requested value (e.g., done after checkbox)
                 if (method_exists($existing, 'setStatus')) {
@@ -622,6 +627,9 @@ class HKCleaningManager
                 }
             }
 
+            if ($actor && strtolower((string)$status) === HKCleanings::STATUS_DONE) {
+                $this->recordCompletion($hk, null, $actor);
+            }
             // If bulkCreate inserts a row already marked DONE, also create the hktransactions ledger row.
             if ($finalizeDone && strtolower((string)$status) === strtolower((string)HKCleanings::STATUS_DONE)) {
                 if ($this->usesReconciliationPolicy($checkoutDt)) {
@@ -1037,17 +1045,34 @@ class HKCleaningManager
         ];
     }
 
+    public function completionEmployee(HKCleanings $hk, ?Employee $fallback = null): ?Employee
+    {
+        return ($this->checkoutDefaults ?? new CheckoutCleaningDefaults($this->em))->resolve($hk, $fallback);
+    }
+
+    private function recordCompletion(HKCleanings $hk, ?Employee $employee, ?User $actor): void
+    {
+        $employee = $this->completionEmployee($hk, $employee);
+        if (in_array(strtolower(trim($hk->getCleaningType())), ['checkout', 'owner'], true) || $hk->getDoneByEmployee() === null) {
+            $hk->setDoneByEmployee($employee);
+        }
+        $now = new \DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $hk->setDoneAt($now->setTimezone(new DateTimeZone('America/Cancun')));
+        $hk->setDoneByUser($actor);
+        $hk->setCompletionRecordedAt($actor ? $now : null);
+    }
+
     /**
      * Complete a cleaning through an explicit user action.
      *
      * Booking synchronization must never call this method. The optional employee
-     * is the authenticated actor (or the cleaner selected by a manager/admin).
+     * remains the performer for other cleaning types. Normal checkouts use city
+     * defaults; the separate User is always the authenticated completion actor.
      */
-    public function completeCleaning(HKCleanings $hk, ?Employee $completedBy = null): array
+    public function completeCleaning(HKCleanings $hk, ?Employee $completedBy = null, ?User $actor = null, ?bool $newCompletion = null): array
     {
-        if ($completedBy instanceof Employee && $hk->getDoneByEmployee() === null) {
-            $hk->setDoneByEmployee($completedBy);
-        }
+        $newCompletion ??= $hk->getStatus() !== HKCleanings::STATUS_DONE;
+        if ($newCompletion) $this->recordCompletion($hk, $completedBy, $actor);
         if ($hk->getDoneAt() === null) {
             $hk->setDoneAt(new \DateTimeImmutable('now', new DateTimeZone('America/Cancun')));
         }
@@ -1401,12 +1426,16 @@ class HKCleaningManager
         Employee $cleaner,
         array $checklistData,
         ?string $notes,
-        array $files = []
+        array $files = [],
+        ?User $actor = null,
     ): array {
         $unit = method_exists($hk, 'getUnit') ? $hk->getUnit() : null;
         if (!$unit instanceof Unit) {
             throw new BadRequestHttpException('Cleaning has no unit; cannot complete.');
         }
+
+        $newCompletion = $hk->getStatus() !== HKCleanings::STATUS_DONE;
+        $performedBy = $newCompletion ? $this->completionEmployee($hk, $cleaner) : $hk->getDoneByEmployee();
 
         // Derive hasIssues flag: notes present OR any checklist item explicitly signals an issue
         $hasIssues = false;
@@ -1509,11 +1538,11 @@ class HKCleaningManager
         }
 
         // Update HKCleaning with doneBy + doneAt + status DONE
-        if (method_exists($hk, 'setDoneByEmployee')) {
-            $hk->setDoneByEmployee($cleaner);
-        }
-        if (method_exists($hk, 'setDoneAt')) {
+        if ($newCompletion) {
+            $hk->setDoneByEmployee($performedBy);
             $hk->setDoneAt($now);
+            $hk->setDoneByUser($actor);
+            $hk->setCompletionRecordedAt($actor ? $now : null);
         }
         if (method_exists($hk, 'setStatus')) {
             $hk->setStatus(HKCleanings::STATUS_DONE);

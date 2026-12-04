@@ -30,7 +30,7 @@ final class HKReconciliationStatusTest extends TestCase
     {
         $hk = (new HKCleanings())->setStatus('cancelled')->setReportStatus('pending');
         [$controller, $em, $cancellation, $manager] = $this->dependencies($hk);
-        $manager->expects(self::once())->method('completeCleaning')->with($hk)->willReturnCallback(function ($cleaning) {
+        $manager->expects(self::once())->method('completeCleaning')->with($hk, null, null, true)->willReturnCallback(function ($cleaning) {
             self::assertSame('reported', $cleaning->getReportStatus());
             $cleaning->setStatus('done');
             return [];
@@ -55,7 +55,9 @@ final class HKReconciliationStatusTest extends TestCase
         $em->method('getRepository')->willReturn($repo);
         $em->method('wrapInTransaction')->willReturnCallback(static fn ($callback) => $callback());
         $controller = new HKCleaningsReconcileController();
-        $controller->setContainer(new ContainerBuilder());
+        $container = new ContainerBuilder();
+        $container->set('security.token_storage', new \Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage());
+        $controller->setContainer($container);
         return [$controller, $em, $this->createMock(HKCleaningCancellation::class), $this->createMock(HKCleaningManager::class)];
     }
 }

@@ -138,6 +138,22 @@ class HKCleanings
     #[ORM\JoinColumn(name: 'done_by_employee_id', referencedColumnName: 'id', nullable: true)]
     private ?Employee $doneByEmployee = null;
 
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'done_by_user_id', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
+    private ?User $doneByUser = null;
+
+    #[ORM\Column(name: 'completion_recorded_at', type: 'cleaning_utc_datetime', nullable: true)]
+    private ?\DateTimeImmutable $completionRecordedAt = null;
+
+    public function getDoneByUser(): ?User { return $this->doneByUser; }
+    public function setDoneByUser(?User $user): self { $this->doneByUser = $user; return $this; }
+    public function getCompletionRecordedAt(): ?\DateTimeImmutable { return $this->completionRecordedAt; }
+    public function setCompletionRecordedAt(?\DateTimeImmutable $at): self
+    {
+        $this->completionRecordedAt = $at?->setTimezone(new \DateTimeZone('UTC'));
+        return $this;
+    }
+
     #[ORM\Column(name: 'done_at', type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $doneAt = null;
 

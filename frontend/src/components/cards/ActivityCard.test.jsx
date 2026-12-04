@@ -1,8 +1,13 @@
 /* eslint-disable testing-library/no-node-access -- jsdom requires direct access to open the native disclosure. */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import api from '../../api';
 import ActivityCard from './ActivityCard';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from '../../theme';
+
+const render = (element) => rtlRender(<ThemeProvider theme={theme}>{element}</ThemeProvider>);
+beforeEach(() => jest.clearAllMocks());
 
 jest.mock('../../api', () => ({ get: jest.fn(), put: jest.fn() }));
 
@@ -85,7 +90,7 @@ test('opens and saves the selected check-in on the dashboard', async () => {
   expect(await screen.findByRole('heading', { name: /Actividad hoy/ })).toBeVisible();
 });
 
-test('edits checkout and checklist notes together and retries only the failed update', async () => {
+test('edits checkout and cleaning instructions together and retries only the failed update', async () => {
   api.get.mockImplementation(async (url, { params }) => {
     expect(url).toBe('/api/bookings/check-activity');
     const day = new Date(params.start + 'T12:00:00Z');
@@ -93,7 +98,7 @@ test('edits checkout and checklist notes together and retries only the failed up
     return { data: [{
       id: 42, city: 'Tulum', unit_name: 'Test unit', guest: 'Test Guest',
       check_out: day.toISOString().slice(0, 10), event_check_out: true,
-      hk_cleaning_id: 73, check_out_notes: 'Leave keys', cleaner_notes: 'Check towels',
+      hk_cleaning_id: 73, check_out_notes: 'Leave keys', cleaning_notes: 'Check towels', cleaner_notes: 'Housekeeper report',
     }] };
   });
   api.put.mockClear()
@@ -105,15 +110,17 @@ test('edits checkout and checklist notes together and retries only the failed up
   const tulum = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
   const checkout = within(tulum).getByText('CheckOut').closest('details');
   checkout.open = true;
-  fireEvent.click(within(checkout).getByRole('button', { name: /Editar reserva/ }));
+  fireEvent.click(within(checkout).getByRole('button', { name: /Actualizar limpieza/ }));
 
-  const dialog = await screen.findByRole('dialog', { name: /Editar check-out/ });
+  const dialog = await screen.findByRole('dialog', { name: /Actualizar limpieza/ });
   expect(within(dialog).getByText('Test unit')).toBeVisible();
   expect(within(dialog).getByText('Test Guest')).toBeVisible();
   const checkoutNotes = within(dialog).getByRole('textbox', { name: 'Notas Checkout' });
   const cleaningNotes = within(dialog).getByRole('textbox', { name: 'Notas Limpieza' });
   expect(checkoutNotes).toHaveValue('Leave keys');
   expect(cleaningNotes).toHaveValue('Check towels');
+  expect(within(dialog).getByText('Housekeeper report')).toBeVisible();
+  expect(within(dialog).getAllByRole('textbox')).toHaveLength(2);
   fireEvent.change(checkoutNotes, { target: { value: 'Return keys' } });
   fireEvent.change(cleaningNotes, { target: { value: 'Replace towels' } });
 
@@ -124,8 +131,8 @@ test('edits checkout and checklist notes together and retries only the failed up
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(api.put.mock.calls).toEqual([
     ['/api/bookings/42', { checkOutNotes: 'Return keys' }],
-    ['/api/hk-cleanings/73/notes', { cleanerNotes: 'Replace towels' }],
-    ['/api/hk-cleanings/73/notes', { cleanerNotes: 'Replace towels' }],
+    ['/api/hk-cleanings/73', { notes: 'Replace towels' }],
+    ['/api/hk-cleanings/73', { notes: 'Replace towels' }],
   ]);
 });
 
@@ -144,6 +151,142 @@ test('owner stay cleaning is normal checkout activity rather than an extra servi
   const city = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
   const checkout = within(city).getByText('CheckOut').closest('details');
   expect(within(checkout).getByText('Owner checkout unit')).toBeInTheDocument();
-  const services = within(city).queryByText('Servicios')?.closest('details');
-  if (services) expect(within(services).queryByText('Owner checkout unit')).toBeNull();
+  const services = within(city).getByText('Servicios').closest('details');
+  expect(within(services).queryByText('Owner checkout unit')).toBeNull();
+});
+
+
+function mockCheckout(status = 'pending', cleaningId = 73, completion = {}) {
+  api.get.mockImplementation(async (url, { params }) => {
+    const day = new Date(params.start + 'T12:00:00Z');
+    day.setUTCDate(day.getUTCDate() + 1);
+    return { data: [{
+      id: 42, city: 'Tulum', unit_name: 'Test unit', guest: 'Test Guest',
+      check_out: day.toISOString().slice(0, 10), event_check_out: true,
+      hk_cleaning_id: cleaningId, hk_status: status, ...completion,
+      cleaning_notes: 'Instructions', cleaner_notes: 'Worker report',
+    }] };
+  });
+}
+
+async function openCheckout() {
+  const city = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
+  const section = within(city).getByText('CheckOut').closest('details');
+  section.open = true;
+  fireEvent.click(within(section).getByRole('button', { name: /Actualizar limpieza/ }));
+  return screen.findByRole('dialog', { name: 'Actualizar limpieza' });
+}
+
+async function selectStatus(dialog, label) {
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Estado de limpieza' }));
+  fireEvent.click(await screen.findByRole('option', { name: label }));
+}
+
+test.each([
+  ['pending', 'Pendiente', 'Completada', 'done'],
+  ['done', 'Completada', 'Pendiente', 'pending'],
+  ['cancelled', 'Cancelada', 'Pendiente', 'pending'],
+])('shows %s and saves an explicit status change', async (initial, badge, next, status) => {
+  mockCheckout(initial);
+  api.put.mockResolvedValue({ data: { ok: true } });
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  expect(within(dialog).getByRole('combobox')).toHaveTextContent(badge);
+  expect(within(dialog).getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await selectStatus(dialog, next);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(api.put.mock.calls).toEqual([['/api/hk-cleanings/73', { status }]]);
+  expect(api.get.mock.calls.filter(([url]) => url === '/api/bookings/check-activity')).toHaveLength(2);
+});
+
+test('checkout card body no longer opens the editor and missing cleanings have no editable status', async () => {
+  mockCheckout('pending', null);
+  render(<ActivityCard />);
+  const city = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
+  within(city).getByText('CheckOut').closest('details').open = true;
+  fireEvent.click(within(city).getByText('Test unit'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(within(city).getByRole('button', { name: /Actualizar limpieza/ })).toBeDisabled();
+  expect(within(city).getByText('Sin limpieza')).toBeVisible();
+});
+
+test('cancellation requires confirmation and Cancel discards unsaved notes and status', async () => {
+  mockCheckout();
+  api.put.mockResolvedValue({ data: { ok: true } });
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  await selectStatus(dialog, 'Cancelada');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+  const confirm = await screen.findByRole('dialog', { name: /¿Cancelar limpieza/ });
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Volver' }));
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancelar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(api.put).not.toHaveBeenCalled();
+  const reopened = await openCheckout();
+  await selectStatus(reopened, 'Cancelada');
+  fireEvent.click(within(reopened).getByRole('button', { name: 'Guardar' }));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: /¿Cancelar limpieza/ })).getByRole('button', { name: 'Confirmar' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/hk-cleanings/73', { status: 'cancelled' }));
+});
+
+test('retains failed status edits for retry and never writes housekeeper notes', async () => {
+  mockCheckout();
+  api.put.mockRejectedValueOnce({ response: { data: { error: 'Not allowed' } } }).mockResolvedValueOnce({ data: { ok: true } });
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  await selectStatus(dialog, 'Completada');
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Notas Limpieza' }), { target: { value: 'New instructions' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+  expect(within(dialog).getByRole('combobox')).toHaveTextContent('Completada');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(api.put.mock.calls).toEqual([
+    ['/api/hk-cleanings/73', { notes: 'New instructions', status: 'done' }],
+    ['/api/hk-cleanings/73', { notes: 'New instructions', status: 'done' }],
+  ]);
+});
+
+
+test('shows completion side-effect warnings without repeating the saved status', async () => {
+  mockCheckout();
+  api.put.mockResolvedValue({ data: { ok: true, warning: 'Status set to done, but transaction could not be created' } });
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  await selectStatus(dialog, 'Completada');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('transaction could not be created');
+  expect(within(dialog).getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(api.put).toHaveBeenCalledTimes(1);
+  expect(api.get.mock.calls.filter(([url]) => url === '/api/bookings/check-activity')).toHaveLength(2);
+});
+
+
+test.each([
+  [{ hk_done_at: '2026-12-03T19:20:00Z', hk_done_by: { name: 'Jovita', isAdmin: false } }, '03-12-2026, 14:20 (Jovita)'],
+  [{ hk_done_at: '2026-12-03T20:30:00Z', hk_done_by: { name: 'Private admin name', isAdmin: true } }, '03-12-2026, 15:30 (Admin)'],
+  [{}, '-'],
+])('shows recorded completion with the Service Jobs presentation rules', async (completion, expected) => {
+  mockCheckout('done', 73, completion);
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  expect(within(dialog).getByRole('group', { name: 'Registro de finalización' })).toHaveTextContent(expected);
+  expect(within(dialog).queryByText(/Private admin name/)).not.toBeInTheDocument();
+});
+
+
+test('shows the assumed cleaner separately from the user who recorded completion', async () => {
+  mockCheckout('done', 73, {
+    hk_performed_by: { id: 8, name: 'Rosario' },
+    hk_done_at: '2026-12-03T19:20:00Z', hk_done_by: { name: 'Test admin', isAdmin: true },
+  });
+  render(<ActivityCard />);
+  const dialog = await openCheckout();
+  expect(within(dialog).getByText('Limpieza realizada por:')).toBeVisible();
+  expect(within(dialog).getByText(/Rosario/)).toBeVisible();
+  expect(within(dialog).getByText('03-12-2026, 14:20 (Admin)')).toBeVisible();
 });

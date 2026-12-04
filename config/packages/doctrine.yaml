@@ -1,6 +1,7 @@
 doctrine:
     dbal:
         types:
+            cleaning_utc_datetime: App\Doctrine\CleaningUtcDateTimeType
             service_job_utc_datetime: App\Doctrine\ServiceJobUtcDateTimeType
         url: '%env(resolve:DATABASE_URL)%'
         server_version: '8.0.43'
