@@ -1,6 +1,30 @@
 # Desktop homepage redesign
 
-Local branch: `feature/homepagenew`. Owner visually approved; not merged or deployed.
+Released as PR #143 at `ac2f3c1` on 2026-12-05 (America/Cancun). Owner visually
+approved and confirmed production smoke tests passed.
+
+## Production release record
+
+The owner verified revision `ac2f3c1`, clean/synchronized checkout, active Nginx,
+and 252 executed/available migrations with none pending or unavailable. Rollback
+point is `7b7b813`. No migrations, dependency changes, backend changes, production
+configuration changes or mobile publishing were required.
+
+Pre-deploy S3 listing included automated backup
+`owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes), dated December 4 at
+02:30 America/Mexico_City server time / 03:30 America/Cancun. No additional manual
+backup was required for this release; restore integrity was not tested.
+
+Owner smoke tests passed after checks were requested for homepage layout,
+month/city selection, Quick Action forms, Activity controls and shared notification
+card/bell. A live save or production attachment-failure/retry test was not
+separately reported. Regression tests used synthetic requests and mocked uploads.
+Final release review: 289 frontend tests passed with one unchanged Unit Transactions
+pagination timeout. That test passed alone in 1.9 seconds with its original timeout.
+All six real-form retry cases and nine Service Jobs tests passed in the full run.
+The backend is unchanged; the prior 231 passed / 11 skipped remains applicable.
+Production build compiled with warnings; whitespace checks passed. The full-suite
+timeout remains a recorded validation limitation.
 
 ## Layout and behavior
 
@@ -219,4 +243,4 @@ The final full frontend run passed all 290 tests in 53 suites. ServiceJobs.test.
 passed in the full run with unchanged timeouts, so no failure-triggered isolated
 rerun was needed. Optimized production build passed with existing warnings.
 Changed-source ESLint had zero errors and five pre-existing HK form warnings;
-whitespace checks passed. The fix remains uncommitted/unpushed on top of a308774.
+whitespace checks passed. The fix was committed as `7fd1d9c` and included in squash-merged release #143.
