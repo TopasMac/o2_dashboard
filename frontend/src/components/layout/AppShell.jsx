@@ -49,7 +49,6 @@ export default function AppShell({
   withCard = true,
   cardScrollable = false,
   contentBg = '#ffffff',
-  enableNotifications = false,
 }) {
   // Role-based filtering for rail items (top-level and submenus)
   const roles = (() => {
@@ -69,8 +68,6 @@ export default function AppShell({
     }));
 
   const location = useLocation();
-  let notificationSessionKey = '';
-  try { notificationSessionKey = localStorage.getItem('token') || sessionStorage.getItem('token') || ''; } catch {}
 
   const activeGroup = React.useMemo(() => {
     const path = location?.pathname || '';
@@ -102,8 +99,6 @@ export default function AppShell({
           rightActions={rightActions}
           height={topBarHeight}
           gutterX={gutterX}
-          notificationsEnabled={enableNotifications && location.pathname === '/dashboard' && roles.includes('ROLE_ADMIN') && !roles.includes('ROLE_POWER_AUTOMATE')}
-          notificationSessionKey={notificationSessionKey}
         />
       </div>
 
@@ -177,7 +172,6 @@ AppShell.propTypes = {
   withCard: PropTypes.bool,
   cardScrollable: PropTypes.bool,
   contentBg: PropTypes.string,
-  enableNotifications: PropTypes.bool,
 };
 
 /**

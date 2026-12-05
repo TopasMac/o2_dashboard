@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { BellIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { NavLink } from 'react-router-dom';
-import NotificationBell from '../notifications/NotificationBell';
+import { useNotificationHost } from '../notifications/NotificationHost';
 
 /**
  * TopBar – desktop-wide navigation context and utility header.
@@ -15,9 +15,14 @@ export default function TopBar({
   rightActions,
   height = 64,
   gutterX = 24,
-  notificationsEnabled = false,
-  notificationSessionKey,
 }) {
+  const notificationHost = useNotificationHost();
+  const notificationSlot = useRef(null);
+  const register = notificationHost?.register;
+  const setNotificationSlot = useCallback((element) => {
+    register?.(element, notificationSlot.current);
+    notificationSlot.current = element;
+  }, [register]);
   let userName = 'User name';
   try {
     userName = localStorage.getItem('name') || userName;
@@ -134,7 +139,7 @@ export default function TopBar({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
-        {notificationsEnabled ? <NotificationBell key={notificationSessionKey} /> : <button
+        {notificationHost?.enabled ? <span ref={setNotificationSlot} style={{ display: 'inline-flex', width: 36, height: 36 }} /> : <button
           type="button"
           aria-label="Notifications"
           style={{
@@ -177,6 +182,4 @@ TopBar.propTypes = {
   rightActions: PropTypes.node,
   height: PropTypes.number,
   gutterX: PropTypes.number,
-  notificationsEnabled: PropTypes.bool,
-  notificationSessionKey: PropTypes.string,
 };

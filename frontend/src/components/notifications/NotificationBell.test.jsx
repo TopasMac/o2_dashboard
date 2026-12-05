@@ -19,7 +19,7 @@ async function open() {
   const bell = screen.getByRole('button', { name: /^Notifications/ });
   bell.focus();
   fireEvent.click(bell);
-  await screen.findByText('Synthetic Guest 1 · Synthetic_1 · 1–3 Dec');
+  await screen.findAllByRole('article', { name: rows[0].notification_type === 'review_received' ? 'Synthetic Guest 1 wrote a review' : rows[0].title });
   await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading notifications' })).not.toBeInTheDocument());
 }
 function expose(ids) {
@@ -65,20 +65,15 @@ test('closed bell shows count; opening/fetching does not blanket-read the page, 
   expect(screen.queryByText('Mark as read')).not.toBeInTheDocument();
 });
 
-test('archive and restore retain the action link in Archived and never resolve the business action', async () => {
+test('archiving removes the active row without resolving the business action', async () => {
   show(); await open();
   const row = screen.getAllByRole('article')[0];
-  const link = within(row).getByRole('link', { name: 'Write review' });
+  const link = within(row).getByRole('link', { name: 'Review' });
   expect(link).toHaveAttribute('target', '_blank'); expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Archive notification 1' }));
-  await waitFor(() => expect(screen.queryByText('Synthetic Guest 1 · Synthetic_1 · 1–3 Dec')).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole('tab', { name: 'Archived' }));
-  await screen.findByText('Synthetic Guest 1 · Synthetic_1 · 1–3 Dec');
-  expect(screen.getByRole('link', { name: 'Write review' })).toHaveAttribute('href', example(1).action_url);
-  fireEvent.click(screen.getByRole('button', { name: 'Restore notification 1' }));
-  await screen.findByText('No archived notifications');
-  expect(api.post.mock.calls.map((call) => call[1].action)).toEqual(['archive', 'restore']);
+  await waitFor(() => expect(screen.queryByText('Synthetic_1 · 1–3 Dec')).not.toBeInTheDocument());
+  expect(api.post.mock.calls.map((call) => call[1].action)).toEqual(['archive']);
 });
 
 test('failed archive preserves the notification and allows retry', async () => {
@@ -86,10 +81,10 @@ test('failed archive preserves the notification and allows retry', async () => {
   api.post.mockRejectedValueOnce(new Error('Synthetic failure'));
   fireEvent.click(screen.getByRole('button', { name: 'Archive notification 1' }));
   await screen.findByRole('alert');
-  expect(screen.getByText('Synthetic Guest 1 · Synthetic_1 · 1–3 Dec')).toBeInTheDocument();
+  expect(screen.getByText('Synthetic_1 · 1–3 Dec')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Archive notification 1' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Archive notification 1' }));
-  await waitFor(() => expect(screen.queryByText('Synthetic Guest 1 · Synthetic_1 · 1–3 Dec')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText('Synthetic_1 · 1–3 Dec')).not.toBeInTheDocument());
 });
 
 test('failed read retains unread state and stops automatic retries until Retry', async () => {
@@ -106,10 +101,10 @@ test('failed read retains unread state and stops automatic retries until Retry',
 test('scrolling loads subsequent pages without reading hidden rows', async () => {
   rows = Array.from({ length: 27 }, (_, i) => example(i + 1));
   show(); await open(); expect(screen.getAllByRole('article')).toHaveLength(25);
-  const list = screen.getByRole('tabpanel');
+  const list = screen.getByRole('region', { name: 'Active notifications' });
   Object.defineProperties(list, { scrollHeight: { value: 1000 }, scrollTop: { value: 850, writable: true }, clientHeight: { value: 100 } });
   fireEvent.scroll(list);
-  await screen.findByText('Synthetic Guest 27 · Synthetic_27 · 1–3 Dec');
+  await screen.findByText('Synthetic_27 · 1–3 Dec');
   expect(screen.getAllByRole('article')).toHaveLength(27);
   expect(api.post).not.toHaveBeenCalled();
 });
@@ -121,21 +116,6 @@ test('unknown types have a fallback icon and unsafe links are not rendered', asy
   expect(screen.getByTestId('notification-icon-service_job_completed')).toBeInTheDocument();
   expect(within(screen.getAllByRole('article')[0]).queryByRole('link')).not.toBeInTheDocument();
   expect(notificationActionUrl('https://user:pass@example.com')).toBeNull();
-});
-
-test('older list responses cannot replace a newer tab selection', async () => {
-  let complete;
-  api.get.mockImplementation(async (_url, { params }) => {
-    if (params.limit === 1) return { data: { unread_count: 3 } };
-    if (params.view === 'active') return new Promise((resolve) => { complete = resolve; });
-    return { data: { items: [], total: 0, unread_count: 3 } };
-  });
-  show(); fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
-  await waitFor(() => expect(complete).toBeDefined());
-  fireEvent.click(screen.getByRole('tab', { name: 'Archived' }));
-  await screen.findByText('No archived notifications');
-  await act(async () => complete({ data: { items: [example(1)], total: 1, unread_count: 1 } }));
-  expect(screen.queryByRole('article')).not.toBeInTheDocument();
 });
 
 test('hidden browser tabs do not mark rows read; visibility restores observation', async () => {
@@ -150,13 +130,12 @@ test('hidden browser tabs do not mark rows read; visibility restores observation
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'read', ids: [1] }));
 });
 
-test('tabs support keyboard navigation and Escape returns focus to the bell', async () => {
+test('compact header has no tabs; Escape returns focus to the bell', async () => {
   show(); await open();
-  const active = screen.getByRole('tab', { name: 'Active' });
-  fireEvent.keyDown(active, { key: 'ArrowRight' });
-  await screen.findByText('No archived notifications');
-  expect(screen.getByRole('tab', { name: 'Archived' })).toHaveFocus();
-  fireEvent.keyDown(screen.getByRole('tab', { name: 'Archived' }), { key: 'Escape' });
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Close notifications' }), { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   await waitFor(() => expect(screen.getByRole('button', { name: /^Notifications/ })).toHaveFocus());
 });
@@ -180,10 +159,58 @@ test('published reviews show stars, stay/publication dates and a view-only Airbn
   show(); fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
   await screen.findByText('Synthetic_Review_Unit');
   expect(screen.getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
-  expect(screen.getByText('29 Nov 2026')).toBeInTheDocument();
-  expect(screen.getByText('Stay: 11–15 Nov 2026')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'View review' })).toHaveAttribute('href', rows[0].action_url);
+  expect(screen.getByText('4 Dec')).toBeInTheDocument();
+  expect(screen.getByText('Synthetic · 11–15 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', rows[0].action_url);
   expect(screen.queryByText('Write review')).not.toBeInTheDocument();
   expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('received review uses guest title, short date and compact actions without retention copy', async () => {
+  show(); await open();
+  const row = screen.getAllByRole('article')[0];
+  expect(within(row).getByRole('heading', { name: 'Synthetic Guest 1 wrote a review' })).toBeInTheDocument();
+  expect(within(row).getByText('4 Dec')).toBeInTheDocument();
+  expect(within(row).queryByText(/2026/)).not.toBeInTheDocument();
+  expect(within(row).getByRole('link', { name: 'Review' })).toHaveAttribute('href', rows[0].action_url);
+  expect(within(row).getByRole('button', { name: 'Archive notification 1' })).toHaveTextContent('');
+  expect(screen.queryByText(/Auto-archive after/)).not.toBeInTheDocument();
+});
+
+test.each([false, true])('Review copies the shared guest draft; clipboard failure=%s leaves the link usable', async (fails) => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockImplementation(() => fails ? Promise.reject(new Error('Denied')) : Promise.resolve());
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    show(); await open();
+    const row = screen.getAllByRole('article')[0];
+    const link = within(row).getByRole('link', { name: 'Review' });
+    fireEvent.click(link);
+    await within(row).findByRole('status');
+    expect(writeText).toHaveBeenCalledWith('It was a pleasure to welcome Synthetic. Communication was always easy, and the apartment was left in great condition. We would happily host again!');
+    expect(link).toHaveAttribute('href', rows[0].action_url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(api.post).not.toHaveBeenCalled();
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else delete navigator.clipboard;
+  }
+});
+
+test('new-arrival banner cannot intercept the first outside click while the panel is open', async () => {
+  const get = api.get.getMockImplementation();
+  let count = 0;
+  api.get.mockImplementation(async (...args) => {
+    const response = await get(...args);
+    return { data: { ...response.data, latest_id: count++ === 0 ? 0 : 3 } };
+  });
+  show();
+  await screen.findByRole('button', { name: 'Notifications, 3 unread' });
+  await open();
+  await waitFor(() => expect(document.querySelector('[aria-label="New notification"]')).toBeInTheDocument());
+  expect(document.querySelector('[aria-label="New notification"]')).not.toBeVisible();
+  fireEvent.click(document.querySelector('.MuiBackdrop-root'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('status', { name: 'New notification' })).toBeVisible();
 });

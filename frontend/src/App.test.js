@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import api from './api';
 import App from './App';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from './theme';
 
 // CRA's Jest resolver predates React Router's package exports. Use the
 // installed router's CommonJS entry so navigation still uses real router state.
@@ -36,9 +38,9 @@ test('shows Airbnb reviews after an Admin signs in and navigates to the Dashboar
   window.history.replaceState(null, '', '/login');
   const payload = window.btoa(JSON.stringify({ roles: ['ROLE_ADMIN'] }));
   api.post.mockResolvedValueOnce({ data: { token: `test.${payload}.test` } });
-  api.get.mockResolvedValueOnce({ data: { items: [] } });
+  api.get.mockImplementation(async (url) => ({ data: url === '/api/notifications' ? { items: [], total: 0, unread_count: 0, latest_id: 0 } : { items: [] } }));
 
-  render(<App />);
+  render(<ThemeProvider theme={theme}><App /></ThemeProvider>);
 
   fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'admin@example.test' } });
   fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'test-password' } });

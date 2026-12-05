@@ -1,9 +1,10 @@
 import React from 'react';
+import NotificationHost from './notifications/NotificationHost';
 import { Outlet } from 'react-router-dom';
 
 const Layout = ({ children }) => {
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
+    <NotificationHost><div style={{ display: 'flex', minHeight: '100vh' }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <main
           id="app-content"
@@ -19,7 +20,7 @@ const Layout = ({ children }) => {
           <Outlet />
         </main>
       </div>
-    </div>
+    </div></NotificationHost>
   );
 }
 
