@@ -1,0 +1,48 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from '../../theme';
+import api from '../../api';
+import DashboardQuickActions from './DashboardQuickActions';
+jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
+jest.mock('../../pages/ServiceJobs', () => ({ createOnly, onSaved, onClose }) => <div role="dialog" aria-label="Service Job"><p>{String(createOnly)}</p><button onClick={onSaved}>Save service</button><button onClick={onClose}>Cancel service</button></div>);
+jest.mock('../forms/NewO2TransactionForm', () => ({ onSaved }) => <button onClick={onSaved}>Save O2 form</button>);
+jest.mock('../forms/UnitTransactionNewFormRHF', () => ({ onSave }) => <button onClick={onSave}>Save Unit form</button>);
+jest.mock('../forms/HKTransactionNewFormRHF', () => ({ onSubmit, onSubmitComplete, onSubmitError, unitOptions }) => <button onClick={async () => { try { await onSubmit({ unitId: unitOptions[0].id }); onSubmitComplete(); } catch (error) { onSubmitError(error); } }}>Save HK form</button>);
+jest.mock('../forms/BookingNewFormRHF', () => ({ onSaved }) => <button onClick={onSaved}>Save Reservation form</button>);
+jest.mock('../forms/BlockCalFormRHF', () => ({ onSuccess }) => <button onClick={onSuccess}>Save Block form</button>);
+const mount = (props = {}) => render(<ThemeProvider theme={theme}><DashboardQuickActions isAdmin {...props} /></ThemeProvider>);
+beforeEach(() => { jest.clearAllMocks(); api.get.mockResolvedValue({ data: { units: [{ id: 1 }], categories: [] } }); api.post.mockResolvedValue({ data: { id: 5 } }); });
+test.each([['O2 Transaction', 'Save O2 form'], ['Unit Transaction', 'Save Unit form'], ['Housekeepers Transaction', 'Save HK form']])('opens and completes %s using the existing form callback', async (option, save) => {
+  const onSaved = jest.fn(); mount({ onSaved });
+  fireEvent.click(screen.getByText('New Transaction'));
+  fireEvent.click(screen.getByRole('button', { name: option }));
+  fireEvent.click(await screen.findByRole('button', { name: save }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+});
+test.each([['New Reservation', 'Save Reservation form'], ['New Block / Hold', 'Save Block form']])('opens and completes %s', async (option, save) => {
+  const onSaved = jest.fn(); mount({ onSaved });
+  fireEvent.click(screen.getByText('New Reservation'));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: option }));
+  fireEvent.click(await screen.findByRole('button', { name: save }));
+  expect(onSaved).toHaveBeenCalledTimes(1);
+});
+test('opens service creation directly and restricts it to Admins', async () => {
+  const onSaved = jest.fn(); const view = mount({ onSaved });
+  fireEvent.click(screen.getByText('New Service Job'));
+  expect(screen.getByRole('dialog', { name: 'Service Job' })).toHaveTextContent('true');
+  fireEvent.click(screen.getByText('Save service'));
+  expect(onSaved).toHaveBeenCalledTimes(1);
+  view.rerender(<ThemeProvider theme={theme}><DashboardQuickActions isAdmin={false} /></ThemeProvider>);
+  expect(screen.getByRole('button', { name: /New Service Job/ })).toBeDisabled();
+});
+test('HK save failure leaves the dialog open and does not refresh', async () => {
+  api.post.mockRejectedValue(new Error('offline'));
+  const onSaved = jest.fn(); mount({ onSaved });
+  fireEvent.click(screen.getByText('New Transaction'));
+  fireEvent.click(screen.getByRole('button', { name: 'Housekeepers Transaction' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save HK form' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not finish');
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});

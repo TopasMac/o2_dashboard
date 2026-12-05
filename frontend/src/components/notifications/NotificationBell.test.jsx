@@ -214,3 +214,22 @@ test('new-arrival banner cannot intercept the first outside click while the pane
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(screen.getByRole('status', { name: 'New notification' })).toBeVisible();
 });
+
+test('homepage feed and bell share archive state without a second polling hook', async () => {
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const view = render(<ThemeProvider theme={theme}><NotificationBell inlineTarget={target} /></ThemeProvider>);
+  try {
+    await within(target).findByRole('article', { name: 'Synthetic Guest 1 wrote a review' });
+    // jsdom has no visible geometry: merely loading the homepage list must not mark it read.
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(target).getByRole('button', { name: 'Archive notification 1' }));
+    await waitFor(() => expect(within(target).queryByRole('article', { name: 'Synthetic Guest 1 wrote a review' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('article', { name: 'Synthetic Guest 2 wrote a review' });
+    expect(within(dialog).queryByRole('article', { name: 'Synthetic Guest 1 wrote a review' })).not.toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'archive', ids: [1] });
+  } finally { view.unmount(); target.remove(); }
+});

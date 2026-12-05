@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, CardContent, Box, Button } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import defaultTheme from '../../theme';
+import DashboardCardHeader from './DashboardCardHeader';
 import AlertCenter from './AlertCenter';
 import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
 import ServicePaymentDialog from '../forms/ServicePaymentDialog';
 
-const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
+const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false, refreshKey = 0 }) => {
+  const colors = useTheme().hausin?.colors || defaultTheme.hausin.colors;
   const { alerts, dismissAlert, refresh, loading, error, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
+  useEffect(() => { if (refreshKey) refresh(); }, [refreshKey, refresh]);
   const [paymentAlert, setPaymentAlert] = useState(null);
   const [tab, setTab] = useState('alerts');
   const [pendingReviews, setPendingReviews] = useState(null);
@@ -34,20 +39,20 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
       elevation={0}
       sx={{
         height: 420,
-        maxWidth: 720,
+        maxWidth: homepage ? undefined : 720,
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        border: '1px solid #dce6e7',
+        border: `1px solid ${homepage ? colors.border : '#dce6e7'}`,
         borderRadius: '16px',
         backgroundColor: '#fff',
-        boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)',
+        boxShadow: homepage ? 'none' : '0 2px 8px rgba(6, 24, 37, 0.06)',
         p: '14px',
       }}
     >
-      <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
+      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: 1.5, borderRadius: '15px 15px 0 0' }}>Alertas</DashboardCardHeader> : <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
         Alertas
-      </Box>
+      </Box>}
 
       {stateError && (
         <Box role="alert" sx={{ color: 'error.main', fontSize: 13, mt: 1 }}>
@@ -65,11 +70,11 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
         </Button>
       )}
 
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+      <Box sx={{ display: 'flex', flexWrap: homepage ? 'nowrap' : 'wrap', gap: 0.75 }}>
         {[
-          { value: 'alerts', label: `Pagos de Servicios (${serviceAlerts.length})` },
-          { value: 'notifications', label: `Conflictos de Reservas (${reservationAlerts.length})` },
-          ...(showAirbnbReviews ? [{ value: 'reviews', label: pendingReviews === null ? 'Reseñas Airbnb' : `Reseñas Airbnb (${pendingReviews})` }] : []),
+          { value: 'alerts', label: `${homepage ? 'Pagos' : 'Pagos de Servicios'} (${serviceAlerts.length})` },
+          { value: 'notifications', label: `${homepage ? 'Conflictos' : 'Conflictos de Reservas'} (${reservationAlerts.length})` },
+          ...(showAirbnbReviews ? [{ value: 'reviews', label: pendingReviews === null ? (homepage ? 'Reseñas' : 'Reseñas Airbnb') : `${homepage ? 'Reseñas' : 'Reseñas Airbnb'} (${pendingReviews})` }] : []),
         ].map((t) => {
           const active = tab === t.value;
           return (
@@ -80,6 +85,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
               aria-pressed={active}
               sx={{
                 minWidth: 0,
+                flex: homepage ? '1 1 0' : undefined,
                 px: 1.25,
                 py: 0.75,
                 fontSize: 13,
@@ -87,11 +93,11 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
                 textTransform: 'none',
                 border: '1px solid',
                 borderRadius: '9px',
-                borderColor: active ? '#087f80' : '#dce6e7',
+                borderColor: active ? (homepage ? colors.primaryTeal : '#087f80') : '#dce6e7',
                 color: active ? '#fff' : '#4c5964',
-                backgroundColor: active ? '#087f80' : '#f7fafa',
+                backgroundColor: active ? (homepage ? colors.primaryTeal : '#087f80') : '#f7fafa',
                 '&:hover': {
-                  backgroundColor: active ? '#087f80' : '#edf5f5',
+                  backgroundColor: active ? (homepage ? colors.primaryTeal : '#087f80') : '#edf5f5',
                 },
               }}
             >
@@ -109,7 +115,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false }) => {
           flexDirection: 'column',
           minHeight: 0,
           mt: 1.5,
-          border: '1px solid #dce6e7',
+          border: `1px solid ${homepage ? colors.border : '#dce6e7'}`,
           borderRadius: '12px',
           p: 1.5,
           '&:last-child': { pb: 1.5 },

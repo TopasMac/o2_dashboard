@@ -616,3 +616,28 @@ or unavailable. No mobile publishing. Final release checks: 231 backend tests
 passed with 11 guarded skips; all 265 frontend tests passed across 47 suites.
 Whitespace checks passed; production build compiled with warnings. Earlier
 stage-specific validation above records local development history.
+
+
+## Desktop homepage redesign — owner approved, not deployed
+
+`feature/homepagenew` follows the owner-supplied homepage brief and reference:
+Quick Actions, one-month KPIs, then equal-width Alertas and
+Actividad. See [the implementation notes](homepage-redesign.md) for sources,
+placeholders, reuse boundaries and validation. This is a homepage-specific layout;
+it does not establish a general form standard. Existing header, rail, notification
+host, separate mobile app and backend calculations remain unchanged. Not deployed.
+
+Homepage review refinement: removed the welcome/greeting/date section at the owner’s request to recover vertical space for Alertas and Actividad. The shared application header remains unchanged.
+
+Homepage compact refinement: Quick Actions (250px stacked-action column) and Month Summary share one desktop row, with shorter KPI tiles. They stack below the large breakpoint. This is homepage-only presentation and preserves all operational card behavior.
+
+
+Homepage Notificaciones refinement (local, pending review): the Admin homepage
+adds a third operational card on extra-large screens, reusing the bell's exact
+notification list and sole persistent polling controller through a portal target.
+Read/archive state, Review/View actions, retry and paging are shared. Visible-row
+reading respects the card's scrolling, viewport and hidden document; below-fold
+fetching does not blanket-read. Non-Admin access remains disabled. At narrower
+desktop widths notifications occupy a second row to preserve activity readability.
+
+Homepage operational card headers now share `DashboardCardHeader`: 54px teal title bars with white 20px titles. Actividad date navigation remains below its title bar. Other consumers of Alertas and Actividad retain their existing headers.

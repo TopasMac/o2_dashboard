@@ -40,6 +40,7 @@ export default function HKTransactionNewFormRHF({
   serviceJobAllocation = false,
   attachmentSlots = 2,
   onSubmitComplete,
+  onSubmitError,
   onUploadError,
   onAttachmentUploaded,
 }) {
@@ -485,7 +486,10 @@ export default function HKTransactionNewFormRHF({
   };
 
   return (
-    <RHFForm formId={formId} methods={methods} onSubmit={onSubmit} noValidate={!serviceJobAllocation} style={{ display: 'grid', gap: 12 }}>
+    <RHFForm formId={formId} methods={methods} onSubmit={onSubmitError ? async (values) => {
+      try { return await onSubmit(values); }
+      catch (error) { onSubmitError(error); }
+    } : onSubmit} noValidate={!serviceJobAllocation} style={{ display: 'grid', gap: 12 }}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
         <RHFDatePicker name="date" label="Date" widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
       </Box>
