@@ -145,6 +145,8 @@ export default function NotificationList({ controller, inline = false, unreadOnl
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
           const moneySent = item.notification_type === 'money_sent';
+          const changeRequest = item.notification_type === 'reservation_change_requested';
+          const changes = item.payload || {};
           const compactDetails = publishedReview || moneySent;
           const receivedReview = item.notification_type === 'review_received';
           const title = moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
@@ -166,15 +168,20 @@ export default function NotificationList({ controller, inline = false, unreadOnl
                 <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>{receivedLabel(item.received_at, false)}</Typography>
                 {!item.read_at && <Box component="span" aria-label="Unread" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors.primaryTeal, flexShrink: 0 }} />}
               </Box>
+              {changeRequest && <Box sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>
+                <div>{context}</div>
+                {changes.has_date_change && <div>Dates: {notificationStayLabel(changes.original_dates)} → {notificationStayLabel(changes.requested_dates)}</div>}
+                {changes.has_guest_change && <div>Guests: {changes.original_guests} → {changes.requested_guests}</div>}
+              </Box>}
               {moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
-                : !receivedReview && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
+                : !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
               {priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyReview(item); } : undefined}
                   title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
-                  {receivedReview ? 'Review' : compactDetails ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
+                  {receivedReview || changeRequest ? 'Review' : compactDetails ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
                 </Button>}
                 {href && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
                 <Button disabled={busy.includes(item.id)} onClick={() => changeArchive(item.id, 'archive')}

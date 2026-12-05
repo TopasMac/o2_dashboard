@@ -726,3 +726,8 @@ five-second scheduling timeout. The Service Jobs source/tests and shared HK form
 are unchanged; notification/homepage tests passed. Whitespace checks passed and
 production build compiled with warnings. The automated-test limitation remains
 recorded despite successful owner smoke checks.
+
+Reservation change requests use the high priority indicator and show only the
+applicable date and guest-count comparisons in the shared notification list.
+The banner names the applicable changes. Date comparisons omit the year. Review opens Airbnb for manual
+handling, and Archive remains a separate action.

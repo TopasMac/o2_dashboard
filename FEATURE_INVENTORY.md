@@ -370,3 +370,7 @@ moves. The bell shows unread items and retains displayed rows while marking them
 read. Money Sent headings show amount and first name, with unit/shortened stay
 context and View links. Notification-row stay years are omitted. Owner smoke
 tests passed. No schema, intake, Telegram or mobile publishing changes.
+
+Local `feature/altAlert` adds high priority Airbnb reservation change request
+notifications with date and guest-count comparisons. Admins handle the request in
+Airbnb and archive the notification manually. Power Automate owns Telegram delivery.

@@ -26,13 +26,25 @@ final class NotificationStore
                 }
                 $now = $this->clock->now();
                 $moneySent = $payload['notification_type'] === 'money_sent';
+                $change = $payload['notification_type'] === 'reservation_change_requested';
                 $published = $payload['notification_type'] === 'review_published';
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
-                    'title' => $moneySent ? 'Airbnb — Money Sent' : ($published ? 'New Airbnb Review' : 'Guest wrote a review'),
-                    'message' => $moneySent ? 'Money sent to '.$payload['guest_name'].'.' : ($published ? $payload['guest_name'].' left a '.$payload['rating'].'-star review.' : $payload['guest_name'].' has written you a review.'),
-                    'priority' => 'normal',
-                    'action_url' => $payload['action_url'], 'action_label' => $moneySent ? 'View details' : ($published ? 'View review' : 'Write review'),
+                    'title' => match (true) {
+                        $change => 'Reservation change requested',
+                        $moneySent => 'Airbnb — Money Sent',
+                        $published => 'New Airbnb Review',
+                        default => 'Guest wrote a review',
+                    },
+                    'message' => match (true) {
+                        $change => $payload['guest_name'].' requested a reservation change.',
+                        $moneySent => 'Money sent to '.$payload['guest_name'].'.',
+                        $published => $payload['guest_name'].' left a '.$payload['rating'].'-star review.',
+                        default => $payload['guest_name'].' has written you a review.',
+                    },
+                    'priority' => $change ? 'high' : 'normal',
+                    'action_url' => $payload['action_url'],
+                    'action_label' => $change ? 'Review' : ($moneySent ? 'View details' : ($published ? 'View review' : 'Write review')),
                     'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'email_received_at' => (new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
                     'received_at' => $now->format('Y-m-d H:i:s'),
