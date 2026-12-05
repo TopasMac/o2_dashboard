@@ -617,7 +617,7 @@ passed with 11 guarded skips; all 265 frontend tests passed across 47 suites.
 Whitespace checks passed; production build compiled with warnings. Earlier
 stage-specific validation above records local development history.
 
-## Money-sent notifications — local feature/moneysentNot
+## Money-sent notifications — deployed #145
 
 Airbnb — Money Sent uses a neutral teal banknotes icon, internal unit and amount
 on one line, guest and optional booking dates below, with View details and the
@@ -670,7 +670,7 @@ Earlier stage-specific validation above records local development history.
 
 ## Money Sent integration with homepage release #143
 
-The pending Money Sent adapter now lives in NotificationList, so the homepage
+The released Money Sent adapter lives in NotificationList, so the homepage
 card and bell use identical unit/guest/MXN/stay presentation and View details
 links. NotificationBell, NotificationHost, useNotifications and the HK quick-action
 attachment retry implementation are retained from current main. A synthetic
@@ -684,6 +684,15 @@ all HK attachment-retry regression cases. Backend suite: 234 passed, 11 skipped,
 Optimized production build completed with existing warnings. Integration is
 prepared as an uncommitted merge of origin/main 3a22557 for review; no push,
 production operation or external flow invocation performed.
+
+
+Release #145 deployed Money Sent at `eae8401` on 2026-12-05 (America/Cancun).
+Owner confirmed production intake, identical-payload duplicate retry with the same
+ID, and correct display in both the bell and homepage card. Application smoke
+checks passed; no mobile publishing. Final release review passed all 295 frontend
+tests across 53 suites; the production build compiled with warnings.
+
+## Notification refinements — feature/improvAlert
 
 Money Sent rows in the Notificaciones card and bell now show the MXN amount sent
 to the guest’s first name, followed by the unit and optional stay dates. The

@@ -102,18 +102,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `ac2f3c1` — `Feature/homepagenew (#143)` (deployed and verified 2026-12-05, America/Cancun. Rollback point `7b7b813`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `ac2f3c1` — `Feature/homepagenew (#143)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `eae8401` — `Add dashboard notifications for Airbnb money sent events (#145)` (deployed and verified 2026-12-05, America/Cancun. Rollback point `ac2f3c1`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `eae8401` — `Add dashboard notifications for Airbnb money sent events (#145)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #143).
-- **Smoke tests:** owner confirmed release #143 smoke tests passed. Requested checks covered homepage layout, month/city selection, Quick Action forms, Activity controls and the shared notification card/bell. A live save or production attachment-failure/retry test was not separately reported.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes) was listed before #143 on 2026-12-05. December 4 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
-- **Rollback point:** server `7b7b813` — `Improve notification layouts and share Admin alerts across desktop pages (#141)`. No schema rollback or integration reconfiguration is required for this frontend-only release. Notification history and existing intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #145).
+- **Smoke tests:** owner confirmed release #145 application smoke tests and Money Sent intake passed, including identical-payload duplicate retry with the same ID and correct display in both the bell and homepage card. Response bodies and the test notification ID were not supplied to this release chat.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes) was listed before #145 on 2026-12-05. December 4 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
+- **Rollback point:** server `ac2f3c1` — `Feature/homepagenew (#143)`. No schema rollback is required. Previous code rejects money_sent; coordinate its Power Automate caller before rollback and retain original inputs for replay. Notification history and existing intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #143 redesigns the desktop homepage with Quick Actions, a selected-month server-data summary and responsive Alertas/Actividad/Notificaciones cards. Existing forms and Service Job creation are reused; the notification card shares the persistent controller, polling and read/archive state. Occupancy Watch is removed from the homepage only. Unsupported city metrics remain placeholders and net result is labelled company-wide. The HK attachment retry fix retains the acknowledged transaction ID and successful uploads; six real-form mocked regression tests passed. Backend unchanged: previous 231 passed, 11 skipped, 1,883 assertions remains applicable. Final full frontend run: 289 passed and one unchanged Unit Transactions pagination timeout; isolated pagination rerun passed with the original timeout. All nine Service Jobs tests passed in the full run. Whitespace checks passed and production build compiled with warnings. No backend, migration, dependency, production configuration or mobile publishing changes. Attachment recovery is in-session; lost create responses/reloads still require checking HK Transactions before retrying.
+Release #145 adds informational, normal-priority Airbnb money_sent notifications through the existing authenticated endpoint. It validates resolution identity, amount and matching HTTPS link, retains metadata/nullable stay text, and renders MXN amount/context in banners and shared bell/homepage rows. Resolution ID is the event identity: identical normalized retries deduplicate; changed metadata conflicts, so multiple payments under one resolution are not separate events. No migrations, dependencies, financial-ledger writes or Telegram changes. The homepage single controller/poller and HK attachment-retry safeguards are preserved. Backend: 234 passed, 11 skipped, 1,944 assertions. All 295 frontend tests passed across 53 suites. Disposable MySQL/JWT checks passed with 88 assertions; container, PHP syntax and whitespace checks passed; production build compiled with warnings. Owner confirmed production intake, same-ID duplicate retry and both display surfaces. No mobile publishing.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
@@ -219,14 +219,15 @@ The owner should mark each as **keep**, **remove**, or **unsure** before cleanup
 - Mobile employee/client workflows
 - Private Reservation staging/sync
 
-## Local money-sent notification feature
+## Money-sent notifications — production release #145
 
-feature/moneysentNot adds informational, normal-priority Airbnb money_sent intake
+Release #145 (`eae8401`) adds informational, normal-priority Airbnb money_sent intake
 and shared homepage/bell/banner presentation. Resolution IDs identify events; retries
 use existing 200/409 semantics. Metadata, including nullable stays and MXN amount,
 is retained without creating financial records or linking reservations. No
-schema, Telegram or existing review behavior change. Not released; no production
-access or external flow tests performed.
+schema, Telegram or existing review behavior change. Owner confirmed production
+intake, identical-payload same-ID duplicate retry and both notification surfaces
+on 2026-12-05 (America/Cancun). Release review itself invoked no live integrations.
 
 Money Sent integration incorporates origin/main 3a22557 (homepage release #143
 and release documentation). MoneySentDetails is used by NotificationList for both
