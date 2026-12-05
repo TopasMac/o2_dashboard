@@ -617,6 +617,19 @@ passed with 11 guarded skips; all 265 frontend tests passed across 47 suites.
 Whitespace checks passed; production build compiled with warnings. Earlier
 stage-specific validation above records local development history.
 
+## Money-sent notifications — local feature/moneysentNot
+
+Airbnb — Money Sent uses a neutral teal banknotes icon, internal unit and amount
+on one line, guest and optional booking dates below, with View details and the
+standard icon-only Archive. The two-row banner summary includes unit, guest,
+amount and optional stay; overflow retains the full title tooltip. Amounts reuse
+formatMoney with explicit MXN (4.815,50 MXN). Listing name is retained in metadata
+but not displayed. Shared Admin host, priority, timing and read/archive behavior
+are unchanged. No financial/reservation or Telegram operations are introduced.
+
+Money-sent validation: 48 focused notification/shared-host tests passed; optimized
+frontend build completed with existing warnings. Changed-source ESLint and
+whitespace checks passed. No existing review presentation was changed.
 
 ## Desktop homepage redesign — deployed #143
 
@@ -654,3 +667,20 @@ Final frontend verification: 289 passed with one Unit Transactions pagination
 The six real-form HK retry cases and all nine Service Jobs tests passed in the
 full run. Production build compiled with warnings; whitespace checks passed.
 Earlier stage-specific validation above records local development history.
+
+## Money Sent integration with homepage release #143
+
+The pending Money Sent adapter now lives in NotificationList, so the homepage
+card and bell use identical unit/guest/MXN/stay presentation and View details
+links. NotificationBell, NotificationHost, useNotifications and the HK quick-action
+attachment retry implementation are retained from current main. A synthetic
+integration test checks rendering in both surfaces and shared archive state.
+No additional poller/controller or financial writes are introduced.
+
+Integrated-main verification: 295/295 frontend tests passed in all 53 suites,
+including shared Money Sent display/archive state, single-poller navigation and
+all HK attachment-retry regression cases. Backend suite: 234 passed, 11 skipped,
+1,944 assertions. Shared-list/helper/banner ESLint and whitespace checks passed.
+Optimized production build completed with existing warnings. Integration is
+prepared as an uncommitted merge of origin/main 3a22557 for review; no push,
+production operation or external flow invocation performed.

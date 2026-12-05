@@ -118,6 +118,20 @@ final class NotificationMysqlTest extends KernelTestCase
             self::assertNull($publishedRows[0]['payload']['check_in']);
             self::assertNull($publishedRows[0]['payload']['check_out']);
             self::assertSame($tablesBefore, $db->createSchemaManager()->listTableNames());
+            $money = \App\Tests\Service\MoneySentNotificationTest::payload();
+            $money['booking_dates'] = null;
+            $request('/api/notifications/import', 'POST', $money, null, 401);
+            $request('/api/notifications/import', 'POST', $money, $tokens[3], 403);
+            $moneyId = $request('/api/notifications/import', 'POST', $money, $tokens[4], 201)['id'];
+            self::assertSame($moneyId, $request('/api/notifications/import', 'POST', $money, $tokens[4], 200)['id']);
+            $request('/api/notifications/import', 'POST', array_replace($money, ['amount' => 5000]), $tokens[4], 409);
+            $request('/api/notifications/import', 'POST', array_replace($money, ['amount' => -1]), $tokens[4], 422);
+            $moneyRows = array_values(array_filter($request('/api/notifications', 'GET', [], $tokens[1], 200)['items'], fn ($row) => $row['id'] === $moneyId));
+            self::assertSame('normal', $moneyRows[0]['priority']);
+            self::assertSame(4815.5, $moneyRows[0]['payload']['amount']);
+            self::assertSame($money['listing_name'], $moneyRows[0]['payload']['listing_name']);
+            self::assertNull($moneyRows[0]['payload']['booking_dates']);
+            self::assertSame($tablesBefore, $db->createSchemaManager()->listTableNames());
             $db->update('user', ['is_enabled' => 0], ['id' => 4]); $em->clear();
             $request('/api/notifications/import', 'POST', $p, $tokens[4], 401);
             // Both uniqueness constraints are exercised on the actual engine.
@@ -128,7 +142,7 @@ final class NotificationMysqlTest extends KernelTestCase
             catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) { self::assertTrue(true); }
             $db->delete('user', ['id' => 1]);
             self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM notification_user_state'));
-            self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM notification')); // Both event types' history retained.
+            self::assertSame(3, (int) $db->fetchOne('SELECT COUNT(*) FROM notification')); // All event history retained.
         } finally {
             self::ensureKernelShutdown(); $db->close();
         }

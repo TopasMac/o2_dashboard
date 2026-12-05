@@ -218,3 +218,18 @@ The owner should mark each as **keep**, **remove**, or **unsure** before cleanup
 - Santander/Accounting Import
 - Mobile employee/client workflows
 - Private Reservation staging/sync
+
+## Local money-sent notification feature
+
+feature/moneysentNot adds informational, normal-priority Airbnb money_sent intake
+and shared homepage/bell/banner presentation. Resolution IDs identify events; retries
+use existing 200/409 semantics. Metadata, including nullable stays and MXN amount,
+is retained without creating financial records or linking reservations. No
+schema, Telegram or existing review behavior change. Not released; no production
+access or external flow tests performed.
+
+Money Sent integration incorporates origin/main 3a22557 (homepage release #143
+and release documentation). MoneySentDetails is used by NotificationList for both
+notification surfaces; the released controller/poller and HK attachment-retry
+implementation are unchanged. Combined verification: 295 frontend tests passed
+across 53 suites; 234 backend tests passed with 11 guarded skips.
