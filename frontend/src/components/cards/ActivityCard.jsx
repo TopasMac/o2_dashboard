@@ -11,6 +11,7 @@ import {
   XCircleIcon,
 } from '@heroicons/react/24/solid';
 import api from '../../api';
+import DashboardCardHeader from './DashboardCardHeader';
 import ServiceJobIcon from '../ServiceJobIcon';
 import BookingEditFormRHF from '../forms/BookingEditFormRHF';
 import { formatServiceJobCompletionCell } from '../../utils/serviceJobPresentation';
@@ -464,7 +465,7 @@ function ActivityCheckoutDialog({ item, onClose }) {
   );
 }
 
-export default function ActivityCard({ showServiceJobs = false }) {
+export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, homepage = false }) {
   const today = useMemo(() => toDateOnly(new Date()), []);
   const windowFrom = useMemo(() => addDays(today, -1), [today]);
   const windowTo = useMemo(() => addDays(today, 3), [today]);
@@ -598,7 +599,7 @@ export default function ActivityCard({ showServiceJobs = false }) {
 
     loadActivity();
     return () => { cancelled = true; };
-  }, [dateOptions, windowFrom, windowTo, showServiceJobs, refreshCount]);
+  }, [dateOptions, windowFrom, windowTo, showServiceJobs, refreshCount, refreshKey]);
 
   const emptyActivity = { checkIns: [], checkOuts: [], services: [] };
   const current = groupedDays[currentKey] || { playa: emptyActivity, tulum: emptyActivity, other: emptyActivity };
@@ -616,11 +617,14 @@ export default function ActivityCard({ showServiceJobs = false }) {
   const goNext = () => canGoNext && setDay((currentDay) => addDays(currentDay, 1));
 
   return (
-    <div style={{ width: '100%', border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
+      {homepage && <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', borderRadius: '15px 15px 0 0' }}>
+        {isToday ? 'Actividad hoy' : 'Actividad'} <span>{formatShortDate(day)}</span>
+      </DashboardCardHeader>}
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <h2 style={{ margin: 0, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
+        {!homepage && <h2 style={{ margin: 0, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
           {isToday ? 'Actividad hoy' : 'Actividad'} <span style={{ color: '#087f80' }}>{formatShortDate(day)}</span>
-        </h2>
+        </h2>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flex: '1 1 325px', justifyContent: 'center' }}>
           <button type="button" onClick={goPrevious} disabled={!canGoPrevious || loading} aria-label="Día anterior" style={{ ...dateButtonStyle, opacity: canGoPrevious ? 1 : 0.4 }}><ArrowLeftIcon style={{ width: 18, height: 18 }} /></button>
           {dateOptions.map((date) => {

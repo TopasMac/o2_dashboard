@@ -16,13 +16,17 @@ export default function NotificationHost({ children }) {
     roles = Array.isArray(claim) ? claim : [claim];
   } catch {}
   const enabled = Boolean(token) && roles.includes('ROLE_ADMIN') && !roles.includes('ROLE_POWER_AUTOMATE');
+  const [inlineHeaderTarget, setInlineHeaderTarget] = useState(null);
+  const registerCardHeader = useCallback((element) => setInlineHeaderTarget(element), []);
+  const [inlineTarget, setInlineTarget] = useState(null);
+  const registerCard = useCallback((element) => setInlineTarget(element), []);
   const [targets, setTargets] = useState([]);
   const register = useCallback((element, oldElement) => {
     setTargets((previous) => [...previous.filter((target) => target.isConnected && target !== element && target !== oldElement), ...(element ? [element] : [])]);
   }, []);
   const target = targets[targets.length - 1] || null;
-  return <NotificationHostContext.Provider value={{ enabled, register }}>
+  return <NotificationHostContext.Provider value={{ enabled, register, registerCard, registerCardHeader }}>
     {children}
-    {enabled && <NotificationBell key={token} toolbarTarget={target} persistent />}
+    {enabled && <NotificationBell key={token} toolbarTarget={target} inlineTarget={inlineTarget} inlineHeaderTarget={inlineHeaderTarget} persistent />}
   </NotificationHostContext.Provider>;
 }

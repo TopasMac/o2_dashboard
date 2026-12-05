@@ -6,6 +6,7 @@ import theme from '../../theme';
 import api from '../../api';
 import NotificationHost from '../notifications/NotificationHost';
 import AppShell from './AppShell';
+import DashboardNotificationsCard from '../cards/DashboardNotificationsCard';
 
 jest.mock('react-router-dom', () => {
   const { TextEncoder, TextDecoder } = require('util');
@@ -14,13 +15,13 @@ jest.mock('react-router-dom', () => {
 }, { virtual: true });
 jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
 
-function show(roles = ['ROLE_ADMIN']) {
+function show(roles = ['ROLE_ADMIN'], inline = false) {
   localStorage.setItem('token', `test.${btoa(JSON.stringify({ roles }))}.test`);
   localStorage.setItem('roles', JSON.stringify(roles));
   return render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={['/dashboard']}>
     <NotificationHost><Link to="/service-jobs">Go jobs</Link><Link to="/plain">Go plain</Link><Link to="/dashboard">Go dashboard</Link>
       <Routes>
-        <Route path="/dashboard" element={<AppShell title="Dashboard"><AppShell title="Inner">Dashboard</AppShell></AppShell>} />
+        <Route path="/dashboard" element={<AppShell title="Dashboard"><AppShell title="Inner">Dashboard{inline && <DashboardNotificationsCard />}</AppShell></AppShell>} />
         <Route path="/service-jobs" element={<AppShell title="Jobs">Jobs</AppShell>} />
         <Route path="/plain" element={<div>No header page</div>} />
       </Routes>
@@ -82,5 +83,29 @@ test('JWT claims control notification eligibility despite stale stored Admin rol
   localStorage.setItem('roles', JSON.stringify(['ROLE_ADMIN']));
   fireEvent.click(screen.getByText('Go jobs'));
   await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(api.get).not.toHaveBeenCalled();
+});
+
+
+test('homepage card shares the persistent poller and unmounts cleanly on navigation', async () => {
+  show(['ROLE_ADMIN'], true);
+  await screen.findByRole('article', { name: 'Guest 1 wrote a review' });
+  expect(screen.getByRole('region', { name: 'Notificaciones' })).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
+  const initialRequests = api.get.mock.calls.length;
+  await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(api.get).toHaveBeenCalledTimes(initialRequests + 1);
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Go jobs'));
+  expect(screen.queryByRole('region', { name: 'Notificaciones' })).not.toBeInTheDocument();
+  const afterNavigation = api.get.mock.calls.length;
+  await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(api.get).toHaveBeenCalledTimes(afterNavigation + 1);
+});
+
+test('homepage notification card is unavailable for Managers', async () => {
+  show(['ROLE_MANAGER'], true);
+  await act(async () => {});
+  expect(screen.queryByRole('region', { name: 'Notificaciones' })).not.toBeInTheDocument();
   expect(api.get).not.toHaveBeenCalled();
 });

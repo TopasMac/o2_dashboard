@@ -115,6 +115,7 @@ const YearMonthPicker = ({
   minYm,
   maxYm,
   jumpTitle = 'Choose month',
+  allowClear = true,
 }) => {
   const formatted = useMemo(() => formatYm(value), [value]);
   const [inputValue, setInputValue] = useState(formatted);
@@ -246,11 +247,11 @@ const YearMonthPicker = ({
           InputProps={{
             endAdornment: (
               <Box sx={{ display: 'inline-flex', alignItems: 'center' }}>
-                {value && (
+                {value && allowClear && (
                   <IconButton
                     size="small"
                     edge="end"
-                    tabIndex={-1}
+                    tabIndex={0}
                     onMouseDown={stopMenuOpen}
                     onClick={(e) => {
                       stopMenuOpen(e);
@@ -264,24 +265,26 @@ const YearMonthPicker = ({
                 <IconButton
                   size="small"
                   edge="end"
-                  tabIndex={-1}
                   onMouseDown={stopMenuOpen}
                   onClick={(e) => {
                     stopMenuOpen(e);
                     handleShift(-1);
                   }}
+                  aria-label="Previous month"
+                  tabIndex={0}
                 >
                   <ChevronLeftIcon fontSize="small" />
                 </IconButton>
                 <IconButton
                   size="small"
                   edge="end"
-                  tabIndex={-1}
                   onMouseDown={stopMenuOpen}
                   onClick={(e) => {
                     stopMenuOpen(e);
                     handleShift(1);
                   }}
+                  aria-label="Next month"
+                  tabIndex={0}
                 >
                   <ChevronRightIcon fontSize="small" />
                 </IconButton>

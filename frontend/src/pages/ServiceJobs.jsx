@@ -56,7 +56,7 @@ const EMPTY_FORM = {
   notes: '',
 };
 
-export default function ServiceJobs() {
+export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
   const theme = useTheme();
   const tokens = theme.hausin;
   const controlSx = {
@@ -87,7 +87,7 @@ export default function ServiceJobs() {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(createOnly ? EMPTY_FORM : null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
@@ -111,7 +111,7 @@ export default function ServiceJobs() {
   useEffect(() => {
     let current = true;
     Promise.all([
-      api.get(ENDPOINT),
+      createOnly ? Promise.resolve({ data: { jobs: [] } }) : api.get(ENDPOINT),
       api.get(ENDPOINT + '/options'),
       api.get('/api/service-providers'),
     ]).then(([list, options, directory]) => {
@@ -126,7 +126,7 @@ export default function ServiceJobs() {
       if (current) setLoadError('Could not load service jobs.');
     });
     return () => { current = false; };
-  }, [loadAttempt]);
+  }, [loadAttempt, createOnly]);
 
   function open(job) {
     setSaveError('');
@@ -180,6 +180,7 @@ export default function ServiceJobs() {
         : await api.post(ENDPOINT, payload);
       applySavedJob(response);
       setForm(null);
+      if (createOnly) onSaved?.(response.data.job);
     } catch (error) {
       setSaveError(error.response?.data?.error || 'Could not save the service job.');
     } finally {
@@ -383,6 +384,102 @@ export default function ServiceJobs() {
     },
   });
 
+  function closeForm() {
+    setForm(null);
+    if (createOnly) onClose?.();
+  }
+
+  const jobDialog = (
+      <Dialog open={Boolean(form)} onClose={saving ? undefined : closeForm} fullWidth maxWidth="sm"
+        sx={createOnly ? { '& .MuiButton-contained': { bgcolor: tokens.colors.primaryTeal }, '& .MuiButton-text': { color: tokens.colors.primaryTeal } } : undefined}
+        disableAutoFocus={createOnly ? false : undefined} disableEnforceFocus={createOnly ? false : undefined} disableRestoreFocus={createOnly ? false : undefined}>
+        {form && (
+          <form onSubmit={save}>
+            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
+              {selectedJob
+                ? `Edit Service Job . ${selectedJob.unit.name} * ${selectedJob.description}`
+                : 'Add Service Job'}
+            </DialogTitle>
+            <DialogContent>
+              <Stack spacing={2} sx={{ pt: 1 }}>
+                {loadError && <Alert severity="error">{loadError} <Button onClick={() => { setLoadError(''); setLoadAttempt((n) => n + 1); }}>Retry</Button></Alert>}
+                {!data && !loadError && <p>Loading form options…</p>}
+                {saveError && <Alert severity="error">{saveError}</Alert>}
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                  <TextField
+                    label="Scheduled Date" type="date" required
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    {...field('scheduledDate')}
+                  />
+                  {form.id && (
+                    <TextField label="Status" select {...field('status')}>
+                      {Object.entries(STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                    </TextField>
+                  )}
+                </Box>
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                  <Autocomplete
+                    options={units}
+                    value={units.find(({ id }) => id === form.unitId) ?? null}
+                    getOptionLabel={(unit) => unit.name}
+                    getOptionDisabled={(unit) => Boolean(unit.inactive)}
+                    isOptionEqualToValue={(option, value) => option.id === value.id}
+                    onChange={(_, unit) => setForm((previous) => {
+                      const provider = activeProviders.find(({ id }) => id === previous.providerId);
+                      return { ...previous, unitId: unit?.id ?? '', providerId: unit && provider && providerServesUnit(provider, unit) ? previous.providerId : '' };
+                    })}
+                    renderInput={(params) => <TextField {...params} label="Unit" required />}
+                  />
+                  <TextField label="Bill To" select required {...field('bill_to')}>
+                    {Object.entries(BILL_TO).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                  </TextField>
+                </Box>
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                  <TextField label="Category" select required {...field('categoryId')}
+                    onChange={(event) => setForm((previous) => ({ ...previous, categoryId: event.target.value, description: Number(event.target.value) === 8 || Number(previous.categoryId) === 8 ? '' : previous.description }))}>
+                    {selectedJob && !categories.some(({ id }) => id === selectedJob.category.id) && (
+                      <MenuItem value={selectedJob.category.id}>{selectedJob.category.name}</MenuItem>
+                    )}
+                    {categories.map((category) => (
+                      <MenuItem key={category.id} value={category.id}>
+                        {category.name === 'Limpieza_extra' ? 'Limpieza Extra' : category.name === 'Blancos_extra' ? 'Blancos Extra' : category.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <Autocomplete
+                    options={providers}
+                    disabled={!selectedUnit}
+                    value={providers.find(({ id }) => id === form.providerId) ?? null}
+                    getOptionLabel={(provider) => provider.unavailable ? provider.name + ' (unavailable)' : provider.name}
+                    getOptionDisabled={(provider) => Boolean(provider.unavailable)}
+                    isOptionEqualToValue={(option, value) => option.id === value.id}
+                    onChange={(_, provider) => setForm((previous) => ({ ...previous, providerId: provider?.id ?? '' }))}
+                    renderInput={(params) => <TextField {...params} label="Assigned Provider" />}
+                  />
+                </Box>
+                {Number(form.categoryId) === 8 ? (
+                  <TextField label="Cleaning Type" select required {...field('description')}>
+                    {form.description && !CLEANING_TYPES.includes(form.description) && (
+                      <MenuItem value={form.description}>{form.description}</MenuItem>
+                    )}
+                    {CLEANING_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+                  </TextField>
+                ) : (
+                  <TextField label="Description" required slotProps={{ htmlInput: { maxLength: 255 } }} {...field('description')} />
+                )}
+                <TextField label="Notes" multiline minRows={2} {...field('notes')} />
+              </Stack>
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={saving} onClick={closeForm}>Close</Button>
+              <Button type="submit" variant="contained" disabled={saving || !data}>Save</Button>
+            </DialogActions>
+          </form>
+        )}
+      </Dialog>
+  );
+  if (createOnly) return jobDialog;
+
   return (
     <PageScaffoldTable
       title="Service Jobs"
@@ -549,89 +646,7 @@ export default function ServiceJobs() {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={Boolean(form)} onClose={saving ? undefined : () => setForm(null)} fullWidth maxWidth="sm">
-        {form && (
-          <form onSubmit={save}>
-            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
-              {selectedJob
-                ? `Edit Service Job . ${selectedJob.unit.name} * ${selectedJob.description}`
-                : 'Add Service Job'}
-            </DialogTitle>
-            <DialogContent>
-              <Stack spacing={2} sx={{ pt: 1 }}>
-                {saveError && <Alert severity="error">{saveError}</Alert>}
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
-                  <TextField
-                    label="Scheduled Date" type="date" required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                    {...field('scheduledDate')}
-                  />
-                  {form.id && (
-                    <TextField label="Status" select {...field('status')}>
-                      {Object.entries(STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-                    </TextField>
-                  )}
-                </Box>
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
-                  <Autocomplete
-                    options={units}
-                    value={units.find(({ id }) => id === form.unitId) ?? null}
-                    getOptionLabel={(unit) => unit.name}
-                    getOptionDisabled={(unit) => Boolean(unit.inactive)}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_, unit) => setForm((previous) => {
-                      const provider = activeProviders.find(({ id }) => id === previous.providerId);
-                      return { ...previous, unitId: unit?.id ?? '', providerId: unit && provider && providerServesUnit(provider, unit) ? previous.providerId : '' };
-                    })}
-                    renderInput={(params) => <TextField {...params} label="Unit" required />}
-                  />
-                  <TextField label="Bill To" select required {...field('bill_to')}>
-                    {Object.entries(BILL_TO).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-                  </TextField>
-                </Box>
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
-                  <TextField label="Category" select required {...field('categoryId')}
-                    onChange={(event) => setForm((previous) => ({ ...previous, categoryId: event.target.value, description: Number(event.target.value) === 8 || Number(previous.categoryId) === 8 ? '' : previous.description }))}>
-                    {selectedJob && !categories.some(({ id }) => id === selectedJob.category.id) && (
-                      <MenuItem value={selectedJob.category.id}>{selectedJob.category.name}</MenuItem>
-                    )}
-                    {categories.map((category) => (
-                      <MenuItem key={category.id} value={category.id}>
-                        {category.name === 'Limpieza_extra' ? 'Limpieza Extra' : category.name === 'Blancos_extra' ? 'Blancos Extra' : category.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <Autocomplete
-                    options={providers}
-                    disabled={!selectedUnit}
-                    value={providers.find(({ id }) => id === form.providerId) ?? null}
-                    getOptionLabel={(provider) => provider.unavailable ? provider.name + ' (unavailable)' : provider.name}
-                    getOptionDisabled={(provider) => Boolean(provider.unavailable)}
-                    isOptionEqualToValue={(option, value) => option.id === value.id}
-                    onChange={(_, provider) => setForm((previous) => ({ ...previous, providerId: provider?.id ?? '' }))}
-                    renderInput={(params) => <TextField {...params} label="Assigned Provider" />}
-                  />
-                </Box>
-                {Number(form.categoryId) === 8 ? (
-                  <TextField label="Cleaning Type" select required {...field('description')}>
-                    {form.description && !CLEANING_TYPES.includes(form.description) && (
-                      <MenuItem value={form.description}>{form.description}</MenuItem>
-                    )}
-                    {CLEANING_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
-                  </TextField>
-                ) : (
-                  <TextField label="Description" required slotProps={{ htmlInput: { maxLength: 255 } }} {...field('description')} />
-                )}
-                <TextField label="Notes" multiline minRows={2} {...field('notes')} />
-              </Stack>
-            </DialogContent>
-            <DialogActions>
-              <Button disabled={saving} onClick={() => setForm(null)}>Close</Button>
-              <Button type="submit" variant="contained" disabled={saving}>Save</Button>
-            </DialogActions>
-          </form>
-        )}
-      </Dialog>
+      {jobDialog}
     </PageScaffoldTable>
   );
 }
