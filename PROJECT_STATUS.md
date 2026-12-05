@@ -102,18 +102,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `7bf9d96` — `Add published Airbnb review dashboard notifications (#139)` (deployed 2026-12-04, America/Cancun. Rollback point `ff826fc`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `7bf9d96` — `Add published Airbnb review dashboard notifications (#139)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `7b7b813` — `Improve notification layouts and share Admin alerts across desktop pages (#141)` (deployment verified 2026-12-05, America/Cancun; exact deployment time not supplied. Rollback point `7bf9d96`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
+- **GitHub `main`:** `7b7b813` — `Improve notification layouts and share Admin alerts across desktop pages (#141)` (release target. Subsequent release-record commits are documentation only.)
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #139).
-- **Smoke tests:** owner confirmed release #139 server/application smoke tests and published-review intake/UI checks passed. Owner also confirmed identical-payload retry returned duplicate with the same ID. No response bodies or test notification ID were supplied in this chat.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes) was listed before #139. December 4 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
-- **Rollback point:** server `ff826fc` — `feat: add persistent Admin dashboard notifications and banners (#137)`. No schema rollback is required. Previous code rejects review_published; coordinate that Power Automate caller before rollback and retain original inputs for replay. Notification history and existing review_received intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #141).
+- **Smoke tests:** owner confirmed release #141 smoke tests passed. Requested checks covered one persistent bell across desktop navigation, banner pause/resume while the panel is open, review-draft copying and Airbnb navigation, archive and unread counts.
+- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-04-02-30.sql` (3,714,572 bytes) was listed before #141 on 2026-12-04. December 4 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
+- **Rollback point:** server `7bf9d96` — `Add published Airbnb review dashboard notifications (#139)`. No schema rollback or integration reconfiguration is required for this frontend-only release. Notification history and existing intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
-Release #139 extends existing notification intake with informational Airbnb review_published events for ratings 1–5 at normal priority. It retains nullable unit IDs and partial stay metadata, displays read-only stars, guest/unit context, publication dates and View review, and hides incomplete stays. Existing read/archive semantics, rating imports and Telegram delivery are unchanged. Owner-confirmed production creation, same-ID duplicate retry and UI checks passed. No migrations, dependencies, credentials, cron changes or mobile publishing. Backend: 231 passed, 11 skipped, 1,883 assertions; disposable MySQL/JWT checks passed with 75 assertions. Full frontend: 257 passed, 1 Service Jobs failure; isolated Service Jobs: 7 passed, 2 failed. Scheduling timeout also reproduced on main (8 passed, 1 failed); allocation failure occurred in the feature rerun with unchanged Service Jobs code/tests. Container, PHP syntax and whitespace checks passed; production build compiled with warnings. The frontend limitation remains recorded.
+Release #141 refines notification rows, teal panel header, compact two-row banners and shared guest-review draft copying. A persistent desktop Layout host supplies one Admin notification poller/bell across navigation; public/login/mobile routes remain outside. The bell is active-only; archived history and restore APIs remain retained. Banners pause and become non-interactive while the panel is open, then resume. Backend: 231 passed, 11 skipped, 1,883 assertions. All 265 frontend tests passed across 47 suites, including Service Jobs without a rerun. Whitespace checks passed; production build compiled with warnings. No migrations, dependencies, backend, production configuration changes or mobile publishing.
 
 Mobile V2 in production supports administrators and enabled Cleaner employees. Cleaning work retains city scope and employee-specific unit exclusions. Service Jobs use explicit active provider/employee assignment independently of cleaning-city scope. Cleaner completion remains self-only. Manager and Handyman mobile access remain disabled.
 
@@ -169,13 +169,14 @@ notification delivery and failure-retry/recompletion remain unverified in
 production. No synthetic production records require cleanup. See
 `docs/api/completion-notifications.md`.
 
-## Local notification refinement
+## Notification refinement — production release #141
 
-`feature/alertImprov` compacts notification rows/banners and the teal panel
+Release #141 (`7b7b813`) compacts notification rows/banners and the teal panel
 header, adds the shared guest-review draft copy action, and enables notifications
 throughout Admin desktop routes using one persistent host. Navigation preserves
-polling and arrival state. No backend/schema, external integration or production
-changes. Release remains pending review and explicit promotion.
+polling and arrival state. No backend/schema or external integration changes.
+Production deployment and owner smoke checks were verified on 2026-12-05
+(America/Cancun).
 
 ## Current priorities
 

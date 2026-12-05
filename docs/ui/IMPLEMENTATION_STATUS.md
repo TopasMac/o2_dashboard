@@ -533,7 +533,7 @@ feature rerun. These limitations remain recorded. Production build compiled with
 warnings. Earlier validation above describes local development stages.
 
 
-## Received-review bell refinement — local feature/alertImprov
+## Received-review bell refinement — deployed #141
 
 Received-review bell rows use “{guest} wrote a review” with a short Cancun
 receipt date (no year) on the title row. The second row shows unit · stay,
@@ -577,7 +577,7 @@ Review type titles: received-review banners use “Guest wrote a review”;
 published-review bell and banners use “New Review”. Received-review bell titles
 retain the personalized “{guest} wrote a review”.
 
-## Shared desktop notification host — local feature/alertImprov
+## Shared desktop notification host — deployed #141
 
 The protected desktop Layout owns one persistent NotificationHost/Bell above
 route content. TopBar registers a DOM slot; only the bell button is portaled
@@ -604,3 +604,15 @@ is paused while the panel is open. The mounted banner and remaining time are
 preserved, then resume on close. Suspension clears stale hover/focus state.
 Regression coverage checks first-click dismissal with a pending arrival and
 remaining-time resume; no polling/read/archive behavior changes.
+
+
+Release #141 deployed these refinements at `7b7b813`; production verification and
+owner smoke-test confirmation were received on 2026-12-05 (America/Cancun).
+The exact deployment time was not supplied. Requested smoke checks covered
+persistent desktop navigation, single bell, banner suspension/resume, review-draft
+copy/external navigation, archive and unread counts. Server checkout was clean,
+Nginx active, and migrations remained at 252 executed/available with none pending
+or unavailable. No mobile publishing. Final release checks: 231 backend tests
+passed with 11 guarded skips; all 265 frontend tests passed across 47 suites.
+Whitespace checks passed; production build compiled with warnings. Earlier
+stage-specific validation above records local development history.
