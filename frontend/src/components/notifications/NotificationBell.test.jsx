@@ -49,20 +49,19 @@ beforeEach(() => {
 });
 afterEach(() => { delete global.IntersectionObserver; });
 
-test('closed bell shows count; opening/fetching does not blanket-read the page, only visible rows are saved', async () => {
+test('bell starts with unread rows and keeps displayed rows open after marking them read', async () => {
+  rows[2].read_at = '2026-12-04T06:01:00Z';
   show();
-  await screen.findByRole('button', { name: 'Notifications, 3 unread' });
+  await screen.findByRole('button', { name: 'Notifications, 2 unread' });
   expect(api.post).not.toHaveBeenCalled();
   await open();
-  expect(api.post).not.toHaveBeenCalled();
+  expect(screen.getAllByRole('article')).toHaveLength(2);
   expose([1, 2]);
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'read', ids: [1, 2] }));
-  await screen.findByLabelText('Notifications, 1 unread');
-  expect(screen.getAllByRole('article')).toHaveLength(3);
-  expect(screen.getAllByLabelText('Unread')).toHaveLength(1);
-  expose([3]);
-  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/api/notifications/state', { action: 'read', ids: [3] }));
-  expect(screen.queryByText('Mark as read')).not.toBeInTheDocument();
+  await screen.findByRole('button', { name: 'Notifications', hidden: true });
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(screen.queryByLabelText('Unread')).not.toBeInTheDocument();
 });
 
 test('archiving removes the active row without resolving the business action', async () => {
@@ -160,7 +159,7 @@ test('published reviews show stars, stay/publication dates and a view-only Airbn
   await screen.findByText('Synthetic_Review_Unit');
   expect(screen.getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
   expect(screen.getByText('4 Dec')).toBeInTheDocument();
-  expect(screen.getByText('Synthetic · 11–15 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByText('Synthetic · 11–15 Nov')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', rows[0].action_url);
   expect(screen.queryByText('Write review')).not.toBeInTheDocument();
   expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
@@ -234,14 +233,14 @@ test('homepage feed and bell share archive state without a second polling hook',
   } finally { view.unmount(); target.remove(); }
 });
 
-test.each(['9–15 Feb 2027', null])('money sent shows MXN metadata and details link; stay=%s', async (stay) => {
+test.each(['18 Oct – 02 Nov 2026', null])('money sent shows MXN metadata and details link; stay=%s', async (stay) => {
   rows = [{ ...example(81), notification_type: 'money_sent', title: 'Airbnb — Money Sent', action_label: 'View details',
     action_url: 'https://www.airbnb.com/resolutions/CLA-SYNTHETIC01',
     payload: { guest_name: 'Synthetic Guest', unit_name: 'Synthetic_Unit', amount: 4815.5, booking_dates: stay, listing_name: 'Retained listing' } }];
   show(); fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
-  await screen.findByText('Synthetic_Unit · 4.815,50 MXN');
-  expect(screen.getByText(stay ? `Synthetic Guest · ${stay}` : 'Synthetic Guest')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+  await screen.findByText('$4.815,50 sent to Synthetic');
+  expect(screen.getByText(stay ? 'Synthetic_Unit · 18 Oct – 02 Nov' : 'Synthetic_Unit')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', rows[0].action_url);
   expect(screen.getByTestId('notification-icon-money_sent')).toBeInTheDocument();
   expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
@@ -254,16 +253,16 @@ test('Money Sent renders in homepage and bell through one controller and shares 
   const target = document.createElement('div'); document.body.appendChild(target);
   const view = render(<ThemeProvider theme={theme}><NotificationBell inlineTarget={target} /></ThemeProvider>);
   try {
-    await within(target).findByText('Synthetic_Unit · 4.815,50 MXN');
-    expect(within(target).getByText('Synthetic Guest')).toBeInTheDocument();
-    expect(within(target).getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+    await within(target).findByText('$4.815,50 sent to Synthetic');
+    expect(within(target).getByText('Synthetic_Unit')).toBeInTheDocument();
+    expect(within(target).getByRole('link', { name: 'View' })).toHaveAttribute('href', rows[0].action_url);
     fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Synthetic_Unit · 4.815,50 MXN');
-    expect(within(dialog).getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+    await within(dialog).findByText('$4.815,50 sent to Synthetic');
+    expect(within(dialog).getByRole('link', { name: 'View' })).toHaveAttribute('href', rows[0].action_url);
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive notification 81' }));
-    await within(dialog).findByText('No active notifications');
+    await within(dialog).findByText('No unread notifications');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close notifications' }));
     await within(target).findByText('No active notifications');
     expect(api.post).toHaveBeenCalledTimes(1);

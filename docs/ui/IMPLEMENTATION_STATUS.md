@@ -691,3 +691,22 @@ Owner confirmed production intake, identical-payload duplicate retry with the sa
 ID, and correct display in both the bell and homepage card. Application smoke
 checks passed; no mobile publishing. Final release review passed all 295 frontend
 tests across 53 suites; the production build compiled with warnings.
+
+## Notification refinements — feature/improvAlert
+
+Money Sent rows in the Notificaciones card and bell now show the MXN amount sent
+to the guest’s first name, followed by the unit and optional stay dates. The
+Airbnb link is labeled View.
+
+Money Sent row headings show a dollar prefix with the existing number formatting
+(`$28.223,20`). The shared notification list separates external links from Archive
+with a vertical divider wherever both controls appear.
+
+The Notificaciones card defaults to All and offers an Unread filter. Clicking a
+row or selecting it with the arrow keys marks it read. The Unread filter retains
+the selected row until selection moves. The bell opens with unread items and
+keeps displayed rows in the open list as it marks them read. Both surfaces share
+the same read state and badge count.
+
+The Money Sent banner uses the same amount-and-first-name heading and unit/stay
+line as the notification row. Notification rows omit the year from stay dates.

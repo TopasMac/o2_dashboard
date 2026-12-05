@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
-import React, { useEffect, useState } from 'react';
-import { Badge, Box, IconButton, Popover, Tooltip, Typography } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { Badge, Box, Button, IconButton, Popover, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import {
   BellIcon,
@@ -16,10 +16,19 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
   const theme = useTheme();
   const colors = theme.hausin.colors;
   const [anchor, setAnchor] = useState(null);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const lastRefreshedArrival = useRef(null);
   const open = Boolean(anchor);
   const controller = useNotifications(open || Boolean(inlineTarget), 'active');
   const { unreadCount, arrivals, dismissArrival, refresh } = controller;
   useEffect(() => { if (open && inlineTarget) refresh(); }, [open, inlineTarget, refresh]);
+
+  const latestArrivalId = arrivals[arrivals.length - 1]?.id;
+  useEffect(() => {
+    if (open || !inlineTarget || !latestArrivalId || latestArrivalId === lastRefreshedArrival.current) return;
+    lastRefreshedArrival.current = latestArrivalId;
+    refresh();
+  }, [open, inlineTarget, latestArrivalId, refresh]);
 
   useEffect(() => { setAnchor(null); }, [toolbarTarget]);
 
@@ -37,8 +46,14 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
     </Tooltip>
   );
   return <>
-    {inlineHeaderTarget && createPortal(<NotificationRefreshButton controller={controller} inHeader />, inlineHeaderTarget)}
-    {inlineTarget && createPortal(<NotificationList controller={controller} inline active={!open} />, inlineTarget)}
+    {inlineHeaderTarget && createPortal(<Box role="group" aria-label="Filter notifications" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+      {[false, true].map((filter) => <Button key={String(filter)} size="small" aria-pressed={unreadOnly === filter}
+        onClick={() => setUnreadOnly(filter)} sx={{ minWidth: 0, color: 'white', bgcolor: unreadOnly === filter ? 'rgba(255,255,255,0.2)' : undefined }}>
+        {filter ? 'Unread' : 'All'}
+      </Button>)}
+      <NotificationRefreshButton controller={controller} inHeader />
+    </Box>, inlineHeaderTarget)}
+    {inlineTarget && createPortal(<NotificationList controller={controller} inline unreadOnly={unreadOnly} active={!open} />, inlineTarget)}
     {arrivals.length > 0 && <NotificationBanner key={arrivals[0].id} item={arrivals[0]} onDismiss={dismissArrival} suspended={open} />}
     {toolbarTarget ? createPortal(bellButton, toolbarTarget) : persistent ? <Box sx={{ position: 'fixed', top: 14, right: 20, zIndex: theme => theme.zIndex.appBar }}>{bellButton}</Box> : bellButton}
     <Popover open={open} anchorEl={anchor} onClose={close}
@@ -50,7 +65,7 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
         <Typography id="notification-title" component="h2" sx={{ fontSize: 20, fontWeight: 600, color: 'inherit' }}>Notifications</Typography>
         <IconButton aria-label="Close notifications" onClick={close} size="small" sx={{ color: 'inherit', '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' } }}><XMarkIcon width={20} height={20} /></IconButton>
       </Box>
-      <NotificationList controller={controller} />
+      {open && <NotificationList controller={controller} />}
     </Popover>
   </>;
 }

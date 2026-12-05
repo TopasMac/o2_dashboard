@@ -617,7 +617,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
   const goNext = () => canGoNext && setDay((currentDay) => addDays(currentDay, 1));
 
   return (
-    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, ...(homepage ? { display: 'flex', flexDirection: 'column' } : {}), border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
       {homepage && <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', borderRadius: '15px 15px 0 0' }}>
         {isToday ? 'Actividad hoy' : 'Actividad'} <span>{formatShortDate(day)}</span>
       </DashboardCardHeader>}
@@ -659,7 +659,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
             <ActivityTotal icon={<ClipboardDocumentListIcon />} color="#e99b00" value={totalServices} label="Servicios" />
           </div>
           {serviceJobsError && <p role="status" style={{ color: '#a33d21', fontSize: 13 }}>No se pudieron cargar los trabajos programados.</p>}
-          <div style={{ border: '1px solid #dce6e7', borderRadius: 12, padding: 14, overflow: 'hidden' }}>
+          <div style={{ flexGrow: homepage ? 1 : undefined, border: '1px solid #dce6e7', borderRadius: 12, padding: 14, overflow: 'hidden' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 20 }}>
               <CityActivityPanel cityName="Playa del Carmen" activity={current.playa} onEditBooking={setEditingBooking} />
               <div style={{ minWidth: 0, borderLeft: '2px solid #8bcacb', paddingLeft: 20 }}>
