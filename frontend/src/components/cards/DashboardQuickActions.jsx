@@ -65,15 +65,15 @@ export default function DashboardQuickActions({
     setAction(value);
   };
   async function saveHK(payload) {
-    setSaving(true);
-    setError('');
-    try {
-      return (await api.post('/api/hk-transactions', payload)).data;
-    } catch (failure) {
-      setError(failure.response?.data?.error || 'Could not save the transaction.');
-      throw failure;
-    } finally {
-      setSaving(false);
+    return (await api.post('/api/hk-transactions', payload)).data;
+  }
+  function hkSubmissionError(failure, context) {
+    if (context?.phase === 'attachments') {
+      setError(context.transactionId
+        ? `Transaction #${context.transactionId} was created, but an attachment upload failed. Retry attachments to finish; successful uploads are kept.`
+        : 'Transaction was created, but its ID was not returned. Close this dialog and verify it in HK Transactions before adding attachments. Do not create it again.');
+    } else {
+      setError('Transaction creation failed or could not be confirmed. No attachments were uploaded. Check HK Transactions before retrying after a connection error.');
     }
   }
   return <Box component="section" aria-label="Quick Actions" sx={{
@@ -180,7 +180,7 @@ export default function DashboardQuickActions({
         }}>{error}{action === 'hk' && !options && <Button onClick={() => setRetry(n => n + 1)}>Retry</Button>}</Alert>}
           {action === 'o2' && <NewO2TransactionForm onSaved={saved} onCancel={close} />}
           {action === 'unit' && <UnitTransactionNewFormRHF formId="homepage-unit-form" onSave={saved} onClose={close} showInlineActions />}
-          {action === 'hk' && (options ? <HKTransactionNewFormRHF formId="homepage-hk-form" unitOptions={options.units} categoryOptions={options.categories} onSubmit={saveHK} onSubmitError={() => setError('Could not finish saving the transaction. Review the error before retrying.')} onSubmitComplete={saved} onClose={close} showInlineActions /> : !error && <Typography role="status">Loading form options…</Typography>)}
+          {action === 'hk' && (options ? <HKTransactionNewFormRHF formId="homepage-hk-form" unitOptions={options.units} categoryOptions={options.categories} onSubmit={saveHK} resumeAttachmentRetries onSubmittingChange={(busy) => { setSaving(busy); if (busy) setError(''); }} onSubmitError={hkSubmissionError} onSubmitComplete={saved} onClose={close} showInlineActions /> : !error && <Typography role="status">Loading form options…</Typography>)}
           {action === 'booking' && <BookingNewFormRHF formId="homepage-booking-form" onSaved={saved} onCancel={close} hideActions={false} />}
           {action === 'block' && <BlockCalFormRHF formId="homepage-block-form" onSuccess={saved} />}
         </DialogContent>

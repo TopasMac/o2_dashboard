@@ -185,3 +185,38 @@ results support existing timing sensitivity rather than a demonstrated functiona
 regression. The earlier full-suite failures remain recorded; do not describe that
 full run as green. All temporary baseline files were removed. No business data or
 external integration calls were used, and no commit/push/merge was performed.
+
+## Homepage HK attachment retry fix
+
+The homepage opts into `resumeAttachmentRetries` on the real HK creation form.
+After a successful create response, the mounted form retains that result/ID and
+its transaction-field snapshot. Upload retries bypass creation and use the same
+ID and metadata. Successful files are recorded and cleared from pending fields,
+so subsequent attempts submit only remaining attachments. Creation and attachment
+errors have separate messages; the latter explicitly says the transaction exists
+and successful attachments are kept. Unknown create outcomes after a connection
+error require checking HK Transactions before retrying. An acknowledged create
+without an ID blocks resubmission rather than risking a duplicate.
+
+The form locks transaction fields after creation and prevents simultaneous
+submissions, file changes and closing while requests are pending. Completion and
+homepage refresh happen only after all selected attachments finish, or immediately
+after creation if there are none. A close/reopen starts a separate form session;
+the already-created transaction and uploaded files remain saved. This is in-memory
+recovery for acknowledged creation, not server-side idempotency across reloads or
+lost create responses.
+
+Ordinary HK Transactions and Service Jobs allocation do not opt in and keep their
+original submission handlers/lifecycle. New regression tests use the actual HK
+form and fields inside DashboardQuickActions with synthetic mocked API requests;
+only unrelated forms are replaced. Tests cover partial success/retry, repeated
+failures, creation failure, missing-ID safety, no-attachment success and pending
+request guards. No live S3, production or business-data writes were used.
+
+Retry-fix validation: focused checks passed 24 tests in four suites, including six
+real-form retry cases and existing HK billing/homepage Service Jobs coverage.
+The final full frontend run passed all 290 tests in 53 suites. ServiceJobs.test.jsx
+passed in the full run with unchanged timeouts, so no failure-triggered isolated
+rerun was needed. Optimized production build passed with existing warnings.
+Changed-source ESLint had zero errors and five pre-existing HK form warnings;
+whitespace checks passed. The fix remains uncommitted/unpushed on top of a308774.

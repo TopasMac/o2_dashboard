@@ -42,7 +42,7 @@ test('HK save failure leaves the dialog open and does not refresh', async () => 
   fireEvent.click(screen.getByText('New Transaction'));
   fireEvent.click(screen.getByRole('button', { name: 'Housekeepers Transaction' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Save HK form' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not finish');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Transaction creation failed');
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
