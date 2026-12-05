@@ -371,6 +371,10 @@ read. Money Sent headings show amount and first name, with unit/shortened stay
 context and View links. Notification-row stay years are omitted. Owner smoke
 tests passed. No schema, intake, Telegram or mobile publishing changes.
 
-Local `feature/altAlert` adds high priority Airbnb reservation change request
+Release #149 (`8762dad`, deployed 2026-12-05 America/Cancun) adds high priority Airbnb reservation change request
 notifications with date and guest-count comparisons. Admins handle the request in
 Airbnb and archive the notification manually. Power Automate owns Telegram delivery.
+
+Owner confirmed reservation-change production intake, same-ID duplicate retry,
+High priority, applicable date/guest comparisons and the correct Airbnb Review
+link. No reservations or financial records are modified by this intake.

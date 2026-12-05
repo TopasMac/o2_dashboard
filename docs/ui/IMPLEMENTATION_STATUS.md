@@ -731,3 +731,29 @@ Reservation change requests use the high priority indicator and show only the
 applicable date and guest-count comparisons in the shared notification list.
 The banner names the applicable changes. Date comparisons omit the year. Review opens Airbnb for manual
 handling, and Archive remains a separate action.
+
+
+## Reservation change requests — production release #149
+
+Deployed `8762dad` on 2026-12-05 (America/Cancun), rollback point `eb0f49d`.
+The owner verified a clean/synchronized checkout, active Nginx and 252
+executed/available migrations with none pending or unavailable, then confirmed
+application smoke tests passed. No migrations or mobile publishing.
+
+The owner confirmed successful reservation-change intake, identical-payload
+retry returning duplicate with the same ID, High priority, applicable date/guest
+comparisons and the correct Airbnb Review link. Response bodies and notification
+ID were not supplied to this chat. Changed-metadata 409 behavior is covered by
+automated tests, not separately reported as a production test. Fixture archival
+and any separate Telegram test were not reported.
+
+Backend checks: 238 passed, 11 skipped, 1,979 assertions. Full frontend: 296 passed,
+one Service Jobs scheduling timeout at five seconds. Isolated Service Jobs: 7
+passed, scheduling timeout at five seconds and allocation timeout at fifteen
+seconds. Its source/tests are unchanged. New notification tests, PHP syntax and
+whitespace checks passed; production build compiled with warnings. The automated
+test limitation remains recorded despite successful owner smoke checks.
+
+Rollback requires coordinating the new caller because previous code rejects
+reservation_change_requested; retain inputs for replay and notification history.
+No schema rollback is needed. The intake does not change reservations or finance.
