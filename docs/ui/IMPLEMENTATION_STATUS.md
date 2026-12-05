@@ -618,7 +618,7 @@ Whitespace checks passed; production build compiled with warnings. Earlier
 stage-specific validation above records local development history.
 
 
-## Desktop homepage redesign — owner approved, not deployed
+## Desktop homepage redesign — deployed #143
 
 `feature/homepagenew` follows the owner-supplied homepage brief and reference:
 Quick Actions, one-month KPIs, then equal-width Alertas and
@@ -641,3 +641,16 @@ fetching does not blanket-read. Non-Admin access remains disabled. At narrower
 desktop widths notifications occupy a second row to preserve activity readability.
 
 Homepage operational card headers now share `DashboardCardHeader`: 54px teal title bars with white 20px titles. Actividad date navigation remains below its title bar. Other consumers of Alertas and Actividad retain their existing headers.
+
+
+Release #143 deployed the homepage redesign and HK attachment-retry fix at
+`ac2f3c1` on 2026-12-05 (America/Cancun). The owner verified a clean production
+checkout, active Nginx, 252 executed/available migrations with none pending or
+unavailable, and passing smoke tests. Requested checks covered layout, month/city
+selection, Quick Actions, Activity controls and shared notification card/bell.
+No live attachment-failure/retry test was separately reported. No mobile publishing.
+Final frontend verification: 289 passed with one Unit Transactions pagination
+5-second timeout; that unchanged test passed alone with its original timeout.
+The six real-form HK retry cases and all nine Service Jobs tests passed in the
+full run. Production build compiled with warnings; whitespace checks passed.
+Earlier stage-specific validation above records local development history.
