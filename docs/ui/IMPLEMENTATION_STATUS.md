@@ -692,7 +692,7 @@ ID, and correct display in both the bell and homepage card. Application smoke
 checks passed; no mobile publishing. Final release review passed all 295 frontend
 tests across 53 suites; the production build compiled with warnings.
 
-## Notification refinements — feature/improvAlert
+## Notification refinements — deployed #147
 
 Money Sent rows in the Notificaciones card and bell now show the MXN amount sent
 to the guest’s first name, followed by the unit and optional stay dates. The
@@ -710,3 +710,19 @@ the same read state and badge count.
 
 The Money Sent banner uses the same amount-and-first-name heading and unit/stay
 line as the notification row. Notification rows omit the year from stay dates.
+
+
+Release #147 deployed these refinements at `eb0f49d` on 2026-12-05
+(America/Cancun), rollback point `eae8401`. Owner verified clean production
+checkout, active Nginx, unchanged 252 executed/available migrations with none
+pending or unavailable, and passing smoke tests. No mobile publishing.
+Requested manual checks included All/Unread selection, unread bell behavior,
+Money Sent headings/stays, links/archive and Service Jobs creation/editing.
+
+Final release checks: backend 234 passed, 11 skipped. Full frontend 292 passed,
+2 Service Jobs failures: scheduling could not find HKSJ00004; cleaning-type case
+exceeded five seconds. Isolated Service Jobs rerun passed 8/9, retaining a
+five-second scheduling timeout. The Service Jobs source/tests and shared HK form
+are unchanged; notification/homepage tests passed. Whitespace checks passed and
+production build compiled with warnings. The automated-test limitation remains
+recorded despite successful owner smoke checks.
