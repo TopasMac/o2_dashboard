@@ -361,3 +361,7 @@ HK attachment-retry implementation from main.
 
 Owner confirmed production Money Sent intake, identical-payload duplicate retry
 with the same ID, and correct display in both the bell and homepage card.
+
+Local `feature/altAlert` adds high priority Airbnb reservation change request
+notifications with date and guest-count comparisons. Admins handle the request in
+Airbnb and archive the notification manually. Power Automate owns Telegram delivery.

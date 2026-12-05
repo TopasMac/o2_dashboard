@@ -26,3 +26,31 @@ test('card reads on selection, retains the selected row in Unread and advances w
   expect(screen.getByRole('article', { name: 'Notification 2' })).toHaveFocus();
   expect(first).not.toBeInTheDocument();
 });
+
+test.each([[true, false], [false, true], [true, true]])(
+  'change request renders only the applicable sections (dates=%s, guests=%s)',
+  (dates, guests) => {
+    const url = 'https://www.airbnb.com/reservation/alteration/990000000000000001';
+    const item = {
+      ...items[0], title: 'Reservation change requested', priority: 'high',
+      notification_type: 'reservation_change_requested', action_url: url, action_label: 'Review request',
+      payload: {
+        unit_name: 'Synthetic Unit', guest_name: 'Synthetic Guest',
+        has_date_change: dates, original_dates: dates ? '01 Dec 2026 - 08 Dec 2026' : null, requested_dates: dates ? '1 Dec 2026 - 11 Dec 2026' : null,
+        has_guest_change: guests, original_guests: guests ? '2 adults' : null, requested_guests: guests ? '3 adults' : null,
+      },
+    };
+    const changeArchive = jest.fn();
+    render(<ThemeProvider theme={theme}><NotificationList inline controller={{
+      items: [item], total: 1, busy: [], markRead: jest.fn(), changeArchive,
+    }} /></ThemeProvider>);
+    expect(Boolean(screen.queryByText('Dates: 01 Dec - 08 Dec → 1 Dec - 11 Dec'))).toBe(dates);
+    expect(Boolean(screen.queryByText('Guests: 2 adults → 3 adults'))).toBe(guests);
+    expect(screen.getByText('High')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Review' });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    fireEvent.click(link);
+    expect(changeArchive).not.toHaveBeenCalled();
+  }
+);

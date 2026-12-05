@@ -11,14 +11,39 @@ final class NotificationPayload
     {
         $published = is_string($input['notification_type'] ?? null) && trim($input['notification_type']) === 'review_published';
         $moneySent = is_string($input['notification_type'] ?? null) && trim($input['notification_type']) === 'money_sent';
+        $change = is_string($input['notification_type'] ?? null) && trim($input['notification_type']) === 'reservation_change_requested';
+        $changeFields = ['has_date_change' => ['original_dates', 'requested_dates'], 'has_guest_change' => ['original_guests', 'requested_guests']];
         $limits = ['source' => 32, 'notification_type' => 64, 'external_id' => 64, 'guest_name' => 255, 'unit_name' => 255, 'action_url' => 2048, 'received_at' => 40];
-        $limits += $published ? ['review_date' => 10, 'check_in' => 10, 'check_out' => 10] : ['booking_dates' => 100];
-        if ($moneySent) $limits['listing_name'] = 255;
+        $limits += $published ? ['review_date' => 10, 'check_in' => 10, 'check_out' => 10] : ($change ? [] : ['booking_dates' => 100]);
+        if ($moneySent || $change) $limits['listing_name'] = 255;
         $errors = [];
         $data = [];
+        $nullable = [];
+        if ($change) {
+            foreach ($changeFields as $flag => $fields) {
+                $enabled = $input[$flag] ?? null;
+                if (!is_bool($enabled)) {
+                    $errors[$flag] = 'A JSON boolean is required.';
+                } else {
+                    $data[$flag] = $enabled;
+                }
+                foreach ($fields as $field) {
+                    $limits[$field] = 255;
+                    if ($enabled === false) {
+                        $nullable[] = $field;
+                        if (!array_key_exists($field, $input) || $input[$field] !== null) {
+                            $errors[$field] = 'Must be null when this change does not apply.';
+                        }
+                    }
+                }
+            }
+            if (!in_array(true, $data, true)) {
+                $errors['changes'] = 'At least one change is required.';
+            }
+        }
         foreach ($limits as $key => $limit) {
             $value = $input[$key] ?? null;
-            if ((($published && in_array($key, ['check_in', 'check_out'], true)) || ($moneySent && $key === 'booking_dates')) && array_key_exists($key, $input) && $value === null) {
+            if ((($published && in_array($key, ['check_in', 'check_out'], true)) || ($moneySent && $key === 'booking_dates') || in_array($key, $nullable, true)) && array_key_exists($key, $input) && $value === null) {
                 $data[$key] = null;
                 continue;
             }
@@ -28,9 +53,9 @@ final class NotificationPayload
                 $data[$key] = trim($value);
             }
         }
-        if (array_diff(array_keys($input), [...array_keys($limits), ...($published ? ['rating', 'unit_id'] : []), ...($moneySent ? ['amount'] : [])])) $errors['fields'] = 'Unknown fields are not accepted.';
-        if (($data['source'] ?? '') !== 'airbnb' || !in_array($data['notification_type'] ?? '', ['review_received', 'review_published', 'money_sent'], true)) {
-            $errors['notification_type'] = 'Supported types are airbnb / review_received, review_published and money_sent.';
+        if (array_diff(array_keys($input), [...array_keys($limits), ...($published ? ['rating', 'unit_id'] : []), ...($moneySent ? ['amount'] : []), ...($change ? array_keys($changeFields) : [])])) $errors['fields'] = 'Unknown fields are not accepted.';
+        if (($data['source'] ?? '') !== 'airbnb' || !in_array($data['notification_type'] ?? '', ['review_received', 'review_published', 'money_sent', 'reservation_change_requested'], true)) {
+            $errors['notification_type'] = 'Supported types are airbnb / review_received, review_published, money_sent and reservation_change_requested.';
         }
         if (isset($data['external_id']) && !preg_match($moneySent ? '/^CLA-[A-Z0-9]{1,60}$/D' : '/^[0-9]{1,64}$/D', $data['external_id'])) $errors['external_id'] = $moneySent ? 'A resolution ID starting CLA- followed by uppercase letters/digits is required.' : 'A digits-only string is required.';
         if ($moneySent) {
@@ -59,11 +84,18 @@ final class NotificationPayload
             }
         }
         if (isset($data['action_url'])) {
+            $id = $data['external_id'] ?? '';
+            $expectedPath = match (true) {
+                $change => '/reservation/alteration/'.$id,
+                $moneySent => '/resolutions/'.$id,
+                $published => '/progress/reviews/details/'.$id,
+                default => '/hosting/reviews/'.$id.'/edit',
+            };
             $url = parse_url($data['action_url']);
             if (!$url || ($url['scheme'] ?? '') !== 'https' || ($url['host'] ?? '') !== 'www.airbnb.com'
                 || isset($url['user']) || isset($url['pass']) || isset($url['port']) || isset($url['query']) || isset($url['fragment'])
-                || ($url['path'] ?? '') !== ($moneySent ? '/resolutions/'.($data['external_id'] ?? '') : ($published ? '/progress/reviews/details/'.($data['external_id'] ?? '') : '/hosting/reviews/'.($data['external_id'] ?? '').'/edit'))) {
-                $errors['action_url'] = $moneySent ? 'Expected the HTTPS www.airbnb.com/resolutions/<external_id> URL.' : ($published ? 'Expected the HTTPS www.airbnb.com/progress/reviews/details/<external_id> URL.' : 'Expected the HTTPS www.airbnb.com review-edit URL for this external_id.');
+                || ($url['path'] ?? '') !== $expectedPath) {
+                $errors['action_url'] = 'Expected the matching HTTPS www.airbnb.com action URL for this external_id.';
             }
         }
         if (isset($data['received_at'])) {

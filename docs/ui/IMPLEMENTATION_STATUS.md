@@ -710,3 +710,8 @@ the same read state and badge count.
 
 The Money Sent banner uses the same amount-and-first-name heading and unit/stay
 line as the notification row. Notification rows omit the year from stay dates.
+
+Reservation change requests use the high priority indicator and show only the
+applicable date and guest-count comparisons in the shared notification list.
+The banner names the applicable changes. Date comparisons omit the year. Review opens Airbnb for manual
+handling, and Archive remains a separate action.

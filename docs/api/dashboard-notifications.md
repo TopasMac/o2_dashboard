@@ -473,3 +473,22 @@ controller/poller and attachment-retry safeguards are preserved.
 Combined-main validation: all 295 frontend tests passed across 53 suites,
 including both Money Sent surfaces, shared archive/polling state and the existing
 HK attachment retry cases. Backend: 234 passed, 11 skipped, 1,944 assertions.
+
+## Airbnb reservation change requests
+
+Send `reservation_change_requested` to the existing import endpoint with the
+Airbnb alteration ID as a digits-only `external_id` and an HTTPS action URL of
+`https://www.airbnb.com/reservation/alteration/<external_id>`. Include the guest,
+unit and listing names and the timezone-qualified `received_at` timestamp.
+Both `has_date_change` and `has_guest_change` are required JSON booleans, with
+at least one true. Include `original_dates` and `requested_dates` for dates,
+and `original_guests` and `requested_guests` for guest counts. Each pair is
+required and must contain non-empty descriptions of at most 255 characters
+when enabled, or two explicit nulls when disabled.
+
+The existing source/type/ID identity yields HTTP 201 for creation, 200 for an
+identical retry, or 409 for different metadata under the same key. Symfony
+sets high priority. The notification links to Airbnb for manual handling, and
+the Admin can then archive it. Telegram delivery stays in the existing Power
+Automate action. The import stores notification metadata without changing
+reservations and requires no schema migration.
