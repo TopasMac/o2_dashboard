@@ -95,7 +95,12 @@ final class NotificationPayload
             if (!$url || ($url['scheme'] ?? '') !== 'https' || ($url['host'] ?? '') !== 'www.airbnb.com'
                 || isset($url['user']) || isset($url['pass']) || isset($url['port']) || isset($url['query']) || isset($url['fragment'])
                 || ($url['path'] ?? '') !== $expectedPath) {
-                $errors['action_url'] = 'Expected the matching HTTPS www.airbnb.com action URL for this external_id.';
+                $errors['action_url'] = match (true) {
+                    $change => 'Expected the HTTPS www.airbnb.com/reservation/alteration/<external_id> URL.',
+                    $moneySent => 'Expected the HTTPS www.airbnb.com/resolutions/<external_id> URL.',
+                    $published => 'Expected the HTTPS www.airbnb.com/progress/reviews/details/<external_id> URL.',
+                    default => 'Expected the HTTPS www.airbnb.com review-edit URL for this external_id.',
+                };
             }
         }
         if (isset($data['received_at'])) {

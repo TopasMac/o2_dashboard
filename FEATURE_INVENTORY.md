@@ -362,6 +362,15 @@ HK attachment-retry implementation from main.
 Owner confirmed production Money Sent intake, identical-payload duplicate retry
 with the same ID, and correct display in both the bell and homepage card.
 
+
+Release #147 (`eb0f49d`, deployed and verified 2026-12-05 America/Cancun) refines
+notification reading and presentation. The homepage card offers All/Unread and
+marks a row read on selection; Unread retains the selected row until selection
+moves. The bell shows unread items and retains displayed rows while marking them
+read. Money Sent headings show amount and first name, with unit/shortened stay
+context and View links. Notification-row stay years are omitted. Owner smoke
+tests passed. No schema, intake, Telegram or mobile publishing changes.
+
 Local `feature/altAlert` adds high priority Airbnb reservation change request
 notifications with date and guest-count comparisons. Admins handle the request in
 Airbnb and archive the notification manually. Power Automate owns Telegram delivery.
