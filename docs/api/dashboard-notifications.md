@@ -386,7 +386,25 @@ covers the bell link and read-only rating presentation; no live Power Automate o
 Airbnb interaction was used. No shared local business data, production data,
 credentials, migrations or integrations were changed. No commit, push or deploy.
 
-## Airbnb money sent — local feature/moneysentNot
+## Airbnb money sent — production release #145
+
+Deployed `eae8401` on 2026-12-05 (America/Cancun). The owner verified a clean
+checkout, active Nginx, and 252 executed/available migrations with none pending
+or unavailable. No migrations or mobile publishing. Rollback point is `ac2f3c1`;
+coordinate the Money Sent caller before rollback because old code rejects this
+notification type. Preserve original inputs for replay and notification history.
+
+The owner confirmed successful production intake, an identical-payload retry
+returning duplicate with the same ID, and correct display in both the bell and
+homepage card. Response bodies and notification ID were not supplied to this
+release chat. Changed-amount 409 behavior was verified in automated tests, not
+separately confirmed in production. Synthetic-fixture archival was not reported.
+
+Release checks: 234 backend tests passed, 11 skipped; all 295 frontend tests
+passed across 53 suites. Disposable MySQL/JWT checks passed with 88 assertions.
+Container, PHP syntax and whitespace checks passed; production build compiled
+with warnings. Review used synthetic data only and invoked no live integrations.
+
 
 Reuses authenticated `POST /api/notifications/import` (same Admin/restricted Power
 Automate access). Dashboard-only informational event, normal priority assigned in

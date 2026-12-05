@@ -349,7 +349,7 @@ Owner confirmed release #141 smoke tests passed after server verification: clean
 checkout, active Nginx and 252 migrations with none pending or unavailable. No
 mobile publishing was required or performed.
 
-Local feature/moneysentNot adds dashboard-only Airbnb money_sent events using
+Release #145 (`eae8401`, deployed 2026-12-05 America/Cancun) adds dashboard-only Airbnb money_sent events using
 existing notification intake/storage and Admin UI. Resolution ID deduplicates;
 changed payloads conflict. Metadata retains listing, guest, internal unit, MXN
 amount and nullable stay. No financial records, reservation writes, Telegram or
@@ -358,3 +358,6 @@ schema changes. Existing review notification types are retained unchanged.
 Money Sent integration with homepage release #143 uses shared NotificationList
 for both bell and homepage card, preserving the single controller/poller and
 HK attachment-retry implementation from main.
+
+Owner confirmed production Money Sent intake, identical-payload duplicate retry
+with the same ID, and correct display in both the bell and homepage card.
