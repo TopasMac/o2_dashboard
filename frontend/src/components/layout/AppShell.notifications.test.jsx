@@ -1,29 +1,86 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { MemoryRouter, Routes, Route, Link } from 'react-router-dom';
+import theme from '../../theme';
+import api from '../../api';
+import NotificationHost from '../notifications/NotificationHost';
 import AppShell from './AppShell';
 
-let mockPath = '/dashboard';
-jest.mock('react-router-dom', () => ({
-  useLocation: () => ({ pathname: mockPath }),
-  Link: ({ children, to }) => <a href={to}>{children}</a>,
-  NavLink: ({ children, to }) => <a href={to}>{children}</a>,
-}), { virtual: true });
-jest.mock('../notifications/NotificationBell', () => () => <div data-testid="live-notification-bell" />);
+jest.mock('react-router-dom', () => {
+  const { TextEncoder, TextDecoder } = require('util');
+  Object.assign(globalThis, { TextEncoder, TextDecoder });
+  return jest.requireActual('../../../node_modules/react-router');
+}, { virtual: true });
+jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); mockPath = '/dashboard'; });
-test.each([
-  [['ROLE_ADMIN'], '/dashboard', true],
-  [['ROLE_MANAGER'], '/dashboard', false],
-  [['ROLE_ADMIN'], '/service-jobs', false],
-  [['ROLE_ADMIN', 'ROLE_POWER_AUTOMATE'], '/dashboard', false],
-])('live bell is limited to Admin dashboard: %j %s', (roles, path, enabled) => {
-  localStorage.setItem('roles', JSON.stringify(roles)); mockPath = path;
-  render(<AppShell title="Dashboard" enableNotifications><div>Content</div></AppShell>);
-  expect(Boolean(screen.queryByTestId('live-notification-bell'))).toBe(enabled);
+function show(roles = ['ROLE_ADMIN']) {
+  localStorage.setItem('token', `test.${btoa(JSON.stringify({ roles }))}.test`);
+  localStorage.setItem('roles', JSON.stringify(roles));
+  return render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={['/dashboard']}>
+    <NotificationHost><Link to="/service-jobs">Go jobs</Link><Link to="/plain">Go plain</Link><Link to="/dashboard">Go dashboard</Link>
+      <Routes>
+        <Route path="/dashboard" element={<AppShell title="Dashboard"><AppShell title="Inner">Dashboard</AppShell></AppShell>} />
+        <Route path="/service-jobs" element={<AppShell title="Jobs">Jobs</AppShell>} />
+        <Route path="/plain" element={<div>No header page</div>} />
+      </Routes>
+    </NotificationHost>
+  </MemoryRouter></ThemeProvider>);
+}
+let latest;
+beforeEach(() => {
+  jest.useFakeTimers(); latest = 1;
+  api.get.mockReset(); api.post.mockReset();
+  api.get.mockImplementation(async () => ({ data: { latest_id: latest, unread_count: latest, total: 1,
+    items: [{ id: latest, notification_type: 'review_received', payload: { guest_name: `Guest ${latest}`, unit_name: 'Synthetic' }, read_at: null }] } }));
+});
+afterEach(() => { localStorage.clear(); jest.clearAllTimers(); jest.useRealTimers(); });
+
+test.each([['ROLE_MANAGER'], ['ROLE_CLEANER'], ['ROLE_POWER_AUTOMATE'], ['ROLE_ADMIN', 'ROLE_POWER_AUTOMATE']])('no notification polling for %j', async (...roles) => {
+  show(roles); await act(async () => {});
+  expect(api.get).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /Notifications,/ })).not.toBeInTheDocument();
 });
 
-test('the outer legacy shell does not mount a second live bell', () => {
+test('one persistent poller and banner survive header/page changes without replay', async () => {
+  show();
+  await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+  expect(screen.getAllByRole('button', { name: /Notifications/ })).toHaveLength(1);
+  await act(async () => { jest.advanceTimersByTime(6000); });
+  fireEvent.click(screen.getByText('Go jobs'));
+  await act(async () => {});
+  expect(api.get).toHaveBeenCalledTimes(1);
+  latest = 2;
+  await act(async () => { jest.advanceTimersByTime(4000); });
+  expect(api.get).toHaveBeenCalledTimes(2);
+  const banner = screen.getByRole('status', { name: 'New notification' });
+  fireEvent.mouseEnter(banner);
+  fireEvent.click(screen.getByText('Go plain'));
+  expect(screen.getByRole('status', { name: 'New notification' })).toBe(banner);
+  expect(screen.getAllByRole('button', { name: /Notifications/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification banner' }));
+  fireEvent.click(screen.getByText('Go dashboard'));
+  await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(api.get).toHaveBeenCalledTimes(3);
+  expect(screen.queryByRole('status', { name: 'New notification' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /Notifications/ })).toHaveLength(1);
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('leaving the desktop host cleans up polling and banners', async () => {
+  const { unmount } = show();
+  await act(async () => {});
+  expect(api.get).toHaveBeenCalledTimes(1);
+  unmount();
+  await act(async () => { jest.advanceTimersByTime(30000); });
+  expect(api.get).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument();
+});
+
+test('JWT claims control notification eligibility despite stale stored Admin roles', async () => {
+  show(['ROLE_MANAGER']);
   localStorage.setItem('roles', JSON.stringify(['ROLE_ADMIN']));
-  render(<AppShell title="Dashboard"><AppShell title="Dashboard" enableNotifications>Content</AppShell></AppShell>);
-  expect(screen.getAllByTestId('live-notification-bell')).toHaveLength(1);
+  fireEvent.click(screen.getByText('Go jobs'));
+  await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(api.get).not.toHaveBeenCalled();
 });

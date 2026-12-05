@@ -169,6 +169,14 @@ notification delivery and failure-retry/recompletion remain unverified in
 production. No synthetic production records require cleanup. See
 `docs/api/completion-notifications.md`.
 
+## Local notification refinement
+
+`feature/alertImprov` compacts notification rows/banners and the teal panel
+header, adds the shared guest-review draft copy action, and enables notifications
+throughout Admin desktop routes using one persistent host. Navigation preserves
+polling and arrival state. No backend/schema, external integration or production
+changes. Release remains pending review and explicit promotion.
+
 ## Current priorities
 
 1. Verify production-critical operations read-only: Airbnb email sender, cron command names/logs, iCal freshness, and duplicate booking-status schedules.

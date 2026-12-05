@@ -21,10 +21,20 @@ export function reviewStayLabel(checkIn, checkOut) {
   return `${start}–${reviewDateLabel(checkOut)}`;
 }
 
-export default function PublishedReviewDetails({ item, compact = false }) {
+export default function PublishedReviewDetails({ item, compact = false, bell = false }) {
   const payload = item.payload || {};
   const rating = Number.isInteger(payload.rating) && payload.rating >= 1 && payload.rating <= 5 ? payload.rating : null;
   const stay = reviewStayLabel(payload.check_in, payload.check_out);
+  if (bell) return <Box sx={{ minWidth: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+      {rating !== null && <Rating value={rating} readOnly size="small" getLabelText={(value) => `${value} out of 5 stars`}
+        sx={{ fontSize: 16, lineHeight: 1, color: theme => theme.hausin.colors.ratingGold, '& .MuiRating-iconEmpty': { color: theme => theme.hausin.colors.muted } }} />}
+      <Typography sx={{ fontSize: 13, lineHeight: '18px', fontWeight: 600, overflowWrap: 'anywhere' }}>{payload.unit_name}</Typography>
+    </Box>
+    <Typography sx={{ fontSize: 12, lineHeight: '16px', color: theme => theme.hausin.colors.textSecondary, overflowWrap: 'anywhere' }}>
+      {[payload.guest_name?.trim().split(/\s+/)[0], stay].filter(Boolean).join(' · ')}
+    </Typography>
+  </Box>;
   return <Box sx={{ mt: 0.5 }}>
     {rating !== null && <Rating value={rating} readOnly size="small" getLabelText={(value) => `${value} out of 5 stars`}
       sx={{ display: 'flex', width: 'fit-content', color: theme => theme.hausin.colors.ratingGold,

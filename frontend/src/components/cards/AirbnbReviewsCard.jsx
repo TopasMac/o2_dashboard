@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '@mui/material';
 import api from '../../api';
+import { buildReviewText, formatGuestName } from '../../utils/airbnbReviewDraft';
 
 // --- Date helpers (unchanged from original) ---
 const toDateOnly = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -31,21 +32,6 @@ function parseYmd(input) {
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const dt = new Date(input);
   return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
-}
-
-function formatGuestName(name) {
-  if (!name) return '';
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 2) return parts.join(' ');
-  return `${parts[0]} ${parts[parts.length - 1]}`;
-}
-
-function buildReviewText(guestName) {
-  const formatted = formatGuestName(guestName || '');
-  const parts = formatted.split(' ').filter(Boolean);
-  const firstName = parts.length ? parts[0] : 'the guest';
-
-  return `It was a pleasure to welcome ${firstName}. Communication was always easy, and the apartment was left in great condition. We would happily host again!`;
 }
 
 function buildGuestMessage(guestName, reviewText) {

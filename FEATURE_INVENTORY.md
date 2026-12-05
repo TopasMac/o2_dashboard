@@ -333,3 +333,13 @@ Actividad hoy checkout cards now show an explicit cleaning-status badge (Pendien
 Checkout completion defaults (release #133): normal checkout/owner cleanings assume Rosario for Playa del Carmen except unit 51, Admin for Playa unit 51 (Mayakoba_102C, no Employee record), and Jovita for Tulum. Other cleaning types retain their employee-selection behavior; Service Jobs are unchanged. The authenticated user who marks completion is stored separately from the assumed performer. Defaults run only for new explicit completions, including checklist, reconciliation and manager bulk actions; booking synchronization does not create completion attribution. Repeated completion preserves recorded attribution; completing reopened work records the new actor and current default performer. No historical backfill.
 
 Migration Version20261203000100 adds nullable done_by_user_id (User foreign key, delete restricted) and completion_recorded_at (UTC). The separate timestamp preserves legacy done_at storage conventions. The activity API returns the actual actor only when recorded, and supplies the performer separately. The completed-cleaning form shows Limpieza realizada por and Registrada como completada, with the Service Jobs Cancun date/time and Admin display rules. Historical employee attribution is displayed as performer only, not inferred as the user who clicked Complete. Unknowns remain dashes. The additive migration passed on isolated MySQL with synthetic data and was applied in production in release #133; the owner verified 250 executed migrations, none pending or unavailable.
+
+Local feature/alertImprov refines the dashboard notification presentation: compact
+teal header, active-only bell (archived records/APIs retained), guest-specific
+received-review title and shared review-draft clipboard action, compact published
+review rows, 40px footer and two-row arrival banners. No schema or intake change.
+
+Local feature/alertImprov enables Admin notifications throughout protected
+desktop routes through one persistent Layout host. Header slots relocate only
+the bell control; polling and banners survive navigation. Headerless desktop
+pages get a fixed bell. Non-Admin/public/mobile sessions do not gain polling.

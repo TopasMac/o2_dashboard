@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, IconButton, Portal, Typography } from '@mui/material';
+import { Box, IconButton, Portal, Rating, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { XMarkIcon } from '@heroicons/react/24/outline';
-import PublishedReviewDetails from './PublishedReviewDetails';
+import { reviewStayLabel } from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
 // No API calls: showing, timing out or dismissing this banner never changes inbox state.
@@ -14,7 +14,10 @@ export default function NotificationBanner({ item, onDismiss }) {
   const remaining = useRef(3000);
   const paused = hovered || focused || inactive;
   const { Icon, title } = notificationPresentation(item);
-  const context = [item.payload?.guest_name, item.payload?.unit_name, item.payload?.booking_dates].filter(Boolean).join(' · ');
+  const payload = item.payload || {};
+  const context = [payload.guest_name, payload.unit_name, payload.booking_dates || reviewStayLabel(payload.check_in, payload.check_out)].filter(Boolean).join(' · ');
+  const detail = context || item.message || '';
+  const rating = item.notification_type === 'review_published' && Number.isInteger(payload.rating) && payload.rating >= 1 && payload.rating <= 5 ? payload.rating : null;
   const accent = item.priority === 'critical' ? colors.danger : item.priority === 'high' ? colors.warningAccent : colors.primaryTeal;
 
   useEffect(() => {
@@ -43,17 +46,19 @@ export default function NotificationBanner({ item, onDismiss }) {
         width: 430, maxWidth: 'calc(100vw - 24px)', bgcolor: '#fff', color: colors.textPrimary,
         border: `1px solid ${colors.border}`, borderLeft: `5px solid ${accent}`, borderRadius: '12px',
         boxShadow: '0 8px 28px rgba(6,24,37,0.14)', overflow: 'hidden', '@media(max-width:600px)': { right: 12 } }}>
-      <Box sx={{ display: 'flex', gap: 1.5, p: 2, alignItems: 'flex-start' }}>
-        <Box sx={{ width: 40, height: 40, display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: colors.subtle, color: accent, borderRadius: '10px' }}>
-          <Icon width={24} height={24} aria-hidden="true" />
+      <Box sx={{ display: 'flex', gap: 1.25, px: 1.5, py: 1, alignItems: 'center' }}>
+        <Box sx={{ width: 32, height: 32, display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: colors.subtle, color: accent, borderRadius: '8px' }}>
+          <Icon width={20} height={20} aria-hidden="true" />
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography component="div" sx={{ fontSize: 16, fontWeight: 600, overflowWrap: 'anywhere' }}>{title}</Typography>
-          {item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} compact />
-            : <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
-          {item.notification_type === 'review_received' && <Typography sx={{ fontSize: 13, color: colors.textSecondary }}>wrote a review</Typography>}
+          <Typography component="div" noWrap title={title} sx={{ fontSize: 14, lineHeight: '20px', fontWeight: 600 }}>{title}</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, height: 18, minWidth: 0 }}>
+            {rating !== null && <Rating value={rating} readOnly getLabelText={(value) => `${value} out of 5 stars`}
+              sx={{ fontSize: 14, flexShrink: 0, color: colors.ratingGold, '& .MuiRating-iconEmpty': { color: colors.muted } }} />}
+            <Typography noWrap title={detail} sx={{ minWidth: 0, fontSize: 13, lineHeight: '18px', color: colors.textSecondary }}>{detail}</Typography>
+          </Box>
         </Box>
-        <IconButton size="small" aria-label="Dismiss notification banner" onClick={onDismiss} sx={{ mt: -0.5, mr: -0.5 }}><XMarkIcon width={19} height={19} /></IconButton>
+        <IconButton size="small" aria-label="Dismiss notification banner" onClick={onDismiss} sx={{ alignSelf: 'flex-start', mr: -0.5 }}><XMarkIcon width={19} height={19} /></IconButton>
       </Box>
       <Box aria-hidden="true" sx={{ height: 3, bgcolor: colors.subtle }}>
         <Box sx={{ height: '100%', bgcolor: accent, transformOrigin: 'left', animation: 'hausin-banner-countdown 3000ms linear forwards',

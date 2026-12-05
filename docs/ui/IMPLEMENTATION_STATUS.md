@@ -531,3 +531,68 @@ the isolated Service Jobs rerun had 7 passing and 2 failing tests. The schedulin
 failure also reproduced on main; unchanged allocation coverage failed in the
 feature rerun. These limitations remain recorded. Production build compiled with
 warnings. Earlier validation above describes local development stages.
+
+
+## Received-review bell refinement — local feature/alertImprov
+
+Received-review bell rows use “{guest} wrote a review” with a short Cancun
+receipt date (no year) on the title row. The second row shows unit · stay,
+a right-aligned Review external link and icon-only Archive/Restore controls
+with accessible labels. Long names wrap; compact actions may wrap on narrow
+screens. The retention explanation is removed from the panel footer; refresh
+and existing 30-day archival behavior remain. Published reviews and arrival
+banners retain their existing presentation.
+
+Received-review Review links now copy the same first-name-personalized draft as
+Reseñas Airbnb before opening the existing external link. The unchanged text
+builder is shared between both consumers. Clipboard feedback is accessible;
+clipboard denial does not block navigation or record completion/read/archive.
+Published-review View review links do not copy a draft. Focused bell, existing
+review-card and banner coverage: 26 tests passed; changed helper/bell ESLint and
+whitespace checks passed.
+
+The bell header is now a compact Notifications title/close row. Active/Archived
+tabs are removed; the bell lists active notifications only. Archive remains
+available per row, while existing backend archived history and restore APIs
+are retained. The list is an accessible region rather than a tab panel.
+
+The compact Notifications header uses the approved primaryTeal background with
+white title/close icon and a subtle white hover treatment on the close control.
+
+Published-review bell rows now share the 72px minimum row height, with compact
+line spacing: title, inline stars/unit, then first name · complete stay range.
+Portal receipt date (no year) is top right; View and icon-only Archive are beneath.
+Missing stays remain omitted. Long content can increase row height for readability.
+Banner presentation remains unchanged. Footer is consistently 40px including padding.
+Focused bell/details/banner checks: 29 passed.
+
+All arrival banners now use two text rows: a 14px title and a single-line 13px
+detail summary. Received reviews use New Review / guest · unit · stay, without
+the separate “wrote a review” line. Published reviews keep read-only stars inline
+with the summary. Generic types fall back to their message. Reduced padding and
+a 32px icon compact the card; long text truncates with full text in title
+attributes. Timing, pause/dismiss and unread behavior are unchanged.
+
+Review type titles: received-review banners use “Guest wrote a review”;
+published-review bell and banners use “New Review”. Received-review bell titles
+retain the personalized “{guest} wrote a review”.
+
+## Shared desktop notification host — local feature/alertImprov
+
+The protected desktop Layout owns one persistent NotificationHost/Bell above
+route content. TopBar registers a DOM slot; only the bell button is portaled
+into the current header. Nested or remounted AppShells never own a poller or
+banner. Pages without TopBar use a fixed top-right bell. The host preserves
+the 10-second polling schedule, arrival cursor/queue and banner countdown
+through page navigation. Changing headers closes the anchored panel.
+JWT Admin claims enable the host; Manager/Cleaner/integration sessions do not
+poll, even if cached localStorage roles are stale. A changed session token
+resets the host; leaving protected desktop routes unmounts it. Existing server
+authorization remains authoritative. Public/login/mobile routes stay outside.
+
+Shared-host validation: 32 focused tests passed across host/bell/banner/arrival
+and real-router login integration, followed by 7/7 host checks after adding two
+additional cleanup/stale-role cases (34 distinct focused tests overall). Changed
+host/bell/header/layout source ESLint and whitespace checks passed. Optimized
+production build completed with existing warnings; local frontend returned 200.
+No production access, external flow, schema change, commit or push performed.

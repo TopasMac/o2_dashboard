@@ -14,9 +14,9 @@ afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
 test('shows the agreed text, expires after exactly three seconds and has no read/archive controls', () => {
   const dismiss = show();
-  expect(screen.getByText('New review')).toBeInTheDocument();
+  expect(screen.getByText('Guest wrote a review')).toBeInTheDocument();
   expect(screen.getByText('Jasmin · Xifra_4C · 15–27 Nov')).toBeInTheDocument();
-  expect(screen.getByText('wrote a review')).toBeInTheDocument();
+  expect(screen.queryByText('wrote a review')).not.toBeInTheDocument();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   act(() => jest.advanceTimersByTime(2999)); expect(dismiss).not.toHaveBeenCalled();
   act(() => jest.advanceTimersByTime(1)); expect(dismiss).toHaveBeenCalledTimes(1);
@@ -50,8 +50,16 @@ test('published review banner shows the rating and view-only informational messa
   const item = { id: 71, notification_type: 'review_published', message: 'Synthetic Review Guest left a 1-star review.',
     payload: { rating: 1, unit_name: 'Synthetic_Review_Unit', guest_name: 'Synthetic Review Guest' } };
   render(<ThemeProvider theme={theme}><NotificationBanner item={item} onDismiss={jest.fn()} /></ThemeProvider>);
-  expect(screen.getByText('New Airbnb Review')).toBeInTheDocument();
+  expect(screen.getByText('New Review')).toBeInTheDocument();
   expect(screen.getByRole('img', { name: '1 out of 5 stars' })).toBeInTheDocument();
-  expect(screen.getByText('Synthetic Review Guest left a 1-star review.')).toBeInTheDocument();
+  expect(screen.getByText('Synthetic Review Guest · Synthetic_Review_Unit')).toBeInTheDocument();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+});
+
+test('unknown types use the same two-line layout and retain full text in a tooltip', () => {
+  const message = 'A long synthetic event message that remains accessible when the detail row is truncated';
+  render(<ThemeProvider theme={theme}><NotificationBanner item={{ notification_type: 'future_type', title: 'Future event', message }} onDismiss={jest.fn()} /></ThemeProvider>);
+  expect(screen.getByText('Future event')).toHaveAttribute('title', 'Future event');
+  expect(screen.getByText(message)).toHaveAttribute('title', message);
   expect(screen.getAllByRole('button')).toHaveLength(1);
 });

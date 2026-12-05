@@ -1,8 +1,8 @@
 import { BellIcon, CalendarDaysIcon, SparklesIcon, StarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
 const TYPES = {
-  review_received: { Icon: StarIcon, title: 'New review' },
-  review_published: { Icon: StarIcon, title: 'New Airbnb Review' },
+  review_received: { Icon: StarIcon, title: 'Guest wrote a review' },
+  review_published: { Icon: StarIcon, title: 'New Review' },
   service_job_completed: { Icon: WrenchScrewdriverIcon, title: 'Service job completed' },
   cleaning_completed: { Icon: SparklesIcon, title: 'Cleaning completed' },
   reservation_confirmed: { Icon: CalendarDaysIcon, title: 'Reservation confirmed' },
