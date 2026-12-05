@@ -596,3 +596,11 @@ additional cleanup/stale-role cases (34 distinct focused tests overall). Changed
 host/bell/header/layout source ESLint and whitespace checks passed. Optimized
 production build completed with existing warnings; local frontend returned 200.
 No production access, external flow, schema change, commit or push performed.
+
+Outside-click refinement: new-arrival banners previously occupied a higher
+layer than the open bell's backdrop, so their rectangle could intercept an
+outside click. Banners are now invisible/non-interactive and their countdown
+is paused while the panel is open. The mounted banner and remaining time are
+preserved, then resume on close. Suspension clears stale hover/focus state.
+Regression coverage checks first-click dismissal with a pending arrival and
+remaining-time resume; no polling/read/archive behavior changes.

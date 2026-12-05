@@ -96,7 +96,7 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
     </Tooltip>
   );
   return <>
-    {arrivals.length > 0 && <NotificationBanner key={arrivals[0].id} item={arrivals[0]} onDismiss={dismissArrival} />}
+    {arrivals.length > 0 && <NotificationBanner key={arrivals[0].id} item={arrivals[0]} onDismiss={dismissArrival} suspended={open} />}
     {toolbarTarget ? createPortal(bellButton, toolbarTarget) : persistent ? <Box sx={{ position: 'fixed', top: 14, right: 20, zIndex: theme => theme.zIndex.appBar }}>{bellButton}</Box> : bellButton}
     <Popover open={open} anchorEl={anchor} onClose={close}
       disableAutoFocus={false} disableEnforceFocus={false} disableRestoreFocus={false} keepMounted={false}

@@ -6,19 +6,23 @@ import { reviewStayLabel } from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
 // No API calls: showing, timing out or dismissing this banner never changes inbox state.
-export default function NotificationBanner({ item, onDismiss }) {
+export default function NotificationBanner({ item, onDismiss, suspended = false }) {
   const colors = useTheme().hausin.colors;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [inactive, setInactive] = useState(document.visibilityState === 'hidden');
   const remaining = useRef(3000);
-  const paused = hovered || focused || inactive;
+  const paused = suspended || hovered || focused || inactive;
   const { Icon, title } = notificationPresentation(item);
   const payload = item.payload || {};
   const context = [payload.guest_name, payload.unit_name, payload.booking_dates || reviewStayLabel(payload.check_in, payload.check_out)].filter(Boolean).join(' · ');
   const detail = context || item.message || '';
   const rating = item.notification_type === 'review_published' && Number.isInteger(payload.rating) && payload.rating >= 1 && payload.rating <= 5 ? payload.rating : null;
   const accent = item.priority === 'critical' ? colors.danger : item.priority === 'high' ? colors.warningAccent : colors.primaryTeal;
+
+  useEffect(() => {
+    if (suspended) { setHovered(false); setFocused(false); }
+  }, [suspended]);
 
   useEffect(() => {
     const blur = () => setInactive(true);
@@ -42,7 +46,7 @@ export default function NotificationBanner({ item, onDismiss }) {
     <Box role="status" aria-live="polite" aria-atomic="true" aria-label="New notification"
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
-      sx={{ position: 'fixed', top: 80, right: 20, zIndex: theme => theme.zIndex.snackbar,
+      sx={{ visibility: suspended ? 'hidden' : 'visible', pointerEvents: suspended ? 'none' : 'auto', position: 'fixed', top: 80, right: 20, zIndex: theme => theme.zIndex.snackbar,
         width: 430, maxWidth: 'calc(100vw - 24px)', bgcolor: '#fff', color: colors.textPrimary,
         border: `1px solid ${colors.border}`, borderLeft: `5px solid ${accent}`, borderRadius: '12px',
         boxShadow: '0 8px 28px rgba(6,24,37,0.14)', overflow: 'hidden', '@media(max-width:600px)': { right: 12 } }}>

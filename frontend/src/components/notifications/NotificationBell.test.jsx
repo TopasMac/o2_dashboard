@@ -197,3 +197,20 @@ test.each([false, true])('Review copies the shared guest draft; clipboard failur
     else delete navigator.clipboard;
   }
 });
+
+test('new-arrival banner cannot intercept the first outside click while the panel is open', async () => {
+  const get = api.get.getMockImplementation();
+  let count = 0;
+  api.get.mockImplementation(async (...args) => {
+    const response = await get(...args);
+    return { data: { ...response.data, latest_id: count++ === 0 ? 0 : 3 } };
+  });
+  show();
+  await screen.findByRole('button', { name: 'Notifications, 3 unread' });
+  await open();
+  await waitFor(() => expect(document.querySelector('[aria-label="New notification"]')).toBeInTheDocument());
+  expect(document.querySelector('[aria-label="New notification"]')).not.toBeVisible();
+  fireEvent.click(document.querySelector('.MuiBackdrop-root'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('status', { name: 'New notification' })).toBeVisible();
+});

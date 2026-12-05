@@ -63,3 +63,21 @@ test('unknown types use the same two-line layout and retain full text in a toolt
   expect(screen.getByText(message)).toHaveAttribute('title', message);
   expect(screen.getAllByRole('button')).toHaveLength(1);
 });
+
+test('open-panel suspension hides the banner and preserves its remaining countdown', () => {
+  const dismiss = jest.fn();
+  const banner = (suspended) => <ThemeProvider theme={theme}><NotificationBanner item={item} onDismiss={dismiss} suspended={suspended} /></ThemeProvider>;
+  const { rerender } = render(banner(false));
+  act(() => jest.advanceTimersByTime(1000));
+  fireEvent.mouseEnter(screen.getByRole('status'));
+  rerender(banner(true));
+  expect(screen.getByRole('status', { hidden: true })).not.toBeVisible();
+  act(() => jest.advanceTimersByTime(10000));
+  expect(dismiss).not.toHaveBeenCalled();
+  rerender(banner(false));
+  expect(screen.getByRole('status')).toBeVisible();
+  act(() => jest.advanceTimersByTime(1999));
+  expect(dismiss).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(1));
+  expect(dismiss).toHaveBeenCalledTimes(1);
+});
