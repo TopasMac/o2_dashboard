@@ -3,7 +3,8 @@ import { Box, Button, CircularProgress, IconButton, Tooltip, Typography } from '
 import { useTheme } from '@mui/material/styles';
 import { ArchiveBoxIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import { buildReviewText } from '../../utils/airbnbReviewDraft';
-import MoneySentDetails from './MoneySentDetails';
+import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
+import { notificationStayLabel } from './notificationStayLabel';
 import PublishedReviewDetails from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
@@ -28,7 +29,7 @@ export function NotificationRefreshButton({ controller, inHeader = false }) {
   </IconButton></span></Tooltip>;
 }
 
-export default function NotificationList({ controller, inline = false, active = true }) {
+export default function NotificationList({ controller, inline = false, unreadOnly = false, active = true }) {
   const colors = useTheme().hausin.colors;
   const [copyFeedback, setCopyFeedback] = useState({});
 
@@ -42,22 +43,59 @@ export default function NotificationList({ controller, inline = false, active = 
   };
   const [visibility, setVisibility] = useState(0);
   const list = useRef(null);
-  const open = true;
+  const [selectedId, setSelectedId] = useState(null);
+  const [displayedIds, setDisplayedIds] = useState([]);
+  const selectRow = (id) => {
+    setSelectedId(id);
+    markRead([id]);
+  };
+  const moveSelection = (event) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      selectRow(Number(event.currentTarget.dataset.notificationId));
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const rows = [...list.current.querySelectorAll('[data-notification-id]')];
+    const next = rows[rows.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (next) {
+      selectRow(Number(next.dataset.notificationId));
+      next.focus();
+    }
+  };
   const { items, total, loading, error, readError, actionError, busy,
     loadMore, retry, markRead, changeArchive, retryReads } = controller;
 
+  const visibleItems = items.filter((item) => inline
+    ? !unreadOnly || !item.read_at || item.id === selectedId
+    : !item.read_at || displayedIds.includes(item.id));
+
   useEffect(() => {
+    if (active && (!inline || unreadOnly) && controller.unreadCount > 0
+      && !visibleItems.length && items.length < total && !loading && !error) {
+      loadMore();
+    }
+  }, [active, inline, unreadOnly, controller.unreadCount, visibleItems.length, items.length, total, loading, error, loadMore]);
+
+  useEffect(() => {
+    if (inline) return undefined;
     const onVisibility = () => setVisibility((value) => value + 1);
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  }, [inline]);
 
   useEffect(() => {
     const root = list.current;
-    if (!active || !open || !root || loading || readError || document.visibilityState === 'hidden') return undefined;
+    if (inline || !root || loading || readError || document.visibilityState === 'hidden') return undefined;
     const rows = [...root.querySelectorAll('[data-notification-id]')];
-    const read = (ids) => { if (document.visibilityState !== 'hidden') markRead(ids); };
-    if (!inline && typeof IntersectionObserver !== 'undefined') {
+    const read = (ids) => {
+      if (!ids.length || document.visibilityState === 'hidden') return;
+      setDisplayedIds((previous) => ids.every((id) => previous.includes(id)) ? previous : [...new Set([...previous, ...ids])]);
+      markRead(ids);
+    };
+    if (typeof IntersectionObserver !== 'undefined') {
       const observer = new IntersectionObserver((entries) => {
         read(entries.filter((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.8)
           .map((entry) => Number(entry.target.dataset.notificationId)));
@@ -86,7 +124,7 @@ export default function NotificationList({ controller, inline = false, active = 
     };
     check(); document.addEventListener('scroll', check, true); root.addEventListener('scroll', check); window.addEventListener('resize', check);
     return () => { document.removeEventListener('scroll', check, true); root.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
-  }, [open, items, loading, readError, markRead, visibility, inline, active]);
+  }, [items, loading, readError, markRead, visibility, inline]);
 
   const actionStyle = { color: colors.primaryTeal, fontSize: 12, minWidth: 0, px: 0.5, py: 0.25, gap: 0.5, lineHeight: 1.5 };
   return <>
@@ -97,10 +135,10 @@ export default function NotificationList({ controller, inline = false, active = 
       <Box ref={list} role="region" aria-label="Active notifications" aria-busy={loading}
         onScroll={(event) => { const el = event.currentTarget; if (!error && !loading && items.length < total && el.scrollHeight - el.scrollTop - el.clientHeight < 100) loadMore(); }}
         sx={{ maxHeight: inline ? undefined : 'min(576px, calc(100dvh - 240px))', minHeight: 96, flex: inline ? 1 : undefined, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: `1px solid ${colors.border}` }}>
-        {!loading && !error && !items.length && <Typography sx={{ p: 3, color: colors.textSecondary }}>
-          No active notifications
+        {!loading && !error && !visibleItems.length && (items.length >= total || !controller.unreadCount) && <Typography sx={{ p: 3, color: colors.textSecondary }}>
+          {unreadOnly || !inline ? 'No unread notifications' : 'No active notifications'}
         </Typography>}
-        {items.map((item) => {
+        {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey } = notificationPresentation(item);
           const href = notificationActionUrl(item.action_url);
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
@@ -109,17 +147,22 @@ export default function NotificationList({ controller, inline = false, active = 
           const moneySent = item.notification_type === 'money_sent';
           const compactDetails = publishedReview || moneySent;
           const receivedReview = item.notification_type === 'review_received';
-          const title = receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
-          const reviewContext = [item.payload?.unit_name, item.payload?.booking_dates].filter(Boolean).join(' · ');
-          const context = [item.payload?.guest_name, item.payload?.unit_name, item.payload?.booking_dates].filter(Boolean).join(' · ');
+          const title = moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
+          const reviewContext = [item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
+          const context = [item.payload?.guest_name, item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
           return <Box component="article" key={item.id} data-notification-id={item.id} aria-label={title}
-            sx={{ minHeight: 72, px: 2, py: 1, display: 'flex', alignItems: 'flex-start', gap: 1.25, borderBottom: `1px solid ${colors.subtle}` }}>
+            tabIndex={inline ? 0 : undefined}
+            onKeyDown={inline ? moveSelection : undefined}
+            onClick={inline ? (event) => {
+              if (!event.target.closest('button')) selectRow(item.id);
+            } : undefined}
+            sx={{ bgcolor: inline && item.id === selectedId ? colors.subtle : undefined, cursor: inline ? 'pointer' : undefined, minHeight: 72, px: 2, py: 1, display: 'flex', alignItems: 'flex-start', gap: 1.25, borderBottom: `1px solid ${colors.subtle}` }}>
             <Box sx={{ mt: 0.25, flexShrink: 0, width: 32, height: 32, display: 'grid', placeItems: 'center', bgcolor: colors.subtle, borderRadius: '8px', color: iconColor }}>
               <Icon width={20} height={20} data-testid={`notification-icon-${iconKey}`} aria-hidden="true" />
             </Box>
             <Box sx={{ minWidth: 0, flex: 1, ...(compactDetails ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(compactDetails ? { gridColumn: '1 / -1' } : {}) }}>
-                <Typography component="h3" sx={{ flex: 1, fontSize: 14, lineHeight: '20px', fontWeight: 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>{title}</Typography>
+                <Typography component="h3" sx={{ flex: 1, fontSize: 14, lineHeight: '20px', fontWeight: inline && !item.read_at ? 700 : 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>{title}</Typography>
                 <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>{receivedLabel(item.received_at, false)}</Typography>
                 {!item.read_at && <Box component="span" aria-label="Unread" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors.primaryTeal, flexShrink: 0 }} />}
               </Box>
@@ -131,12 +174,13 @@ export default function NotificationList({ controller, inline = false, active = 
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyReview(item); } : undefined}
                   title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
-                  {receivedReview ? 'Review' : publishedReview ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
+                  {receivedReview ? 'Review' : compactDetails ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
                 </Button>}
+                {href && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
                 <Button disabled={busy.includes(item.id)} onClick={() => changeArchive(item.id, 'archive')}
                   aria-label={`Archive notification ${item.id}`}
                   title="Archive"
-                  sx={{ ...actionStyle, ml: receivedReview ? 0 : 'auto', color: colors.textSecondary, width: 28, height: 28, flexShrink: 0 }}>
+                  sx={{ ...actionStyle, ml: href ? 0 : 'auto', color: colors.textSecondary, width: 28, height: 28, flexShrink: 0 }}>
                   <ArchiveBoxIcon width={15} height={15} aria-hidden="true" />
 
                 </Button>

@@ -147,7 +147,7 @@ export default function useNotifications(open, view) {
       setItems((previous) => previous.map((item) => ids.includes(item.id) ? { ...item, read_at: item.read_at || stamp } : item));
       refreshCount();
     } catch {
-      if (alive.current) setReadError('Visible notifications could not be marked as read.');
+      if (alive.current) setReadError('Notifications could not be marked as read.');
     } finally {
       ids.forEach((id) => reading.current.delete(id));
     }

@@ -1,3 +1,4 @@
+import { notificationStayLabel } from './notificationStayLabel';
 import React from 'react';
 import { Box, Rating, Typography } from '@mui/material';
 
@@ -32,7 +33,7 @@ export default function PublishedReviewDetails({ item, compact = false, bell = f
       <Typography sx={{ fontSize: 13, lineHeight: '18px', fontWeight: 600, overflowWrap: 'anywhere' }}>{payload.unit_name}</Typography>
     </Box>
     <Typography sx={{ fontSize: 12, lineHeight: '16px', color: theme => theme.hausin.colors.textSecondary, overflowWrap: 'anywhere' }}>
-      {[payload.guest_name?.trim().split(/\s+/)[0], stay].filter(Boolean).join(' · ')}
+      {[payload.guest_name?.trim().split(/\s+/)[0], notificationStayLabel(stay)].filter(Boolean).join(' · ')}
     </Typography>
   </Box>;
   return <Box sx={{ mt: 0.5 }}>

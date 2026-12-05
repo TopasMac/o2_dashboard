@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, IconButton, Portal, Rating, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { XMarkIcon } from '@heroicons/react/24/outline';
-import { moneySentSummary } from './MoneySentDetails';
+import { moneySentSummary, moneySentTitle } from './MoneySentDetails';
 import { reviewStayLabel } from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
@@ -14,9 +14,10 @@ export default function NotificationBanner({ item, onDismiss, suspended = false 
   const [inactive, setInactive] = useState(document.visibilityState === 'hidden');
   const remaining = useRef(3000);
   const paused = suspended || hovered || focused || inactive;
-  const { Icon, title } = notificationPresentation(item);
+  const { Icon, title: defaultTitle } = notificationPresentation(item);
   const payload = item.payload || {};
   const context = [payload.guest_name, payload.unit_name, payload.booking_dates || reviewStayLabel(payload.check_in, payload.check_out)].filter(Boolean).join(' · ');
+  const title = item.notification_type === 'money_sent' ? moneySentTitle(payload) : defaultTitle;
   const detail = item.notification_type === 'money_sent' ? moneySentSummary(payload) : context || item.message || '';
   const rating = item.notification_type === 'review_published' && Number.isInteger(payload.rating) && payload.rating >= 1 && payload.rating <= 5 ? payload.rating : null;
   const accent = item.priority === 'critical' ? colors.danger : item.priority === 'high' ? colors.warningAccent : colors.primaryTeal;
