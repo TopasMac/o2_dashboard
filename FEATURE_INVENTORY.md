@@ -334,12 +334,16 @@ Checkout completion defaults (release #133): normal checkout/owner cleanings ass
 
 Migration Version20261203000100 adds nullable done_by_user_id (User foreign key, delete restricted) and completion_recorded_at (UTC). The separate timestamp preserves legacy done_at storage conventions. The activity API returns the actual actor only when recorded, and supplies the performer separately. The completed-cleaning form shows Limpieza realizada por and Registrada como completada, with the Service Jobs Cancun date/time and Admin display rules. Historical employee attribution is displayed as performer only, not inferred as the user who clicked Complete. Unknowns remain dashes. The additive migration passed on isolated MySQL with synthetic data and was applied in production in release #133; the owner verified 250 executed migrations, none pending or unavailable.
 
-Local feature/alertImprov refines the dashboard notification presentation: compact
+Release #141 (`7b7b813`, production verified 2026-12-05 America/Cancun) refines the dashboard notification presentation: compact
 teal header, active-only bell (archived records/APIs retained), guest-specific
 received-review title and shared review-draft clipboard action, compact published
 review rows, 40px footer and two-row arrival banners. No schema or intake change.
 
-Local feature/alertImprov enables Admin notifications throughout protected
+Release #141 enables Admin notifications throughout protected
 desktop routes through one persistent Layout host. Header slots relocate only
 the bell control; polling and banners survive navigation. Headerless desktop
 pages get a fixed bell. Non-Admin/public/mobile sessions do not gain polling.
+
+Owner confirmed release #141 smoke tests passed after server verification: clean
+checkout, active Nginx and 252 migrations with none pending or unavailable. No
+mobile publishing was required or performed.
