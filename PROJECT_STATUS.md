@@ -218,3 +218,12 @@ The owner should mark each as **keep**, **remove**, or **unsure** before cleanup
 - Santander/Accounting Import
 - Mobile employee/client workflows
 - Private Reservation staging/sync
+
+## Local money-sent notification feature
+
+feature/moneysentNot adds informational, normal-priority Airbnb money_sent intake
+and dashboard bell/banner presentation. Resolution IDs identify events; retries
+use existing 200/409 semantics. Metadata, including nullable stays and MXN amount,
+is retained without creating financial records or linking reservations. No
+schema, Telegram or existing review behavior change. Not released; no production
+access or external flow tests performed.

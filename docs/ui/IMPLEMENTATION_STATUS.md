@@ -616,3 +616,17 @@ or unavailable. No mobile publishing. Final release checks: 231 backend tests
 passed with 11 guarded skips; all 265 frontend tests passed across 47 suites.
 Whitespace checks passed; production build compiled with warnings. Earlier
 stage-specific validation above records local development history.
+
+## Money-sent notifications — local feature/moneysentNot
+
+Airbnb — Money Sent uses a neutral teal banknotes icon, internal unit and amount
+on one line, guest and optional booking dates below, with View details and the
+standard icon-only Archive. The two-row banner summary includes unit, guest,
+amount and optional stay; overflow retains the full title tooltip. Amounts reuse
+formatMoney with explicit MXN (4.815,50 MXN). Listing name is retained in metadata
+but not displayed. Shared Admin host, priority, timing and read/archive behavior
+are unchanged. No financial/reservation or Telegram operations are introduced.
+
+Money-sent validation: 48 focused notification/shared-host tests passed; optimized
+frontend build completed with existing warnings. Changed-source ESLint and
+whitespace checks passed. No existing review presentation was changed.

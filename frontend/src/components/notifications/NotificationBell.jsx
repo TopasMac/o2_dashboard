@@ -9,6 +9,7 @@ import {
 import useNotifications from './useNotifications';
 import { buildReviewText } from '../../utils/airbnbReviewDraft';
 import NotificationBanner from './NotificationBanner';
+import MoneySentDetails from './MoneySentDetails';
 import PublishedReviewDetails from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
@@ -123,6 +124,8 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
+          const moneySent = item.notification_type === 'money_sent';
+          const compactDetails = publishedReview || moneySent;
           const receivedReview = item.notification_type === 'review_received';
           const title = receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
           const reviewContext = [item.payload?.unit_name, item.payload?.booking_dates].filter(Boolean).join(' · ');
@@ -132,16 +135,16 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
             <Box sx={{ mt: 0.25, flexShrink: 0, width: 32, height: 32, display: 'grid', placeItems: 'center', bgcolor: colors.subtle, borderRadius: '8px', color: iconColor }}>
               <Icon width={20} height={20} data-testid={`notification-icon-${iconKey}`} aria-hidden="true" />
             </Box>
-            <Box sx={{ minWidth: 0, flex: 1, ...(publishedReview ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(publishedReview ? { gridColumn: '1 / -1' } : {}) }}>
+            <Box sx={{ minWidth: 0, flex: 1, ...(compactDetails ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(compactDetails ? { gridColumn: '1 / -1' } : {}) }}>
                 <Typography component="h3" sx={{ flex: 1, fontSize: 14, lineHeight: '20px', fontWeight: 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>{title}</Typography>
                 <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>{receivedLabel(item.received_at, false)}</Typography>
                 {!item.read_at && <Box component="span" aria-label="Unread" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors.primaryTeal, flexShrink: 0 }} />}
               </Box>
-              {item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
+              {moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
                 : !receivedReview && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
               {priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(publishedReview ? { gridColumn: 2, gridRow: 2, alignSelf: 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyReview(item); } : undefined}

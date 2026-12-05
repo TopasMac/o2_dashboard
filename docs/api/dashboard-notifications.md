@@ -385,3 +385,65 @@ component was visually inspected with synthetic metadata. Automated integration
 covers the bell link and read-only rating presentation; no live Power Automate or
 Airbnb interaction was used. No shared local business data, production data,
 credentials, migrations or integrations were changed. No commit, push or deploy.
+
+## Airbnb money sent — local feature/moneysentNot
+
+Reuses authenticated `POST /api/notifications/import` (same Admin/restricted Power
+Automate access). Dashboard-only informational event, normal priority assigned in
+Symfony. No Telegram, completion/resolution workflow, financial records, reservation
+financial changes or Unit lookup. No migration is needed.
+
+```json
+{
+  "source": "airbnb",
+  "notification_type": "money_sent",
+  "external_id": "CLA-SYNTHETIC01",
+  "guest_name": "Synthetic Guest",
+  "unit_name": "Synthetic_Unit",
+  "listing_name": "Synthetic listing | Beach",
+  "booking_dates": "9–15 Feb 2027",
+  "amount": 4815.5,
+  "action_url": "https://www.airbnb.com/resolutions/CLA-SYNTHETIC01",
+  "received_at": "2026-11-07T00:46:00+00:00"
+}
+```
+
+All keys above are required. `booking_dates` may be JSON null; otherwise it is a
+nonempty display string of at most 100 characters, not parsed into reservation
+dates. Names/listing name are nonempty strings of at most 255 characters. Resolution
+IDs are `CLA-` followed by uppercase letters/digits, at most 64 characters total.
+The HTTPS action URL must be exactly `www.airbnb.com/resolutions/<external_id>`,
+without credentials, port, query or fragment. `received_at` follows the existing
+seconds/timezone ISO contract and normalizes to UTC.
+
+`amount` is a positive finite JSON number with at most two decimal places, no
+more than 90071992547409 (safe numeric range); numeric strings are rejected.
+Integral amounts normalize to integers so `4815` and `4815.0` have the same meaning
+on retry. Currency is implicitly MXN; do not send a currency or priority field.
+All supplied normalized metadata is retained in the existing notification JSON,
+including `listing_name`, amount and null stays. Display uses existing `formatMoney`
+(`4815.5` → `4.815,50 MXN`), not a financial ledger entry.
+
+Identity is `(source, notification_type, external_id)`. The owner explicitly chose
+the resolution ID for now: creation 201, identical normalized retry 200 with the same
+ID, changed metadata 409 without overwriting content or personal state, invalid
+payload 422. Multiple payments within one resolution are therefore not separate
+events; a changed amount conflicts. Read/unread, 30-day automatic archive from portal
+receipt and archive/restore remain standard. "View details" is an external link,
+not an action that resolves, completes or records payment.
+
+Before release: commit/push/PR into main and deployment require separate owner
+instruction. After deployment, an owner-authorized flow test should verify 201,
+200 retry, changed-amount 409, nullable stays and dashboard display. Do not test
+against production or trigger live Power Automate/Telegram as part of local checks.
+
+Money-sent verification (2026-12-05): backend suite 234 passed, 11 guarded skips,
+1,944 assertions. Focused frontend: 48 passed across bell/banner/details/shared
+host/arrival suites. Disposable MySQL/JWT import/list test: 1 passed, 88 assertions;
+the empty test container was removed. This dev-kernel test runs with
+`APP_ENV=dev NOTIFICATION_DISPOSABLE_MYSQL_PORT=<isolated-port> vendor/bin/phpunit
+--no-configuration --bootstrap tests/bootstrap.php --do-not-cache-result
+tests/Controller/NotificationMysqlTest.php`; the normal suite forces APP_ENV=test
+and leaves this opt-in check skipped. PHP syntax, container lint, changed-source
+ESLint, whitespace checks and optimized frontend build passed (existing warnings).
+No shared snapshot writes, fixtures, live integrations or production operations.

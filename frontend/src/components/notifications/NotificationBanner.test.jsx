@@ -81,3 +81,12 @@ test('open-panel suspension hides the banner and preserves its remaining countdo
   act(() => jest.advanceTimersByTime(1));
   expect(dismiss).toHaveBeenCalledTimes(1);
 });
+
+test.each(['9–15 Feb 2027', null])('money sent banner includes MXN and optional stay: %s', (stay) => {
+  render(<ThemeProvider theme={theme}><NotificationBanner item={{ notification_type: 'money_sent',
+    payload: { guest_name: 'Synthetic Guest', unit_name: 'Synthetic_Unit', amount: 4815.5, booking_dates: stay } }} onDismiss={jest.fn()} /></ThemeProvider>);
+  expect(screen.getByText('Airbnb — Money Sent')).toBeInTheDocument();
+  const summary = `Synthetic_Unit · Synthetic Guest · 4.815,50 MXN${stay ? ` · ${stay}` : ''}`;
+  expect(screen.getByText(summary)).toHaveAttribute('title', summary);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+});

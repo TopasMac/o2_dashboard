@@ -214,3 +214,16 @@ test('new-arrival banner cannot intercept the first outside click while the pane
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(screen.getByRole('status', { name: 'New notification' })).toBeVisible();
 });
+
+test.each(['9–15 Feb 2027', null])('money sent shows MXN metadata and details link; stay=%s', async (stay) => {
+  rows = [{ ...example(81), notification_type: 'money_sent', title: 'Airbnb — Money Sent', action_label: 'View details',
+    action_url: 'https://www.airbnb.com/resolutions/CLA-SYNTHETIC01',
+    payload: { guest_name: 'Synthetic Guest', unit_name: 'Synthetic_Unit', amount: 4815.5, booking_dates: stay, listing_name: 'Retained listing' } }];
+  show(); fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+  await screen.findByText('Synthetic_Unit · 4.815,50 MXN');
+  expect(screen.getByText(stay ? `Synthetic Guest · ${stay}` : 'Synthetic Guest')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+  expect(screen.getByTestId('notification-icon-money_sent')).toBeInTheDocument();
+  expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
