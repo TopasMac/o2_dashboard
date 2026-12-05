@@ -215,6 +215,25 @@ test('new-arrival banner cannot intercept the first outside click while the pane
   expect(screen.getByRole('status', { name: 'New notification' })).toBeVisible();
 });
 
+test('homepage feed and bell share archive state without a second polling hook', async () => {
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const view = render(<ThemeProvider theme={theme}><NotificationBell inlineTarget={target} /></ThemeProvider>);
+  try {
+    await within(target).findByRole('article', { name: 'Synthetic Guest 1 wrote a review' });
+    // jsdom has no visible geometry: merely loading the homepage list must not mark it read.
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(target).getByRole('button', { name: 'Archive notification 1' }));
+    await waitFor(() => expect(within(target).queryByRole('article', { name: 'Synthetic Guest 1 wrote a review' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('article', { name: 'Synthetic Guest 2 wrote a review' });
+    expect(within(dialog).queryByRole('article', { name: 'Synthetic Guest 1 wrote a review' })).not.toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'archive', ids: [1] });
+  } finally { view.unmount(); target.remove(); }
+});
+
 test.each(['9–15 Feb 2027', null])('money sent shows MXN metadata and details link; stay=%s', async (stay) => {
   rows = [{ ...example(81), notification_type: 'money_sent', title: 'Airbnb — Money Sent', action_label: 'View details',
     action_url: 'https://www.airbnb.com/resolutions/CLA-SYNTHETIC01',
@@ -226,4 +245,28 @@ test.each(['9–15 Feb 2027', null])('money sent shows MXN metadata and details 
   expect(screen.getByTestId('notification-icon-money_sent')).toBeInTheDocument();
   expect(screen.queryByText(/Resolve|Complete/)).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('Money Sent renders in homepage and bell through one controller and shares archive state', async () => {
+  rows = [{ ...example(81), notification_type: 'money_sent', title: 'Airbnb — Money Sent', action_label: 'View details',
+    action_url: 'https://www.airbnb.com/resolutions/CLA-SYNTHETIC01',
+    payload: { guest_name: 'Synthetic Guest', unit_name: 'Synthetic_Unit', amount: 4815.5, booking_dates: null } }];
+  const target = document.createElement('div'); document.body.appendChild(target);
+  const view = render(<ThemeProvider theme={theme}><NotificationBell inlineTarget={target} /></ThemeProvider>);
+  try {
+    await within(target).findByText('Synthetic_Unit · 4.815,50 MXN');
+    expect(within(target).getByText('Synthetic Guest')).toBeInTheDocument();
+    expect(within(target).getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+    fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Synthetic_Unit · 4.815,50 MXN');
+    expect(within(dialog).getByRole('link', { name: 'View details' })).toHaveAttribute('href', rows[0].action_url);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive notification 81' }));
+    await within(dialog).findByText('No active notifications');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close notifications' }));
+    await within(target).findByText('No active notifications');
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'archive', ids: [81] });
+  } finally { view.unmount(); target.remove(); }
 });

@@ -3,7 +3,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { Controller, useForm } from 'react-hook-form';
 import RHFForm, { RHFTextField, RHFSelect, RHFDatePicker, RHFFile, RHFCheckbox } from './rhf/RHFForm';
-import { Autocomplete, Box, Button, TextField } from '@mui/material';
+import { Autocomplete, Box, Button, TextField, Typography } from '@mui/material';
 import api from '../../api';
 import { widthMap } from './rhf/widthMap';
 
@@ -40,9 +40,20 @@ export default function HKTransactionNewFormRHF({
   serviceJobAllocation = false,
   attachmentSlots = 2,
   onSubmitComplete,
+  onSubmitError,
+  resumeAttachmentRetries = false,
+  onSubmittingChange,
   onUploadError,
   onAttachmentUploaded,
 }) {
+  // Opt-in recovery for homepage creation. Other consumers retain their lifecycle.
+  const retainedCreation = React.useRef(null);
+  const uploadedFiles = React.useRef(new Set());
+  const submissionInFlight = React.useRef(false);
+  const [createdTransaction, setCreatedTransaction] = React.useState(null);
+  const [submissionPending, setSubmissionPending] = React.useState(false);
+  const TransactionFields = resumeAttachmentRetries ? 'fieldset' : React.Fragment;
+
   // Prefer defaultValues when provided (e.g. from EmployeeCashAdmin allocation),
   // otherwise fall back to initialValues used in HKTransactions page.
   const effectiveInitial = defaultValues && Object.keys(defaultValues).length
@@ -362,11 +373,20 @@ export default function HKTransactionNewFormRHF({
     // fall back to legacy onSave when present.
     let result = null;
 
-    if (typeof onSubmitProp === 'function') {
+    if (resumeAttachmentRetries && retainedCreation.current) {
+      // Acknowledged creation must never be repeated after an upload failure.
+      result = retainedCreation.current.result;
+    } else if (typeof onSubmitProp === 'function') {
       result = await onSubmitProp(payload);
     } else if (typeof onSave === 'function') {
       result = await onSave(payload);
     }
+
+    if (resumeAttachmentRetries && !retainedCreation.current) {
+      retainedCreation.current = { result, values: { ...values }, completed: false };
+      setCreatedTransaction(result || {});
+    }
+    const uploadValues = resumeAttachmentRetries ? retainedCreation.current.values : values;
 
     const resolveFile = (value) => {
       if (!value) return null;
@@ -386,21 +406,23 @@ export default function HKTransactionNewFormRHF({
 
     if (serviceJobAllocation && !result) return;
 
-    if (files.length > 0 && !transactionId) {
+    if ((files.length > 0 || resumeAttachmentRetries) && !transactionId) {
       throw new Error('HK transaction was created, but no transaction ID was returned.');
     }
 
     for (const [field, file] of files) {
+      if (resumeAttachmentRetries && uploadedFiles.current.has(file)) continue;
       const formData = new FormData();
       formData.append('file', file, file.name);
-      formData.append('category_id', String(values.categoryId || effectiveInitial.categoryId || ''));
-      formData.append('description', values.description || '');
-      formData.append('date', values.date || '');
-      formData.append('tx_type', values.type || '');
+      formData.append('category_id', String(uploadValues.categoryId || effectiveInitial.categoryId || ''));
+      formData.append('description', uploadValues.description || '');
+      formData.append('date', uploadValues.date || '');
+      formData.append('tx_type', uploadValues.type || '');
 
       try {
         await api.post(`/api/hk-transactions/${transactionId}/documents/upload`, formData);
-        if (serviceJobAllocation) methods.resetField(field);
+        if (resumeAttachmentRetries) uploadedFiles.current.add(file);
+        if (serviceJobAllocation || resumeAttachmentRetries) methods.resetField(field);
         onAttachmentUploaded?.(transactionId);
       } catch (error) {
         if (!onUploadError) throw error;
@@ -409,6 +431,7 @@ export default function HKTransactionNewFormRHF({
       }
     }
 
+    if (resumeAttachmentRetries) retainedCreation.current.completed = true;
     onSubmitComplete?.();
 
     return result;
@@ -484,8 +507,38 @@ export default function HKTransactionNewFormRHF({
     alignItems: 'start',
   };
 
+  const submitWithRecovery = async (values) => {
+    if (submissionInFlight.current || retainedCreation.current?.completed) return;
+    submissionInFlight.current = true;
+    setSubmissionPending(true);
+    onSubmittingChange?.(true);
+    try { return await onSubmit(values); }
+    catch (error) {
+      if (!onSubmitError) throw error;
+      onSubmitError(error, {
+        phase: retainedCreation.current ? 'attachments' : 'create',
+        transactionId: retainedCreation.current?.result?.id,
+      });
+    } finally {
+      submissionInFlight.current = false;
+      setSubmissionPending(false);
+      onSubmittingChange?.(false);
+    }
+  };
+
   return (
-    <RHFForm formId={formId} methods={methods} onSubmit={onSubmit} noValidate={!serviceJobAllocation} style={{ display: 'grid', gap: 12 }}>
+    <RHFForm formId={formId} methods={methods} onSubmit={resumeAttachmentRetries ? submitWithRecovery : onSubmitError ? async (values) => {
+      try { return await onSubmit(values); }
+      catch (error) { onSubmitError(error); }
+    } : onSubmit} noValidate={!serviceJobAllocation} style={{ display: 'grid', gap: 12 }}>
+      {resumeAttachmentRetries && createdTransaction && <Typography role="status" sx={{ fontSize: 13 }}>
+        Transaction {createdTransaction.id ? `#${createdTransaction.id}` : ''} created. Only remaining attachments will be submitted. Transaction fields are locked.
+      </Typography>}
+      <TransactionFields {...(resumeAttachmentRetries ? {
+        disabled: Boolean(createdTransaction) || submissionPending,
+        inert: Boolean(createdTransaction) || submissionPending,
+        style: { display: 'grid', gap: 12, border: 0, padding: 0, margin: 0, minWidth: 0 },
+      } : {})}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
         <RHFDatePicker name="date" label="Date" widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
       </Box>
@@ -577,8 +630,12 @@ export default function HKTransactionNewFormRHF({
       </Box>
       <RHFTextField name="comments" label="Comments" multiline rows={3} widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
 
+      </TransactionFields>
       {!hideFileInputs && attachmentSlots > 0 && (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+        <Box component={resumeAttachmentRetries ? 'fieldset' : 'div'}
+          disabled={resumeAttachmentRetries ? submissionPending : undefined}
+          inert={resumeAttachmentRetries ? submissionPending : undefined}
+          sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, ...(resumeAttachmentRetries ? { border: 0, p: 0, m: 0, minWidth: 0 } : {}) }}>
           <RHFFile name="doc1" label="Document 1" accept=".pdf,.jpg,.jpeg,.png" fileActions={serviceJobAllocation} widthVariant={serviceJobAllocation ? 'auto' : 'half'} />
           {attachmentSlots > 1 && (
             <RHFFile name="doc2" label="Document 2" accept=".pdf,.jpg,.jpeg,.png" fileActions={serviceJobAllocation} widthVariant={serviceJobAllocation ? 'auto' : 'half'} />
@@ -610,10 +667,10 @@ export default function HKTransactionNewFormRHF({
           </Button>
           <Button
             type="submit"
-            disabled={serviceJobAllocation && methods.formState.isSubmitting}
+            disabled={((serviceJobAllocation && methods.formState.isSubmitting) || (resumeAttachmentRetries && submissionPending)) || (resumeAttachmentRetries && Boolean(createdTransaction) && !createdTransaction.id)}
             variant="contained"
           >
-            Save
+            {resumeAttachmentRetries && createdTransaction ? 'Retry attachments' : 'Save'}
           </Button>
         </Box>
       )}
@@ -623,6 +680,8 @@ export default function HKTransactionNewFormRHF({
 }
 
 HKTransactionNewFormRHF.propTypes = {
+  resumeAttachmentRetries: PropTypes.bool,
+  onSubmittingChange: PropTypes.func,
   formId: PropTypes.string,
   initialValues: PropTypes.object,
   defaultValues: PropTypes.object,

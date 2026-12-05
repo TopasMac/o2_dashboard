@@ -630,3 +630,57 @@ are unchanged. No financial/reservation or Telegram operations are introduced.
 Money-sent validation: 48 focused notification/shared-host tests passed; optimized
 frontend build completed with existing warnings. Changed-source ESLint and
 whitespace checks passed. No existing review presentation was changed.
+
+## Desktop homepage redesign — deployed #143
+
+`feature/homepagenew` follows the owner-supplied homepage brief and reference:
+Quick Actions, one-month KPIs, then equal-width Alertas and
+Actividad. See [the implementation notes](homepage-redesign.md) for sources,
+placeholders, reuse boundaries and validation. This is a homepage-specific layout;
+it does not establish a general form standard. Existing header, rail, notification
+host, separate mobile app and backend calculations remain unchanged. Not deployed.
+
+Homepage review refinement: removed the welcome/greeting/date section at the owner’s request to recover vertical space for Alertas and Actividad. The shared application header remains unchanged.
+
+Homepage compact refinement: Quick Actions (250px stacked-action column) and Month Summary share one desktop row, with shorter KPI tiles. They stack below the large breakpoint. This is homepage-only presentation and preserves all operational card behavior.
+
+
+Homepage Notificaciones refinement (local, pending review): the Admin homepage
+adds a third operational card on extra-large screens, reusing the bell's exact
+notification list and sole persistent polling controller through a portal target.
+Read/archive state, Review/View actions, retry and paging are shared. Visible-row
+reading respects the card's scrolling, viewport and hidden document; below-fold
+fetching does not blanket-read. Non-Admin access remains disabled. At narrower
+desktop widths notifications occupy a second row to preserve activity readability.
+
+Homepage operational card headers now share `DashboardCardHeader`: 54px teal title bars with white 20px titles. Actividad date navigation remains below its title bar. Other consumers of Alertas and Actividad retain their existing headers.
+
+
+Release #143 deployed the homepage redesign and HK attachment-retry fix at
+`ac2f3c1` on 2026-12-05 (America/Cancun). The owner verified a clean production
+checkout, active Nginx, 252 executed/available migrations with none pending or
+unavailable, and passing smoke tests. Requested checks covered layout, month/city
+selection, Quick Actions, Activity controls and shared notification card/bell.
+No live attachment-failure/retry test was separately reported. No mobile publishing.
+Final frontend verification: 289 passed with one Unit Transactions pagination
+5-second timeout; that unchanged test passed alone with its original timeout.
+The six real-form HK retry cases and all nine Service Jobs tests passed in the
+full run. Production build compiled with warnings; whitespace checks passed.
+Earlier stage-specific validation above records local development history.
+
+## Money Sent integration with homepage release #143
+
+The pending Money Sent adapter now lives in NotificationList, so the homepage
+card and bell use identical unit/guest/MXN/stay presentation and View details
+links. NotificationBell, NotificationHost, useNotifications and the HK quick-action
+attachment retry implementation are retained from current main. A synthetic
+integration test checks rendering in both surfaces and shared archive state.
+No additional poller/controller or financial writes are introduced.
+
+Integrated-main verification: 295/295 frontend tests passed in all 53 suites,
+including shared Money Sent display/archive state, single-poller navigation and
+all HK attachment-retry regression cases. Backend suite: 234 passed, 11 skipped,
+1,944 assertions. Shared-list/helper/banner ESLint and whitespace checks passed.
+Optimized production build completed with existing warnings. Integration is
+prepared as an uncommitted merge of origin/main 3a22557 for review; no push,
+production operation or external flow invocation performed.

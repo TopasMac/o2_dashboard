@@ -447,3 +447,11 @@ tests/Controller/NotificationMysqlTest.php`; the normal suite forces APP_ENV=tes
 and leaves this opt-in check skipped. PHP syntax, container lint, changed-source
 ESLint, whitespace checks and optimized frontend build passed (existing warnings).
 No shared snapshot writes, fixtures, live integrations or production operations.
+
+Integration with homepage release #143: Money Sent rows are rendered by shared
+NotificationList for both the bell and homepage card. The released single
+controller/poller and attachment-retry safeguards are preserved.
+
+Combined-main validation: all 295 frontend tests passed across 53 suites,
+including both Money Sent surfaces, shared archive/polling state and the existing
+HK attachment retry cases. Backend: 234 passed, 11 skipped, 1,944 assertions.
