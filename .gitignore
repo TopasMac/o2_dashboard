@@ -46,6 +46,7 @@ frontend/src/tailwind_build/
 /public/asset-manifest.json
 /public/manifest.json
 /public/manifest-hausin.json
+/public/manifest-hausin-dashboard.json
 /public/robots.txt
 /public/favicon.ico
 /public/apple-touch-icon.png
