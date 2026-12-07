@@ -290,3 +290,18 @@ test('shows the assumed cleaner separately from the user who recorded completion
   expect(within(dialog).getByText(/Rosario/)).toBeVisible();
   expect(within(dialog).getByText('03-12-2026, 14:20 (Admin)')).toBeVisible();
 });
+
+test('returns Agenda to today from another selected day', async () => {
+  api.get.mockResolvedValue({ data: [] });
+  render(<ActivityCard homepage />);
+  const next = screen.getByRole('button', { name: 'Día siguiente' });
+  await waitFor(() => expect(next).toBeEnabled());
+  const today = screen.getByRole('button', { pressed: true }).textContent;
+  fireEvent.click(next);
+  const returnToToday = screen.getByRole('button', { name: 'Ir a hoy' });
+  await waitFor(() => expect(returnToToday).toBeEnabled());
+  fireEvent.click(returnToToday);
+  expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(today);
+  await waitFor(() => expect(next).toBeEnabled());
+  expect(returnToToday).toBeDisabled();
+});

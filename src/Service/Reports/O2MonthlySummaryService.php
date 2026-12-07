@@ -31,12 +31,13 @@ class O2MonthlySummaryService
         $start = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
         return $this->db->fetchAllAssociative(<<<'SQL'
             SELECT b.id, COALESCE(u.unit_name, b.unit_name) AS unit_name,
-                   b.confirmation_code, b.check_in, b.check_out,
+                   b.confirmation_code, b.guest_name, b.check_in, b.check_out,
                    b.payout, b.cleaning_fee, b.tax_amount, b.net_payout,
                    b.commission_value, b.commission_base, b.client_income, b.o2_total, b.room_fee
             FROM all_bookings b
             LEFT JOIN unit u ON u.id = b.unit_id
             WHERE LOWER(TRIM(COALESCE(b.status, ''))) IN ('cancelled', 'canceled')
+              AND (b.payout IS NULL OR b.payout <> 0)
               AND ((b.check_in < :end AND b.check_out > :start) OR EXISTS (
                   SELECT 1 FROM booking_month_slice s WHERE s.booking_id = b.id AND s.year_month = :month
               ))

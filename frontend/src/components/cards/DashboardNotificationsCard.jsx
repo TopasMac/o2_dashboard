@@ -14,6 +14,6 @@ export default function DashboardNotificationsCard() {
   if (!host?.enabled) return null;
   return <Box component="section" aria-label="Notificaciones" sx={{ gridColumn: { lg: '1 / -1', xl: 'auto' }, height: 420, minWidth: 0, display: 'flex', flexDirection: 'column', border: `1px solid ${colors.border}`, borderRadius: '16px', bgcolor: 'white', overflow: 'hidden' }}>
     <DashboardCardHeader>Notificaciones<Box component="span" ref={headerRef} sx={{ ml: 'auto', display: 'flex' }} /></DashboardCardHeader>
-    <Box ref={ref} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} />
+    <Box ref={ref} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, m: '14px', border: `1px solid ${colors.border}`, borderRadius: '12px', overflow: 'hidden' }} />
   </Box>;
 }

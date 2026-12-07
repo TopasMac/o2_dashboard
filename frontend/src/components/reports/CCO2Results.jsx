@@ -167,7 +167,7 @@ export default function CCO2Results(props) {
 
   return (
     <>
-      <CancelledBookingWarning rows={cancelledBookingsWithAmounts} fmt={fmt} />
+      <CancelledBookingWarning rows={cancelledBookingsWithAmounts} onSaved={props.onBookingSaved} />
       {/* Single summary card: Income / Expenses / Net */}
       <Box sx={{ mt: 2, maxWidth: 950, ml: 0, mr: 'auto' }}>
         <Paper
