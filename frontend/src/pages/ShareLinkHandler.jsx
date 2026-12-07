@@ -1,3 +1,4 @@
+import { mobilePath } from '../mobile/mobileRoutes';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -69,7 +70,7 @@ export default function ShareLinkHandler() {
         // Pre-V2 inventory is no longer part of the supported mobile app.
         // Inventory will receive a new Mobile V2 workflow before share links
         // can open an editable mobile inventory page again.
-        navigate('/m/v2', { replace: true });
+        navigate(mobilePath('/'), { replace: true });
         return;
       }
 
@@ -80,7 +81,7 @@ export default function ShareLinkHandler() {
       }
 
       // Fallback: use the current mobile application entry point.
-      navigate('/m/v2', { replace: true });
+      navigate(mobilePath('/'), { replace: true });
     } catch (e) {
       setError(e.message || 'Could not process the shared link.');
       setBusy(false);

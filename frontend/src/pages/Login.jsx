@@ -1,3 +1,4 @@
+import { isMobileHost } from '../mobile/mobileRoutes';
 import React, { useState } from 'react';
 import api from '../api';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -27,8 +28,8 @@ function Login() {
   const params = new URLSearchParams(location.search);
   const expired = params.get('expired') === '1';
   const disabled = params.get('disabled') === '1';
-  const redirectParam = params.get('redirect') ? decodeURIComponent(params.get('redirect')) : null;
-  const queryFrom = params.get('from') ? decodeURIComponent(params.get('from')) : null;
+  const redirectParam = params.get('redirect');
+  const queryFrom = params.get('from');
   const from = queryFrom || getRouterStateTarget(location.state?.from);
   const isStandalone =
     (typeof window !== 'undefined' &&
@@ -46,7 +47,7 @@ function Login() {
      (window.innerWidth && window.innerWidth <= 768));
 
   const isMobileHint =
-    location.pathname.startsWith('/m/') ||
+    isMobileHost() || location.pathname.startsWith('/m/') ||
     params.get('mobile') === '1' ||
     isStandalone ||
     isSmallViewport;

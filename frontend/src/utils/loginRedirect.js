@@ -1,3 +1,5 @@
+import { isMobileHost, mobilePage, mobilePath } from '../mobile/mobileRoutes';
+
 export function resolveLoginTarget({
   hostname = '',
   redirectParam = null,
@@ -17,32 +19,18 @@ export function resolveLoginTarget({
     && !hasRole('ROLE_ADMIN')
     && !hasRole('ROLE_CLIENT');
 
-  const isLegacyMobileTarget = requestedTarget === '/m'
-    || (requestedTarget?.startsWith('/m/') && !requestedTarget.startsWith('/m/v2'));
-  const isCleanerMobileV2Target = isCleanerEmployee
-    && requestedTarget?.startsWith('/m/v2')
-    && !requestedTarget.startsWith('/m/v2/cleanings');
-
-  // The dedicated HausIn app always uses Mobile V2. Preserve an explicit V2
-  // destination, but never restore one of the retired legacy mobile routes.
-  if (normalizedHostname === 'app.myhausin.com') {
-    if (isCleanerMobileV2Target) {
-      return '/m/v2/cleanings';
+  const mobileHost = isMobileHost(normalizedHostname);
+  const requestedPath = requestedTarget?.split(/[?#]/)[0];
+  const mobileBookmark = requestedPath === '/m' || requestedPath?.startsWith('/m/');
+  if (mobileHost || mobileBookmark) {
+    const page = mobilePage(requestedTarget);
+    if (page && (!isCleanerEmployee || ['/cleanings', '/units'].includes(page.path))) {
+      return mobilePath(page.path, normalizedHostname) + page.suffix;
     }
-    if (requestedTarget?.startsWith('/m/v2')) {
-      return requestedTarget;
-    }
-    if (isCleanerEmployee) {
-      return '/m/v2/cleanings';
-    }
-    return '/m/v2';
+    return mobilePath(isCleanerEmployee ? '/cleanings' : '/', normalizedHostname);
   }
 
-  if (isCleanerMobileV2Target) {
-    return '/m/v2/cleanings';
-  }
-
-  if (requestedTarget && !isLegacyMobileTarget) {
+  if (requestedTarget) {
     return requestedTarget;
   }
 
@@ -84,6 +72,7 @@ export function resolveLoginTarget({
 
 function getInternalTarget(target) {
   if (typeof target !== 'string') return null;
+  if (/[\\\s]/.test(target.split(/[?#]/)[0]) || /[\r\n\t]/.test(target)) return null;
   return target.startsWith('/') && !target.startsWith('//') ? target : null;
 }
 
