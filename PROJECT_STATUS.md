@@ -102,16 +102,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `8762dad` — `Add Airbnb reservation change request notifications (#149)` (deployed and verified 2026-12-05, America/Cancun. Rollback point `eb0f49d`. No migrations. Mobile publishing not required and not performed. See `DEPLOYMENT.md`.)
-- **GitHub `main`:** `8762dad` — `Add Airbnb reservation change request notifications (#149)` (release target. Subsequent release-record commits are documentation only.)
+- **Production server checkout last verified:** `31cb34a` — Refine dashboard cards and Owners2 expense and cancellation review (#151), deployed and verified 2026-12-06 (America/Cancun). Rollback `8762dad`. No migrations or mobile publishing.
+- **GitHub `main`:** `31cb34a` — release #151. Subsequent release-record commits are documentation only.
 - **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #149).
-- **Smoke tests:** owner confirmed release #149 application smoke tests and reservation-change intake passed, including identical-payload duplicate retry with the same ID, High priority, applicable date/guest comparisons and the correct Airbnb Review link. Response bodies and the test notification ID were not supplied to this release chat.
-- **Database backup:** automated backup `s3://owners2-db-backups/owners2_dashboard_2026-12-05-02-30.sql` (3,722,421 bytes) was listed before #149. December 5 at 02:30 America/Mexico_City server time, 03:30 America/Cancun. No additional manual backup was requested for this release without migrations. Restore integrity was not tested.
-- **Rollback point:** server `eb0f49d` — `Refine dashboard notification reading and presentation (#147)`. No schema rollback is required. Previous code rejects reservation_change_requested; coordinate that Power Automate caller before rollback and preserve inputs for replay. Notification history and existing intake remain intact. Mobile remains on its verified #127 build. Previous mobile index.html version `AuU5L4RMJraulRjDoCClptF1hutAFoHV` remains the earlier mobile rollback reference. A code rollback does not restore financial values changed by authorized operations or automatic Hold expiry after deployment.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #151).
+- **Smoke tests:** owner confirmed production smoke tests passed for #151.
+- **Database backup:** S3 listed `owners2_dashboard_2026-12-06-02-30.sql` (3,727,579 bytes), 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
+- **Rollback point:** server `8762dad` (#149). No schema rollback required. Rolling back application code does not undo booking edits.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
+
+Release #151 updates desktop dashboard cards, cancellation review, monthly software-expense warnings, and provider occupation choices. Release checks passed with 238 backend tests passed and 11 skipped, all 298 frontend tests passed, and a successful production build with warnings.
 
 Release #149 adds high-priority Airbnb reservation_change_requested notifications through the existing authenticated intake. It validates date/guest change flags and applicable metadata, preserves existing duplicate/conflict semantics and links to Airbnb for manual handling. Only notification metadata is stored; reservations and financial records are not changed. No migrations, dependencies, configuration changes or mobile publishing. Backend: 238 passed, 11 skipped, 1,979 assertions. Full frontend: 296 passed, one five-second Service Jobs scheduling timeout. Isolated Service Jobs rerun: 7 passed, scheduling exceeded five seconds and allocation exceeded fifteen seconds. Service Jobs source/tests are unchanged. New notification tests, PHP syntax and whitespace checks passed; production build compiled with warnings. Owner confirmed production smoke tests, intake, same-ID duplicate retry, High priority, applicable change comparisons and correct Review link. Automated-test limitations remain recorded.
 
