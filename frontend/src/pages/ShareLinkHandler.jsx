@@ -1,4 +1,4 @@
-import { mobilePath } from '../mobile/mobileRoutes';
+import { isMobileHost, mobilePath } from '../mobile/mobileRoutes';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -29,10 +29,12 @@ export default function ShareLinkHandler() {
   const { token } = useParams();
   const navigate = useNavigate();
   const [error, setError] = useState('');
+  const [desktopOnly, setDesktopOnly] = useState(false);
   const [busy, setBusy] = useState(true);
 
   const exchangeToken = async () => {
     try {
+      setDesktopOnly(false);
       setBusy(true);
       setError('');
       const res = await fetch('/api/public/share/exchange', {
@@ -52,6 +54,12 @@ export default function ShareLinkHandler() {
       const jwt = data.jwt;
       const claims = data.claims;
       const share = claims.share;
+
+      if (share.resourceType === 'client_draft' && isMobileHost()) {
+        setDesktopOnly(true);
+        setBusy(false);
+        return;
+      }
 
       // Persist short-lived share JWT for this tab/session only.
       try {
@@ -97,6 +105,10 @@ export default function ShareLinkHandler() {
     exchangeToken();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  if (desktopOnly) {
+    return <Box sx={{ p: 2 }}><Alert severity="info">Client management is available on the desktop dashboard</Alert></Box>;
+  }
 
   return (
     <Box sx={{ p: 2 }}>
