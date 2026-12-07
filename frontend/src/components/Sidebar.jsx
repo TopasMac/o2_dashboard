@@ -335,7 +335,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                     {expandedGroup === 'transactions' && (
                       <>
                         <li style={{ marginBottom: '8px' }}>
-                          <PanelLink to="/o2-transactions" label="Owners2 Transactions" icon={BanknotesIcon} active={location.pathname === '/o2-transactions'} onClick={() => {}} />
+                          <PanelLink to="/o2-transactions" label="HausIn Transactions" icon={BanknotesIcon} active={location.pathname === '/o2-transactions'} onClick={() => {}} />
                         </li>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/unit-transactions" label="Unit Transactions" icon={HomeModernIcon} active={location.pathname === '/unit-transactions'} onClick={() => {}} />

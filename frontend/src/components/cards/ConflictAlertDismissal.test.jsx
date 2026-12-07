@@ -27,3 +27,20 @@ test('conflict X waits for a shared save, reports failure and succeeds on retry'
   expect(api.post).toHaveBeenCalledWith('/api/alert-states', { action: 'dismiss', keys: [key] });
   expect(localStorage.getItem('dashboard:dismissedAlerts')).toBeNull();
 });
+
+test.each(['/dashboard', '/manager-dashboard'])('Airbnb conflict Open returns to %s', async (path) => {
+  const previousPath = window.location.href;
+  window.history.replaceState(null, '', path);
+  try {
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/api/dashboard/alerts'
+      ? { serviceAlerts: [], reservationAlerts: [{ ...conflict, bookingSource: 'Airbnb' }] }
+      : { states: {} } }));
+    render(<DashboardAlertCenterCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Conflictos de Reservas (1)' }));
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute(
+      'href', `/bookings-ical?bookingId=42&from=${encodeURIComponent(path)}`
+    );
+  } finally {
+    window.history.replaceState(null, '', previousPath);
+  }
+});

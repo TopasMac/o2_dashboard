@@ -375,7 +375,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                 isAirbnbSource && a.bookingId != null
                   ? `/bookings-ical?bookingId=${encodeURIComponent(
                       a.bookingId
-                    )}&from=${encodeURIComponent('/manager-dashboard')}`
+                    )}&from=${encodeURIComponent(window.location.pathname)}`
                   : null;
 
               const primaryHref =

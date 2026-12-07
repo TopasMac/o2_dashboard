@@ -67,8 +67,7 @@ import {
       icon: BanknotesIcon,
       roles: ['ROLE_ADMIN','ROLE_MANAGER'],
       submenu: [
-        { label: 'Employee', icon: BanknotesIcon, to: '/employee-cash-admin', roles: ['ROLE_ADMIN','ROLE_MANAGER'] },
-        { label: 'Owners2', icon: BanknotesIcon, to: '/o2-transactions' },
+        { label: 'HausIn', icon: BanknotesIcon, to: '/o2-transactions' },
         { label: 'Unit', icon: HomeModernIcon, to: '/unit-transactions' },
         { label: 'HK', icon: ReceiptPercentIcon, to: '/hk-transactions', roles: ['ROLE_ADMIN','ROLE_MANAGER'] },
         { label: 'Services Payments', icon: BanknotesIcon, to: '/services-payments' },

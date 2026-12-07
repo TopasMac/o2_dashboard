@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\AllBookings;
 use App\Entity\IcalEvent;
 use App\Entity\Unit;
+use App\Service\ICal\BookingIcalReconcileService;
 use App\Service\ServicesPaymentStatusService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -469,7 +470,7 @@ class DashboardAlertsService
         /** @var AllBookings $booking */
         foreach ($candidates as $booking) {
             $status  = method_exists($booking, 'getDateSyncStatus') ? $booking->getDateSyncStatus() : null;
-            $overlap = method_exists($booking, 'getOverlapWarning') ? (bool) $booking->getOverlapWarning() : false;
+            $overlap = $booking->hasOverlapWarning();
 
             $icalEventId = method_exists($booking, 'getIcalEventId') ? $booking->getIcalEventId() : null;
 
@@ -487,21 +488,35 @@ class DashboardAlertsService
             $icalIsBlock = null;
             $bookingReservationUrl = method_exists($booking, 'getBookingReservationUrl') ? $booking->getBookingReservationUrl() : null;
 
-            if ($icalEventId) {
-                $event = $icalRepo->find($icalEventId);
-                if ($event instanceof IcalEvent) {
-                    $icalCheckIn = $event->getDtstart();
-                    $icalCheckOut = $event->getDtend();
-                    if (method_exists($event, 'getReservationCode')) {
-                        $icalReservationCode = $event->getReservationCode();
+            $event = $icalEventId ? $icalRepo->find($icalEventId) : null;
+            if (!$overlap && $status === 'conflict' && strtolower((string) $bookingSource) === 'airbnb') {
+                $code = $reservationCode ?: $booking->getConfirmationCode();
+                $unitId = $booking->getUnitId();
+                if ($unitId && $code && ($reservationCode || preg_match('/^HM[0-9A-Z]{7,}$/', $code))) {
+                    $event = $booking->getIcalEvent();
+                    if (!$event) {
+                        $matches = $icalRepo->findBy(['unit' => $unitId, 'reservationCode' => $code], null, 2);
+                        $event = count($matches) === 1 ? $matches[0] : null;
+                    } elseif ($event->getUnit()?->getId() !== $unitId) {
+                        $event = null;
                     }
-                    if (method_exists($event, 'getReservationUrl')) {
-                        $reservationUrl = $event->getReservationUrl();
-                    }
-                    if (method_exists($event, 'isBlock')) {
-                        $icalIsBlock = $event->isBlock();
+
+                    if ($event && !$event->isBlock() && $event->getReservationCode() === $code
+                        && $booking->getCheckIn()?->format('Y-m-d') === $event->getDtstart()->format('Y-m-d')
+                        && $booking->getCheckOut()
+                        && BookingIcalReconcileService::airbnbCheckoutMatches($booking->getCheckOut(), $event->getDtend())) {
+                        continue;
                     }
                 }
+            }
+
+            if ($event instanceof IcalEvent) {
+                $icalEventId = $event->getId();
+                $icalCheckIn = $event->getDtstart();
+                $icalCheckOut = $event->getDtend();
+                $icalReservationCode = $event->getReservationCode();
+                $reservationUrl = $event->getReservationUrl();
+                $icalIsBlock = $event->isBlock();
             }
 
             // Classify conflict type

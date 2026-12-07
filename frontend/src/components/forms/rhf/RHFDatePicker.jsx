@@ -4,7 +4,7 @@ import { Controller } from 'react-hook-form';
 import { DatePicker } from '@mui/x-date-pickers';
 import { widthMap } from './widthMap';
 
-export default function RHFDatePicker({ name, control, rules, label, widthVariant = 'full', sx, showValidation = false, ...rest }) {
+export default function RHFDatePicker({ name, control, rules, label, widthVariant = 'full', sx, showValidation = false, format = 'DD/MM/YYYY', ...rest }) {
   const widthSx = widthMap[widthVariant] || widthMap.full;
 
   // Build a consistent text field style that matches MUI TextField (outlined/medium)
@@ -38,7 +38,7 @@ export default function RHFDatePicker({ name, control, rules, label, widthVarian
         <DatePicker
           {...rest}
           label={label}
-          format="DD/MM/YYYY"
+          format={format}
           value={(() => {
             const v = field.value;
             if (!v) return null;

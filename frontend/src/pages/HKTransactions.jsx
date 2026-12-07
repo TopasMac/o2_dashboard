@@ -1,19 +1,36 @@
 import { eligibleHKTransactionUnitNames } from './hkTransactionFilters';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 // import DataTable from '../components/layouts/DataTable';
 import api from '../api';
-import { Button } from '@mui/material';
+import { formatMoney } from '../utils/formatters';
+import { Box, Button } from '@mui/material';
 import AppDrawer from '../components/common/AppDrawer';
 import HKTransactionEditFormRHF from '../components/forms/HKTransactionEditFormRHF';
 import HKTransactionNewFormRHF from '../components/forms/HKTransactionNewFormRHF';
 import MarkUpCalculatorFormRHF from '../components/forms/MarkUpCalculatorFormRHF';
 // import '../components/layouts/Buttons.css';
 import { Calculate } from '@mui/icons-material';
-import AppShell from '../components/layout/AppShell';
+import TransactionTableFilters from '../components/layout/TransactionTableFilters';
+import TableToolbar from '../components/layout/TableToolbar';
 import TableLite from '../components/layout/TableLite';
 import PageScaffold from '../components/layout/PageScaffold';
-import YearMonthPicker from '../components/layout/components/YearMonthPicker';
+const filterFields = [
+  { key: 'unitName', label: 'Unit', placeholder: 'Unit or city', width: 220 },
+  { key: 'categoryName', label: 'Category', placeholder: 'All categories', width: 220 },
+  { key: 'allocationLabel', label: 'Cost Centre', placeholder: 'All cost centres', width: 180 },
+  { key: 'description', label: 'Description', placeholder: 'Search description…', width: 320 },
+];
+const emptyFilters = { unitName: '', categoryName: '', allocationLabel: '', description: '' };
+
+function allocationLabel(target) {
+  if (target === 'Owners2') return 'HausIn';
+  if (target === 'Unit') return 'Client';
+  if (['Housekeepers_Both', 'Housekeepers_Playa', 'Housekeepers_Tulum', 'Housekeepers_General'].includes(target)) {
+    return 'Housekeepers';
+  }
+  return target || '';
+}
 
 const formatUnitLabel = (value = '') => {
   if (value === 'Housekeepers_Playa') return 'HK Playa';
@@ -33,100 +50,27 @@ const formatDateDMY = (isoDate) => {
 };
 
 const HKTransactions = () => {
-  const [transactions, setTransactions] = useState([]);
   const [allTransactions, setAllTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-  const [filterKey, setFilterKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [markupOpen, setMarkupOpen] = useState(false);
   const [formOptions, setFormOptions] = useState({ units: [], categories: [] });
-  const [visibleRows, setVisibleRows] = useState([]);
-  const [unitFilter, setUnitFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [costCentreFilter, setCostCentreFilter] = useState('');
-
+  const [filters, setFilters] = useState(emptyFilters);
   const location = useLocation();
-
-  const today = new Date();
-  const defYear = String(today.getFullYear());
-  const defMonthNum = String(today.getMonth() + 1).padStart(2, '0'); // mm
-  const currentMonthYM = `${defYear}-${defMonthNum}`;
-  const prevMonthDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const prevMonthYM = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`;
-  const [selMonth, setSelMonth] = useState(defMonthNum);
-  const [selYear, setSelYear] = useState(defYear);
-  // Unified month-year selector (value format: YYYY-MM or 'all').
-  // Start with no explicit month filter; we'll show current + previous month by default
-  const [selYM, setSelYM] = useState('');
-  const [initialMonthRange, setInitialMonthRange] = useState(true);
-
-  // Build a list of Month YYYY labels for a useful range
-  const buildMonthOptions = (past = 24, future = 12) => {
-    const opts = [];
-    const now = new Date();
-    // Start at the first day of the current month
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    // Go back `past` months
-    start.setMonth(start.getMonth() - past);
-    const total = past + future + 1;
-    for (let i = 0; i < total; i++) {
-      const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const value = `${y}-${m}`;
-      const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
-      opts.push({ value, label });
-    }
-    return opts;
-  };
-  const monthOptions = buildMonthOptions();
-
-  const fmtMoney = (n) => {
-    const val = Number(n || 0);
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
-  };
-
-  // Filtered rows for display in TableLite based on month/year picker and Alor default exclusion
-  const displayRows = useMemo(() => {
-    const base = Array.isArray(allTransactions) ? allTransactions : [];
-
-    // Default: exclude Alor rows unless the user explicitly filters by cost centre
-    const shouldExcludeAlor = !costCentreFilter;
-
-    return base.filter((tx) => {
-      // Month filter
-      let matchesMonth = true;
-      if (initialMonthRange && !selYM) {
-        const d = tx.date || '';
-        matchesMonth = d.startsWith(currentMonthYM) || d.startsWith(prevMonthYM);
-      } else if (!selYM || selYM === 'all') {
-        matchesMonth = true;
-      } else {
-        matchesMonth = tx.date ? tx.date.startsWith(selYM) : false;
-      }
-
-      // Default exclusion for Alor
-      if (shouldExcludeAlor) {
-        const status = String(tx.unitStatus || '').toLowerCase();
-        if (status === 'alor') return false;
-      }
-
-      return matchesMonth;
-    });
-  }, [allTransactions, selYM, initialMonthRange, currentMonthYM, prevMonthYM, costCentreFilter]);
-
-  const clearAllFilters = () => {
-    setTransactions(allTransactions);
-    setSelYM('all');
-    setInitialMonthRange(false);
-    setUnitFilter('');
-    setCategoryFilter('');
-    setCostCentreFilter('');
-    setFilterKey((k) => k + 1); // force DataTable remount to clear header filters
-  };
+  const displayRows = useMemo(() => allTransactions.filter(
+    row => String(row.unitStatus).toLowerCase() !== 'alor'
+  ), [allTransactions]);
+  const suggestions = useMemo(() => ({
+    unitName: [...new Set([
+      ...eligibleHKTransactionUnitNames(displayRows).map(formatUnitLabel),
+      ...displayRows.map(row => row.cityLabel).filter(Boolean),
+    ])].sort(),
+    categoryName: [...new Set(displayRows.map(row => row.categoryName).filter(Boolean))].sort(),
+    allocationLabel: ['Client', 'Guest', 'HausIn', 'Housekeepers'],
+    description: [...new Set(displayRows.map(row => row.description).filter(Boolean))].sort(),
+  }), [displayRows]);
 
   const normalizeUrl = (u) => {
     if (!u) return '';
@@ -169,9 +113,11 @@ const HKTransactions = () => {
             city: cityRaw,
             cityLabel,
             unitStatus: (tx.unitStatus ?? tx.unit?.status ?? ''),
+            allocationLabel: allocationLabel(tx.allocationTarget),
             categoryName: tx.category?.name || '',
             paid: paidNum,
             charged: chargedNum,
+            balance: chargedNum === null && paidNum === null ? null : (chargedNum ?? 0) - (paidNum ?? 0),
             confirmationCode: (tx.confirmationCode || tx.confirmation_code || ''),
             documentLinks,
           };
@@ -182,7 +128,6 @@ const HKTransactions = () => {
           return db - da; // latest first
         });
         setAllTransactions(sortedData);
-        setTransactions(sortedData);
         setLoading(false);
       })
       .catch((error) => {
@@ -198,7 +143,7 @@ const HKTransactions = () => {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const focusParam = params.get('focusId');
-    if (!focusParam) return;
+    if (!focusParam || loading) return;
 
     const id = Number(focusParam) || focusParam;
     window.dispatchEvent(
@@ -211,81 +156,7 @@ const HKTransactions = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('focusId');
     window.history.replaceState({}, '', url.toString());
-  }, [location.search]);
-
-  // Keep track of rows currently visible based on header filters for exports, etc.
-  useEffect(() => {
-    const filtered = transactions.filter((tx) => {
-      let matchesMonth = true;
-      if (initialMonthRange && !selYM) {
-        const d = tx.date || '';
-        matchesMonth = d.startsWith(currentMonthYM) || d.startsWith(prevMonthYM);
-      } else if (!selYM || selYM === 'all') {
-        matchesMonth = true;
-      } else {
-        matchesMonth = tx.date ? tx.date.startsWith(selYM) : false;
-      }
-      const matchesUnit = unitFilter ? String(`${tx.unitName || ''} ${tx.cityLabel || ''}`).toLowerCase().includes(String(unitFilter).toLowerCase()) : true;
-      const matchesCategory = categoryFilter ? String(tx.categoryName || '') === String(categoryFilter) : true;
-      const matchesCostCentre = costCentreFilter ? String(tx.costCentre || '') === String(costCentreFilter) : true;
-      return matchesMonth && matchesUnit && matchesCategory && matchesCostCentre;
-    });
-    setVisibleRows(filtered);
-  }, [transactions, selYM, unitFilter, categoryFilter, costCentreFilter, initialMonthRange, currentMonthYM, prevMonthYM]);
-
-  const unitFilterOptions = useMemo(() => {
-    const base = Array.isArray(allTransactions) ? allTransactions : [];
-    const values = eligibleHKTransactionUnitNames(base);
-    return values.map((value) => ({
-      value,
-      label: formatUnitLabel(value),
-    }));
-  }, [allTransactions]);
-
-  // Combined Unit and City filter options for merged Unit column
-  const unitOrCityFilterOptions = useMemo(() => {
-    const base = Array.isArray(allTransactions) ? allTransactions : [];
-
-    const unitValues = eligibleHKTransactionUnitNames(base);
-
-    const cityValues = Array.from(
-      new Set(base.map((tx) => tx.cityLabel).filter((v) => !!v))
-    ).sort((a, b) => String(a).localeCompare(String(b)));
-
-    const out = [];
-    unitValues.forEach((v) => out.push({ value: v, label: formatUnitLabel(v) }));
-    cityValues.forEach((v) => out.push({ value: v, label: v }));
-
-    return out;
-  }, [allTransactions]);
-
-  const categoryFilterOptions = useMemo(() => {
-    const base = Array.isArray(allTransactions) ? allTransactions : [];
-    const values = Array.from(
-      new Set(
-        base
-          .map((tx) => tx.categoryName)
-          .filter((name) => !!name)
-      )
-    ).sort((a, b) => String(a).localeCompare(String(b)));
-    return values.map((value) => ({ value, label: value }));
-  }, [allTransactions]);
-
-  const costCentreFilterOptions = useMemo(() => {
-    const base = Array.isArray(allTransactions) ? allTransactions : [];
-    const values = Array.from(
-      new Set(
-        base
-          .map((tx) => tx.costCentre)
-          .filter((name) => !!name)
-      )
-    ).sort((a, b) => String(a).localeCompare(String(b)));
-    return values.map((value) => ({
-      value,
-      label: formatUnitLabel(value),
-    }));
-  }, [allTransactions]);
-
+  }, [location.search, loading]);
 
   useEffect(() => {
     let ignore = false;
@@ -343,7 +214,7 @@ const HKTransactions = () => {
     {
       header: 'Unit',
       accessor: 'unitName',
-      width: 200,
+      width: 168,
       cellStyle: { py: 1, px: 1.5 },
       headerStyle: { textAlign: 'left' },
       render: (value, row) => ({
@@ -352,26 +223,18 @@ const HKTransactions = () => {
       }),
       filter: {
         type: 'autocomplete',
-        inline: true,
-        placeholder: 'Unit / City',
-        options: unitOrCityFilterOptions,
-        valueAccessor: (row) => `${row?.unitName || ''} ${row?.cityLabel || ''}`,
-        getOptionLabel: (option) => {
-          if (option == null) return '';
-          if (typeof option === 'string') return option;
-          return String(option.label ?? option.value ?? '');
-        },
+        valueAccessor: row => `${formatUnitLabel(row.unitName)} ${row.cityLabel}`,
       },
     },
     {
       header: 'C. Centre',
-      accessor: 'costCentre',
+      accessor: 'allocationLabel',
+      filterType: 'autocomplete',
       width: 140,
       cellStyle: { py: 1, px: 1.5 },
       headerStyle: { textAlign: 'left' },
       render: (value, row) => {
         const status = String(row?.unitStatus || '').toLowerCase();
-        const alloc = row?.allocationTarget || '';
         const cost = row?.costCentre || '';
 
         // Keep Alor override for cost centre label
@@ -386,15 +249,9 @@ const HKTransactions = () => {
                 : cost;
 
         return {
-          primary: formatUnitLabel(alloc),
+          primary: value,
           meta: costLabel,
         };
-      },
-      filter: {
-        type: 'select',
-        inline: true,
-        placeholder: 'C. Centre',
-        options: costCentreFilterOptions,
       },
     },
     {
@@ -403,16 +260,12 @@ const HKTransactions = () => {
       width: 160,
       cellStyle: { py: 1, px: 1.5 },
       headerStyle: { textAlign: 'left' },
-      filter: {
-        type: 'select',
-        inline: true,
-        placeholder: 'Category',
-        options: categoryFilterOptions,
-      },
+      filterType: 'autocomplete',
     },
     {
       header: 'Description',
       accessor: 'description',
+      filterType: 'autocomplete',
       width: 180,
       cellStyle: { py: 1, px: 1.5 },
       headerStyle: { textAlign: 'left' },
@@ -422,27 +275,32 @@ const HKTransactions = () => {
       }),
     },
     {
-      header: 'Paid',
+      header: 'Amounts',
       accessor: 'paid',
       align: 'right',
-      format: 'money',
-      width: 110,
-      cellStyle: { py: 1, px: 1.5, textAlign: 'right' },
-      headerStyle: { textAlign: 'right' },
+      width: 160,
+      render: (_, row) => ({
+        primary: `Charged ${formatMoney(row.charged) || '—'}`,
+        meta: `Paid ${formatMoney(row.paid) || '—'}`,
+      }),
     },
     {
-      header: 'Charged',
-      accessor: 'charged',
+      header: 'Balance',
+      accessor: 'balance',
       align: 'right',
-      format: 'money',
       width: 110,
-      cellStyle: { py: 1, px: 1.5, textAlign: 'right' },
-      headerStyle: { textAlign: 'right' },
+      render: balance => (
+        <Box component="span" sx={theme => ({
+          color: balance < 0 ? theme.hausin.colors.danger : 'inherit',
+        })}>
+          {formatMoney(balance) || '—'}
+        </Box>
+      ),
     },
     {
       header: 'Docs',
       accessor: 'documentLinks',
-      width: 100,
+      width: 132,
       cellStyle: { py: 1, px: 1.5 },
       headerStyle: { textAlign: 'left' },
       render: (value, row) =>
@@ -465,112 +323,59 @@ const HKTransactions = () => {
     },
   ];
 
-  const monthKey = selYM || (initialMonthRange ? `${prevMonthYM}_to_${currentMonthYM}` : 'all');
-  const monthlyRows = transactions.filter((tx) => {
-    if (!tx.date) return false;
-    const status = String(tx.unitStatus || '').toLowerCase();
-    const isActive = (status === '' || status === 'active' || status === 'internal');
-    let matchesDate;
-    if (initialMonthRange && !selYM) {
-      const d = tx.date;
-      matchesDate = d.startsWith(currentMonthYM) || d.startsWith(prevMonthYM);
-    } else if (!selYM || selYM === 'all') {
-      matchesDate = true;
-    } else {
-      matchesDate = tx.date.startsWith(selYM);
-    }
-    return matchesDate && isActive;
-  });
-
-  const sumBy = (rows, predicate = () => true) => rows.reduce((acc, r) => predicate(r) ? {
-    paid: acc.paid + (Number(r.paid || 0)),
-    charged: acc.charged + (Number(r.charged || 0))
-  } : acc, { paid: 0, charged: 0 });
-
-  const totalAll = sumBy(monthlyRows);
-  const totalHK = sumBy(monthlyRows, (r) => {
-    const c = String(r.city || '');
-    return c === 'General' || c === 'Both';
-  });
-  const totalPlaya = sumBy(monthlyRows, (r) => String(r.city || '') === 'Playa del Carmen');
-  const totalTulum = sumBy(monthlyRows, (r) => String(r.city || '') === 'Tulum');
-
-  const diff = (obj) => (obj.charged - obj.paid);
-  const selectedRow = selectedId ? allTransactions.find(r => r.id === selectedId) : null;
-
-
-  // Prepare actionsHeader for stickyHeader prop
-  const actionsHeader = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <button
-        className="btn btn-primary"
-        style={{ minWidth: 120 }}
-        onClick={() => setCreateOpen(true)}
-      >
-        + Add
-      </button>
-      <button
-        className="btn btn-secondary"
-        style={{ minWidth: 120 }}
-        onClick={() => setMarkupOpen(true)}
-      >
-        Markup
-        <Calculate style={{ marginLeft: 4, fontSize: '1rem', padding: 0, lineHeight: 1, marginBottom: -2 }} />
-      </button>
-      <YearMonthPicker
-        label="Month"
-        value={(!initialMonthRange && selYM && selYM !== 'all') ? selYM : ''}
-        onChange={(ym) => {
-          if (!ym) {
-            // Reset to default view (current + previous month)
-            setSelYM('');
-            setInitialMonthRange(true);
-            return;
-          }
-          setInitialMonthRange(false);
-          setSelYM(ym);
-        }}
-        sx={{ minWidth: 200 }}
-      />
-    </div>
+  const selectedRow = selectedId ? allTransactions.find(row => row.id === selectedId) : null;
+  const toolbar = (
+    <TableToolbar
+      title="Housekeepers Transactions"
+      layout="stacked"
+      actions={(
+        <>
+          <Button variant="outlined" startIcon={<Calculate />} onClick={() => setMarkupOpen(true)}
+            sx={{
+              color: 'var(--color-coral)',
+              border: '2px solid #f59f90',
+              '&:hover': { bgcolor: 'var(--color-coral)', color: 'var(--color-white)' },
+            }}>
+            Markup
+          </Button>
+          <Button variant="contained" onClick={() => setCreateOpen(true)}
+            sx={theme => ({ height: theme.hausin.controls.height, bgcolor: theme.hausin.colors.primaryTeal })}>
+            + New Transaction
+          </Button>
+        </>
+      )}
+      filters={(
+        <TransactionTableFilters fields={filterFields} suggestions={suggestions}
+          filters={filters} setFilters={setFilters} onClear={() => setFilters(emptyFilters)} />
+      )}
+    />
   );
 
-
   return (
-    <AppShell sectionKey="housekeepers" currentPath="/hk/transactions">
       <PageScaffold
         layout="table"
-        withCard
+        sectionKey="transactions"
+        currentPath="/hk-transactions"
         title="Housekeepers Transactions"
-        stickyHeader={actionsHeader}
-        headerPlacement="inside"
+        stickyHeader={toolbar}
+        tableToolbar
       >
-        <TableLite
-          columns={columns}
-          rows={displayRows}
-          loading={loading}
-          error={null}
-          defaultStringTransform={null}
-          optionsSourceRows={allTransactions}
-          enableFilters
-          filterValues={{
-            unitName: unitFilter || '',
-            categoryName: categoryFilter || '',
-            costCentre: costCentreFilter || '',
-          }}
-          onFilterChange={(key, value) => {
-            if (key === 'unitName') {
-              setUnitFilter(value || '');
-            } else if (key === 'categoryName') {
-              setCategoryFilter(value || '');
-            } else if (key === 'costCentre') {
-              setCostCentreFilter(value || '');
-            }
-          }}
-          rowProps={(row) => ({
-            id: `row-${row.id}`,
-          })}
-        />
+        <div style={{ display: 'flex', height: '100%', minHeight: 0 }}>
+          <TableLite
+            columns={columns}
+            rows={displayRows}
+            loading={loading}
+            height="100%"
+            defaultStringTransform={null}
+            enableFilters
+            filterValues={filters}
+            onFilterChange={(key, value) => setFilters(previous => ({ ...previous, [key]: value }))}
+            showHeaderFilters={false}
+            visualVariant="hausin"
+            clientPagination
+            rowProps={row => ({ id: `row-${row.id}` })}
+          />
+        </div>
         <AppDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
@@ -661,7 +466,6 @@ const HKTransactions = () => {
           />
         </AppDrawer>
       </PageScaffold>
-    </AppShell>
   );
 };
 

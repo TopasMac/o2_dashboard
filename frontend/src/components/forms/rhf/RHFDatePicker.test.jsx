@@ -6,11 +6,11 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 import RHFDatePicker from './RHFDatePicker';
 
-function Harness() {
+function Harness({ format }) {
   const { control, setError } = useForm({ defaultValues: { checkOut: '2026-11-22' } });
   return <LocalizationProvider dateAdapter={AdapterDayjs}>
     <button onClick={() => setError('checkOut', { message: 'Check-out must be after check-in' })}>Validate</button>
-    <RHFDatePicker name="checkOut" label="Check Out" control={control} minDate={dayjs('2026-11-22')} showValidation />
+    <RHFDatePicker name="checkOut" format={format} label="Check Out" control={control} minDate={dayjs('2026-11-22')} showValidation />
   </LocalizationProvider>;
 }
 
@@ -26,4 +26,9 @@ test('renders a visible field error with the real MUI picker', () => {
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
   expect(screen.getByText('Check-out must be after check-in')).toBeVisible();
+});
+
+test('renders the requested day-month-year format in the picker input', () => {
+  const { container } = render(<Harness format="DD-MM-YYYY" />);
+  expect(container.querySelector('input')).toHaveValue('22-11-2026');
 });
