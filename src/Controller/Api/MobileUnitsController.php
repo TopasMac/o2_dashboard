@@ -28,6 +28,15 @@ class MobileUnitsController extends AbstractController
         $requestedCity = $request->query->get('city');
         $city = $cityScope->resolve($employee, $isAdmin, is_string($requestedCity) ? $requestedCity : null);
 
-        return $this->json($units->list($city));
+        $unitId = $request->query->get('unitId');
+        if ($unitId !== null && (!ctype_digit($unitId) || (int)$unitId < 1)) {
+            return $this->json(['error' => 'Invalid unit ID.'], 400);
+        }
+
+        return $this->json($units->list(
+            $city,
+            $request->query->getBoolean('optionsOnly'),
+            $unitId === null ? null : (int)$unitId,
+        ), 200, ['Cache-Control' => 'private, no-store']);
     }
 }

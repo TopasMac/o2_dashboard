@@ -1,3 +1,4 @@
+const credential = value => String(value ?? '').trim() ? String(value) : '';
 const clean = (value) => String(value ?? '').trim();
 
 export function normalizeUnit(row) {
@@ -9,11 +10,11 @@ export function normalizeUnit(row) {
     unitNumber: clean(row?.unit_number),
     unitFloor: clean(row?.unit_floor),
     accessType: clean(row?.access_type),
-    accessCode: clean(row?.access_code),
-    wifiName: clean(row?.wifi_name),
-    wifiPassword: clean(row?.wifi_password),
+    accessCode: credential(row?.access_code),
+    wifiName: credential(row?.wifi_name),
+    wifiPassword: credential(row?.wifi_password),
     condoName: clean(row?.condo_name),
-    condoDoorCode: clean(row?.condo_door_code),
+    condoDoorCode: credential(row?.condo_door_code),
     condoGoogleMaps: clean(row?.condo_google_maps),
   };
 }
@@ -27,24 +28,27 @@ export function getSafeUrl(value) {
   }
 }
 
-// Plain text (no markdown) so it pastes cleanly into WhatsApp. Empty values
+// WhatsApp uses single asterisks around bold labels. Empty values
 // are omitted instead of leaving blank labels.
-export function buildWhatsappText(unit) {
+export function buildWhatsappText(unit, language = 'es') {
+  const labels = language === 'en'
+    ? { apartment: 'Apartment', floor: 'Floor', access: 'Access', code: 'Code', building: 'Building code', wifi: 'Wi-Fi' }
+    : { apartment: 'Departamento', floor: 'Piso', access: 'Acceso', code: 'Codigo', building: 'Codigo Edificio', wifi: 'Wifi' };
   const groups = [
     [
-      unit.condoName && `Condo: ${unit.condoName}`,
-      getSafeUrl(unit.condoGoogleMaps) && `Mapa: ${getSafeUrl(unit.condoGoogleMaps)}`,
+      unit.condoName && `*Condo:* ${unit.condoName}`,
+      getSafeUrl(unit.condoGoogleMaps) && `📍 ${getSafeUrl(unit.condoGoogleMaps)}`,
     ],
     [
-      unit.unitNumber && `Departamento: ${unit.unitNumber}`,
-      unit.unitFloor && `Piso: ${unit.unitFloor}`,
-      unit.accessType && `Acceso: ${unit.accessType}`,
-      unit.accessCode && `Codigo: ${unit.accessCode}`,
-      unit.condoDoorCode && `Codigo Edificio: ${unit.condoDoorCode}`,
+      unit.unitNumber && `*${labels.apartment}:* ${unit.unitNumber}`,
+      unit.unitFloor && `*${labels.floor}:* ${unit.unitFloor}`,
+      unit.accessType && `*${labels.access}:* ${unit.accessType}`,
+      unit.accessCode && `*${labels.code}:* ${unit.accessCode}`,
+      unit.condoDoorCode && `*${labels.building}:* ${unit.condoDoorCode}`,
     ],
     [
-      unit.wifiName && `Wifi: ${unit.wifiName}`,
-      unit.wifiPassword && `Password: ${unit.wifiPassword}`,
+      unit.wifiName && `*${labels.wifi}:* ${unit.wifiName}`,
+      unit.wifiPassword && `*Password:* ${unit.wifiPassword}`,
     ],
   ];
 
@@ -52,6 +56,16 @@ export function buildWhatsappText(unit) {
     .map((lines) => lines.filter(Boolean).join('\n'))
     .filter(Boolean)
     .join('\n\n');
+}
+
+export function buildWifiText(unit, language) {
+  const english = language === 'en';
+  const fields = [
+    unit.wifiName && `*${english ? 'Network' : 'Red'}:* ${unit.wifiName}`,
+    unit.wifiPassword && `*${english ? 'Password' : 'Contraseña'}:* ${unit.wifiPassword}`,
+  ].filter(Boolean);
+  const title = english ? 'Wi-Fi information' : 'Información de Wi-Fi';
+  return fields.length ? `*${title}*\n\n${fields.join('\n')}` : '';
 }
 
 export async function copyText(value) {
@@ -64,7 +78,12 @@ export async function copyText(value) {
   input.style.position = 'fixed';
   input.style.opacity = '0';
   document.body.appendChild(input);
-  input.select();
-  document.execCommand('copy');
-  document.body.removeChild(input);
+  const previous = document.activeElement;
+  try {
+    input.select();
+    if (!document.execCommand('copy')) throw new Error('Copy failed');
+  } finally {
+    input.remove();
+    previous?.focus?.({ preventScroll: true });
+  }
 }

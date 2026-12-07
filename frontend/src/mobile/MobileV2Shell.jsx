@@ -9,19 +9,17 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
-import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { getAccessibleMobileFeatures } from './mobileFeatures';
 
 const NAV_ICONS = {
-  units: HomeRoundedIcon,
   calendar: CalendarMonthRoundedIcon,
   dashboard: null,
   cleanings: EventNoteRoundedIcon,
 };
 
-// Left to right: Unidades, Calendario, Inicio (HausIn logo), Mi agenda.
-const NAV_ORDER = ['units', 'calendar', 'dashboard', 'cleanings'];
+// Left to right: Calendario, Inicio (HausIn logo), Mi agenda.
+const NAV_ORDER = ['calendar', 'dashboard', 'cleanings'];
 
 function HausInLogo() {
   return (
@@ -36,6 +34,8 @@ function HausInLogo() {
 
 export default function MobileV2Shell({ access, children, disableScroll = false }) {
   const navigate = useNavigate();
+  const shellRef = React.useRef(null);
+  const cleanerOnly = access.isCleaner && !access.isAdmin;
   const navigation = getAccessibleMobileFeatures(access).sort(
     (a, b) => NAV_ORDER.indexOf(a.id) - NAV_ORDER.indexOf(b.id)
   );
@@ -46,13 +46,31 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
     const previousRootOverflow = document.getElementById('root')?.style.overflow || '';
     const previousBodyOverscroll = document.body.style.overscrollBehavior;
     const previousHtmlOverscroll = document.documentElement.style.overscrollBehavior;
-    const previousViewportHeight = document.documentElement.style.getPropertyValue('--mobile-v2-viewport-height');
+    const shell = shellRef.current;
     const root = document.getElementById('root');
+
+    let focusFrame;
+    const keepSearchVisible = () => {
+      window.cancelAnimationFrame(focusFrame);
+      focusFrame = window.requestAnimationFrame(() => {
+        const input = document.activeElement;
+        const main = input?.closest('.unit-selector')?.closest('main');
+        if (!main) return;
+        const field = input.getBoundingClientRect();
+        const bounds = main.getBoundingClientRect();
+        const top = Math.max(bounds.top, window.visualViewport?.offsetTop || 0) + 12;
+        const bottom = bounds.bottom - 12;
+        if (field.bottom > bottom) main.scrollTop += field.bottom - bottom;
+        else if (field.top < top) main.scrollTop -= top - field.top;
+      });
+    };
 
     const syncViewportHeight = () => {
       const visibleHeight = window.visualViewport?.height || window.innerHeight;
-      document.documentElement.style.setProperty('--mobile-v2-viewport-height', `${Math.round(visibleHeight)}px`);
-      window.scrollTo(0, 0);
+      shell.style.setProperty('--mobile-v2-viewport-top', Math.round(window.visualViewport?.offsetTop || 0) + 'px');
+      shell.style.setProperty('--mobile-v2-viewport-height', `${Math.round(visibleHeight)}px`);
+      if (document.activeElement?.closest('.unit-selector')) keepSearchVisible();
+
     };
 
     document.body.style.overflow = 'hidden';
@@ -62,6 +80,7 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
     document.documentElement.style.overscrollBehavior = 'none';
     syncViewportHeight();
 
+    document.addEventListener('focusin', syncViewportHeight);
     window.addEventListener('resize', syncViewportHeight);
     window.addEventListener('orientationchange', syncViewportHeight);
     window.visualViewport?.addEventListener('resize', syncViewportHeight);
@@ -71,6 +90,8 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
 
     return () => {
       window.cancelAnimationFrame(resetFrame);
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('focusin', syncViewportHeight);
       window.removeEventListener('resize', syncViewportHeight);
       window.removeEventListener('orientationchange', syncViewportHeight);
       window.visualViewport?.removeEventListener('resize', syncViewportHeight);
@@ -80,11 +101,6 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
       if (root) root.style.overflow = previousRootOverflow;
       document.body.style.overscrollBehavior = previousBodyOverscroll;
       document.documentElement.style.overscrollBehavior = previousHtmlOverscroll;
-      if (previousViewportHeight) {
-        document.documentElement.style.setProperty('--mobile-v2-viewport-height', previousViewportHeight);
-      } else {
-        document.documentElement.style.removeProperty('--mobile-v2-viewport-height');
-      }
     };
   }, []);
 
@@ -96,8 +112,11 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
 
   return (
     <Box
+      ref={shellRef}
       sx={{
-        position: 'relative',
+        position: 'fixed',
+        left: 0,
+        top: 'var(--mobile-v2-viewport-top, 0px)',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
@@ -146,7 +165,9 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
           pr: 'env(safe-area-inset-right)',
         }}
       >
-        <Toolbar sx={{ minHeight: 60, px: 1.5, justifyContent: 'space-between' }}>
+        <Toolbar sx={{ minHeight: 60, px: 1.5, justifyContent: 'space-between',
+          ...(cleanerOnly && { display: 'grid', gridTemplateColumns: '1fr auto 1fr' }),
+        }}>
           <Box sx={{ width: 72, flexShrink: 0 }}>
             <Typography noWrap sx={{ fontWeight: 800, fontSize: 14, lineHeight: 1.1 }}>
               HausIn
@@ -159,25 +180,27 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
             sx={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', columnGap: 1 }}
           >
             {[
-              { key: 'left', ids: ['units', 'calendar'], justify: 'flex-end' },
-              { key: 'center', ids: ['dashboard'], justify: 'center' },
-              { key: 'right', ids: ['cleanings'], justify: 'flex-start' },
+              { key: 'left', ids: ['calendar'], justify: 'flex-end' },
+              { key: 'center', ids: cleanerOnly ? ['cleanings'] : ['dashboard'], justify: 'center' },
+              { key: 'right', ids: cleanerOnly ? [] : ['cleanings'], justify: 'flex-start' },
             ].map((group) => (
               <Box key={group.key} sx={{ display: 'flex', alignItems: 'center', justifyContent: group.justify, gap: 1 }}>
                 {navigation.filter((feature) => group.ids.includes(feature.id)).map((feature) => {
+                  const label = access.isAdmin && feature.id === 'cleanings' ? 'Agenda' : feature.label;
                   const NavigationIcon = NAV_ICONS[feature.id];
+                  const cleanerAgenda = cleanerOnly && feature.id === 'cleanings';
                   const isLogo = !NavigationIcon;
                   return (
                     <IconButton
                       key={feature.id}
                       component={NavLink}
                       to={feature.path}
-                      aria-label={feature.label}
-                      title={feature.label}
-                      sx={isLogo ? { p: 0.25 } : undefined}
+                      aria-label={label}
+                      title={label}
+                      sx={cleanerAgenda ? { width: 48, height: 48, '& svg': { fontSize: 28 } } : isLogo ? { p: 0.25 } : undefined}
                       style={({ isActive }) => ({
-                        color: isActive ? '#ffffff' : 'rgba(255,255,255,.58)',
-                        background: isActive && !isLogo ? 'rgba(255,255,255,.15)' : 'transparent',
+                        color: cleanerAgenda ? '#1E6F68' : isActive ? '#ffffff' : 'rgba(255,255,255,.58)',
+                        background: cleanerAgenda ? '#ffffff' : isActive && !isLogo ? 'rgba(255,255,255,.15)' : 'transparent',
                         opacity: isLogo && !isActive ? 0.8 : 1,
                       })}
                     >
@@ -189,7 +212,7 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
             ))}
           </Box>
 
-          <IconButton color="inherit" onClick={handleLogout} aria-label="Salir" title="Salir">
+          <IconButton sx={{ justifySelf: 'end' }} color="inherit" onClick={handleLogout} aria-label="Salir" title="Salir">
             <LogoutRoundedIcon />
           </IconButton>
         </Toolbar>

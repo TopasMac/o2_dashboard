@@ -305,3 +305,21 @@ test('returns Agenda to today from another selected day', async () => {
   await waitFor(() => expect(next).toBeEnabled());
   expect(returnToToday).toBeDisabled();
 });
+
+test('shows the vacancy badge beside the arrival unit only for seven or more days without a same-day checkout', async () => {
+  api.get.mockImplementation(async (_, { params }) => {
+    const date = new Date(params.start + 'T12:00:00Z');
+    date.setUTCDate(date.getUTCDate() + 1);
+    const day = date.toISOString().slice(0, 10);
+    const arrivals = [7, 6, null, 10].map((gap, i) => ({
+      id: i + 1, unit_id: i + 1, unit_name: 'Unit ' + i, city: 'Tulum',
+      event_check_in: true, check_in: day, days_since_last_checkout: gap,
+    }));
+    return { data: [...arrivals, { id: 5, unit_id: 4, unit_name: 'Unit 3', city: 'Tulum', event_check_out: true, check_out: day }] };
+  });
+  render(<ActivityCard />);
+  const badge = await screen.findByText('7 días');
+  expect(badge.parentElement).toHaveTextContent('Unit 0');
+  expect(screen.queryByText('6 días')).toBeNull();
+  expect(screen.queryByText('10 días')).toBeNull();
+});

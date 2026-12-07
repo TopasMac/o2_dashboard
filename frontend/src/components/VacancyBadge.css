@@ -1,0 +1,2 @@
+.agenda-vacancy { float:right; display:inline-flex; white-space:nowrap; font-variant-numeric:tabular-nums; align-items:center; gap:4px; margin-left:8px; padding:3px 8px; border-radius:12px; background:#fff1d6; color:#875900; font-size:12px; font-weight:600; }
+.agenda-vacancy svg { width:15px; height:15px; }

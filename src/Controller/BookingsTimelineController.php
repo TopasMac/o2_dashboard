@@ -9,6 +9,16 @@ use Symfony\Component\HttpFoundation\Request;
 
 class BookingsTimelineController extends AbstractController
 {
+    private const CALENDAR_VISIBILITY = "
+        CASE
+          WHEN LOWER(TRIM(b.guest_type)) = 'hold' OR LOWER(TRIM(b.source)) = 'hold' THEN
+            LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ('expired', 'cancelled', 'canceled')
+            AND (b.hold_expires_at IS NULL OR b.hold_expires_at > CURRENT_TIMESTAMP)
+          WHEN LOWER(TRIM(b.guest_type)) = 'block' OR LOWER(TRIM(b.source)) = 'block' THEN
+            LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ('cancelled', 'canceled')
+          ELSE 1
+        END";
+
     private Connection $conn;
 
     public function __construct(Connection $conn)
@@ -51,11 +61,8 @@ class BookingsTimelineController extends AbstractController
             $binds['status'] = $status;
         }
 
-        // Timeline needs: Airbnb/Private bookings (exclude Cancelled) + active Holds/Blocks.
-        // We normalize "source" to one of: Airbnb | Private | Hold | Block for coloring on UI.
-        // For Hold, we include only not-yet-expired (server NOW()) entries.
+        $visibility = self::CALENDAR_VISIBILITY;
         $sql = "
-            (
               SELECT 
                 b.id,
                 b.unit_id,
@@ -90,61 +97,13 @@ class BookingsTimelineController extends AbstractController
                 END AS source_normalized
               FROM all_bookings b
               LEFT JOIN unit u ON u.id = b.unit_id
-              WHERE b.source IN ('Airbnb','Private','Owners2')
-                AND b.status <> 'Cancelled'
+              WHERE ((b.source IN ('Airbnb','Private','Owners2') AND b.status <> 'Cancelled')
+                     OR LOWER(TRIM(b.guest_type)) IN ('hold','block'))
+                AND ($visibility)
                 AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'inactive'
                 {$unitWhere}
                 {$dateWhere}
                 {$statusWhere}
-            )
-            UNION ALL
-            (
-              SELECT 
-                b.id,
-                b.unit_id,
-                u.type AS unit_type,
-                b.unit_name,
-                u.city AS city,
-                b.guest_name,
-                b.guests,
-                b.check_in,
-                b.check_out,
-                b.status,
-                b.confirmation_code,
-                b.payout,
-                b.cleaning_fee,
-                b.notes,
-                b.check_in_notes,
-                b.check_out_notes,
-                b.commission_base,
-                b.commission_percent,
-                b.payment_method,
-                b.is_paid,
-                b.guest_type,
-                b.hold_expires_at,
-                b.hold_policy,
-                b.booking_date,
-                b.source AS source,
-                CASE 
-                  WHEN LOWER(b.guest_type) = 'hold'  THEN 'Hold'
-                  WHEN LOWER(b.guest_type) = 'block' THEN 'Block'
-                  ELSE b.source
-                END AS source_normalized
-              FROM all_bookings b
-              LEFT JOIN unit u ON u.id = b.unit_id
-              WHERE LOWER(b.guest_type) IN ('hold','block')
-                AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'inactive'
-                AND (
-                  LOWER(b.guest_type) = 'block'
-                  OR (
-                    LOWER(b.guest_type) = 'hold'
-                    AND (b.hold_expires_at IS NULL OR b.hold_expires_at > NOW())
-                  )
-                )
-                {$unitWhere}
-                {$dateWhere}
-                {$statusWhere}
-            )
             ORDER BY unit_name, check_in
         ";
         $rows = $this->conn->fetchAllAssociative($sql, $binds);
@@ -207,6 +166,7 @@ class BookingsTimelineController extends AbstractController
             $binds['status'] = $status;
         }
 
+        $visibility = self::CALENDAR_VISIBILITY;
         // Overlap filter: (check_in <= end) AND (check_out >= start)
         $sql = "
             SELECT 
@@ -235,6 +195,7 @@ class BookingsTimelineController extends AbstractController
             FROM all_bookings b
             LEFT JOIN unit u ON u.id = b.unit_id
             WHERE b.unit_id = :unitId
+              AND ($visibility)
               AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'inactive'
               AND b.check_in <= :end
               AND b.check_out >= :start

@@ -43,7 +43,7 @@ const guessTypeFromRow = (row = {}) => {
   return 'Hold';
 };
 
-export default function BlockCalEditFormRHF({ initialValues, defaultValues, onSubmit, formId = 'block-cal-edit-form' }) {
+export default function BlockCalEditFormRHF({ initialValues, defaultValues, onSubmit, showFinancialFields = true, formId = 'block-cal-edit-form' }) {
   const methods = useForm({
     defaultValues: initialValues || defaultValues || {},
   });
@@ -411,7 +411,7 @@ useEffect(() => {
                   <RHFTextField name="guestName" label="Guest Name" fullWidth />
                 </Grid>
                 <Grid item sx={widthMap.oneThird}>
-                  <RHFTextField name="guests" label="Guests" type="number" fullWidth />
+                  <RHFTextField name="guests" label="Guests" type="number" disabled={!showFinancialFields} fullWidth />
                 </Grid>
               </Grid>
               {status === 'Confirm' && (
@@ -446,7 +446,7 @@ useEffect(() => {
                 />
               </Grid>
               </Grid>
-              {/* Payout and Payment Method */}
+              {showFinancialFields && <>
               <Grid item xs={12} container spacing={2}>
                 <Grid item sx={widthMap.twoThirds}>
                   <RHFTextField
@@ -489,6 +489,7 @@ useEffect(() => {
                   />
                 </Grid>
               </Grid>
+              </>}
             </>
           )}
 

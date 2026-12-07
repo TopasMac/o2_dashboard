@@ -18,12 +18,12 @@ final class MobileUnitAccessService
      *
      * @return list<array<string, mixed>>
      */
-    public function list(?string $city): array
+    public function list(?string $city, bool $optionsOnly = false, ?int $unitId = null): array
     {
-        $sql = <<<'SQL'
-SELECT u.id AS id,
-       u.unit_name AS unit_name,
-       u.city AS city,
+        $sql = 'SELECT u.id AS id, u.unit_name AS unit_name, u.city AS city';
+        if (!$optionsOnly) {
+            $sql .= <<<'SQL'
+,
        u.status AS status,
        u.unit_number AS unit_number,
        u.unit_floor AS unit_floor,
@@ -34,9 +34,14 @@ SELECT u.id AS id,
        c.condo_name AS condo_name,
        c.door_code AS condo_door_code,
        c.google_maps AS condo_google_maps
-FROM unit u
-LEFT JOIN condo c ON c.id = u.condo_id
-WHERE LOWER(u.status) IN (:statuses)
+SQL;
+        }
+        $sql .= ' FROM unit u';
+        if (!$optionsOnly) {
+            $sql .= ' LEFT JOIN condo c ON c.id = u.condo_id';
+        }
+        $sql .= <<<'SQL'
+ WHERE LOWER(u.status) IN (:statuses)
   AND u.date_ended IS NULL
   AND u.city IN (:cities)
 SQL;
@@ -44,11 +49,16 @@ SQL;
         if ($city !== null && !in_array($city, ['Playa del Carmen', 'Tulum'], true)) {
             return [];
         }
+        $params = ['statuses' => self::VISIBLE_STATUSES, 'cities' => $cities];
+        if ($unitId !== null) {
+            $sql .= ' AND u.id = :unitId';
+            $params['unitId'] = $unitId;
+        }
         $sql .= "\nORDER BY u.unit_name ASC";
 
         return $this->conn->executeQuery(
             $sql,
-            ['statuses' => self::VISIBLE_STATUSES, 'cities' => $cities],
+            $params,
             ['statuses' => Connection::PARAM_STR_ARRAY, 'cities' => Connection::PARAM_STR_ARRAY],
         )->fetchAllAssociative();
     }

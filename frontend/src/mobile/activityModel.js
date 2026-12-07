@@ -2,6 +2,13 @@ import { addDaysYmd, getCleaningTypeLabel } from './cleaningsModel';
 
 const CITY_ORDER = ['Playa del Carmen', 'Tulum'];
 
+export function activityCity(value) {
+  const normalized = String(value || '').toLowerCase();
+  if (normalized.includes('playa')) return CITY_ORDER[0];
+  if (normalized.includes('tulum')) return CITY_ORDER[1];
+  return value || 'Sin ciudad';
+}
+
 function parseYmd(ymd) {
   const [year, month, day] = String(ymd || '').split('-').map(Number);
   if (!year || !month || !day) return null;
@@ -19,6 +26,7 @@ function isIndependentCleaning(value) {
 
 function eventFromRow(row, kind) {
   return {
+    row,
     bookingId: row?.id ?? null,
     guest: row?.guest || 'Sin nombre',
     notes: row?.notes || '',
@@ -63,7 +71,7 @@ export function buildDailyActivity(rows, selectedYmd) {
   const allCleaningIds = new Set();
 
   const ensureCity = (cityName) => {
-    const city = cityName || 'Sin ciudad';
+    const city = activityCity(cityName);
     if (!cityMaps.has(city)) {
       cityMaps.set(city, { units: new Map(), cleanings: [], cleaningIds: new Set() });
     }
@@ -102,6 +110,7 @@ export function buildDailyActivity(rows, selectedYmd) {
     if (hasCleaningOnly && isIndependentCleaning(row?.hk_cleaning_type ?? row?.hk?.cleaningType)) {
       const cleaningType = row?.hk_cleaning_type ?? row?.hk?.cleaningType ?? '';
       cityData.cleanings.push({
+        row,
         id: cleaningId,
         unitId: row?.unit_id ?? null,
         unitName: row?.unit_name || 'Unidad',

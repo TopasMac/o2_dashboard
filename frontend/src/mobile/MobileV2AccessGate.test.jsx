@@ -42,13 +42,13 @@ test('Admin stays on the canonical home', () => {
 
 test.each([
   [['mobile.cleanings.view', 'mobile.units.view'], '/cleanings'],
-  [['mobile.units.view'], '/units'],
+  [['mobile.cleanings.view'], '/cleanings'],
 ])('Cleaner home uses the first permitted page for %j', (permissions, expected) => {
   enterHome({ isCleaner: true, permissions });
   expect(screen.getByText(expected)).toBeInTheDocument();
 });
 
-test('a Cleaner with no granted page sees the existing denial', () => {
-  enterHome({ isCleaner: true, permissions: [] });
+test.each([[[]], [['mobile.units.view']]])('a Cleaner without agenda permission sees the existing denial (%j)', permissions => {
+  enterHome({ isCleaner: true, permissions });
   expect(screen.getByRole('alert')).toHaveTextContent('no tiene acceso');
 });

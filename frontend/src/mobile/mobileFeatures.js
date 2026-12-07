@@ -53,8 +53,7 @@ export const MOBILE_FEATURES = Object.freeze({
 
 export const MOBILE_FEATURE_LIST = Object.freeze(Object.values(MOBILE_FEATURES));
 
-// Controlled first non-admin rollout: Cleaners may use only the cleanings and
-// units features when their server-issued profile includes its permission. Managers
+// Cleaners may open Mi agenda when their profile grants cleaning access. Managers
 // and every other non-admin profile remain outside Mobile V2 for now.
 export const MOBILE_V2_CLEANER_PILOT = true;
 
@@ -71,14 +70,14 @@ export function canAccessMobileFeature(access, feature) {
 
   const permissions = Array.isArray(access.permissions) ? access.permissions : [];
 
-  if (access.isAdmin || permissions.includes('access.all')) {
+  if (access.isAdmin || (!access.isCleaner && permissions.includes('access.all'))) {
     return true;
   }
 
   if (
     MOBILE_V2_CLEANER_PILOT
     && access.isCleaner
-    && (feature.id === 'cleanings' || feature.id === 'units')
+    && feature.id === 'cleanings'
   ) {
     return permissions.includes(feature.permission);
   }

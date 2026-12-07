@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { BoltIcon, WrenchIcon, WalletIcon, CalendarDaysIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import AddToCalendar from '@mui/icons-material/CalendarTodayOutlined';
 import ServiceJobs from '../../pages/ServiceJobs';
 import NewO2TransactionForm from '../forms/NewO2TransactionForm';
 import UnitTransactionNewFormRHF from '../forms/UnitTransactionNewFormRHF';
@@ -19,6 +20,7 @@ const titles = {
 export default function DashboardQuickActions({
   isAdmin,
   compact = false,
+  mobile = false,
   onSaved
 }) {
   const {
@@ -76,13 +78,16 @@ export default function DashboardQuickActions({
       setError('Transaction creation failed or could not be confirmed. No attachments were uploaded. Check HK Transactions before retrying after a connection error.');
     }
   }
-  return <Box component="section" aria-label="Quick Actions" sx={{
+  return <Box component="section" aria-label="Quick Actions" sx={mobile ? {} : {
     bgcolor: 'white',
     border: `1px solid ${colors.border}`,
     borderRadius: '16px',
     p: compact ? 1.5 : 2
   }}>
-      <Stack direction="row" alignItems="center" gap={1} sx={{
+      {mobile ? <div className="agenda-actions">
+        <button disabled={!isAdmin} onClick={() => choose('service')}><WrenchIcon />Nuevo Servicio</button>
+        <button onClick={() => setSelection('reservation')}><span className="agenda-calendar-add"><AddToCalendar /></span>Nueva Reserva</button>
+      </div> : <><Stack direction="row" alignItems="center" gap={1} sx={{
       mb: 1.25
     }}><BoltIcon width={23} color={colors.primaryTeal} /><Typography component="h2" sx={{
         fontSize: compact ? 16 : 20,
@@ -147,7 +152,7 @@ export default function DashboardQuickActions({
             color: colors.textSecondary
           }}>{disabled ? 'Admin access required' : subtitle}</Typography></Box><ChevronRightIcon width={18} />
         </ButtonBase>)}
-      </Box>
+      </Box></>}
       <Dialog open={Boolean(selection)} onClose={() => setSelection(null)} fullWidth maxWidth="xs" sx={{
       '& .MuiButton-outlined': {
         color: colors.primaryTeal,
@@ -162,7 +167,7 @@ export default function DashboardQuickActions({
         <DialogActions><Button onClick={() => setSelection(null)}>Cancel</Button></DialogActions>
       </Dialog>
       {action === 'service' && isAdmin && <ServiceJobs createOnly onClose={close} onSaved={saved} />}
-      <Dialog open={Boolean(titles[action])} onClose={close} fullWidth maxWidth="md" sx={{
+      <Dialog fullScreen={mobile} open={Boolean(titles[action])} onClose={close} fullWidth maxWidth="md" sx={{
       '& .MuiButton-contained': {
         bgcolor: colors.primaryTeal
       },
@@ -173,7 +178,8 @@ export default function DashboardQuickActions({
         <DialogTitle id="quick-action-form-title">{titles[action]}</DialogTitle>
         <DialogContent sx={{
         pt: '12px !important',
-        overflowX: 'hidden'
+        overflowX: 'hidden',
+        ...(mobile && action === 'block' ? { '& form div': { maxWidth: '100%', minWidth: 0 } } : {})
       }}>
           {error && <Alert severity="error" sx={{
           mb: 2
@@ -181,7 +187,7 @@ export default function DashboardQuickActions({
           {action === 'o2' && <NewO2TransactionForm onSaved={saved} onCancel={close} />}
           {action === 'unit' && <UnitTransactionNewFormRHF formId="homepage-unit-form" onSave={saved} onClose={close} showInlineActions />}
           {action === 'hk' && (options ? <HKTransactionNewFormRHF formId="homepage-hk-form" unitOptions={options.units} categoryOptions={options.categories} onSubmit={saveHK} resumeAttachmentRetries onSubmittingChange={(busy) => { setSaving(busy); if (busy) setError(''); }} onSubmitError={hkSubmissionError} onSubmitComplete={saved} onClose={close} showInlineActions /> : !error && <Typography role="status">Loading form options…</Typography>)}
-          {action === 'booking' && <BookingNewFormRHF formId="homepage-booking-form" onSaved={saved} onCancel={close} hideActions={false} />}
+          {action === 'booking' && <BookingNewFormRHF layout={mobile ? 'mobile' : 'desktop'} formId="homepage-booking-form" onSaved={saved} onCancel={close} hideActions={false} />}
           {action === 'block' && <BlockCalFormRHF formId="homepage-block-form" onSuccess={saved} />}
         </DialogContent>
         <DialogActions><Button disabled={saving} onClick={close}>Close</Button>{action === 'block' && <Button variant="contained" type="submit" form="homepage-block-form">Save</Button>}</DialogActions>
