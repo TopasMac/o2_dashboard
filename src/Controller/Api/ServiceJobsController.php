@@ -22,7 +22,8 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ServiceJobsController extends AbstractController
 {
     private const CATEGORY_NAMES = ['Mantenimiento', 'Otros', 'Servicios Externos', 'Blancos_extra'];
-    private const EXTRA_CLEANING_CATEGORY_ID = 8;
+    private const SHUTTLE_CATEGORY_ID = 23;
+    private const SERVICE_CATEGORY_IDS = [8, self::SHUTTLE_CATEGORY_ID];
     private const ALLOCATION_CATEGORY_NAMES = ['Equipamiento', 'Limpieza_extra', 'Blancos_extra', 'Mantenimiento', 'Otros', 'Servicios Externos'];
 
     public function __construct(private readonly EntityManagerInterface $em)
@@ -109,16 +110,16 @@ final class ServiceJobsController extends AbstractController
         $categories = $this->em->createQueryBuilder()
             ->select('category.id', 'category.name')
             ->from(TransactionCategory::class, 'category')
-            ->where('category.name IN (:names) OR category.id = :extraCleaningId')
+            ->where('category.name IN (:names) OR category.id IN (:ids)')
             ->setParameter('names', self::CATEGORY_NAMES)
-            ->setParameter('extraCleaningId', self::EXTRA_CLEANING_CATEGORY_ID)
+            ->setParameter('ids', self::SERVICE_CATEGORY_IDS)
             ->orderBy('category.name', 'ASC')
             ->getQuery()
             ->getArrayResult();
 
         // Apply the same exact-name policy as writes, independent of MySQL collation.
         $categories = array_values(array_filter($categories, static fn (array $category): bool =>
-            (int) $category['id'] === self::EXTRA_CLEANING_CATEGORY_ID || in_array($category['name'], self::CATEGORY_NAMES, true)
+            in_array((int) $category['id'], self::SERVICE_CATEGORY_IDS, true) || in_array($category['name'], self::CATEGORY_NAMES, true)
         ));
 
         $allocationCategories = $this->em->createQueryBuilder()
@@ -329,7 +330,7 @@ final class ServiceJobsController extends AbstractController
         $category = is_int($data['categoryId']) ? $this->em->find(TransactionCategory::class, $data['categoryId']) : null;
         if ($category === null || (
             $category !== $existingCategory
-            && $category->getId() !== self::EXTRA_CLEANING_CATEGORY_ID
+            && !in_array($category->getId(), self::SERVICE_CATEGORY_IDS, true)
             && !in_array($category->getName(), self::CATEGORY_NAMES, true)
         )) {
             return $this->respond(['error' => 'Choose a service category.'], 400);
@@ -338,10 +339,17 @@ final class ServiceJobsController extends AbstractController
         $provider = null;
         if ($data['providerId'] !== null) {
             $provider = is_int($data['providerId']) ? $this->em->find(ServiceProvider::class, $data['providerId']) : null;
-            if ($provider === null || (!$provider->isActive() && ($provider !== $job?->getProvider() || $unit !== $job?->getUnit()))) {
+            $isShuttle = $category->getId() === self::SHUTTLE_CATEGORY_ID;
+            $validateAssignment = $provider !== $job?->getProvider()
+                || $unit !== $job?->getUnit()
+                || ($isShuttle && $category !== $existingCategory);
+            if ($provider === null || (!$provider->isActive() && $validateAssignment)) {
                 return $this->respond(['error' => 'Choose an active service provider or leave the provider blank.'], 400);
             }
-            if (!$provider->servesCity($unit->getCity()) && ($provider !== $job?->getProvider() || $unit !== $job?->getUnit())) {
+            if ($validateAssignment && $isShuttle && $provider->getOccupation() !== 'Shuttle') {
+                return $this->respond(['error' => 'Choose a Shuttle provider or leave the provider blank.'], 400);
+            }
+            if (!$provider->servesCity($unit->getCity()) && $validateAssignment) {
                 return $this->respond(['error' => 'Choose a provider serving the selected unit city or Both.'], 400);
             }
         }
