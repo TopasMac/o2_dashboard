@@ -102,16 +102,18 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `31cb34a` — Refine dashboard cards and Owners2 expense and cancellation review (#151), deployed and verified 2026-12-06 (America/Cancun). Rollback `8762dad`. No migrations or mobile publishing.
-- **GitHub `main`:** `31cb34a` — release #151. Subsequent release-record commits are documentation only.
-- **Mobile frontend:** `5b84dca` build published to S3/CloudFront at `app.myhausin.com` on 2026-12-03 (America/Cancun). Assets uploaded before index.html with no-cache. CloudFront invalidation `ICKATNK7J1B0DYS3XPTUF45H7T` returned Completed. Owner confirmed mobile smoke tests passed. Main assets `main.5b5b7e68.js` and `main.397e7955.css`.
+- **Production server checkout last verified:** `2c36f4c` — Update frontend dependencies to address security advisories (#153), deployed 2026-12-06 (America/Cancun). No migrations.
+- **GitHub `main`:** `2c36f4c` — release #153. Subsequent release-record commits are documentation only.
+- **Mobile frontend:** Build `2c36f4c` published to S3, supporting assets before index.html (no-cache). CloudFront invalidation `IF2EYHIPO37XY6INTS2MW3AG8J` completed. Assets `main.b0f59766.js` and `main.397e7955.css`.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #151).
-- **Smoke tests:** owner confirmed production smoke tests passed for #151.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #153).
+- **Smoke tests:** Desktop smoke tests passed. The owner confirmed Mi agenda loaded and refreshed in both Safari and the installed Home Screen app.
 - **Database backup:** S3 listed `owners2_dashboard_2026-12-06-02-30.sql` (3,727,579 bytes), 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** server `8762dad` (#149). No schema rollback required. Rolling back application code does not undo booking edits.
+- **Rollback point:** Server `31cb34a`. Previous mobile build `5b84dca`, S3 index.html version `8IhKgLp9JZtzeDuR9gq._4Rj1t1lyg1i`. No schema rollback required.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
+
+Release #153 updates Axios, React Router and development tools. The reported npm audit fell from 93 findings to 85 (5 critical to 1). The remaining critical finding involves websocket-driver through SockJS in the development server. Backend checks passed (238 passed, 11 skipped). All 298 frontend tests passed and the production build compiled with warnings.
 
 Release #151 updates desktop dashboard cards, cancellation review, monthly software-expense warnings, and provider occupation choices. Release checks passed with 238 backend tests passed and 11 skipped, all 298 frontend tests passed, and a successful production build with warnings.
 
