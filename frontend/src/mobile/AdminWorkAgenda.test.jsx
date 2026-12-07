@@ -23,9 +23,11 @@ test('counts distinct cleaning records, separates jobs and edits a cleaning with
   ] } : rows }));
   api.put.mockResolvedValue({ data: {} });
   render(<ThemeProvider theme={theme}><AdminWorkAgenda /></ThemeProvider>);
-  const other = await screen.findByRole('button', { name: /Otras limpiezas \(2\).*1\/2/ });
+  const other = await screen.findByRole('button', { name: /Salidas \(2\).*1\/2/ });
   expect(other).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('2/3')).toBeVisible();
+  expect(screen.getByText('Salidas', { selector: '.agenda-totals div' })).toHaveTextContent('1Salidas');
+  expect(screen.getByText('Entradas', { selector: '.agenda-totals div' })).toHaveTextContent('2Entradas');
+  expect(screen.getByRole('button', { name: /Cambios \(1\).*1\/1/ })).toBeVisible();
   const cambios = within(screen.getByRole('region', { name: 'Cambios' }));
   expect(cambios.getByText(/New guest · 2 pax/)).toBeVisible();
   expect(cambios.getByRole('img', { name: 'Airbnb' })).toBeVisible();
@@ -33,9 +35,12 @@ test('counts distinct cleaning records, separates jobs and edits a cleaning with
   expect(cambios.getByText('Checklist complete')).toBeVisible();
   expect(cambios.queryByText(/Assigned cleaner/)).toBeNull();
   expect(cambios.getByRole('button', { name: 'Ver acceso de Turnover' })).toBeVisible();
-  expect(screen.queryByText('Arrival only')).toBeNull();
+  const entries = screen.getByRole('region', { name: 'Entradas' });
+  expect(within(entries).getByText('Arrival only')).toBeVisible();
+  expect(within(entries).queryByText('Turnover')).toBeNull();
+  expect(screen.getAllByRole('region').map(region => region.getAttribute('aria-label'))).toEqual(['Cambios', 'Salidas', 'Entradas', 'Servicios']);
   fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
-  expect(screen.getByRole('button', { name: /Otras limpiezas \(1\).*0\/1/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Salidas \(1\).*0\/1/ })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Pendiente' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).queryByLabelText('Notas Checkout')).toBeNull();

@@ -96,10 +96,10 @@
 .unit-copy button { border:0; padding:4px 8px; min-height:44px; position:relative; }
 .unit-copy button + button::before { content:""; position:absolute; left:0; height:1em; border-left:1px solid currentColor; opacity:.5; }
 .unit-copy button svg { width:16px; height:16px; }
-.work-agenda .agenda-totals { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.work-agenda .agenda-totals { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:minmax(0,1fr); }
 .work-agenda .cleanings { color:var(--agenda-teal); }
 .agenda-progress { margin-left:auto; font-variant-numeric:tabular-nums; }
-.work-agenda .agenda-progress + svg { margin-left:0; }
+.agenda-section > button .agenda-progress + svg { margin-left:0; }
 .work-agenda .agenda-key { float:right; width:44px; min-height:44px; color:var(--agenda-teal); }
 .work-agenda .agenda-phase:has(.cleanings) { background:#eff6f5; border-radius:6px; padding:6px; }
 .work-agenda .agenda-phase svg { width:17px; }
@@ -112,3 +112,6 @@
 .agenda-reservation h4 { margin-bottom:1px; font-size:14px; line-height:1.25; }
 .agenda-reservation > h4 + .agenda-phase { padding-top:1px; }
 .agenda-reservation:has(> h4 img) > .agenda-phase { padding-left:22px; }
+
+.service-state-pending { color:#946000; }
+.service-state-done { color:var(--agenda-teal); }

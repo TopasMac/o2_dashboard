@@ -26,6 +26,12 @@ const sections = [
   { key: 'services', title: 'Servicios', total: 'Servicios', Icon: HandymanOutlined },
 ];
 
+function completedCount(key, groups) {
+  const items = groups.flatMap(group => group[key]);
+  if (key === 'turnovers') return items.filter(unit => unit.checkOuts.every(({ row }) => row.hk_status === 'done')).length;
+  return items.filter(item => (item.row ? item.row.hk_status : item.status) === 'done').length;
+}
+
 async function fetchDay(date, signal) {
   const [rows, jobs] = await Promise.all([fetchBookings(date, signal), fetchJobs(date, signal)]);
   const { cityGroups } = buildDailyActivity(rows, date);
@@ -76,7 +82,9 @@ export default function MobileV2Home() {
     {activity.error && <p role="alert">No se pudo actualizar la agenda.</p>}
     <div className="agenda-card">{sections.map(({ key, title, Icon }) => <section className="agenda-section" key={key}>
       <button aria-expanded={!!expanded[key]} onClick={() => setExpanded(v => ({ ...v, [key]: !v[key] }))}>
-        <Icon className={key} />{title} <span>({activity.data ? count(key) : '–'})</span><ExpandMore /></button>
+        <Icon className={key} />{title} <span>({activity.data ? count(key) : '–'})</span>
+        {key !== 'checkins' && <small className="agenda-progress">{activity.data ? completedCount(key, groups) + '/' + count(key) : '–'}</small>}
+        <ExpandMore /></button>
       {expanded[key] && <div className="agenda-details">{groups.filter(g => g[key].length).map(group =>
         <div key={group.city}>{city === 'Todos' && <h3>{group.city} ({group[key].length})</h3>}
           {group[key].map(item => <AgendaEntry type={key} key={(item.row ? 'row' : 'group') + (item.bookingId ?? item.id ?? item.unitId ?? item.unitName)}

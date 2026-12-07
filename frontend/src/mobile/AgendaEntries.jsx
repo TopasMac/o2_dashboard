@@ -8,10 +8,20 @@ import api from '../api';
 import { ActivityCheckoutDialog, ReservationSourceIcon } from '../components/cards/ActivityCard';
 import ServiceJobs from '../pages/ServiceJobs';
 
+const completionClock = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Cancun', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
 const statuses = { pending: 'Pendiente', done: 'Completada', cancelled: 'Cancelada' };
 
+function ServiceStatus({ status, doneAt }) {
+  return <span className={'service-state-' + status}>{statuses[status] || status}
+    {status === 'done' && doneAt && <> · {completionClock.format(new Date(doneAt))}</>}
+  </span>;
+}
+
 function Note({ label, value }) {
-  return value?.trim() ? <p className="agenda-note"><strong>{label}</strong> {value}</p> : null;
+  return value?.trim() ? <p className="agenda-note">{label && <><strong>{label}</strong> </>}{value}</p> : null;
 }
 
 function ArrivalEditor({ row, close }) {
@@ -110,17 +120,25 @@ export function AgendaEntry({ type, item, edit, openUnit, worker = false }) {
     <Note label="Notas Checkout" value={item.row.check_out_notes} />
     <Cleaning row={item.row} edit={edit} work label={getCleaningTypeLabel(item.row.hk_cleaning_type) || 'Limpieza'} />
   </>;
-  if (type === 'services' && item.row) body = <div>{item.typeLabel} · {statuses[item.row.hk_status] || item.row.hk_status}
+  if (type === 'services' && item.row) body = <div>{item.typeLabel} · <ServiceStatus status={item.row.hk_status} />
     <Note label="Notas Limpieza" value={item.row.cleaning_notes} /></div>;
   if (type === 'services' && !item.row) {
     const job = { ...item, unit: { id: item.unitId, name: item.unitName, city: item.city },
       category: { id: item.categoryId, name: item.categoryName },
       provider: item.providerId ? { id: item.providerId, name: item.providerName, area: item.providerArea } : null };
     body = <div>{!work && <button className="agenda-edit" aria-label={'Editar servicio de ' + item.unitName} onClick={() => edit({ type: 'service', job })}><EditOutlined /></button>}
-      {item.description}<small>{item.categoryName}{!worker && <> · {item.providerName || 'Sin proveedor'}</>} {work ?
+      {item.description}
+      {worker && <>
+        <Note value={item.instructions} />
+        {item.status === 'done' && <Note label="Notas" value={item.workerNotes} />}
+      </>}
+      <small>{item.categoryName}{!worker && <> · {item.providerName || 'Sin proveedor'}</>} {work ?
         <button className={'agenda-status ' + item.status} onClick={() => edit({ type: 'service', job })}>{item.status === 'done' ? 'Completado' : statuses[item.status] || item.status}</button> :
-        ' · ' + (statuses[item.status] || item.status)}</small>
-      <Note label="Notas" value={item.notes} /><Note label="Notas del proveedor" value={item.workerNotes} /></div>;
+        <> · <ServiceStatus status={item.status} doneAt={item.doneAt} /></>}</small>
+      {!worker && <>
+        <Note label={work ? 'Notas' : undefined} value={item.notes} />
+        <Note label={work ? 'Notas del proveedor' : 'Notas'} value={item.workerNotes} />
+      </>}</div>;
   }
   const bookingRow = type === 'checkins' || type === 'checkouts' || (type === 'cleanings' && item.row.event_check_out);
   return <article className={bookingRow || type === 'turnovers' ? 'agenda-entry agenda-reservation' : 'agenda-entry'}>{work && item.unitId && <button className="agenda-key" aria-label={'Ver acceso de ' + item.unitName}

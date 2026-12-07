@@ -90,6 +90,7 @@ final class ServiceJobsController extends AbstractController
             'providerArea' => $job->getProvider()?->getArea(),
             'bill_to' => $job->getBillTo(),
             'workerNotes' => $job->getWorkerNotes(),
+            'doneAt' => $job->getDoneAt()?->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),
             'city' => $job->getUnit()->getCity(),
             'description' => $job->getDescription(),
             'notes' => $job->getNotes(),
