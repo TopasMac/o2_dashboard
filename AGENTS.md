@@ -124,6 +124,10 @@ If a manual backup uses `umask 077`, run it in a subshell or restore `umask 022`
 
 Never discard, reset, overwrite, or reapply a production stash without reviewing its relationship to the deployed revision.
 
+### Standing authorization for release documentation
+
+Once the owner confirms production smoke tests passed and the release chat verifies the deployed SHA, clean checkout, migration status, Nginx status, and any required mobile publishing, the release chat may complete the release record without another approval. From the linked release worktree, create `docs/record-release-<sha>`, commit and push the documentation recording the verified release, open a PR into `main`, verify its scope and required checks, squash-merge, and delete its remote branch. Fetch and verify the merge, detach at `origin/main`, and delete the local docs branch. Stop before merging for unrelated changes, conflicts, or failing required checks. This standing authorization covers only release records. Feature merges, deployments, mobile publishing, and changes to these rules require separate authorization.
+
 ## Communication
 
 - Lead with the outcome and explain technical decisions in plain language.
