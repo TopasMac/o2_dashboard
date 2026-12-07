@@ -102,15 +102,15 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `44958ba` — Support Shuttle service jobs and validate provider eligibility (#155), deployed 2026-12-06 (America/Cancun). No migrations.
-- **GitHub `main`:** `44958ba` — release #155. Subsequent release-record commits are documentation only.
-- **Mobile frontend:** Build `2c36f4c` published to S3, supporting assets before index.html (no-cache). CloudFront invalidation `IF2EYHIPO37XY6INTS2MW3AG8J` completed. Assets `main.b0f59766.js` and `main.397e7955.css`.
+- **Production server checkout last verified:** `d71a30b` after the ignore-only update (#158). Application build `b308801` (#157) deployed 2026-12-06 (America/Cancun). No migrations.
+- **GitHub `main`:** `d71a30b` at release verification.
+- **Mobile frontend:** Build `b308801` published to S3, assets first and index.html last with no-cache. CloudFront invalidation `I8HIFHSFQ2VLPUPAT5RZ1UNG5M` completed. Bundle `main.0b67c6bd.js`. The deployed viewer-request function serves the app document at the root and clean routes. Legacy mobile bookmarks remain supported.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100` (verified after #155).
-- **Smoke tests:** The owner confirmed #155 desktop smoke tests passed. Mobile publishing was skipped for #155. For #153, the owner confirmed Mi agenda loaded and refreshed in both Safari and the installed Home Screen app.
+- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
+- **Smoke tests:** The owner confirmed server and mobile smoke tests passed for #157.
 - **Database backup:** S3 listed `owners2_dashboard_2026-12-06-02-30.sql` (3,727,579 bytes), 02:30 America/Mexico_City server time, 03:30 America/Cancun. Restore integrity was not tested.
-- **Rollback point:** Server `2c36f4c`. For the previous mobile publication (#153), the prior build was `5b84dca`, S3 index.html version `8IhKgLp9JZtzeDuR9gq._4Rj1t1lyg1i`. No schema rollback required.
+- **Rollback point:** Server `44958ba`. Prior mobile build `2c36f4c`, S3 index.html version `4Cof6.E8iDhyXostE.WohwEoPOSnp7Uo`. Restore the prior assets, manifest and index before restoring the old root redirect.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
 Release #155 adds Shuttle to Service Jobs. Production category 23 was verified as Shuttle. Jobs may be unassigned. New Shuttle assignments require an active Shuttle provider serving the unit city or Both. Backend: 250 passed, 11 skipped. Frontend: 299 passed. The production build compiled with warnings.
