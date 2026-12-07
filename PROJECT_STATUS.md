@@ -102,15 +102,16 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `658def6` — Redesign mobile Inicio, Mi agenda, and Calendario (#160), deployed 2026-12-07 (America/Cancun). No migrations.
-- **GitHub `main`:** `658def6` at release verification.
-- **Mobile frontend:** Build `658def6` published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.4c966318.js` and `main.2d978faa.css`. CloudFront invalidation `I9O9E27FK1HNCLOYVTKK5PQ6EN` completed.
+- **Production server checkout last verified:** `21a338a` — Update mobile agenda counters and service job notes (#162), deployed 2026-12-07 (America/Cancun). No migrations.
+- **GitHub `main`:** `21a338a` at release verification.
+- **Mobile frontend:** Build `21a338a` published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
 - **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The owner confirmed server and mobile smoke tests passed for #160.
+- **Smoke tests:** The owner confirmed server and mobile smoke tests passed for #162.
 - **Database backup:** S3 listed `owners2_dashboard_2026-12-07-01-23.sql` (3,733,489 bytes), 01:23 America/Mexico_City server time, 02:23 America/Cancun.
-- **Rollback point:** Server `d71a30b`. Prior mobile build `b308801`, S3 index.html version `M3AcECE8Ok4naEiVeLab2AlPEW9rSx3X`.
+- **Rollback point:** Server `658def6`. Prior mobile build `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Accepted issue (#162):** In Admin Agenda, Salidas counts departures but lists cleaning records. A standalone checkout without a cleaning can be absent from the list, and a manual cleaning can appear on a day with zero departures. The owner accepted this for release.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
 Release #155 adds Shuttle to Service Jobs. Production category 23 was verified as Shuttle. Jobs may be unassigned. New Shuttle assignments require an active Shuttle provider serving the unit city or Both. Backend: 250 passed, 11 skipped. Frontend: 299 passed. The production build compiled with warnings.
