@@ -98,7 +98,7 @@ export function AgendaEntry({ type, item, edit, openUnit, worker = false }) {
   let body;
   if (type === 'turnovers') body = <>{item.checkOuts.map((e, index) => <Departure turnover key={e.bookingId} row={e.row} edit={edit} work={work}
     showCleaning={!work || !e.row.hk_cleaning_id || item.checkOuts.findIndex(out => out.row.hk_cleaning_id === e.row.hk_cleaning_id) === index} />)}
-    {item.checkIns.map(e => <Arrival turnover key={e.bookingId} row={e.row} edit={worker ? undefined : edit} />)}</>;
+    {!worker && item.checkIns.map(e => <Arrival turnover key={e.bookingId} row={e.row} edit={edit} />)}</>;
   if (type === 'checkins') body = <Arrival row={item.row} edit={edit} />;
   if (type === 'checkouts') body = <Departure row={item.row} edit={edit} />;
   if (type === 'cleanings' && item.row.event_check_out) body = <Departure row={item.row} edit={edit} work />;

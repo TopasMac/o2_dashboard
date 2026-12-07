@@ -386,3 +386,5 @@ The mobile Admin Agenda groups turnovers, arrivals, departures, and independent 
 The homepage also provides an inline, city-independent Unidades lookup. The existing mobile units endpoint applies the same role, city and unit visibility rules to selector options and individual records. Admins retain the standalone Unidades route. Cleaners open unit details from the keys on Mi agenda, their only mobile page.
 
 Mobile Admin Mi agenda presents scheduled work in Cambios, Otras limpiezas and Servicios. Cleaning progress counts each cleaning ID once, including manual and unmatched cleanings. The view supports operational edits and unit-access lookup for Admins. Cleaners share the layout with cleanings scoped to their city and Service Jobs scoped to their personal assignment, including assigned jobs in another city.
+
+Cleaner Mi agenda shows the departure side of turnovers and checkout cleanings for the cleaner’s city. Arrival and in-stay work reaches the cleaner through individually assigned Service Jobs, whose key opens unit access. Both booking calendar feeds present confirmed holds as private reservations even after their former hold deadline.

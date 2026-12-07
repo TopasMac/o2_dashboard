@@ -16,29 +16,39 @@ final class BookingsTimelineVisibilityTest extends TestCase
         $db->executeStatement("CREATE TABLE all_bookings (id INTEGER, unit_id INTEGER, unit_name, guest_name,
             guests, check_in, check_out, status, confirmation_code, payout, cleaning_fee, notes, check_in_notes,
             check_out_notes, commission_base, commission_percent, payment_method, is_paid, guest_type,
-            hold_expires_at, hold_policy, booking_date, source)");
+            hold_expires_at, hold_policy, booking_date, source, confirmed_at)");
         foreach ([1, 2] as $unit) {
             $db->insert('unit', ['id' => $unit, 'status' => 'Active']);
             foreach ([
                 ['Hold', 'Expired', null], ['Hold', 'Cancelled', null], ['Hold', 'Hold', '2000-01-01'],
                 ['Block', 'Canceled', null], ['Block', 'Expired', '2000-01-01'], ['Hold', 'Hold', null],
                 ['Hold', 'Hold', '2999-01-01'], ['Block', 'Block', null], ['New', 'Confirmed', null],
+                ['Hold', 'Active', '2000-01-01'],
             ] as $index => [$type, $status, $expiry]) {
                 $db->insert('all_bookings', ['id' => $unit * 10 + $index, 'unit_id' => $unit,
                     'source' => 'Owners2', 'guest_type' => $type, 'status' => $status,
+                    'confirmed_at' => $index === 9 ? '1999-12-31' : null,
                     'hold_expires_at' => $expiry, 'check_in' => '2026-11-24', 'check_out' => '2027-02-17']);
             }
         }
         $controller = new BookingsTimelineController($db);
         foreach (['__invoke', 'calendarByUnit'] as $method) {
             foreach ([1, 2] as $unit) {
-                foreach (['' => [4, 5, 6, 7, 8], 'all' => [4, 5, 6, 7, 8], 'Expired' => [4], 'Cancelled' => []] as $filter => $visible) {
+                foreach (['' => [4, 5, 6, 7, 8, 9], 'all' => [4, 5, 6, 7, 8, 9], 'Expired' => [4], 'Cancelled' => []] as $filter => $visible) {
                     $request = new Request(['unitId' => $unit, 'start' => '2026-12-01', 'end' => '2026-12-31', 'status' => $filter]);
                     $rows = json_decode($controller->$method($request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    if ($filter === '') {
+                        $converted = array_column($rows, null, 'id')[$unit * 10 + 9] ?? [];
+                        self::assertSame('Private', $converted['source'] ?? null);
+                        if ($method === '__invoke') {
+                            self::assertSame('Private', $converted['source_normalized']);
+                            self::assertSame('New', $converted['guest_type']);
+                        }
+                    }
                     self::assertEqualsCanonicalizing(array_map(fn ($id) => $unit * 10 + $id, $visible), array_column($rows, 'id'));
                 }
             }
         }
-        self::assertEquals(18, $db->fetchOne('SELECT COUNT(*) FROM all_bookings'));
+        self::assertEquals(20, $db->fetchOne('SELECT COUNT(*) FROM all_bookings'));
     }
 }

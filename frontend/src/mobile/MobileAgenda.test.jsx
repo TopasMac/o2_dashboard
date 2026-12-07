@@ -46,3 +46,21 @@ test('service loading failure leaves cleaning activity usable and offers refresh
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar agenda' }));
   await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
 });
+
+test('shows the departure side of a turnover and omits arrivals and in-stay cleaning tasks', async () => {
+  const date = '2026-12-04';
+  const unit = { unit_id: 10, unit_name: 'Turnover unit', city: 'Tulum' };
+  const rows = [
+    { ...unit, id: 1, event_check_out: true, check_out: date, guest: 'Departing guest', hk_cleaning_id: 3 },
+    { ...unit, id: 2, event_check_in: true, check_in: date, guest: 'Incoming guest' },
+    { ...unit, id: 3, unit_id: 11, unit_name: 'Arrival only', event_check_in: true, check_in: date },
+    { ...unit, id: 4, unit_id: 12, unit_name: 'In-stay task', event_cleaning_only: true, service_date: date, hk_cleaning_id: 4, hk_cleaning_type: 'refresh' },
+  ];
+  api.get.mockImplementation(async url => ({ data: url === '/api/mobile/service-jobs' ? { jobs: [] } : rows }));
+  render(<ThemeProvider theme={theme}><MobileV2Cleanings access={access} /></ThemeProvider>);
+  expect(await screen.findByText(/Departing guest/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Ver acceso de Turnover unit' })).toBeVisible();
+  expect(screen.queryByText('Incoming guest', { exact: false })).toBeNull();
+  expect(screen.queryByText('Arrival only')).toBeNull();
+  expect(screen.queryByText('In-stay task')).toBeNull();
+});

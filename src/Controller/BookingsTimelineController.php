@@ -9,11 +9,13 @@ use Symfony\Component\HttpFoundation\Request;
 
 class BookingsTimelineController extends AbstractController
 {
+    private const HOLD = "(LOWER(TRIM(b.guest_type)) = 'hold' OR LOWER(TRIM(b.source)) = 'hold')";
+    private const CONFIRMED_HOLD = '(' . self::HOLD . ' AND b.confirmed_at IS NOT NULL)';
     private const CALENDAR_VISIBILITY = "
         CASE
-          WHEN LOWER(TRIM(b.guest_type)) = 'hold' OR LOWER(TRIM(b.source)) = 'hold' THEN
+          WHEN " . self::HOLD . " THEN
             LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ('expired', 'cancelled', 'canceled')
-            AND (b.hold_expires_at IS NULL OR b.hold_expires_at > CURRENT_TIMESTAMP)
+            AND (b.confirmed_at IS NOT NULL OR b.hold_expires_at IS NULL OR b.hold_expires_at > CURRENT_TIMESTAMP)
           WHEN LOWER(TRIM(b.guest_type)) = 'block' OR LOWER(TRIM(b.source)) = 'block' THEN
             LOWER(TRIM(COALESCE(b.status, ''))) NOT IN ('cancelled', 'canceled')
           ELSE 1
@@ -62,6 +64,7 @@ class BookingsTimelineController extends AbstractController
         }
 
         $visibility = self::CALENDAR_VISIBILITY;
+        $confirmedHold = self::CONFIRMED_HOLD;
         $sql = "
               SELECT 
                 b.id,
@@ -84,13 +87,14 @@ class BookingsTimelineController extends AbstractController
                 b.commission_percent,
                 b.payment_method,
                 b.is_paid,
-                b.guest_type,
+                CASE WHEN $confirmedHold THEN 'New' ELSE b.guest_type END AS guest_type,
                 b.hold_expires_at,
                 b.hold_policy,
                 b.booking_date,
-                b.source AS source,
+                CASE WHEN $confirmedHold THEN 'Private' ELSE b.source END AS source,
                 /* normalized source (for UI coloring / semantics) */
                 CASE 
+                  WHEN $confirmedHold THEN 'Private'
                   WHEN LOWER(b.guest_type) = 'hold'  THEN 'Hold'
                   WHEN LOWER(b.guest_type) = 'block' THEN 'Block'
                   ELSE b.source
@@ -98,7 +102,7 @@ class BookingsTimelineController extends AbstractController
               FROM all_bookings b
               LEFT JOIN unit u ON u.id = b.unit_id
               WHERE ((b.source IN ('Airbnb','Private','Owners2') AND b.status <> 'Cancelled')
-                     OR LOWER(TRIM(b.guest_type)) IN ('hold','block'))
+                     OR LOWER(TRIM(b.guest_type)) IN ('hold','block') OR $confirmedHold)
                 AND ($visibility)
                 AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'inactive'
                 {$unitWhere}
@@ -167,11 +171,12 @@ class BookingsTimelineController extends AbstractController
         }
 
         $visibility = self::CALENDAR_VISIBILITY;
+        $confirmedHold = self::CONFIRMED_HOLD;
         // Overlap filter: (check_in <= end) AND (check_out >= start)
         $sql = "
             SELECT 
               b.id,
-              b.source,
+              CASE WHEN $confirmedHold THEN 'Private' ELSE b.source END AS source,
               b.unit_name,
               u.city AS city,
               b.guest_name,

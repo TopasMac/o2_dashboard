@@ -305,7 +305,11 @@ export default function MobileV2Cleanings({ access }) {
     const params = { start: date, end: date };
     if (city) params.city = city;
     const { data } = await api.get('/api/bookings/check-activity', { params, signal });
-    return city ? data.filter(row => activityCity(row.city || row.unitCity) === city) : data;
+    return data.filter(row => {
+      if (city && activityCity(row.city || row.unitCity) !== city) return false;
+      if (!row.event_cleaning_only) return true;
+      return row.event_check_out || ['checkout', 'owner'].includes(row.hk_cleaning_type);
+    });
   }, [city]);
   return <WorkAgenda key={city} loadBookings={loadBookings} loadJobs={loadAssignedJobs}
     CleanerDialogs={CleanerDialogs} showCities={canSeeAll} />;
