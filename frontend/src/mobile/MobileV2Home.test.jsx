@@ -18,15 +18,16 @@ const rows = [
   { ...unit, unit_id: 2, city: 'Playa del Carmen', id: 9, event_check_in: true, check_in: date },
 ];
 test('groups turnovers, edits the matching records and preserves the view on refresh', async () => {
-  const data = { '/api/bookings/check-activity': rows, '/api/service-jobs/activity': { jobs: [{ id: 33, ...unit, unitName: unit.unit_name, scheduledDate: date }] },
+  const data = { '/api/bookings/check-activity': rows, '/api/service-jobs/activity': { jobs: [{ id: 33, status: 'done', ...unit, unitName: unit.unit_name, scheduledDate: date }] },
     '/api/dashboard/alerts': { serviceAlerts: [] }, '/api/notifications': { unread_count: 4 }, '/api/alert-states': { states: {} } };
   api.get.mockImplementation(url => Promise.resolve({ data: data[url] }));
   api.put.mockResolvedValue({ data: {} });
   render(<ThemeProvider theme={theme}><MobileV2Home /></ThemeProvider>);
-  const turnover = await screen.findByRole('button', { name: 'Cambios (1)' });
+  const turnover = await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
+  expect(screen.getByRole('button', { name: 'Solo salidas (0) 0/0' })).toBeVisible();
   expect(turnover).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByRole('button', { name: 'Solo entradas (1)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Servicios (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Servicios (1) 1/1' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
   expect(screen.getByRole('button', { name: 'Solo entradas (0)' })).toBeInTheDocument();
   fireEvent.click(turnover);
@@ -55,20 +56,20 @@ test('date changes retain the location and only reload the selected day', async 
     '/api/dashboard/alerts': { serviceAlerts: [] }, '/api/notifications': { unread_count: 2 }, '/api/alert-states': { states: {} },
   }[url] }));
   render(<ThemeProvider theme={theme}><MobileV2Home /></ThemeProvider>);
-  await screen.findByRole('button', { name: 'Cambios (1)' });
+  await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
   fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
   const todayButton = screen.getByRole('button', { name: 'Volver a hoy' });
   const header = screen.getByLabelText('Seleccionar fecha').closest('label');
   const todayLabel = header.textContent;
   expect(todayButton).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Día siguiente' }));
-  await screen.findByRole('button', { name: 'Cambios (0)' });
+  await screen.findByRole('button', { name: 'Cambios (0) 0/0' });
   expect(screen.getByLabelText('Seleccionar fecha')).toHaveValue('2026-12-07');
   expect(header).toHaveTextContent(todayLabel);
   expect(todayButton).toBeEnabled();
   fireEvent.click(todayButton);
   expect(todayButton).toBeDisabled();
-  await screen.findByRole('button', { name: 'Cambios (1)' });
+  await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
   expect(screen.getByRole('button', { name: 'Tulum' })).toHaveAttribute('aria-pressed', 'true');
   expect(api.get.mock.calls.filter(([url]) => url === '/api/notifications')).toHaveLength(1);
 });
@@ -99,4 +100,21 @@ test('Inicio reservation cards show source, guest details and activity-specific 
   expect(screen.getByRole('img', { name: 'HausIn' })).toBeVisible();
   expect(screen.getByText('Notas HK:')).toBeVisible();
   expect(screen.getByText('Finished')).toBeVisible();
+});
+
+test('Inicio shows service instructions without a label and labels provider notes as Notas', () => {
+  render(<AgendaEntry type="services" item={{ unitName: 'Test unit', notes: 'Deliver before noon', workerNotes: 'Left at reception' }} />);
+  expect(screen.getByText('Deliver before noon')).toHaveTextContent(/^Deliver before noon$/);
+  expect(screen.getByText('Notas').parentElement).toHaveTextContent('Notas Left at reception');
+  expect(screen.queryByText('Notas del proveedor')).toBeNull();
+});
+
+test('Inicio shows the recorded completion hour in Cancún only for completed service jobs', () => {
+  const job = { unitName: 'Test unit', status: 'done', doneAt: '2026-12-08T01:30:00Z' };
+  const { rerender } = render(<AgendaEntry type="services" item={job} />);
+  expect(screen.getByText(/Completada/)).toHaveTextContent(/Completada · 20:30$/);
+  rerender(<AgendaEntry type="services" item={{ ...job, status: 'pending' }} />);
+  expect(screen.queryByText(/20:30/)).toBeNull();
+  rerender(<AgendaEntry type="services" item={{ ...job, doneAt: null }} />);
+  expect(screen.getByText(/Completada/)).toHaveTextContent(/Completada$/);
 });

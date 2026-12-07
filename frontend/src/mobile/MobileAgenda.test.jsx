@@ -9,12 +9,13 @@ jest.mock('../api', () => ({ get: jest.fn(), patch: jest.fn() }));
 jest.mock('./calendarModel', () => ({ getTodayYmd: () => '2026-12-04' }));
 jest.mock('../components/common/mobile/MobileFormDrawer', () => ({ open, children, title }) => open ? <div>{title}{children}</div> : null);
 const access = { isCleaner: true, normCity: 'Tulum', permissions: ['mobile.cleanings.view'] };
-const job = { id: 12, unitId: 4, scheduledDate: '2026-12-04', unitName: 'Job unit', city: 'Playa del Carmen', categoryName: 'Mantenimiento', description: 'Deliver towels', status: 'pending', access: { accessCode: 'synthetic-code' } };
+const job = { id: 12, unitId: 4, scheduledDate: '2026-12-04', unitName: 'Job unit', city: 'Playa del Carmen', categoryName: 'Mantenimiento', description: 'Deliver towels', instructions: 'Leave them on the shelf.', status: 'pending', access: { accessCode: 'synthetic-code' } };
 beforeEach(() => jest.clearAllMocks());
 test.each(['Playa del Carmen', 'Tulum'])('uses the %s cleaning scope and separately loads personal assignments', async city => {
   api.get.mockImplementation((url) => Promise.resolve({ data: url === '/api/mobile/service-jobs' ? { jobs: [job] } : [{ unit_id: 1, unit_name: 'Cleaning unit', city, hk_cleaning_id: 3, event_check_out: true, check_out: '2026-12-04', guest: 'Synthetic guest' }, { unit_id: 2, unit_name: 'Other city cleaning', city: city === 'Tulum' ? 'Playa del Carmen' : 'Tulum', hk_cleaning_id: 4, event_check_out: true, check_out: '2026-12-04' }] }));
   render(<ThemeProvider theme={theme}><MobileV2Cleanings access={{ ...access, normCity: city }} /></ThemeProvider>);
   expect(await screen.findByText('Deliver towels')).toBeInTheDocument();
+  expect(screen.getByText('Job unit').closest('article')).toHaveTextContent(/Deliver towels.*Leave them on the shelf\..*Mantenimiento.*Pendiente/);
   expect(screen.getByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument();
   expect(screen.getByText('Cleaning unit')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: /Playa del Carmen|Tulum/ })).toBeNull();
@@ -51,14 +52,17 @@ test('shows the departure side of a turnover and omits arrivals and in-stay clea
   const date = '2026-12-04';
   const unit = { unit_id: 10, unit_name: 'Turnover unit', city: 'Tulum' };
   const rows = [
-    { ...unit, id: 1, event_check_out: true, check_out: date, guest: 'Departing guest', hk_cleaning_id: 3 },
+    { ...unit, id: 1, event_check_out: true, check_out: date, guest: 'Departing guest', hk_cleaning_id: 3, hk_status: 'done' },
     { ...unit, id: 2, event_check_in: true, check_in: date, guest: 'Incoming guest' },
+    { ...unit, id: 5, unit_id: 13, unit_name: 'Standalone checkout', event_check_out: true, check_out: date, hk_cleaning_id: 5, hk_status: 'pending' },
     { ...unit, id: 3, unit_id: 11, unit_name: 'Arrival only', event_check_in: true, check_in: date },
     { ...unit, id: 4, unit_id: 12, unit_name: 'In-stay task', event_cleaning_only: true, service_date: date, hk_cleaning_id: 4, hk_cleaning_type: 'refresh' },
   ];
   api.get.mockImplementation(async url => ({ data: url === '/api/mobile/service-jobs' ? { jobs: [] } : rows }));
   render(<ThemeProvider theme={theme}><MobileV2Cleanings access={access} /></ThemeProvider>);
   expect(await screen.findByText(/Departing guest/)).toBeVisible();
+  expect(screen.getByText('Limpiezas')).toHaveTextContent('1/2');
+  expect(screen.getByRole('button', { name: /Otras salidas \(1\).*0\/1/ })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Ver acceso de Turnover unit' })).toBeVisible();
   expect(screen.queryByText('Incoming guest', { exact: false })).toBeNull();
   expect(screen.queryByText('Arrival only')).toBeNull();
@@ -74,7 +78,7 @@ test('keeps a standalone checkout visible with unit access until its cleaning is
   expect(await screen.findByText('Departing guest')).toBeVisible();
   expect(screen.getByText('Por crear')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Por crear' })).toBeNull();
-  expect(screen.getByRole('button', { name: /Otras limpiezas \(1\).*0\/0/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Otras salidas \(1\).*0\/0/ })).toBeVisible();
   expect(screen.getByText('Limpiezas')).toHaveTextContent('0/0');
   fireEvent.click(screen.getByRole('button', { name: 'Ver acceso de Departure unit' }));
   expect(await screen.findByText('fixture-key')).toBeVisible();
@@ -83,6 +87,23 @@ test('keeps a standalone checkout visible with unit access until its cleaning is
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar agenda' }));
   expect(await screen.findByRole('button', { name: 'Pendiente' })).toBeEnabled();
   expect(screen.queryByText('Por crear')).toBeNull();
-  expect(screen.getByRole('button', { name: /Otras limpiezas \(1\).*0\/1/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Otras salidas \(1\).*0\/1/ })).toBeVisible();
   expect(screen.getByText('Limpiezas')).toHaveTextContent('0/1');
+});
+
+test.each([
+  ['done', 'Towels delivered.', true],
+  ['done', '   ', false],
+  ['pending', 'Draft note', false],
+])('shows only completed, nonblank worker notes (%s, %j)', async (status, workerNotes, showNotes) => {
+  api.get.mockImplementation(async url => ({ data: url === '/api/mobile/service-jobs'
+    ? { jobs: [{ ...job, status, workerNotes }] } : [] }));
+  render(<ThemeProvider theme={theme}><MobileV2Cleanings access={access} /></ThemeProvider>);
+  const card = (await screen.findByText(job.unitName)).closest('article');
+  expect(screen.getByText(job.instructions)).toHaveTextContent(/^Leave them on the shelf\.$/);
+  if (showNotes) {
+    expect(card).toHaveTextContent(/Leave them on the shelf\..*Notas.*Towels delivered\..*Mantenimiento.*Completado/);
+  } else {
+    expect(card).not.toHaveTextContent(/Notas|Draft note/);
+  }
 });

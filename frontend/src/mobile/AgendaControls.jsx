@@ -29,8 +29,8 @@ export function AgendaControls({ title, refreshLabel, date, setDate, city, setCi
         {buildActivityDateStrip(date).map(day => <button key={day.ymd} aria-label={day.ymd} aria-pressed={day.ymd === date} onClick={() => setDate(day.ymd)}>
           {day.weekday}<b>{day.day}</b></button>)}
         <button aria-label="Día siguiente" onClick={() => setDate(addDaysYmd(date, 1))}><ChevronRight /></button></div>
-      <div className="agenda-totals">{sections.map(({ key, total, Icon }) => <div key={key}>
-        <b><Icon className={key} />{totals[key] ?? '–'}</b>{total}</div>)}</div>
+      <div className="agenda-totals">{sections.map(({ key, total, Icon, iconClass = key }) => <div key={key}>
+        <b><Icon className={iconClass} />{totals[key] ?? '–'}</b>{total}</div>)}</div>
     </section>
     {setCity && <div className="agenda-cities" aria-label="Ciudad" role="group">{[allCities, ...cities].map(name =>
       <button key={name} aria-pressed={city === name} onClick={() => setCity(name)}>{name}</button>)}</div>}
