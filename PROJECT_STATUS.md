@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 ## Objective
 
@@ -102,15 +102,15 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `21a338a` — Update mobile agenda counters and service job notes (#162), deployed 2026-12-07 (America/Cancun). No migrations.
-- **GitHub `main`:** `21a338a` at release verification.
-- **Mobile frontend:** Build `21a338a` published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
+- **Production server checkout last verified:** `f092848` — Booking mismatch alerts and desktop transaction and cleaning tables (#164), deployed 2026-12-07.
+- **GitHub `main`:** `f092848` at release verification.
+- **Mobile frontend:** Release #164 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
 - **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The owner confirmed server and mobile smoke tests passed for #162.
-- **Database backup:** S3 listed `owners2_dashboard_2026-12-07-01-23.sql` (3,733,489 bytes), 01:23 America/Mexico_City server time, 02:23 America/Cancun.
-- **Rollback point:** Server `658def6`. Prior mobile build `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #164.
+- **Database backup:** S3 listed `owners2_dashboard_2026-12-07-02-30.sql` (3,733,286 bytes).
+- **Rollback point:** Server `21a338a`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
 - **Accepted issue (#162):** In Admin Agenda, Salidas counts departures but lists cleaning records. A standalone checkout without a cleaning can be absent from the list, and a manual cleaning can appear on a day with zero departures. The owner accepted this for release.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
