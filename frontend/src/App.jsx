@@ -72,6 +72,15 @@ import MobileV2Units from './mobile/MobileV2Units';
 import MobileV2EntryRedirect from './mobile/MobileV2EntryRedirect';
 import { MOBILE_FEATURES } from './mobile/mobileFeatures';
 
+import { isMobileHost, mobilePage } from './mobile/mobileRoutes';
+
+function LegacyMobileRedirect() {
+  const { pathname, search, hash, state } = useLocation();
+  const path = pathname.replace(/\/$/, '').toLowerCase();
+  const destination = path === '/m/login' ? '/login' : mobilePage(path)?.path;
+  return <Navigate to={destination ? destination + search + hash : '/'} state={state} replace />;
+}
+
 // --- Sticky mobile/desktop shell preference ---
 function PreferredShellStickyRedirect() {
   const location = useLocation();
@@ -101,7 +110,7 @@ function PreferredShellStickyRedirect() {
     try {
       const pref = localStorage.getItem('o2_preferred_shell');
       const path = location.pathname || '';
-      if ((pref === 'mobile' || pref === 'mobile-v2') && !path.startsWith('/m')) {
+      if ((pref === 'mobile' || pref === 'mobile-v2') && path !== '/login' && !path.startsWith('/m')) {
         navigate('/m/v2', { replace: true });
       }
     } catch {}
@@ -185,17 +194,18 @@ function PrivateRoute({ children }) {
 }
 
 function App() {
+  const mobileHost = isMobileHost();
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
       <Router>
         <AppBranding />
-        <PreferredShellStickyRedirect />
+        {!mobileHost && <PreferredShellStickyRedirect />}
         <Routes>
         {/* Login Page */}
         <Route path="/login" element={<Login />} />
 
         {/* All other pages wrapped in Layout and protected */}
-        <Route
+        {!mobileHost && <Route
           element={
             <PrivateRoute>
               <Layout />
@@ -369,18 +379,18 @@ function App() {
               </RoleRoute>
             }
           />
-        </Route>
+        </Route>}
 
         {/* ===================== Public Routes (no auth) ===================== */}
         <Route path="/p/share/:token" element={<ShareLinkHandler />} />
 
         {/* ===================== Mobile Routes (no desktop Layout) ===================== */}
-        <Route path="/m/login" element={<Login />} />
+        {!mobileHost && <Route path="/m/login" element={<Login />} />}
         <Route
-          path="/m/v2"
+          path={MOBILE_FEATURES.dashboard.path}
           element={
             <PrivateRoute>
-              <MobileV2AccessGate feature={MOBILE_FEATURES.dashboard}>
+              <MobileV2AccessGate feature={MOBILE_FEATURES.dashboard} redirectToEntry={mobileHost}>
                 {(access) => (
                   <MobileV2Shell access={access} disableScroll>
                     <MobileV2Home />
@@ -391,7 +401,7 @@ function App() {
           }
         />
         <Route
-          path="/m/v2/calendar"
+          path={MOBILE_FEATURES.calendar.path}
           element={
             <PrivateRoute>
               <MobileV2AccessGate feature={MOBILE_FEATURES.calendar}>
@@ -405,7 +415,7 @@ function App() {
           }
         />
         <Route
-          path="/m/v2/cleanings"
+          path={MOBILE_FEATURES.cleanings.path}
           element={
             <PrivateRoute>
               <MobileV2AccessGate feature={MOBILE_FEATURES.cleanings}>
@@ -419,7 +429,7 @@ function App() {
           }
         />
         <Route
-          path="/m/v2/units"
+          path={MOBILE_FEATURES.units.path}
           element={
             <PrivateRoute>
               <MobileV2AccessGate feature={MOBILE_FEATURES.units}>
@@ -436,11 +446,11 @@ function App() {
             /m/* bookmark enters Mobile V2 and its current access gate. */}
         <Route
           path="/m/*"
-          element={
+          element={mobileHost ? <LegacyMobileRedirect /> : (
             <PrivateRoute>
               <MobileV2EntryRedirect />
             </PrivateRoute>
-          }
+          )}
         />
         {/* =================== End Mobile Routes (no desktop Layout) =================== */}
         {/* Default route: redirect to login */}

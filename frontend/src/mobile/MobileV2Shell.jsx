@@ -1,3 +1,4 @@
+import { mobilePath } from '../mobile/mobileRoutes';
 import * as React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import AppBar from '@mui/material/AppBar';
@@ -90,7 +91,7 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
   const handleLogout = () => {
     localStorage.removeItem('token');
     sessionStorage.removeItem('token');
-    navigate('/m/login', { replace: true });
+    navigate(mobilePath('/login'), { replace: true });
   };
 
   return (

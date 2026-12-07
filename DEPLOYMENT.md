@@ -86,6 +86,45 @@ The mobile app is served from S3 behind CloudFront, not from the server's `publi
 
    Wait for `Completed`.
 
+### Mobile V2 clean URLs
+
+The mobile host serves the React entry document for `/`, `/calendar`,
+`/cleanings`, `/units` and `/login`. React replaces existing `/m/v2` bookmarks
+with the matching clean path, and `/m/login` with `/login`. Retired `/m/*`
+bookmarks enter the role-based home. Desktop hosts keep their prefixed mobile
+routes. The HausIn manifest keeps ID `/m/v2` and scope `/`; its mobile launch
+URL is `/`. Dashboard-host installations retain their prefixed launch URL.
+
+1. Before publishing, have the release owner capture the current distribution
+   config, cache behaviors, associated edge functions/versions, origin settings
+   and S3 index version. A previous release observed an HTTP redirect from
+   `/` to `/m/v2`. Its source and the current deep-link handling are unverified.
+   The review-only template in `infrastructure/` does not describe the live
+   distribution. Trace the root response without following redirects.
+2. If necessary, remove the root redirect at its verified source first. It
+   would loop with a client that replaces `/m/v2` with `/`. On the S3 frontend
+   behavior, serve `index.html` internally for GET/HEAD on the five exact
+   routes above (also allow their trailing slashes). Preserve existing legacy
+   mobile document routes, public share routes and other edge logic. If the
+   existing behavior already serves these documents directly, reuse it. Exclude
+   `/api`, `/api/*`, manifests, icons, static assets and missing assets from SPA
+   rewriting. Avoid distribution-wide 403/404 substitutions.
+3. Wait for the edge change to propagate and invalidate affected cached
+   redirects/documents. Verify each clean and legacy entry returns the app
+   document directly, a protected API returns its normal unauthenticated
+   response, and a missing static asset returns an error. Then follow the
+   server deployment and S3 steps above, publishing support files before
+   `index.html`. Invalidate `/*` and wait for completion.
+4. On a phone, test direct entry, login return, navigation, refresh, sharing
+   and Back with Admin and Cleaner accounts. Check the old shortcut and a new
+   installation. Launch the existing installation without removing it. Verify
+   its final URL, session behavior and that it picks up the new bundle. Check
+   desktop `/units` and `/m/v2/units` separately.
+5. For rollback, restore the previous server build, S3 assets, manifest and
+   index first. Invalidate and verify that the previous app is served. Only
+   then restore any changed edge configuration or root redirect from step 1,
+   invalidate affected paths again and recheck the prior mobile launch and API.
+
 ## 4. Verification
 
 - Server revision equals the target commit and the checkout is clean.

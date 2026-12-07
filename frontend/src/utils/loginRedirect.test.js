@@ -5,7 +5,7 @@ describe('resolveLoginTarget', () => {
     expect(resolveLoginTarget({
       hostname: 'app.myhausin.com',
       roles: ['ROLE_ADMIN'],
-    })).toBe('/m/v2');
+    })).toBe('/');
   });
 
   test('does not restore a stale legacy mobile route on the HausIn app', () => {
@@ -13,7 +13,7 @@ describe('resolveLoginTarget', () => {
       hostname: 'app.myhausin.com',
       from: '/m/dashboard',
       roles: ['ROLE_ADMIN'],
-    })).toBe('/m/v2');
+    })).toBe('/');
   });
 
   test('preserves an explicit Mobile V2 destination on the HausIn app', () => {
@@ -21,7 +21,7 @@ describe('resolveLoginTarget', () => {
       hostname: 'app.myhausin.com',
       redirectParam: '/m/v2/cleanings',
       roles: ['ROLE_ADMIN'],
-    })).toBe('/m/v2/cleanings');
+    })).toBe('/cleanings');
   });
 
   test('redirects a Cleaner from unsupported explicit Mobile V2 destinations', () => {
@@ -31,8 +31,8 @@ describe('resolveLoginTarget', () => {
       employeeArea: 'Cleaner',
     };
 
-    expect(resolveLoginTarget({ ...cleaner, from: '/m/v2' })).toBe('/m/v2/cleanings');
-    expect(resolveLoginTarget({ ...cleaner, from: '/m/v2/calendar' })).toBe('/m/v2/cleanings');
+    expect(resolveLoginTarget({ ...cleaner, from: '/m/v2' })).toBe('/cleanings');
+    expect(resolveLoginTarget({ ...cleaner, from: '/m/v2/calendar' })).toBe('/cleanings');
   });
 
   test('sends a verified Cleaner to the Mobile V2 cleaning pilot', () => {
@@ -41,7 +41,7 @@ describe('resolveLoginTarget', () => {
       isMobileHint: true,
       roles: ['ROLE_USER', 'ROLE_EMPLOYEE'],
       employeeArea: 'Cleaner',
-    })).toBe('/m/v2/cleanings');
+    })).toBe('/cleanings');
   });
 
   test('does not grant the Cleaner destination from an unverified employee role', () => {
@@ -50,7 +50,7 @@ describe('resolveLoginTarget', () => {
       isMobileHint: true,
       roles: ['ROLE_USER', 'ROLE_EMPLOYEE'],
       employeeArea: '',
-    })).toBe('/m/v2');
+    })).toBe('/');
   });
 
   test('never sends a mobile administrator to the legacy mobile shell', () => {
@@ -116,7 +116,7 @@ describe('resolveLoginTarget', () => {
       hostname: 'app.myhausin.com',
       from: '/m/inventory/form/123?tab=photos',
       roles: ['ROLE_ADMIN'],
-    })).toBe('/m/v2');
+    })).toBe('/');
   });
 
   test('keeps desktop Client and non-Cleaner employee defaults out of unauthorized dashboards', () => {

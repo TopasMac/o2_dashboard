@@ -1,3 +1,4 @@
+import { isMobileHost, mobilePath } from '../mobile/mobileRoutes';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -28,10 +29,12 @@ export default function ShareLinkHandler() {
   const { token } = useParams();
   const navigate = useNavigate();
   const [error, setError] = useState('');
+  const [desktopOnly, setDesktopOnly] = useState(false);
   const [busy, setBusy] = useState(true);
 
   const exchangeToken = async () => {
     try {
+      setDesktopOnly(false);
       setBusy(true);
       setError('');
       const res = await fetch('/api/public/share/exchange', {
@@ -52,6 +55,12 @@ export default function ShareLinkHandler() {
       const claims = data.claims;
       const share = claims.share;
 
+      if (share.resourceType === 'client_draft' && isMobileHost()) {
+        setDesktopOnly(true);
+        setBusy(false);
+        return;
+      }
+
       // Persist short-lived share JWT for this tab/session only.
       try {
         sessionStorage.setItem('o2_share_jwt', jwt);
@@ -69,7 +78,7 @@ export default function ShareLinkHandler() {
         // Pre-V2 inventory is no longer part of the supported mobile app.
         // Inventory will receive a new Mobile V2 workflow before share links
         // can open an editable mobile inventory page again.
-        navigate('/m/v2', { replace: true });
+        navigate(mobilePath('/'), { replace: true });
         return;
       }
 
@@ -80,7 +89,7 @@ export default function ShareLinkHandler() {
       }
 
       // Fallback: use the current mobile application entry point.
-      navigate('/m/v2', { replace: true });
+      navigate(mobilePath('/'), { replace: true });
     } catch (e) {
       setError(e.message || 'Could not process the shared link.');
       setBusy(false);
@@ -96,6 +105,10 @@ export default function ShareLinkHandler() {
     exchangeToken();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  if (desktopOnly) {
+    return <Box sx={{ p: 2 }}><Alert severity="info">Client management is available on the desktop dashboard</Alert></Box>;
+  }
 
   return (
     <Box sx={{ p: 2 }}>

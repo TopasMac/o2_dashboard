@@ -1,3 +1,4 @@
+import { isMobileHost } from '../mobile/mobileRoutes';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { usesHausInBrand } from './appBrandingModel';
@@ -56,7 +57,8 @@ export default function AppBranding() {
 
     const manifest = document.querySelector('link[rel="manifest"]');
     if (manifest) {
-      manifest.setAttribute('href', isHausIn ? '/manifest-hausin.json' : '/manifest.json');
+      const hausInManifest = isMobileHost() ? '/manifest-hausin.json' : '/manifest-hausin-dashboard.json';
+      manifest.setAttribute('href', isHausIn ? hausInManifest : '/manifest.json');
     }
   }, [location.pathname]);
 

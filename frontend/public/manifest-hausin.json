@@ -3,7 +3,7 @@
   "short_name": "HausIn",
   "id": "/m/v2",
   "description": "HausIn property operations app",
-  "start_url": "/m/v2",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f4f7f6",

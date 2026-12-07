@@ -1,3 +1,4 @@
+import { isMobileHost } from './mobile/mobileRoutes';
 import axios from 'axios';
 
 // Backend base URL resolution:
@@ -99,10 +100,10 @@ api.interceptors.response.use(
       localStorage.removeItem('token');
       sessionStorage.removeItem('token');
 
-      const currentPath = window.location.pathname + window.location.search;
+      const currentPath = window.location.pathname + window.location.search + window.location.hash;
       const from = encodeURIComponent(currentPath);
 
-      const isMobileRoute = currentPath.startsWith('/m/');
+      const isMobileRoute = !isMobileHost() && currentPath.startsWith('/m/');
       const loginPath = isMobileRoute ? '/m/login' : '/login';
 
       window.location.href = `${loginPath}?expired=1&from=${from}`;
