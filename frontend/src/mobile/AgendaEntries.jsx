@@ -101,7 +101,10 @@ export function AgendaEntry({ type, item, edit, openUnit, worker = false }) {
     {!worker && item.checkIns.map(e => <Arrival turnover key={e.bookingId} row={e.row} edit={edit} />)}</>;
   if (type === 'checkins') body = <Arrival row={item.row} edit={edit} />;
   if (type === 'checkouts') body = <Departure row={item.row} edit={edit} />;
-  if (type === 'cleanings' && item.row.event_check_out) body = <Departure row={item.row} edit={edit} work />;
+  if (type === 'cleanings' && item.row.event_check_out) body = <>
+    <Departure row={item.row} edit={edit} work showCleaning={!item.awaitingCleaning} />
+    {item.awaitingCleaning && <div className="agenda-phase"><strong>Limpieza</strong> <span className="agenda-status">Por crear</span></div>}
+  </>;
   if (type === 'cleanings' && !item.row.event_check_out) body = <>
     {item.row.guest && <div>{item.row.guest} {item.row.check_out_time}</div>}
     <Note label="Notas Checkout" value={item.row.check_out_notes} />

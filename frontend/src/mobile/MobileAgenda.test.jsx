@@ -64,3 +64,25 @@ test('shows the departure side of a turnover and omits arrivals and in-stay clea
   expect(screen.queryByText('Arrival only')).toBeNull();
   expect(screen.queryByText('In-stay task')).toBeNull();
 });
+
+test('keeps a standalone checkout visible with unit access until its cleaning is created', async () => {
+  const departure = { id: 31, unit_id: 10, unit_name: 'Departure unit', city: 'Tulum',
+    event_check_out: true, check_out: '2026-12-04', guest: 'Departing guest', access_code: 'fixture-key' };
+  let rows = [departure];
+  api.get.mockImplementation(async url => ({ data: url === '/api/mobile/service-jobs' ? { jobs: [] } : rows }));
+  render(<ThemeProvider theme={theme}><MobileV2Cleanings access={access} /></ThemeProvider>);
+  expect(await screen.findByText('Departing guest')).toBeVisible();
+  expect(screen.getByText('Por crear')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Por crear' })).toBeNull();
+  expect(screen.getByRole('button', { name: /Otras limpiezas \(1\).*0\/0/ })).toBeVisible();
+  expect(screen.getByText('Limpiezas')).toHaveTextContent('0/0');
+  fireEvent.click(screen.getByRole('button', { name: 'Ver acceso de Departure unit' }));
+  expect(await screen.findByText('fixture-key')).toBeVisible();
+
+  rows = [{ ...departure, hk_cleaning_id: 77, hk_status: 'pending' }];
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar agenda' }));
+  expect(await screen.findByRole('button', { name: 'Pendiente' })).toBeEnabled();
+  expect(screen.queryByText('Por crear')).toBeNull();
+  expect(screen.getByRole('button', { name: /Otras limpiezas \(1\).*0\/1/ })).toBeVisible();
+  expect(screen.getByText('Limpiezas')).toHaveTextContent('0/1');
+});

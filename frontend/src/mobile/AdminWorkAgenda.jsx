@@ -28,7 +28,7 @@ function workOrder(a, b) {
   return rank(a) - rank(b) || a.unitName.localeCompare(b.unitName, 'es', { numeric: true });
 }
 
-function buildWork(rows, jobs, date) {
+function buildWork(rows, jobs, date, includeUnscheduledCheckouts) {
   const groups = new Map();
   function group(cityName) {
     const city = activityCity(cityName);
@@ -37,6 +37,13 @@ function buildWork(rows, jobs, date) {
   }
   const turnoverCleanings = new Set();
   for (const day of buildDailyActivity(rows, date).cityGroups) {
+    if (includeUnscheduledCheckouts) {
+      for (const checkout of day.checkouts) {
+        if (!checkout.row.hk_cleaning_id) {
+          group(day.city).cleanings.push({ ...checkout, id: 'checkout-' + checkout.bookingId, awaitingCleaning: true });
+        }
+      }
+    }
     for (const unit of day.turnovers) {
       const done = unit.checkOuts.every(({ row }) => row.hk_status === 'done');
       group(day.city).turnovers.push({ ...unit, status: done ? 'done' : 'pending' });
@@ -103,8 +110,8 @@ export function WorkAgenda({ loadBookings = fetchBookings, loadJobs = fetchJobs,
   useResumeRefresh(refresh);
   const bookings = useSnapshot(loadBookings, date, version);
   const jobs = useSnapshot(loadJobs, date, version);
-  const groups = useMemo(() => buildWork(bookings.data || empty, jobs.data || empty, date)
-    .filter(g => city === 'Todas' || g.city === city), [bookings.data, jobs.data, date, city]);
+  const groups = useMemo(() => buildWork(bookings.data || empty, jobs.data || empty, date, Boolean(CleanerDialogs))
+    .filter(g => city === 'Todas' || g.city === city), [bookings.data, jobs.data, date, city, CleanerDialogs]);
   const totals = {
     turnovers: bookings.data && groups.flatMap(g => g.turnovers).length,
     cleanings: bookings.data && progress(groups.flatMap(g => g.allCleanings)),
@@ -121,7 +128,7 @@ export function WorkAgenda({ loadBookings = fetchBookings, loadJobs = fetchJobs,
       return <section aria-label={title} className="agenda-card agenda-section" key={key}>
         <button aria-expanded={!collapsed[key]} onClick={() => setCollapsed(v => ({ ...v, [key]: !v[key] }))}>
           <Icon className={key} />{title} <span>({available ? items.length : '–'})</span>
-          {key !== 'turnovers' && <small className="agenda-progress">{available ? progress(items) : '–'}</small>}<ExpandMore /></button>
+          {key !== 'turnovers' && <small className="agenda-progress">{available ? progress(items.filter(item => !item.awaitingCleaning)) : '–'}</small>}<ExpandMore /></button>
         {!collapsed[key] && <div className="agenda-details">{groups.filter(g => g[key].length).map(g => <div key={g.city}>
           {!CleanerDialogs && city === 'Todas' && <h3>{g.city} ({g[key].length})</h3>}
           {g[key].map(item => <AgendaEntry key={item.id ?? item.unitId ?? item.unitName} worker={Boolean(CleanerDialogs)} type={key} item={item} edit={setEditor} openUnit={setUnit} />)}
