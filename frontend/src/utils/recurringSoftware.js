@@ -4,6 +4,7 @@ export const softwareServices = [
   { name: 'AWS', aliases: ['aws', 'amazon web'] },
   { name: 'Microsoft Office', aliases: ['microsoft', 'office', 'o365'] },
   { name: 'Power Automate', aliases: ['power automate', 'powerautomate'] },
+  { name: 'ChatGPT', aliases: ['chatgpt'] },
   { name: 'Beyond', aliases: ['beyond'] },
 ];
 
@@ -17,11 +18,10 @@ export function getActiveSoftwareServices(month) {
     .map(({ name }) => name);
 }
 
-// Form choices can include software that is not a required recurring expense.
-export const softwareDescriptionServices = [...softwareServices, { name: 'ChatGPT' }];
+export const softwareDescriptionServices = softwareServices;
 
 export function getSoftwareDescriptionOptions(month) {
-  return [...getActiveSoftwareServices(month), 'ChatGPT']
+  return getActiveSoftwareServices(month)
     .sort((a, b) => a.localeCompare(b));
 }
 

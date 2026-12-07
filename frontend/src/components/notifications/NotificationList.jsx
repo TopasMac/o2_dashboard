@@ -134,10 +134,11 @@ export default function NotificationList({ controller, inline = false, unreadOnl
       </Box>}
       <Box ref={list} role="region" aria-label="Active notifications" aria-busy={loading}
         onScroll={(event) => { const el = event.currentTarget; if (!error && !loading && items.length < total && el.scrollHeight - el.scrollTop - el.clientHeight < 100) loadMore(); }}
-        sx={{ maxHeight: inline ? undefined : 'min(576px, calc(100dvh - 240px))', minHeight: 96, flex: inline ? 1 : undefined, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: `1px solid ${colors.border}` }}>
+        sx={{ maxHeight: inline ? undefined : 'min(576px, calc(100dvh - 240px))', minHeight: 96, flex: inline ? 1 : undefined, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: inline ? undefined : `1px solid ${colors.border}` }}>
         {!loading && !error && !visibleItems.length && (items.length >= total || !controller.unreadCount) && <Typography sx={{ p: 3, color: colors.textSecondary }}>
           {unreadOnly || !inline ? 'No unread notifications' : 'No active notifications'}
         </Typography>}
+        <Box sx={inline ? { display: 'grid', gridAutoRows: '1fr' } : undefined}>
         {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey } = notificationPresentation(item);
           const href = notificationActionUrl(item.action_url);
@@ -147,7 +148,7 @@ export default function NotificationList({ controller, inline = false, unreadOnl
           const moneySent = item.notification_type === 'money_sent';
           const changeRequest = item.notification_type === 'reservation_change_requested';
           const changes = item.payload || {};
-          const compactDetails = publishedReview || moneySent;
+          const compactDetails = publishedReview || moneySent || (inline && changeRequest);
           const receivedReview = item.notification_type === 'review_received';
           const title = moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
           const reviewContext = [item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
@@ -159,8 +160,11 @@ export default function NotificationList({ controller, inline = false, unreadOnl
               if (!event.target.closest('button')) selectRow(item.id);
             } : undefined}
             sx={{ bgcolor: inline && item.id === selectedId ? colors.subtle : undefined, cursor: inline ? 'pointer' : undefined, minHeight: 72, px: 2, py: 1, display: 'flex', alignItems: 'flex-start', gap: 1.25, borderBottom: `1px solid ${colors.subtle}` }}>
+            <Box sx={{ flexShrink: 0, textAlign: 'center' }}>
             <Box sx={{ mt: 0.25, flexShrink: 0, width: 32, height: 32, display: 'grid', placeItems: 'center', bgcolor: colors.subtle, borderRadius: '8px', color: iconColor }}>
               <Icon width={20} height={20} data-testid={`notification-icon-${iconKey}`} aria-hidden="true" />
+            </Box>
+            {inline && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
             </Box>
             <Box sx={{ minWidth: 0, flex: 1, ...(compactDetails ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(compactDetails ? { gridColumn: '1 / -1' } : {}) }}>
@@ -175,8 +179,8 @@ export default function NotificationList({ controller, inline = false, unreadOnl
               </Box>}
               {moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
                 : !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
-              {priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+              {!inline && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: inline && changeRequest ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyReview(item); } : undefined}
@@ -196,6 +200,7 @@ export default function NotificationList({ controller, inline = false, unreadOnl
             </Box>
           </Box>;
         })}
+        </Box>
         {loading && <Box role="status" aria-label="Loading notifications" sx={{ display: 'flex', justifyContent: 'center', p: 2 }}><CircularProgress size={20} /></Box>}
         {!loading && !error && items.length < total && <Box sx={{ textAlign: 'center', p: 1 }}><Button size="small" onClick={loadMore}>Load more</Button></Box>}
       </Box>

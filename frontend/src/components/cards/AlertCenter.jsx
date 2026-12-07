@@ -38,7 +38,7 @@ function serviceAlertPriority(alert) {
   return 3;
 }
 
-export default function AlertCenter({ alerts, dismissAlert, onPayService, embedded = false }) {
+export default function AlertCenter({ alerts, dismissAlert, onPayService, embedded = false, homepagePayments = false }) {
   const handleServiceDismiss = async (alert) => {
     if (
       alert.type !== 'service-payment-overdue' &&
@@ -828,7 +828,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                 <li
                   key={a.id}
                   style={{
-                    marginBottom: 12,
+                    marginBottom: homepagePayments ? 0 : 12,
                     display: 'flex',
                     gap: 8,
                     alignItems: 'flex-start',
@@ -915,6 +915,24 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                           Open
                         </a>
                       )}
+                      <button
+                        onClick={() => handleServiceDismiss(a)}
+                        style={{
+                          marginLeft: deadlineDay ? 0 : 'auto',
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#d32f2f',
+                          borderRadius: 0,
+                          padding: '4px',
+                          cursor: 'pointer',
+                          fontSize: '0.9rem',
+                          lineHeight: 1,
+                        }}
+                        aria-label="Dismiss alert"
+                        title="Dismiss"
+                      >
+                        ×
+                      </button>
                     </div>
 
                     {/* Bottom row: deadline and amounts */}
@@ -994,24 +1012,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                       )}
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleServiceDismiss(a)}
-                    style={{
-                      marginLeft: 'auto',
-                      border: 'none',
-                      background: 'transparent',
-                      color: '#d32f2f',
-                      borderRadius: 0,
-                      padding: '0 16px 0 0',
-                      cursor: 'pointer',
-                      fontSize: '0.9rem',
-                      lineHeight: 1,
-                    }}
-                    aria-label="Dismiss alert"
-                    title="Dismiss"
-                  >
-                    ×
-                  </button>
+
                 </li>
               );
             }
@@ -1020,7 +1021,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
             return (
               <li
                 key={a.id}
-                style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center' }}
+                style={{ marginBottom: homepagePayments ? 0 : 12, display: 'flex', gap: 8, alignItems: 'center' }}
               >
                 <span style={{ color }}>{msg}</span>
                 {a.dueDay && (
@@ -1096,7 +1097,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '0.75rem 0',
+            padding: homepagePayments ? 0 : '0.75rem 0',
           }}
         >
           {renderContent()}

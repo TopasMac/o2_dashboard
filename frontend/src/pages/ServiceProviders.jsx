@@ -43,7 +43,7 @@ const OCCUPATION_OPTIONS = [
   'Plumber',
   'Electrician',
   'AC Technician',
-  'Painter',
+  'Shuttle',
   'Pest Control',
   'Appliance Repair',
   'Carpenter',
@@ -439,7 +439,7 @@ export default function ServiceProviders() {
 
                 <TextField select label="Occupation" {...field('occupation')}>
                   {[...optionsWithCurrent(OCCUPATION_OPTIONS, form.occupation)]
-                    .sort((a, b) => a.localeCompare(b, 'en'))
+                    .sort((a, b) => Number(a === 'Other') - Number(b === 'Other') || a.localeCompare(b, 'en'))
                     .map((value) => (
                     <MenuItem key={value} value={value}>{value}</MenuItem>
                   ))}

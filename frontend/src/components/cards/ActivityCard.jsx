@@ -5,6 +5,7 @@ import {
   ArrowLeftIcon,
   ArrowPathIcon,
   ArrowRightIcon,
+  CalendarDaysIcon,
   CheckCircleIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
@@ -13,7 +14,7 @@ import {
 import api from '../../api';
 import DashboardCardHeader from './DashboardCardHeader';
 import ServiceJobIcon from '../ServiceJobIcon';
-import BookingEditFormRHF from '../forms/BookingEditFormRHF';
+import BookingEditDialog from '../forms/BookingEditDialog';
 import { formatServiceJobCompletionCell } from '../../utils/serviceJobPresentation';
 import { getCleaningTypeLabel } from '../../mobile/cleaningsModel';
 
@@ -291,73 +292,6 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
   );
 }
 
-function ActivityBookingDialog({ item, onClose, onSaved }) {
-  const formId = 'activity-booking-edit-form';
-  const [editor, setEditor] = useState(null);
-  const [loadError, setLoadError] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const options = { signal: controller.signal };
-    Promise.all([
-      api.get(`/api/bookings/${item.id}`, options),
-      api.get('/api/units/options', options),
-    ]).then(([{ data: booking }, { data: units }]) => {
-      if (controller.signal.aborted) return;
-      const unitOptions = units.map((unit) => ({ id: unit.id, label: unit.unit_name }));
-      if (booking.unitId && !unitOptions.some((unit) => Number(unit.id) === Number(booking.unitId))) {
-        unitOptions.push({ id: booking.unitId, label: booking.unitName || item.unitName });
-      }
-      setEditor({ booking, unitOptions });
-    }).catch(() => {
-      if (!controller.signal.aborted) setLoadError(true);
-    });
-    return () => controller.abort();
-  }, [item]);
-
-  async function saveBooking(values) {
-    if (saving) return;
-    setSaveError('');
-    setSaving(true);
-    try {
-      await api.put(`/api/bookings/${item.id}`, values, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      onSaved();
-    } catch (error) {
-      setSaveError(error.response?.data?.message || 'No se pudo guardar la reserva.');
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose} aria-labelledby="activity-booking-title">
-      <DialogTitle id="activity-booking-title">Editar reserva · {item.unitName}</DialogTitle>
-      <DialogContent dividers>
-        {loadError && <p role="alert">No se pudo cargar la reserva.</p>}
-        {saveError && <p role="alert">{saveError}</p>}
-        {!editor && !loadError && <p role="status">Cargando reserva…</p>}
-        {editor && (
-          <BookingEditFormRHF
-            formId={formId}
-            initialValues={editor.booking}
-            unitOptions={editor.unitOptions}
-            onSubmit={saveBooking}
-          />
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancelar</Button>
-        <Button type="submit" form={formId} variant="contained" disabled={!editor || saving}>
-          {saving ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
 function ActivityCheckoutDialog({ item, onClose }) {
   const formId = 'activity-checkout-edit-form';
   const [checkOutNotes, setCheckOutNotes] = useState(item.checkOutNotes);
@@ -616,36 +550,47 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
   const goPrevious = () => canGoPrevious && setDay((currentDay) => addDays(currentDay, -1));
   const goNext = () => canGoNext && setDay((currentDay) => addDays(currentDay, 1));
 
-  return (
-    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, ...(homepage ? { display: 'flex', flexDirection: 'column' } : {}), border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
-      {homepage && <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', borderRadius: '15px 15px 0 0' }}>
-        {isToday ? 'Actividad hoy' : 'Actividad'} <span>{formatShortDate(day)}</span>
-      </DashboardCardHeader>}
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        {!homepage && <h2 style={{ margin: 0, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
-          {isToday ? 'Actividad hoy' : 'Actividad'} <span style={{ color: '#087f80' }}>{formatShortDate(day)}</span>
-        </h2>}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flex: '1 1 325px', justifyContent: 'center' }}>
-          <button type="button" onClick={goPrevious} disabled={!canGoPrevious || loading} aria-label="Día anterior" style={{ ...dateButtonStyle, opacity: canGoPrevious ? 1 : 0.4 }}><ArrowLeftIcon style={{ width: 18, height: 18 }} /></button>
+  const navButtonStyle = homepage
+    ? { ...dateButtonStyle, width: 26, height: 32, border: 0, background: 'transparent', color: '#fff' }
+    : dateButtonStyle;
+  const dayControls = (
+    <>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5, flex: homepage ? '0 1 auto' : '1 1 325px', marginLeft: homepage ? 'auto' : undefined, justifyContent: 'center' }}>
+          <button type="button" onClick={goPrevious} disabled={!canGoPrevious || loading} aria-label="Día anterior" style={{ ...navButtonStyle, opacity: canGoPrevious ? 1 : 0.4 }}><ArrowLeftIcon style={{ width: 18, height: 18 }} /></button>
           {dateOptions.map((date) => {
             const selected = formatYmdInCancun(date) === currentKey;
             return (
               <button
                 key={formatYmdInCancun(date)}
                 type="button"
+                aria-pressed={selected}
+                title={formatShortDate(date)}
                 onClick={() => setDay(date)}
                 disabled={loading}
-                style={{ ...dateButtonStyle, width: 49, height: 49, flexDirection: 'column', background: selected ? '#087f80' : '#f7fafa', color: selected ? '#fff' : '#4c5964', borderColor: selected ? '#087f80' : '#dce6e7' }}
+                style={{ ...navButtonStyle, width: homepage ? 34 : 49, height: homepage ? 40 : 49, flexDirection: 'column', background: homepage ? (selected ? 'rgba(255,255,255,0.2)' : 'transparent') : (selected ? '#087f80' : '#f7fafa'), color: homepage || selected ? '#fff' : '#4c5964', borderColor: selected ? '#087f80' : '#dce6e7' }}
               >
                 <span style={{ fontSize: 11, fontWeight: 700 }}>{WEEKDAY_ABBR[date.getDay()]}</span>
                 <span style={{ fontSize: 16, fontWeight: 700 }}>{date.getDate()}</span>
               </button>
             );
           })}
-          <button type="button" onClick={goNext} disabled={!canGoNext || loading} aria-label="Día siguiente" style={{ ...dateButtonStyle, opacity: canGoNext ? 1 : 0.4 }}><ArrowRightIcon style={{ width: 18, height: 18 }} /></button>
-        </div>
-        <button type="button" onClick={() => setDay(today)} disabled={loading || isToday} aria-label="Ir a hoy" title="Ir a hoy" style={{ ...dateButtonStyle, borderRadius: '50%', borderColor: '#087f80', color: '#087f80', opacity: isToday ? 0.4 : 1 }}><ArrowPathIcon style={{ width: 19, height: 19 }} /></button>
-      </header>
+          <button type="button" onClick={goNext} disabled={!canGoNext || loading} aria-label="Día siguiente" style={{ ...navButtonStyle, opacity: canGoNext ? 1 : 0.4 }}><ArrowRightIcon style={{ width: 18, height: 18 }} /></button>
+        </span>
+        <button type="button" onClick={() => setDay(today)} disabled={loading || isToday} aria-label="Ir a hoy" title="Ir a hoy" style={{ ...navButtonStyle, borderRadius: '50%', borderColor: homepage ? 'transparent' : '#087f80', color: homepage ? '#fff' : '#087f80', opacity: isToday ? 0.4 : 1 }}><CalendarDaysIcon aria-hidden="true" style={{ width: homepage ? 22 : 19, height: homepage ? 22 : 19, flexShrink: 0 }} /></button>
+    </>
+  );
+
+  return (
+    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, ...(homepage ? { display: 'flex', flexDirection: 'column' } : {}), border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
+      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', height: 'auto', flexWrap: 'wrap', py: 0.5, borderRadius: '15px 15px 0 0' }}>
+        Agenda{dayControls}
+      </DashboardCardHeader> :
+      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+        <h2 style={{ margin: 0, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
+          {isToday ? 'Actividad hoy' : 'Actividad'} <span style={{ color: '#087f80' }}>{formatShortDate(day)}</span>
+        </h2>
+        {dayControls}
+      </header>}
 
       {loading && <p style={{ color: '#65717b', margin: 0 }}>Cargando actividad...</p>}
       {error && <p style={{ color: '#c62828', margin: 0 }}>{error}</p>}
@@ -676,7 +621,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
         </>
       )}
       {editingBooking?.type === 'checkIn' && (
-        <ActivityBookingDialog
+        <BookingEditDialog
           item={editingBooking.item}
           onClose={() => closeEditor()}
           onSaved={() => closeEditor(true)}

@@ -549,6 +549,7 @@ export default function O2Results() {
             fmt={fmt}
             fmtDate={fmtDate}
             slices={slices}
+            onBookingSaved={() => setReloadKey((key) => key + 1)}
             cancelledBookingsWithAmounts={loadedOwnersMonth === ym ? cancelledBookingsWithAmounts : []}
             commissionSummary={commissionSummary}
             expandedCities={expandedCities}
