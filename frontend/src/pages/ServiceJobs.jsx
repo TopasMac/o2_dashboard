@@ -56,6 +56,13 @@ const EMPTY_FORM = {
   notes: '',
 };
 
+const SHUTTLE_CATEGORY_ID = 23;
+
+function eligibleProvider(provider, unit, categoryId) {
+  return provider && providerServesUnit(provider, unit) && provider.is_active !== false
+    && (Number(categoryId) !== SHUTTLE_CATEGORY_ID || provider.occupation === 'Shuttle');
+}
+
 export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
   const theme = useTheme();
   const tokens = theme.hausin;
@@ -366,8 +373,9 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
   const selectedUnit = units.find(({ id }) => id === form?.unitId);
   const activeProviders = data?.providers ?? [];
   const existingProvider = selectedJob?.provider;
-  const compatibleProviders = selectedUnit ? activeProviders.filter((provider) => providerServesUnit(provider, selectedUnit)) : [];
-  const currentProvider = form?.providerId && (activeProviders.find(({ id }) => id === form.providerId) || existingProvider);
+  const compatibleProviders = selectedUnit ? activeProviders.filter((provider) => eligibleProvider(provider, selectedUnit, form?.categoryId)) : [];
+  const selectedActiveProvider = activeProviders.find(({ id }) => id === form?.providerId);
+  const currentProvider = form?.providerId && (selectedActiveProvider || existingProvider);
   // Preserve existing assignments for review/editing, without offering them as new selections.
   const providers = selectedUnit && currentProvider && !compatibleProviders.some(({ id }) => id === currentProvider.id)
     ? [...compatibleProviders, { ...currentProvider, unavailable: true }]
@@ -426,7 +434,7 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     onChange={(_, unit) => setForm((previous) => {
                       const provider = activeProviders.find(({ id }) => id === previous.providerId);
-                      return { ...previous, unitId: unit?.id ?? '', providerId: unit && provider && providerServesUnit(provider, unit) ? previous.providerId : '' };
+                      return { ...previous, unitId: unit?.id ?? '', providerId: eligibleProvider(provider, unit, previous.categoryId) ? previous.providerId : '' };
                     })}
                     renderInput={(params) => <TextField {...params} label="Unit" required />}
                   />
@@ -436,7 +444,15 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
                 </Box>
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
                   <TextField label="Category" select required {...field('categoryId')}
-                    onChange={(event) => setForm((previous) => ({ ...previous, categoryId: event.target.value, description: Number(event.target.value) === 8 || Number(previous.categoryId) === 8 ? '' : previous.description }))}>
+                    onChange={(event) => {
+                      const categoryId = event.target.value;
+                      setForm((previous) => ({
+                        ...previous, categoryId,
+                        providerId: Number(categoryId) === SHUTTLE_CATEGORY_ID && !eligibleProvider(selectedActiveProvider, selectedUnit, categoryId)
+                          ? '' : previous.providerId,
+                        description: Number(categoryId) === 8 || Number(previous.categoryId) === 8 ? '' : previous.description,
+                      }));
+                    }}>
                     {selectedJob && !categories.some(({ id }) => id === selectedJob.category.id) && (
                       <MenuItem value={selectedJob.category.id}>{selectedJob.category.name}</MenuItem>
                     )}

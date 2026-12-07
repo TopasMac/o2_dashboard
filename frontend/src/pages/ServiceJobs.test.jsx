@@ -412,3 +412,50 @@ test('requires a unit before provider selection and filters coverage when changi
   fireEvent.click(within(unitInput.closest('.MuiAutocomplete-root')).getByTitle('Clear'));
   expect(providerInput).toBeDisabled(); expect(providerInput).toHaveValue('');
 });
+
+test('Shuttle filters assignments by occupation, activity and coverage and can be saved unassigned', async () => {
+  const unit = { id: 1, name: 'Synthetic unit', city: 'Tulum' };
+  const shuttle = { id: 23, name: 'Shuttle' };
+  const providers = [
+    { id: 1, name: 'Repair service', occupation: 'Handyman', area: 'Both' },
+    { id: 2, name: 'Local driver', occupation: 'Shuttle', area: 'Tulum' },
+    { id: 3, name: 'Regional driver', occupation: 'Shuttle', area: 'Both' },
+    { id: 4, name: 'Playa driver', occupation: 'Shuttle', area: 'Playa' },
+    { id: 5, name: 'Inactive driver', occupation: 'Shuttle', area: 'Both', is_active: false },
+  ];
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs: [] },
+    '/api/service-jobs/options': { units: [unit], categories: [shuttle, { id: 2, name: 'Mantenimiento' }] },
+    '/api/service-providers': { providers },
+  }[url] }));
+  api.post.mockImplementation(async (_, payload) => ({ data: { job: { ...payload, id: 99, unit, category: shuttle } } }));
+  render(<ServiceJobs />);
+  const add = await screen.findByRole('button', { name: '+ Add Service' });
+  await waitFor(() => expect(add).toBeEnabled());
+  fireEvent.click(add);
+  const dialog = within(screen.getByRole('dialog'));
+  const provider = dialog.getByRole('combobox', { name: 'Assigned Provider' });
+  const selectCategory = (name) => {
+    fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Category' }));
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+  fireEvent.change(dialog.getByRole('combobox', { name: 'Unit' }), { target: { value: 'Synthetic' } });
+  fireEvent.click(await screen.findByRole('option', { name: unit.name }));
+  selectCategory('Mantenimiento');
+  fireEvent.mouseDown(provider);
+  fireEvent.click(screen.getByRole('option', { name: 'Repair service' }));
+  selectCategory('Shuttle');
+  expect(provider).toHaveValue('');
+  fireEvent.mouseDown(provider);
+  const providerOptions = within(document.getElementById(provider.getAttribute('aria-controls')));
+  expect(providerOptions.getAllByRole('option').map(option => option.textContent)).toEqual(['Local driver', 'Regional driver']);
+  fireEvent.click(screen.getByRole('option', { name: 'Local driver' }));
+  selectCategory('Mantenimiento');
+  selectCategory('Shuttle');
+  expect(provider).toHaveValue('Local driver');
+  fireEvent.click(within(provider.closest('.MuiAutocomplete-root')).getByTitle('Clear'));
+  fireEvent.change(dialog.getByLabelText(/Scheduled Date/), { target: { value: '2026-12-04' } });
+  fireEvent.change(dialog.getByRole('textbox', { name: /Description/ }), { target: { value: 'Synthetic airport pickup' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 23, providerId: null })));
+}, 15000);
