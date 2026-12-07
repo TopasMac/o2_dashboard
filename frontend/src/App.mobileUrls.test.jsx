@@ -22,7 +22,7 @@ jest.mock('./mobile/mobileRoutes', () => {
   };
 });
 
-test('an old Units bookmark returns a signed-out Cleaner to mobile Units after login', async () => {
+test('an old Units bookmark returns a signed-out Cleaner to Mi agenda after login', async () => {
   const roles = ['ROLE_EMPLOYEE'];
   const profile = { roles, employee: { area: 'Cleaner' }, permissions: ['mobile.units.view', 'mobile.cleanings.view'] };
   api.post.mockResolvedValue({ data: { token: 'local-test-session', roles } });
@@ -37,11 +37,12 @@ test('an old Units bookmark returns a signed-out Cleaner to mobile Units after l
     expect(window.location.pathname).toBe('/login');
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'fixture' } });
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
-    expect(await screen.findByRole('heading', { name: 'Unidades' })).toBeInTheDocument();
-    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/units?q=A%26B#access');
+    expect(await screen.findByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/cleanings');
     expect(window.history.length).toBe(initialHistoryLength);
     expect(screen.queryByRole('link', { name: 'Calendario' })).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: 'Mi agenda' }));
+    expect(screen.queryByRole('link', { name: 'Unidades' })).toBeNull();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(await screen.findByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/cleanings');
   } finally {

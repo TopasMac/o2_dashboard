@@ -5,7 +5,7 @@ import theme from '../theme';
 import api from '../api';
 import ServiceJobs from './ServiceJobs';
 jest.mock('../components/layout/PageScaffoldTable', () => ({ children }) => <div>{children}</div>);
-jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn() }));
+jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), patch: jest.fn() }));
 const unit = { id: 1, name: 'Synthetic unit', city: 'Tulum' };
 const category = { id: 2, name: 'Mantenimiento' };
 const provider = { id: 3, name: 'Synthetic provider', area: 'Tulum' };
@@ -42,4 +42,20 @@ test('cancel closes without a mutation', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('agenda edits the selected job without overwriting unchanged fields', async () => {
+  const job = { id: 42, unit, category, provider, status: 'pending', bill_to: 'CLIENT',
+    scheduledDate: '2026-12-06', description: 'Synthetic repair', workerNotes: 'Full report' };
+  const saved = { ...job, status: 'done' };
+  api.patch.mockResolvedValue({ data: { job: saved } });
+  const onSaved = jest.fn();
+  mount({ initialJob: job, onSaved });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  expect(screen.getByLabelText('Notas del proveedor')).toHaveAttribute('readonly');
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Status' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+  expect(api.patch).toHaveBeenCalledWith('/api/service-jobs/42', { status: 'done' });
 });

@@ -63,7 +63,21 @@ function eligibleProvider(provider, unit, categoryId) {
     && (Number(categoryId) !== SHUTTLE_CATEGORY_ID || provider.occupation === 'Shuttle');
 }
 
-export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
+function jobForm(job) {
+  return job ? {
+    id: job.id,
+    scheduledDate: job.scheduledDate,
+    unitId: job.unit.id,
+    categoryId: job.category.id,
+    description: job.description,
+    providerId: job.provider?.id ?? '',
+    status: job.status,
+    bill_to: job.bill_to,
+    notes: job.notes ?? '',
+  } : EMPTY_FORM;
+}
+
+export default function ServiceJobs({ createOnly = false, initialJob, onClose, onSaved }) {
   const theme = useTheme();
   const tokens = theme.hausin;
   const controlSx = {
@@ -94,7 +108,7 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [form, setForm] = useState(createOnly ? EMPTY_FORM : null);
+  const [form, setForm] = useState(() => createOnly ? jobForm(initialJob) : null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
@@ -118,7 +132,7 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
   useEffect(() => {
     let current = true;
     Promise.all([
-      createOnly ? Promise.resolve({ data: { jobs: [] } }) : api.get(ENDPOINT),
+      createOnly ? Promise.resolve({ data: { jobs: initialJob ? [initialJob] : [] } }) : api.get(ENDPOINT),
       api.get(ENDPOINT + '/options'),
       api.get('/api/service-providers'),
     ]).then(([list, options, directory]) => {
@@ -133,21 +147,11 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
       if (current) setLoadError('Could not load service jobs.');
     });
     return () => { current = false; };
-  }, [loadAttempt, createOnly]);
+  }, [loadAttempt, createOnly, initialJob]);
 
   function open(job) {
     setSaveError('');
-    setForm(job ? {
-      id: job.id,
-      scheduledDate: job.scheduledDate,
-      unitId: job.unit.id,
-      categoryId: job.category.id,
-      description: job.description,
-      providerId: job.provider?.id ?? '',
-      status: job.status,
-      bill_to: job.bill_to,
-      notes: job.notes ?? '',
-    } : EMPTY_FORM);
+    setForm(jobForm(job));
   }
 
   function applySavedJob(response) {
@@ -181,9 +185,14 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
     setSaveError('');
     const { id, ...fields } = form;
     const payload = { ...fields, providerId: fields.providerId || null };
+    // A daily activity snapshot can predate changes made by another administrator.
+    const original = initialJob && jobForm(initialJob);
+    const changes = original ? Object.fromEntries(Object.entries(payload).filter(([key, value]) =>
+      value !== (key === 'providerId' ? original.providerId || null : original[key])
+    )) : payload;
     try {
       const response = id
-        ? await api.patch(ENDPOINT + '/' + id, payload)
+        ? await api.patch(ENDPOINT + '/' + id, changes)
         : await api.post(ENDPOINT, payload);
       applySavedJob(response);
       setForm(null);
@@ -484,6 +493,7 @@ export default function ServiceJobs({ createOnly = false, onClose, onSaved }) {
                   <TextField label="Description" required slotProps={{ htmlInput: { maxLength: 255 } }} {...field('description')} />
                 )}
                 <TextField label="Notes" multiline minRows={2} {...field('notes')} />
+                {initialJob?.workerNotes && <TextField label="Notas del proveedor" multiline value={initialJob.workerNotes} slotProps={{ input: { readOnly: true } }} />}
               </Stack>
             </DialogContent>
             <DialogActions>

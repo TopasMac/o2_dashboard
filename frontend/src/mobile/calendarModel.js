@@ -52,6 +52,9 @@ export function normalizeBooking(row) {
   return {
     id: row?.id,
     guestName: row?.guest_name || row?.guest || (isHold ? 'Hold' : isBlock ? 'Bloqueo' : 'Sin nombre'),
+    bookingDate: row?.booking_date || '',
+    holdPolicy: row?.hold_policy || '',
+    holdExpiresAt: row?.hold_expires_at || '',
     confirmationCode: row?.confirmation_code || row?.reservation_code || row?.code || '',
     checkIn: String(row?.check_in || row?.start || '').slice(0, 10),
     checkOut: String(row?.check_out || row?.end || '').slice(0, 10),
@@ -71,6 +74,23 @@ export function normalizeBooking(row) {
     isHold,
     isBlock,
   };
+}
+
+export function canEditCalendarBooking(booking) {
+  return !(booking.isHold || booking.isBlock)
+    || !['expired', 'cancelled', 'canceled'].includes(String(booking.status).trim().toLowerCase());
+}
+
+export function softCalendarUpdate(values) {
+  if (values.type === 'Block') return {
+    status: values.status, guestName: values.reason, checkIn: values.start, checkOut: values.end, notes: values.notes,
+  };
+  const payload = {
+    guestName: values.guestName, checkIn: values.checkIn, checkOut: values.checkOut, notes: values.notes,
+  };
+  if (values.status === 'Confirm') return { ...payload, action: 'confirm', guestType: values.guestTypeConfirm || 'New' };
+  if (values.status === 'Extend') return { ...payload, action: 'extend', holdPolicy: values.holdPolicy, holdExpiresAt: values.holdExpiresAt };
+  return { ...payload, status: values.status };
 }
 
 export function bookingFormToApi(values = {}) {

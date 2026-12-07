@@ -152,3 +152,16 @@ describe('Mobile V2 calendar model', () => {
     expect(segments.every((segment) => segment.lane === 0)).toBe(true);
   });
 });
+
+test('calendar editing keeps historical soft records read-only and preserves hold and block actions', () => {
+  const { canEditCalendarBooking, softCalendarUpdate } = require('./calendarModel');
+  expect(canEditCalendarBooking({ isBlock: true, status: 'Expired' })).toBe(false);
+  expect(canEditCalendarBooking({ isBlock: true, status: 'Active' })).toBe(true);
+  expect(canEditCalendarBooking({ isHold: true, status: 'Active' })).toBe(true);
+  expect(softCalendarUpdate({ type: 'Block', status: 'Cancelled', reason: 'Cleaning', start: '2026-12-07', end: '2026-12-09', notes: 'Test' }))
+    .toEqual({ status: 'Cancelled', guestName: 'Cleaning', checkIn: '2026-12-07', checkOut: '2026-12-09', notes: 'Test' });
+  expect(softCalendarUpdate({ type: 'Hold', status: 'Extend', holdPolicy: '48h', holdExpiresAt: '2026-12-10 12:00' }))
+    .toMatchObject({ action: 'extend', holdPolicy: '48h', holdExpiresAt: '2026-12-10 12:00' });
+  expect(softCalendarUpdate({ type: 'Hold', status: 'Confirm', guestTypeConfirm: 'Previous' }))
+    .toMatchObject({ action: 'confirm', guestType: 'Previous' });
+});

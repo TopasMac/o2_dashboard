@@ -183,6 +183,7 @@ class CheckActivityController extends AbstractController
                 'unit_id' => $b->getUnitId(),
                 'unit_name' => $b->getUnitName(),
                 'guest' => $b->getGuestName(),
+                'guests' => $b->getGuests(),
                 'reservation_code' => $code,
                 'source' => $b->getSource(),
                 'check_in' => $b->getCheckIn()?->format('Y-m-d'),

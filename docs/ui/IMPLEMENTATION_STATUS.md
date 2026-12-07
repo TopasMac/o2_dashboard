@@ -757,3 +757,17 @@ test limitation remains recorded despite successful owner smoke checks.
 Rollback requires coordinating the new caller because previous code rejects
 reservation_change_requested; retain inputs for replay and notification history.
 No schema rollback is needed. The intake does not change reservations or finance.
+
+### Mobile Admin homepage (feature/appHome, local)
+
+The Admin home uses a five-day Agenda, city filter, independently expandable activity groups, two creation shortcuts, and payment/unread counts. Arrival and departure totals include turnovers. Detail groups show each turnover once, and Servicios includes independent jobs and manual cleanings following desktop Agenda conventions. The mobile shell owns scrolling and bottom navigation. Payment and notification destination screens are deferred.
+
+The Admin homepage includes an inline Unidades lookup between creation actions and counts. The selector loads names and cities. Selecting a unit requests its scoped access details. Admins retain the standalone Unidades route. Cleaners open unit details from the keys on Mi agenda, their only mobile page.
+
+### Mobile Admin Mi agenda (feature/appHome, local)
+
+Mi agenda shares Inicio’s date controls, geographic selector and operational editors. Its three sections open expanded. Limpiezas counts distinct scheduled cleaning records across turnovers and other cleanings. Servicios counts scheduled jobs using their operational status, including completed jobs with allocations. The activity endpoint excludes cancelled jobs. A key beside each unit opens its scoped access information. Cleaners share the agenda layout. City-scoped cleaning records and personally assigned service jobs use the existing worker dialogs.
+
+### Mobile Admin Calendario (feature/appHome, local)
+
+Calendario shares the teal header, current date, date picker, return-to-today icon and refresh control with Inicio and Agenda. The unit selector sits beneath the header. The month grid and booking details scroll together below it.

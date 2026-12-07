@@ -1,6 +1,6 @@
 import * as React from 'react';
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
+import UnitSelector from './UnitSelector';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -9,7 +9,6 @@ import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
@@ -150,27 +149,7 @@ export default function MobileV2Units() {
       {loading ? (
         <Skeleton variant="rounded" height={56} />
       ) : (
-        <Autocomplete
-          fullWidth
-          size="small"
-          options={units}
-          value={selected}
-          onChange={(_, unit) => setSelected(unit)}
-          getOptionLabel={(unit) => `${unit.unitName}${unit.city ? ` · ${unit.city}` : ''}`}
-          isOptionEqualToValue={(option, value) => String(option.id) === String(value.id)}
-          noOptionsText="No encontramos esa unidad"
-          clearText="Limpiar"
-          openText="Ver unidades"
-          closeText="Cerrar"
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label="Unidad"
-              placeholder="Escribe para buscar"
-              inputProps={{ ...params.inputProps, autoComplete: 'off' }}
-            />
-          )}
-        />
+        <UnitSelector units={units} selected={selected} onChange={setSelected} />
       )}
 
       {selected ? (

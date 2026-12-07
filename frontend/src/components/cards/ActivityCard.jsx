@@ -13,6 +13,7 @@ import {
 } from '@heroicons/react/24/solid';
 import api from '../../api';
 import DashboardCardHeader from './DashboardCardHeader';
+import VacancyBadge from '../VacancyBadge';
 import ServiceJobIcon from '../ServiceJobIcon';
 import BookingEditDialog from '../forms/BookingEditDialog';
 import { formatServiceJobCompletionCell } from '../../utils/serviceJobPresentation';
@@ -92,14 +93,14 @@ function isManualCleaning(row) {
 }
 
 function AirbnbIcon() {
-  return <img src="/images/airbnb.png" alt="Airbnb" title="Airbnb" style={{ width: 20, height: 20, objectFit: 'contain' }} />;
+  return <img src="/images/airbnb.png" alt="Airbnb" title="Airbnb" style={{ width: 'var(--reservation-logo-size, 20px)', height: 'var(--reservation-logo-size, 20px)', objectFit: 'contain' }} />;
 }
 
 function HausInIcon() {
-  return <img src="/branding/hausin/icon-512x512.png" alt="HausIn" title="HausIn" style={{ width: 20, height: 20, objectFit: 'contain' }} />;
+  return <img src="/branding/hausin/icon-512x512.png" alt="HausIn" title="HausIn" style={{ width: 'var(--reservation-logo-size, 20px)', height: 'var(--reservation-logo-size, 20px)', objectFit: 'contain' }} />;
 }
 
-function ReservationSourceIcon({ source }) {
+export function ReservationSourceIcon({ source }) {
   if (toLower(source) === 'airbnb') return <AirbnbIcon />;
   if (isPrivateReservation(source)) return <HausInIcon />;
   return null;
@@ -137,7 +138,7 @@ function ActivitySection({ icon, iconColor, title, items, emptyMessage, children
   );
 }
 
-function ReservationRow({ item, type, onEdit }) {
+function ReservationRow({ item, type, onEdit, turnover = false }) {
   const editable = Boolean(type === 'checkIn' && onEdit && item.id > 0);
   const Row = editable ? Button : 'div';
   const buttonProps = editable ? {
@@ -160,7 +161,8 @@ function ReservationRow({ item, type, onEdit }) {
     <Row {...buttonProps} style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: 8 }}>
       <span style={{ display: 'block', paddingTop: 2 }}><ReservationSourceIcon source={item.source} /></span>
       <span style={{ display: 'block', minWidth: 0 }}>
-        <span style={{ display: 'block', color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
+        <span style={{ display: type === 'checkOut' ? 'flex' : 'flow-root', alignItems: 'center', flexWrap: 'wrap', gap: '2px 8px', color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
+          {type === 'checkIn' && !turnover && <VacancyBadge days={item.vacantDays} />}
           <strong>{item.unitName}</strong>
           {type === 'checkOut' && (
             <Button
@@ -169,7 +171,7 @@ function ReservationRow({ item, type, onEdit }) {
               onClick={() => onEdit({ item, type })}
               aria-label={`Actualizar limpieza de ${item.unitName}: ${CLEANING_STATUS_LABELS[item.status] || 'Sin limpieza'}`}
               sx={(theme) => ({
-                display: 'block', mt: 0.75, minWidth: 0, px: 1, py: 0.25,
+                ml: 'auto', minWidth: 0, px: 1, py: 0.25,
                 borderRadius: '16px', fontSize: 11, lineHeight: 1.5, textTransform: 'none',
                 color: item.status === 'done' ? theme.hausin.colors.success
                   : item.status === 'cancelled' ? theme.hausin.colors.danger : '#c98b0a',
@@ -262,6 +264,7 @@ function ServicesSection({ services }) {
 }
 
 function CityActivityPanel({ cityName, activity, onEditBooking }) {
+  const departingUnits = new Set(activity.checkOuts.map(item => item.unitKey));
   return (
     <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
       <h3 style={{ margin: 0, color: '#087f80', fontSize: 17 }}>{cityName}</h3>
@@ -273,7 +276,7 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
         emptyMessage="No hay entradas hoy"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {activity.checkIns.map((item) => <ReservationRow key={`in-${item.id}`} item={item} type="checkIn" onEdit={onEditBooking} />)}
+          {activity.checkIns.map((item) => <ReservationRow key={`in-${item.id}`} item={item} type="checkIn" turnover={departingUnits.has(item.unitKey)} onEdit={onEditBooking} />)}
         </div>
       </ActivitySection>
       <ActivitySection
@@ -292,7 +295,7 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
   );
 }
 
-function ActivityCheckoutDialog({ item, onClose }) {
+export function ActivityCheckoutDialog({ item, onClose }) {
   const formId = 'activity-checkout-edit-form';
   const [checkOutNotes, setCheckOutNotes] = useState(item.checkOutNotes);
   const [cleaningNotes, setCleaningNotes] = useState(item.cleaningNotes);
@@ -302,7 +305,7 @@ function ActivityCheckoutDialog({ item, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmCancellation, setConfirmCancellation] = useState(false);
-  const checkoutChanged = checkOutNotes !== savedCheckoutNotes;
+  const checkoutChanged = item.id > 0 && checkOutNotes !== savedCheckoutNotes;
   const cleaningChanged = cleaningNotes !== savedCleaning.notes || status !== savedCleaning.status;
   const hasSavedChanges = savedCheckoutNotes !== item.checkOutNotes
     || savedCleaning.notes !== item.cleaningNotes || savedCleaning.status !== item.status;
@@ -369,8 +372,8 @@ function ActivityCheckoutDialog({ item, onClose }) {
                 <MenuItem key={value} value={value}>{label}</MenuItem>
               ))}
             </TextField>
-            <TextField label="Notas Checkout" multiline minRows={2} value={checkOutNotes}
-              onChange={(event) => setCheckOutNotes(event.target.value)} disabled={saving} />
+            {item.id > 0 && <TextField label="Notas Checkout" multiline minRows={2} value={checkOutNotes}
+              onChange={(event) => setCheckOutNotes(event.target.value)} disabled={saving} />}
             <TextField label="Notas Limpieza" multiline minRows={2} value={cleaningNotes}
               onChange={(event) => setCleaningNotes(event.target.value)} disabled={saving} />
             <div>
@@ -459,9 +462,11 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
             if (days[key]) {
               days[key][cityKey].checkIns.push({
                 id: row.id,
+                unitKey: String(row.unit_id ?? deriveUnitName(row)),
                 unitName: deriveUnitName(row),
                 guestName: row.guest || row.guest_name || '',
                 source: row.source || '',
+                vacantDays: row.days_since_last_checkout,
                 checkIn: row.check_in,
                 checkOut: row.check_out,
                 nights: calculateNights(row.check_in, row.check_out),
@@ -476,6 +481,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
             if (days[key]) {
               days[key][cityKey].checkOuts.push({
                 id: row.id,
+                unitKey: String(row.unit_id ?? deriveUnitName(row)),
                 unitName: deriveUnitName(row),
                 guestName: row.guest || row.guest_name || '',
                 source: row.source || '',

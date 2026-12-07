@@ -1,6 +1,6 @@
 import * as React from 'react';
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
+import UnitSelector from './UnitSelector';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -10,7 +10,6 @@ import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -18,6 +17,10 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import api from '../api';
+import { useTheme } from '@mui/material/styles';
+import { AgendaHeader } from './AgendaControls';
+import './MobileV2Home.css';
+import BlockCalEditFormRHF from '../components/forms/BlockCalEditFormRHF';
 import BlockCalFormRHF from '../components/forms/BlockCalFormRHF';
 import BookingEditFormRHF from '../components/forms/BookingEditFormRHF';
 import BookingNewFormRHF from '../components/forms/BookingNewFormRHF';
@@ -25,6 +28,8 @@ import MobileFormDrawer from '../components/common/mobile/MobileFormDrawer';
 import {
   BOOKING_COLORS,
   bookingFormToApi,
+  canEditCalendarBooking,
+  softCalendarUpdate,
   bookingsForDate,
   bookingsTouchingDate,
   buildCalendarSegments,
@@ -112,7 +117,8 @@ function CreationButtons({ onCreate }) {
 }
 
 export default function MobileV2Calendar() {
-  const today = React.useMemo(() => getTodayYmd(), []);
+  const today = getTodayYmd();
+  const colors = useTheme().hausin.colors;
   const [month, setMonth] = React.useState(() => monthFromYmd(today));
   const [selectedDate, setSelectedDate] = React.useState(today);
   const [units, setUnits] = React.useState([]);
@@ -138,8 +144,7 @@ export default function MobileV2Calendar() {
         const response = await api.get('/api/units/options');
         const nextUnits = Array.isArray(response.data) ? response.data : [];
         if (!active) return;
-        setUnits(nextUnits);
-        setUnitId(nextUnits[0]?.id ? String(nextUnits[0].id) : '');
+        setUnits(nextUnits.map(unit => ({ ...unit, unitName: unit.unit_name || '' })));
       } catch (requestError) {
         if (active) setError('No pudimos cargar las unidades. Intenta nuevamente.');
       } finally {
@@ -184,8 +189,17 @@ export default function MobileV2Calendar() {
     [unitId, units]
   );
 
+  const [editError, setEditError] = React.useState('');
+  const [savingSoft, setSavingSoft] = React.useState(false);
+  const softInitial = React.useMemo(() => {
+    if (!editBooking || !(editBooking.isHold || editBooking.isBlock)) return null;
+    return { ...editBooking, type: editBooking.isHold ? 'Hold' : 'Block',
+      reason: editBooking.guestName, start: editBooking.checkIn, end: editBooking.checkOut };
+  }, [editBooking]);
+
   const openEditor = (booking) => {
-    if (booking?.isHold || booking?.isBlock) return;
+    if (!canEditCalendarBooking(booking)) return;
+    setEditError('');
     setEditBooking(booking);
     setEditOpen(true);
   };
@@ -202,6 +216,26 @@ export default function MobileV2Calendar() {
     });
     closeEditor();
     setReloadToken((current) => current + 1);
+  };
+
+  const saveSoft = async values => {
+    if (savingSoft) return;
+    const payload = softCalendarUpdate(values);
+    if (!payload.checkIn || !payload.checkOut || payload.checkOut <= payload.checkIn) {
+      setEditError('La fecha de salida debe ser posterior a la entrada.');
+      return;
+    }
+    setSavingSoft(true);
+    setEditError('');
+    try {
+      await api.put('/api/soft-reservations/' + editBooking.id, payload);
+      closeEditor();
+      setReloadToken(current => current + 1);
+    } catch (error) {
+      setEditError(error.response?.data?.error || 'No se pudieron guardar los cambios.');
+    } finally {
+      setSavingSoft(false);
+    }
   };
 
   const creationAllowed = React.useMemo(
@@ -230,9 +264,9 @@ export default function MobileV2Calendar() {
     [bookings, days]
   );
 
-  const chooseToday = () => {
-    setMonth(monthFromYmd(today));
-    setSelectedDate(today);
+  const chooseDate = (date) => {
+    setMonth(monthFromYmd(date));
+    setSelectedDate(date);
   };
 
   const changeMonth = (amount) => {
@@ -244,44 +278,28 @@ export default function MobileV2Calendar() {
   return (
     <>
       <Stack spacing={1.25} sx={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
-        <Stack spacing={1.25} sx={{ flexShrink: 0, minWidth: 0 }}>
-          <Box>
-            <Typography component="h1" variant="h5" sx={{ color: '#173f3b', fontWeight: 800 }}>
-              Calendario
-            </Typography>
-          </Box>
+        <Box className="admin-agenda" sx={{ flexShrink: 0, minWidth: 0 }}
+          style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
+          <section className="agenda-card">
+            <AgendaHeader title="Calendario" refreshLabel="Actualizar calendario" today={today}
+              date={selectedDate} setDate={chooseDate} loading={unitsLoading || Boolean(unitId && calendarLoading)} refreshDisabled={!unitId}
+              refresh={() => setReloadToken(value => value + 1)} />
+            <Stack spacing={1}>
+              {error && <Alert severity="error">{error}</Alert>}
 
-          {error && <Alert severity="error">{error}</Alert>}
-
-          {unitsLoading ? (
-            <Skeleton variant="rounded" height={56} />
-          ) : (
-            <Autocomplete
-              fullWidth
-              size="small"
-              options={units}
-              value={units.find((unit) => String(unit.id) === unitId) || null}
-              onChange={(_, unit) => setUnitId(unit ? String(unit.id) : '')}
-              getOptionLabel={(unit) => `${unit.unit_name}${unit.city ? ` · ${unit.city}` : ''}`}
-              isOptionEqualToValue={(option, value) => String(option.id) === String(value.id)}
-              noOptionsText="No encontramos esa unidad"
-              clearText="Limpiar"
-              openText="Ver unidades"
-              closeText="Cerrar"
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Unidad"
-                  placeholder="Escribe para buscar"
-                  inputProps={{
-                    ...params.inputProps,
-                    autoComplete: 'off',
-                  }}
-                />
+              {unitsLoading ? (
+                <Skeleton variant="rounded" height={56} />
+              ) : (
+                <div className="unit-selector">
+                  <UnitSelector inline units={units} selected={selectedUnit} onChange={unit => {
+                    setBookings([]);
+                    setUnitId(unit ? String(unit.id) : '');
+                  }} />
+                </div>
               )}
-            />
-          )}
-        </Stack>
+            </Stack>
+          </section>
+        </Box>
 
         <Box
           data-testid="mobile-calendar-scroll-region"
@@ -299,7 +317,7 @@ export default function MobileV2Calendar() {
         >
           <Stack spacing={1.25} sx={{ minWidth: 0 }}>
 
-      <Card variant="outlined" sx={{ borderColor: '#d8e4e1', overflow: 'hidden', flexShrink: 0 }}>
+      <Card variant="outlined" sx={{ borderColor: colors.border, borderRadius: '12px', overflow: 'hidden', flexShrink: 0 }}>
         <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.5 } }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: '40px 1fr 40px', alignItems: 'center' }}>
             <IconButton aria-label="Mes anterior" onClick={() => changeMonth(-1)}>
@@ -307,14 +325,6 @@ export default function MobileV2Calendar() {
             </IconButton>
             <Box sx={{ textAlign: 'center' }}>
               <Typography sx={{ fontWeight: 800, color: '#173f3b' }}>{monthTitle(month)}</Typography>
-              <Typography
-                component="button"
-                type="button"
-                onClick={chooseToday}
-                sx={{ border: 0, p: 0, bgcolor: 'transparent', color: '#1E6F68', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-              >
-                Ir a hoy
-              </Typography>
             </Box>
             <IconButton aria-label="Mes siguiente" onClick={() => changeMonth(1)}>
               <ChevronRightRoundedIcon />
@@ -322,7 +332,7 @@ export default function MobileV2Calendar() {
           </Box>
 
           <Box sx={{ position: 'relative', mt: 1 }}>
-            {calendarLoading && (
+            {unitId && calendarLoading && (
               <Box sx={{ position: 'absolute', inset: 0, zIndex: 2, display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,.7)' }}>
                 <CircularProgress size={28} />
               </Box>
@@ -439,7 +449,7 @@ export default function MobileV2Calendar() {
         </CardContent>
       </Card>
 
-      <Box sx={{ minHeight: 0, minWidth: 0 }}>
+      {unitId && <Box sx={{ minHeight: 0, minWidth: 0 }}>
         <Typography variant="overline" sx={{ color: '#1E6F68', fontWeight: 900 }}>
           {formatShortDate(selectedDate)}
         </Typography>
@@ -465,10 +475,10 @@ export default function MobileV2Calendar() {
             {selectedBookings.map((booking) => (
               <Card key={booking.id ?? `${booking.checkIn}-${booking.guestName}`} variant="outlined" sx={{ borderColor: '#dfe8e5', borderLeft: `5px solid ${getBookingColor(booking)}` }}>
                 <CardActionArea
-                  disabled={booking.isHold || booking.isBlock}
+                  disabled={!canEditCalendarBooking(booking)}
                   onClick={() => openEditor(booking)}
                   aria-label={booking.isHold || booking.isBlock
-                    ? `${kindLabel(booking)} de ${formatMobileGuestName(booking.guestName)}`
+                    ? `${canEditCalendarBooking(booking) ? 'Editar ' : ''}${kindLabel(booking)} de ${formatMobileGuestName(booking.guestName)}`
                     : `Editar reservación de ${formatMobileGuestName(booking.guestName)}`}
                   sx={{ textAlign: 'left' }}
                 >
@@ -481,7 +491,7 @@ export default function MobileV2Calendar() {
                         <Typography variant="caption" sx={{ color: getBookingColor(booking), fontWeight: 900 }}>
                           {kindLabel(booking)}
                         </Typography>
-                        {!booking.isHold && !booking.isBlock && (
+                        {canEditCalendarBooking(booking) && (
                           <EditRoundedIcon aria-hidden="true" sx={{ color: '#1E6F68', fontSize: 17 }} />
                         )}
                       </Box>
@@ -520,13 +530,13 @@ export default function MobileV2Calendar() {
             </CardContent>
           </Card>
         )}
-      </Box>
+      </Box>}
           </Stack>
         </Box>
       </Stack>
 
       <MobileFormDrawer
-        open={editOpen}
+        open={editOpen && !softInitial}
         onClose={closeEditor}
         title="Editar reservación"
         headerLink={(
@@ -567,6 +577,14 @@ export default function MobileV2Calendar() {
           submitLabel: 'Guardar',
         }}
       />
+
+      {softInitial && <MobileFormDrawer open={editOpen} onClose={savingSoft ? undefined : closeEditor}
+        title={editBooking.isHold ? 'Editar hold' : 'Editar bloqueo'} formId="mobile-soft-edit"
+        mobileVariant="fullscreen" actions={{ saveLabel: 'Guardar', cancelLabel: 'Cancelar', saveDisabled: savingSoft, cancelDisabled: savingSoft }}>
+        {editError && <Alert severity="error">{editError}</Alert>}
+        <BlockCalEditFormRHF key={editBooking.id} formId="mobile-soft-edit" initialValues={softInitial}
+          showFinancialFields={false} onSubmit={saveSoft} />
+      </MobileFormDrawer>}
 
       <MobileFormDrawer
         open={Boolean(createType)}

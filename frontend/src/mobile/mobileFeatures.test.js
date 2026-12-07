@@ -28,7 +28,7 @@ describe('Mobile V2 feature access', () => {
     expect(canAccessMobileFeature(access, MOBILE_FEATURES.dashboard)).toBe(false);
   });
 
-  test('allows a cleaner to access only the cleanings and units features during the pilot', () => {
+  test('allows a cleaner to access only the agenda during the pilot', () => {
     const access = {
       isAdmin: false,
       isCleaner: true,
@@ -40,8 +40,8 @@ describe('Mobile V2 feature access', () => {
     expect(canAccessMobileFeature(access, MOBILE_FEATURES.dashboard)).toBe(false);
     expect(canAccessMobileFeature(access, MOBILE_FEATURES.calendar)).toBe(false);
     expect(canAccessMobileFeature(access, MOBILE_FEATURES.cleanings)).toBe(true);
-    expect(canAccessMobileFeature(access, MOBILE_FEATURES.units)).toBe(true);
-    expect(getAccessibleMobileFeatures(access).map((feature) => feature.id)).toEqual(['cleanings', 'units']);
+    expect(canAccessMobileFeature(access, MOBILE_FEATURES.units)).toBe(false);
+    expect(getAccessibleMobileFeatures(access).map((feature) => feature.id)).toEqual(['cleanings']);
     expect(getMobileV2EntryPath(access)).toBe('/m/v2/cleanings');
   });
 
