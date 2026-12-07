@@ -162,6 +162,7 @@ const BaseSchema = BaseSchemaCore.superRefine((data, ctx) => {
 export default function BookingEditFormRHF({
   layout = 'desktop', // 'desktop' | 'mobile'
   initialValues,
+  dateFormat = 'DD/MM/YYYY',
   schema,
   unitOptions = [], // [{id:number, label:string}|{id:number, unitName:string}]
   statusOptions = DEFAULT_STATUS_OPTIONS,
@@ -559,7 +560,7 @@ export default function BookingEditFormRHF({
                 showValidation
                 control={control}
                 label="Check In"
-                format="DD/MM/YYYY"
+                format={dateFormat}
                 fullWidth
                 size={isMobileLayout ? 'small' : undefined}
                 sx={isMobileLayout ? {
@@ -591,7 +592,7 @@ export default function BookingEditFormRHF({
                 minDate={parseBookingDate(checkInValRaw)?.add(1, 'day') || undefined}
                 control={control}
                 label="Check Out"
-                format="DD/MM/YYYY"
+                format={dateFormat}
                 fullWidth
                 size={isMobileLayout ? 'small' : undefined}
                 sx={isMobileLayout ? {

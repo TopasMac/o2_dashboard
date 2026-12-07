@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, IconButton, CircularProgress, Link as MuiLink, Box, Autocomplete, Typography } from '@mui/material';
-import { Refresh as RefreshIcon } from '@mui/icons-material';
+import { Button, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, IconButton, CircularProgress, Link as MuiLink, Box } from '@mui/material';
+import { ArrowDropDown, ArrowDropUp, Refresh as RefreshIcon } from '@mui/icons-material';
 import TableLite from '../components/layout/TableLite';
 import TableLiteTwoLineCell from '../components/layout/TableLiteTwoLineCell';
 import api from '../api';
+import { capitalizeFirst } from '../utils/formatters';
 import AppDrawer from '../components/common/AppDrawer';
 import HKCleaningsNewFormRHF from '../components/forms/HKCleaningsNewFormRHF';
 import HKCleaningsRateForm from '../components/forms/HKCleaningsTablePage/HKCleaningsRateForm';
@@ -11,6 +12,8 @@ import HKCleaningsEditFormRHF from '../components/forms/HKCleaningsEditFormRHF';
 import PageScaffold from '../components/layout/PageScaffold';
 import { HK_STATUS_COLORS, HK_STATUS_LABELS, resolveHkStatus } from '../utils/hkStatus';
 import YearMonthPicker from '../components/layout/components/YearMonthPicker';
+import TableToolbar from '../components/layout/TableToolbar';
+import TransactionTableFilters from '../components/layout/TransactionTableFilters';
 
 const formatCurrency = (value) => {
   if (value === null || value === undefined || value === '') return '';
@@ -30,136 +33,38 @@ const fmtDateDMY = (v) => {
   return `${m[3]}-${m[2]}-${m[1]}`;
 };
 
-const fmtTsDMY = (v) => {
-  if (!v) return '';
-  const s = String(v);
-  const datePart = fmtDateDMY(s);
-  // Try to keep HH:MM if present
-  const timePart = s.length >= 16 ? s.slice(11, 16) : '';
-  return timePart ? `${datePart} ${timePart}` : datePart;
-};
-
-const pick = (obj, keys) => keys.find(k => obj && obj[k] !== undefined) ?? null;
-
-// Helper: parse Y-M-D to UTC Date, and compute month index
-const parseYmd = (ymd) => {
-  if (!ymd) return null;
-  const [y,m,d] = String(ymd).split('-').map(n => parseInt(n,10));
-  if (!y || !m || !d) return null;
-  return new Date(Date.UTC(y, m-1, d));
-};
-
-const monthIndex = (dt) => dt.getUTCFullYear()*12 + dt.getUTCMonth();
-
-// Month options 1..12
-const MONTH_OPTIONS = [
-  { value: 1,  label: '1. Jan' },
-  { value: 2,  label: '2. Feb' },
-  { value: 3,  label: '3. Mar' },
-  { value: 4,  label: '4. Apr' },
-  { value: 5,  label: '5. May' },
-  { value: 6,  label: '6. Jun' },
-  { value: 7,  label: '7. Jul' },
-  { value: 8,  label: '8. Aug' },
-  { value: 9,  label: '9. Sep' },
-  { value: 10, label: '10. Oct' },
-  { value: 11, label: '11. Nov' },
-  { value: 12, label: '12. Dec' },
+const fields = [
+  { key: 'unit_name', label: 'Unit', placeholder: 'Unit or city', width: 220 },
+  { key: 'status', label: 'Status', placeholder: 'All statuses', width: 190 },
+  { key: 'cleaning_type', label: 'Type', placeholder: 'All types', width: 200 },
 ];
+const currentCancunMonth = () => new Intl.DateTimeFormat('fr-CA', {
+  timeZone: 'America/Cancun', year: 'numeric', month: '2-digit',
+}).format(new Date());
+const emptyFilters = { month: '', unit_name: '', status: '', cleaning_type: '' };
 
-// Cancun current year/month for sensible defaults
-const currentYearCancun = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun', year: 'numeric' }).format(new Date()));
-const currentMonthCancun = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun', month: '2-digit' }).format(new Date()));
-const YEAR_OPTIONS = [currentYearCancun - 1, currentYearCancun, currentYearCancun + 1];
+function statusKey(row) {
+  if (String(row.status).toLowerCase() === 'cancelled') return 'cancelled';
+  if (row.display_status || row.displayStatus) return resolveHkStatus(row);
+  if (String(row.report_status ?? row.reportStatus).toLowerCase() === 'reported') return 'reported';
+  return String(row.status ?? '').toLowerCase();
+}
 
-// Fallback month list (latest → earliest) for Date filter when API months are not yet loaded
-const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const makeMonthList = (count = 24, tz = 'America/Cancun') => {
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).formatToParts(now);
-  let y = Number(parts.find(p => p.type === 'year')?.value);
-  let m = Number(parts.find(p => p.type === 'month')?.value);
-  const list = [];
-  for (let i = 0; i < count; i++) {
-    const ym = `${y}-${String(m).padStart(2,'0')}`;
-    const label = `${m}.${MONTH_ABBR[m - 1]} ${String(y).slice(-2)}`;
-    list.push({ value: ym, label });
-    m -= 1;
-    if (m === 0) { m = 12; y -= 1; }
-  }
-  return list;
-};
-const MONTH_FILTER_OPTIONS = makeMonthList(24);
+function cleaningPaid(row) {
+  const status = String(row.status || '').toLowerCase();
+  if (status === 'cancelled') return null;
+  const city = String(row.unit_city ?? row.unitCity ?? row.city ?? '').toLowerCase();
+  if (status !== 'done' || !(city.includes('tulum') || city.includes('playa'))) return row.unit_rate_amount;
+  if (statusKey(row) === 'reported') return row.real_cleaning_cost ?? row.realCleaningCost ?? row.real_cleaningCost;
+  return row.cleaning_cost ?? row.cleaningCost ?? row.unit_rate_amount;
+}
 
 const HKCleaningsView = () => {
-  const [rows, setRows] = useState([]);
   const [allRows, setAllRows] = useState([]);
-
-  const applyMonthYearFilter = (data, year, month) => {
-    const yNum = year ? Number(year) : null;
-    const mNum = month ? Number(month) : null;
-    if (!yNum && !mNum) return data;
-
-    // If only month is given, assume current Cancun year
-    let assumedYear = null;
-    if (!yNum && mNum) {
-      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun', year: 'numeric' }).formatToParts(new Date());
-      assumedYear = Number(parts.find(p => p.type === 'year')?.value);
-    }
-
-    return data.filter(r => {
-      const dt = parseYmd(r.checkout_date || r.checkoutDate);
-      if (!dt) return false;
-      const dy = dt.getUTCFullYear();
-      const dm = dt.getUTCMonth() + 1;
-      const yrOk = yNum ? (dy === yNum) : (assumedYear ? dy === assumedYear : true);
-      const moOk = mNum ? (dm === mNum) : true;
-      return yrOk && moOk;
-    });
-  };
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filters, setFilters] = useState({
-    start: '',
-    end: '',
-    city: '',
-    status: 'any',
-    cleaning_type: '',
-    checkout_date: `${currentYearCancun}-${String(currentMonthCancun).padStart(2, '0')}`,
-    month: currentMonthCancun,
-    year: currentYearCancun,
-    search: '',
-    unit_name: '',
-    page: 1,
-    pageSize: 25,
-    sort: 'checkout_date',
-    dir: 'asc',
-  });
-  const [total, setTotal] = useState(0);
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters, month: currentCancunMonth() }));
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  // On mount: default Month/Year to current Cancun month so the page loads with data
-  useEffect(() => {
-    if (filters.month != null && filters.year != null && filters.month !== '' && filters.year !== '') return; // already set
-    try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/Cancun',
-        year: 'numeric',
-        month: '2-digit',
-      }).formatToParts(new Date());
-      const y = Number(parts.find(p => p.type === 'year')?.value);
-      const m = Number(parts.find(p => p.type === 'month')?.value);
-      if (y && m) {
-        setFilters(prev => ({ ...prev, month: m, year: y, checkout_date: `${y}-${String(m).padStart(2,'0')}`, page: 1 }));
-      }
-    } catch (_) {
-      // Fallback to local current month/year
-      const now = new Date();
-      setFilters(prev => ({ ...prev, month: now.getMonth() + 1, year: now.getFullYear(), checkout_date: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`, page: 1 }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const [unitsDrawerOpen, setUnitsDrawerOpen] = useState(false);
   const [unitsRows, setUnitsRows] = useState([]);
   const [unitsLoading, setUnitsLoading] = useState(false);
@@ -170,104 +75,32 @@ const HKCleaningsView = () => {
   const [rateFormUnit, setRateFormUnit] = useState(null);
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
   const [editingCleaning, setEditingCleaning] = useState(null);
-  const [unitFilterOptions, setUnitFilterOptions] = useState([]); // [{label, value}]
-  const [unitFilterLoading, setUnitFilterLoading] = useState(false);
-  const [unitFilterInput, setUnitFilterInput] = useState('');
-  // Month filter dynamic options state
-  const [monthOptions, setMonthOptions] = useState([]);
-  const [monthOptionsLoading, setMonthOptionsLoading] = useState(false);
-
-  // Helper to load server-side unit suggestions (graceful fallback to current rows)
-  const loadUnitSuggestions = async (query) => {
-    setUnitFilterLoading(true);
-    try {
-      // Try a dedicated units endpoint first (if available)
-      const res = await api.get('/api/units', {
-        params: {
-          search: query,
-          page: 1,
-          pageSize: 20,
-          lifecycle: 'active,onboarding',
-        },
-      });
-      const items = Array.isArray(res.data?.data) ? res.data.data : (Array.isArray(res.data) ? res.data : []);
-      if (items.length) {
-        const opts = items.map(u => ({ label: u.unit_name || u.unitName || u.name || String(u.id), value: u.unit_name || u.unitName || u.name || String(u.id) }));
-        setUnitFilterOptions(opts);
-        return;
-      }
-    } catch (e) {
-      // ignore and fallback below
-    } finally {
-      setUnitFilterLoading(false);
-    }
-    // Fallback: derive from current rows
-    const uniq = Array.from(new Set(rows.map(r => r.unit_name).filter(Boolean)));
-    setUnitFilterOptions(uniq.map(n => ({ label: n, value: n })));
-  };
-
-  // Fetch available months for filter dropdown
-  const fetchAvailableMonths = async () => {
-    setMonthOptionsLoading(true);
-    try {
-      // Fetch months that actually have data (global, not conditioned by city/status to avoid shrinking options)
-      const res = await api.get('/api/hk-cleanings/months', { params: { limit: 36 } });
-      const arr = (res.data && (res.data.data || res.data)) || [];
-      if (Array.isArray(arr) && arr.length) {
-        setMonthOptions(arr);
-      }
-    } catch (e) {
-      console.error('Failed to fetch months', e);
-      // keep silent; fallback to local MONTH_FILTER_OPTIONS
-    } finally {
-      setMonthOptionsLoading(false);
-    }
-  };
-  useEffect(() => {
-    fetchAvailableMonths();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  const [sortDirection, setSortDirection] = useState('desc');
+  const monthRows = useMemo(() => filters.month
+    ? allRows.filter(row => (row.checkout_date ?? row.checkoutDate ?? '').slice(0, 7) === filters.month)
+    : allRows, [allRows, filters.month]);
+  // The API returns checkout date and cleaning ID in descending order.
+  const sortedRows = useMemo(() => sortDirection === 'asc' ? [...monthRows].reverse() : monthRows,
+    [monthRows, sortDirection]);
+  const suggestions = useMemo(() => ({
+    unit_name: [...new Set(monthRows.flatMap(row => [
+      row.unit_name ?? row.unitName, row.unit_city ?? row.unitCity ?? row.city,
+    ]).filter(Boolean))].sort(),
+    status: Object.values(HK_STATUS_LABELS),
+    cleaning_type: [...new Set(monthRows.map(row => row.cleaning_type).filter(Boolean))].sort(),
+  }), [monthRows]);
 
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
-      // Only fetch when a Month or Year filter is selected
-      if (!filters.month && !filters.year) {
-        setAllRows([]);
-        setRows([]);
-        setTotal(0);
-        setLoading(false);
-        return;
-      }
-      const { year, month, ...rest } = filters;
-      // Build params WITHOUT city/status/search so server returns the full month slice.
-      const params = { page: 1, pageSize: 500, sort: 'checkout_date', dir: 'asc' };
-
-      const y = Number(year) || new Date().getFullYear();
-      const m = Number(month) || 1;
-      const mm = String(m).padStart(2, '0');
-      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-
-      // Some backends filter by checkout_date = YYYY-MM; also keep start/end for range-based filtering.
-      params.checkout_date = `${y}-${mm}`;
-      params.start = `${y}-${mm}-01`;
-      params.end   = `${y}-${mm}-${String(lastDay).padStart(2, '0')}`;
-
-      const res = await api.get('/api/hk-cleanings', { params });
-      if (res.data?.ok) {
-        const raw = res.data.data || [];
-        setAllRows(raw);
-        // Server already filtered by month; no extra client filter necessary
-        setRows(raw);
-        setTotal(res.data.total ?? raw.length);
-      } else {
-        setError(res.data?.error || 'Unknown error');
-      }
-    } catch (e) {
-      console.error(e);
-      setError('Request failed');
+      const { data } = await api.get('/api/hk-cleanings', {
+        params: { pageSize: 0, sort: 'checkout_date', dir: 'desc' },
+      });
+      if (data?.ok) setAllRows(data.data || []);
+      else setError(data?.error || 'Failed to load cleanings');
+    } catch {
+      setError('Failed to load cleanings');
     } finally {
       setLoading(false);
     }
@@ -277,9 +110,7 @@ const HKCleaningsView = () => {
     setUnitsLoading(true);
     setUnitsError(null);
     try {
-      const y = Number(filters.year) || currentYearCancun;
-      const m = Number(filters.month) || currentMonthCancun;
-      const ym = `${y}-${String(m).padStart(2, '0')}`;
+      const ym = currentCancunMonth();
 
       const res = await api.get('/api/hk-cleanings/active-units', {
         params: { month: ym },
@@ -322,79 +153,7 @@ const HKCleaningsView = () => {
     }
   };
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      fetchData();
-    }, 150);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.month, filters.year, filters.city, filters.status, filters.search, filters.page, filters.pageSize, filters.sort, filters.dir]);
-
-  // Seed initial options from current rows and update when data changes (if no active input)
-  useEffect(() => {
-    if (!unitFilterInput) {
-      const uniq = Array.from(new Set(rows.map(r => r.unit_name).filter(Boolean)));
-      setUnitFilterOptions(uniq.map(n => ({ label: n, value: n })));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows]);
-
-  // Unit filter should match both unit name and city (like HKTransactions)
-  const unitOrCityFilterOptions = useMemo(() => {
-    const out = [];
-
-    // 1) Units (prefer server suggestions if present; fallback to allRows)
-    const unitValues = new Set(
-      (Array.isArray(unitFilterOptions) ? unitFilterOptions : [])
-        .map(o => (o && typeof o === 'object' ? (o.value ?? o.label) : o))
-        .filter(Boolean)
-        .map(v => String(v).trim())
-        .filter(Boolean)
-    );
-
-    if (!unitValues.size) {
-      (Array.isArray(allRows) ? allRows : []).forEach(r => {
-        const n = String(r?.unit_name || r?.unitName || '').trim();
-        if (n) unitValues.add(n);
-      });
-    }
-
-    // 2) Cities (from current month slice)
-    const cityValues = new Set(
-      (Array.isArray(allRows) ? allRows : [])
-        .map(r => String(r?.unit_city || r?.unitCity || r?.city || '').trim())
-        .filter(Boolean)
-    );
-
-    // Render units first, then cities
-    Array.from(unitValues).sort((a, b) => a.localeCompare(b)).forEach(v => out.push({ label: v, value: v }));
-    Array.from(cityValues).sort((a, b) => a.localeCompare(b)).forEach(v => out.push({ label: v, value: v }));
-
-    // De-dupe by value
-    const seen = new Set();
-    return out.filter(o => {
-      const key = String(o?.value ?? '').trim();
-      if (!key) return false;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [allRows, unitFilterOptions]);
-
-  // When user types into the unit autocomplete input, fetch suggestions (debounced)
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const q = (unitFilterInput || '').trim();
-      if (!q) {
-        // if input cleared, seed from rows (handled by other effect) but also clear loading
-        setUnitFilterLoading(false);
-        return;
-      }
-      loadUnitSuggestions(q);
-    }, 250);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitFilterInput]);
+  useEffect(() => { fetchData(); }, []);
 
   useEffect(() => {
     if (unitsDrawerOpen) {
@@ -409,9 +168,25 @@ const HKCleaningsView = () => {
 
   const columns = [
     {
-      header: 'Reservation',
+      header: (
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+          Reservation
+          {['asc', 'desc'].map(direction => {
+            const label = direction === 'asc' ? 'Earliest checkout first' : 'Latest checkout first';
+            const active = sortDirection === direction;
+            return (
+              <IconButton key={direction} size="small" title={label} aria-label={label} aria-pressed={active}
+                onClick={() => setSortDirection(direction)}
+                sx={theme => ({ p: 0, color: active ? theme.hausin.colors.primaryTeal : 'text.secondary' })}>
+                {direction === 'asc' ? <ArrowDropUp fontSize="small" /> : <ArrowDropDown fontSize="small" />}
+              </IconButton>
+            );
+          })}
+        </Box>
+      ),
+      headerProps: { 'aria-sort': sortDirection === 'asc' ? 'ascending' : 'descending' },
       accessor: 'reservation_code',
-      width: 170,
+      width: 150,
       cellStyle: { py: 1, px: 1.5 },
       render: (_value, row) => {
         const reservationCode = row?.reservation_code || row?.reservationCode || '';
@@ -433,23 +208,11 @@ const HKCleaningsView = () => {
     {
       header: 'Unit',
       accessor: 'unit_name',
-      width: 200,
-      cellStyle: { py: 1, px: 1.5, maxWidth: 200 },
-      filterable: true,
-      inlineFilter: true,
+      width: 168,
+      cellStyle: { py: 1, px: 1.5 },
       filter: {
         type: 'autocomplete',
-        inline: true,
-        options: unitOrCityFilterOptions,
-        placeholder: 'Unit / City',
-        valueAccessor: (row) => `${row?.unit_name || row?.unitName || ''} ${row?.unit_city || row?.unitCity || row?.city || ''}`,
-        getOptionLabel: (o) => (o && typeof o === 'object' ? (o.label ?? String(o.value ?? '')) : String(o ?? '')),
-        // Allow parent view to control loading and input change (for async suggestions)
-        autocompleteProps: {
-          freeSolo: true,
-          loading: unitFilterLoading,
-          onInputChange: (_e, v) => setUnitFilterInput(v),
-        },
+        valueAccessor: row => `${row.unit_name ?? row.unitName ?? ''} ${row.unit_city ?? row.unitCity ?? row.city ?? ''}`,
       },
       render: (_value, row) => {
         const unitName = row?.unit_name || row?.unitName || '';
@@ -466,58 +229,22 @@ const HKCleaningsView = () => {
       width: 110,
       cellStyle: { py: 1, px: 1.5, maxWidth: 110 },
       render: (value, row) => {
-        const key = String(row?.status ?? '').toLowerCase() === 'cancelled'
-          ? 'cancelled'
-          : row?.display_status ? resolveHkStatus(row)
-          : String(row?.report_status ?? row?.reportStatus ?? '').toLowerCase() === 'reported'
-            ? 'reported' : String(value ?? '').toLowerCase();
+        const key = statusKey(row);
         if (!HK_STATUS_LABELS[key]) return value || '';
-        return <span style={{ color: HK_STATUS_COLORS[key] }}>{HK_STATUS_LABELS[key]}</span>;
+        return <span style={{ color: key === 'pending' ? '#a16207' : HK_STATUS_COLORS[key] }}>{HK_STATUS_LABELS[key]}</span>;
       },
       filter: {
-        type: 'select',
-        inline: true,
-        options: [
-          { label: 'All', value: '' },
-          { label: 'Pending', value: 'pending' },
-          { label: 'Done', value: 'done' },
-          { label: 'Reported', value: 'reported' },
-          { label: 'Needs review', value: 'needs_review' },
-          { label: <span style={{ color: HK_STATUS_COLORS.cancelled }}>Cancelled</span>, value: 'cancelled' },
-        ],
-        valueAccessor: (row) => {
-          if (String(row?.status ?? '').toLowerCase() === 'cancelled') return 'cancelled';
-          if (row?.display_status) return resolveHkStatus(row);
-          const reportStatus = String(row?.report_status ?? row?.reportStatus ?? '').toLowerCase().trim();
-          return reportStatus === 'reported' ? 'reported' : row?.status;
-        },
+        type: 'autocomplete',
+        valueAccessor: row => HK_STATUS_LABELS[statusKey(row)] || row.status,
       },
     },
     {
       header: 'Type',
       accessor: 'cleaning_type',
-      format: 'capitalize',
-      width: 110,
-      cellStyle: { py: 1, px: 1.5, maxWidth: 110 },
-      filter: {
-        type: 'select',
-        inline: true,
-        placeholder: 'Type',
-      },
-    },
-    {
-      header: 'Charged',
-      // Single source of truth from backend: charged_fee = COALESCE(hc.o2_collected_fee, u.cleaning_fee, 0)
-      accessor: 'charged_fee',
-      format: 'money',
-      width: 90,
-      type: 'currency',
-      align: 'right',
-      cellStyle: { py: 1, px: 1.5, maxWidth: 90 },
-      render: (_value, row) => {
-        const charged = row?.charged_fee ?? row?.chargedFee ?? '';
-        const v = formatCurrency(charged);
-
+      width: 88,
+      cellStyle: { py: 1, px: 1.5, maxWidth: 88 },
+      filterType: 'autocomplete',
+      render: (value, row) => {
         const billToRaw = row?.bill_to ?? row?.billTo ?? '';
         const billTo = billToRaw ? String(billToRaw).toUpperCase() : '';
         const billToLabel =
@@ -528,59 +255,37 @@ const HKCleaningsView = () => {
           : (billToRaw ? String(billToRaw) : '');
 
         return {
-          primary: v,
+          primary: capitalizeFirst(value),
           meta: billToLabel,
         };
       },
     },
     {
-      header: 'Cost',
-      accessor: 'unit_rate_amount',
-      format: 'money',
-      width: 90,
-      type: 'currency',
+      header: 'Amounts',
+      accessor: 'charged_fee',
       align: 'right',
-      cellStyle: { py: 1, px: 1.5, maxWidth: 90 },
-      render: (value, row) => {
-        const status = String(row?.status || '').toLowerCase();
-        if (status === 'cancelled') {
-          return '';
-        }
-        // Default behavior when not Done: show the existing cost value
-        if (status !== 'done') {
-          return formatCurrency(value);
-        }
-
-        const cityRaw = String(row?.unit_city || row?.unitCity || row?.city || '').toLowerCase();
-
-        // Tulum and Playa del Carmen units: Cost depends on report status
-        if (cityRaw.includes('tulum') || cityRaw.includes('playa')) {
-          const reportStatusRaw = String(row?.report_status || row?.reportStatus || '').toLowerCase();
-
-          // Pending / Needs review -> cleaning_cost
-          if (
-            reportStatusRaw === 'pending' ||
-            reportStatusRaw === 'needs review' ||
-            reportStatusRaw === 'needs_review' ||
-            reportStatusRaw === 'needsreview'
-          ) {
-            const v = row?.cleaning_cost ?? row?.cleaningCost ?? value;
-            return <span style={{ color: 'orange' }}>{formatCurrency(v)}</span>;
-          }
-
-          // Reported -> real_cleaning_cost
-          if (reportStatusRaw === 'reported') {
-            const v = row?.real_cleaning_cost ?? row?.realCleaningCost ?? row?.real_cleaningCost ?? '';
-            return formatCurrency(v);
-          }
-
-          // Fallback (unknown report status)
-          const v = row?.cleaning_cost ?? row?.cleaningCost ?? value;
-          return formatCurrency(v);
-        }
-
-        // Unknown city: keep current value
-        return formatCurrency(value);
+      width: 160,
+      render: (_, row) => ({
+        primary: `Charged ${formatCurrency(row.charged_fee ?? row.chargedFee) || '—'}`,
+        meta: `Paid ${formatCurrency(cleaningPaid(row)) || '—'}`,
+      }),
+    },
+    {
+      header: 'Balance',
+      accessor: 'balance',
+      align: 'right',
+      width: 110,
+      render: (_, row) => {
+        if (statusKey(row) !== 'reported') return '';
+        const charged = row.charged_fee ?? row.chargedFee;
+        const paid = cleaningPaid(row);
+        if (charged == null && paid == null) return '—';
+        const balance = Number(charged ?? 0) - Number(paid ?? 0);
+        return (
+          <Box component="span" sx={theme => ({ color: balance < 0 ? theme.hausin.colors.danger : 'inherit' })}>
+            {formatCurrency(balance)}
+          </Box>
+        );
       },
     },
     // Removed Laundry column
@@ -590,83 +295,34 @@ const HKCleaningsView = () => {
 
   return (
     <PageScaffold
-      title="Housekeeper Cleanings"
+      title="Cleanings Table"
       layout="table"
-      stickyHeader={
-        <Stack spacing={1.25} sx={{ width: '100%' }}>
-          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-            {/* Left: Month picker */}
-            <Box sx={{ width: 240 }}>
-              <YearMonthPicker
-                // Support both APIs: (year, month) OR value="YYYY-MM"
-                year={filters.year || ''}
-                month={filters.month || ''}
-                value={filters.year && filters.month ? `${filters.year}-${String(filters.month).padStart(2, '0')}` : ''}
-                onChange={(a, b) => {
-                  // Support signatures:
-                  // 1) onChange('YYYY-MM')
-                  // 2) onChange({ value: 'YYYY-MM' })
-                  // 3) onChange({ year, month })
-                  // 4) onChange(year, month)
-
-                  let y = '';
-                  let m = '';
-
-                  if (typeof a === 'string') {
-                    const [yy, mm] = a.split('-');
-                    y = yy || '';
-                    m = mm || '';
-                  } else if (a && typeof a === 'object') {
-                    if (a.value && typeof a.value === 'string') {
-                      const [yy, mm] = String(a.value).split('-');
-                      y = yy || '';
-                      m = mm || '';
-                    } else {
-                      y = a.year ?? a.y ?? '';
-                      m = a.month ?? a.m ?? '';
-                    }
-                  } else {
-                    y = a ?? '';
-                    m = b ?? '';
-                  }
-
-                  const yNum = Number(y) || '';
-                  const mNum = Number(m) || '';
-                  if (!yNum || !mNum) {
-                    setFilters(prev => ({ ...prev, year: yNum || '', month: mNum || '', checkout_date: '', page: 1 }));
-                    return;
-                  }
-                  setFilters(prev => ({
-                    ...prev,
-                    year: yNum,
-                    month: mNum,
-                    checkout_date: `${yNum}-${String(mNum).padStart(2, '0')}`,
-                    page: 1,
-                  }));
-                }}
-              />
-            </Box>
-            {/* Right: Buttons */}
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-              <Button
-                variant="outlined"
-                color="success"
-                onClick={() => setDrawerOpen(true)}
-              >
-                + Add
+      tableToolbar
+      stickyHeader={(
+        <TableToolbar
+          title="Cleanings Table"
+          layout="stacked"
+          actions={(
+            <>
+              <Button variant="outlined" onClick={() => setUnitsDrawerOpen(true)}>Units &amp; Fees</Button>
+              <Button variant="contained" onClick={() => setDrawerOpen(true)}
+                sx={theme => ({ height: theme.hausin.controls.height, bgcolor: theme.hausin.colors.primaryTeal })}>
+                + New Cleaning
               </Button>
-              <Button
-                variant="outlined"
-                onClick={() => setUnitsDrawerOpen(true)}
-              >
-                Units & Fees
-              </Button>
-            </Stack>
-          </Stack>
-        </Stack>
-      }
+            </>
+          )}
+          filters={(
+            <>
+              <YearMonthPicker label="Month" value={filters.month}
+                onChange={month => setFilters(previous => ({ ...previous, month }))}
+                sx={{ alignSelf: 'flex-end' }} />
+              <TransactionTableFilters fields={fields} suggestions={suggestions} filters={filters}
+                setFilters={setFilters} onClear={() => setFilters(emptyFilters)} />
+            </>
+          )}
+        />
+      )}
     >
-
         <AppDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Add Cleaning">
           <HKCleaningsNewFormRHF
             onSaved={() => {
@@ -915,38 +571,20 @@ const HKCleaningsView = () => {
           }}
         />
         {/* Table area in scaffold's scroll */}
-        <Box sx={{ display: 'flex', flex: 1, minHeight: 0, height: 'calc(100vh - 260px)' }}>
+        <Box sx={{ display: 'flex', flex: 1, minHeight: 0, height: '100%' }}>
           <TableLite
             columns={columns}
-            rows={allRows}
+            rows={sortedRows}
             loading={loading}
             error={error}
             useParentScroll={false}
             height="100%"
             defaultStringTransform={null}
             enableFilters
-            filterValues={{
-              city: filters.city,
-              status: filters.status === 'any' ? '' : filters.status,
-              unit_name: filters.unit_name || '',
-              cleaning_type: filters.cleaning_type || '',
-            }}
-            onFilterChange={(key, value) => {
-              if (key === 'unit_name') {
-                setFilters(prev => ({ ...prev, unit_name: value || '' }));
-                return;
-              }
-              if (key === 'status') {
-                setFilters(prev => ({ ...prev, status: value || 'any' }));
-              } else if (key === 'city') {
-                setFilters(prev => ({ ...prev, city: value || '' }));
-              } else if (key === 'cleaning_type') {
-                setFilters(prev => ({ ...prev, cleaning_type: value || '' }));
-              } else {
-                setFilters(prev => ({ ...prev, [key]: value }));
-              }
-            }}
-            optionsSourceRows={allRows}
+            filterValues={filters}
+            onFilterChange={(key, value) => setFilters(previous => ({ ...previous, [key]: value }))}
+            showHeaderFilters={false}
+            visualVariant="hausin"
           />
         </Box>
       </PageScaffold>

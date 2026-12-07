@@ -771,3 +771,19 @@ Mi agenda shares Inicio’s date controls, geographic selector and operational e
 ### Mobile Admin Calendario (feature/appHome, local)
 
 Calendario shares the teal header, current date, date picker, return-to-today icon and refresh control with Inicio and Agenda. The unit selector sits beneath the header. The month grid and booking details scroll together below it.
+
+### HausIn Transactions (local)
+
+The desktop `/o2-transactions` page uses the HausIn table variant and the shared 25-row pagination footer. The title row places New Transaction on the right. Category and Description support typed searches and dropdown suggestions across all visible months, including future-dated transactions.
+
+### Housekeepers Transactions (local)
+
+The desktop `/hk-transactions` page uses the HausIn table and 25-row pagination across all months. The top toolbar offers Unit (including city), Category, Cost Centre and Description suggestions. Cost Centre groups Owners2 and HausIn under HausIn. The orange-outlined Markup button sits immediately left of + New Transaction on the right.
+
+Amounts stacks Charged above Paid. Balance shows charged minus paid, with negative values in red. A missing amount displays as a dash and counts as zero when its counterpart is present. Two missing amounts leave the balance as a dash.
+
+### Cleanings Table (local)
+
+The desktop `/hk-cleanings` table defaults to the current Cancún checkout month. The table renders every matching cleaning in a single scrollable list, ordered by latest checkout first by default. The Reservation header arrows select earliest or latest checkout first. Clearing Month shows all dates. Month precedes Unit (including city), Status and Type. The four filters apply together. Units & Fees and + New Cleaning sit on the right of the title row. The rates drawer uses the current Cancún month.
+
+Cleanings Table stacks Charged and Paid under Amounts. Only rows displayed as Reported show a balance (charged minus paid). Negative balances appear in red.

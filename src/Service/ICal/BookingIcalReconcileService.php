@@ -428,7 +428,7 @@ class BookingIcalReconcileService
                 $sameIn = $this->sameDate($checkIn, $event->getDtstart());
                 // End-date match depends on source: Airbnb (HM...) uses tolerant DTEND logic; private/O2 is exact.
                 if ($this->looksLikeHm($canonicalHm) || ($source === 'Airbnb')) {
-                    $sameOut = $this->airbnbCheckoutMatches($checkOut, $event->getDtend());
+                    $sameOut = self::airbnbCheckoutMatches($checkOut, $event->getDtend());
                 } else {
                     $sameOut = $event?->getDtend() ? $this->sameDate($checkOut, $event->getDtend()) : false;
                 }
@@ -899,7 +899,7 @@ class BookingIcalReconcileService
         // 1) Exact date match (end-date match depends on bookingCode: HM (Airbnb) uses tolerant DTEND logic; private/O2 is exact)
         foreach ($events as $ev) {
             $endMatches = $this->looksLikeHm($bookingCode)
-                ? $this->airbnbCheckoutMatches($out, $ev->getDtend())
+                ? self::airbnbCheckoutMatches($out, $ev->getDtend())
                 : $this->sameDate($ev->getDtend(), $out);
             if ($this->sameDate($ev->getDtstart(), $in) && $endMatches) {
                 return [$ev, false];
@@ -1010,7 +1010,7 @@ class BookingIcalReconcileService
      * For Airbnb ICS, treat DTEND as matching if booking checkout equals DTEND (VALUE=DATE exclusive)
      * or equals (DTEND - 1 day) to account for different exporter semantics.
      */
-    private function airbnbCheckoutMatches(\DateTimeInterface $bookingCheckOut, ?\DateTimeInterface $icsDtend): bool
+    public static function airbnbCheckoutMatches(\DateTimeInterface $bookingCheckOut, ?\DateTimeInterface $icsDtend): bool
     {
         if ($icsDtend === null) {
             return false;

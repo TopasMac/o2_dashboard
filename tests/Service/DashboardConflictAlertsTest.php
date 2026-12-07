@@ -63,6 +63,23 @@ final class DashboardConflictAlertsTest extends TestCase
         $checkout->modify('+1 day');
         self::assertCount(1, $build->invoke($service, $actor));
         self::assertNotSame($key, $build->invoke($service, $actor)[0]['occurrenceKey']);
+        // An edited Airbnb stay can still carry yesterday's persisted conflict flag.
+        $airbnb = new AllBookings();
+        (new \ReflectionProperty(AllBookings::class, 'id'))->setValue($airbnb, 1472);
+        $airbnb->setUnitId(7)->setSource('Airbnb')->setConfirmationCode('HM1234567')
+            ->setDateSyncStatus('conflict')->setCheckIn(new \DateTime('2026-12-01'))
+            ->setCheckOut(new \DateTime('2026-12-11'));
+        $event = (new IcalEvent())->setReservationCode('HM1234567')
+            ->setDtstart(new \DateTime('2026-12-01'))->setDtend(new \DateTime('2026-12-11'));
+        $events->method('findBy')->with(['unit' => 7, 'reservationCode' => 'HM1234567'], null, 2)
+            ->willReturn([$event]);
+        $candidates = [$airbnb];
+        self::assertSame([], $build->invoke($service, $other));
+        self::assertSame('conflict', $airbnb->getDateSyncStatus());
+        $airbnb->setCheckOut(new \DateTime('2026-12-14'));
+        self::assertSame('date_mismatch', $build->invoke($service, $other)[0]['conflictType']);
+        $airbnb->setCheckOut(new \DateTime('2026-12-11'))->setOverlapWarning(true);
+        self::assertSame('overlap', $build->invoke($service, $other)[0]['conflictType']);
         $candidates = []; // Corrected/matched records no longer satisfy the existing query.
         self::assertSame([], $build->invoke($service, $other));
     }

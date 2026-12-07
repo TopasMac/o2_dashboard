@@ -856,7 +856,7 @@ export default function AirbnbCalTable() {
           {(() => {
             // Build banner/initial values/UX flags via adapter helpers
             const banner = buildBanner(drawerRow, fmtDMY);
-            const initValues = buildInitialValues({ row: drawerRow, init: drawerInit, fmtDMYslash });
+            const initValues = buildInitialValues({ row: drawerRow, init: drawerInit });
             const ux = buildFormUXFlags(drawerRow);
 
             return (
@@ -864,6 +864,7 @@ export default function AirbnbCalTable() {
                 {/* If banner includes lines/title (conflict case), it was already rendered above.
                     We keep just the form here. */}
                 <BookingEditFormRHF
+                  dateFormat="DD-MM-YYYY"
                   bookingId={drawerRow?.bookingId}
                   formId="booking-edit-form"
                   initialValues={initValues}
@@ -925,18 +926,6 @@ function fmtDMY(raw) {
     return `${m[3]}-${m[2]}-${m[1]}`; // dd-mm-yyyy
   } catch (e) {
     return String(raw);
-  }
-}
-
-function fmtDMYslash(raw) {
-  if (!raw) return '';
-  try {
-    let s = typeof raw === 'string' ? raw : new Date(raw).toISOString().slice(0, 10);
-    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); // YYYY-MM-DD
-    if (!m) return '';
-    return `${m[2]}/${m[3]}/${m[1]}`; // DD/MM/YYYY
-  } catch (e) {
-    return '';
   }
 }
 

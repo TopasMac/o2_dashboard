@@ -143,11 +143,9 @@ export function buildBanner(
 export function buildInitialValues({
   row,
   init,
-  fmtDMYslash,
 }: {
   row: BookingRow;
   init?: BookingInit | null;
-  fmtDMYslash: (s?: string | null) => string;
 }) {
   const scenario = getScenario(row);
 
@@ -156,10 +154,6 @@ export function buildInitialValues({
     init?.checkIn ?? init?.check_in ?? row?.checkIn ?? null;
   const originalOut =
     init?.checkOut ?? init?.check_out ?? row?.checkOut ?? null;
-
-  // For conflicts keep inputs bound to originals (user must decide)
-  const useIn = originalIn;
-  const useOut = originalOut;
 
   const defaults = {
     payout:
@@ -191,8 +185,8 @@ export function buildInitialValues({
       row?.paymentMethod ??
       'platform',
     source: init?.source ?? row?.source ?? '',
-    checkIn: safeFmt(fmtDMYslash, useIn),
-    checkOut: safeFmt(fmtDMYslash, useOut),
+    checkIn: originalIn?.split(/[T ]/, 1)[0] ?? '',
+    checkOut: originalOut?.split(/[T ]/, 1)[0] ?? '',
     payout: defaults.payout,
     commissionPercent:
       typeof init?.commissionPercent === 'number'
