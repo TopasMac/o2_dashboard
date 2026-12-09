@@ -63,6 +63,13 @@ export function getBookingDisplayStatus(row, now = new Date()) {
   return row.status;
 }
 
+export function bookingInScheduleWindow(row, month, dates) {
+  const rank = rankForDates(row, dates);
+  if (rank === 2 || rank === 4) return dateKey(row.checkOut ?? row.check_out)?.slice(0, 7) === month;
+  if (rank === 3) return dateKey(row.checkIn ?? row.check_in) >= dates.today;
+  return true;
+}
+
 export function getBookingSortRank(row, now = new Date()) {
   return rankForDates(row, bookingBusinessDates(now));
 }
