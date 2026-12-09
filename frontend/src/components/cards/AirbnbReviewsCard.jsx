@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button } from '@mui/material';
+import { Box, Button, IconButton, Stack } from '@mui/material';
+import { StarIcon, ArrowTopRightOnSquareIcon, ChatBubbleOvalLeftIcon, CheckCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import defaultTheme from '../../theme';
 import api from '../../api';
 import { buildReviewText, formatGuestName } from '../../utils/airbnbReviewDraft';
 
@@ -300,7 +302,7 @@ export default function AirbnbReviewsCard({ embedded = false, onPendingCountChan
       )}
 
       {/* Body */}
-      <div style={{ padding: embedded ? '4px 0 0' : '12px', flexGrow: 1 }}>
+      <div style={{ padding: embedded ? 0 : '12px', flexGrow: 1 }}>
         {loading && <p>Cargando…</p>}
         {error && <p style={{ color: 'crimson' }}>{error}</p>}
 
@@ -313,14 +315,60 @@ export default function AirbnbReviewsCard({ embedded = false, onPendingCountChan
                   ? parseYmd(row.reviewDeadline)
                   : addDays(co, 12);
 
-                const reviewText = embedded ? buildReviewText(row.guestName) : null;
+                if (embedded) {
+                  const daysLeft = Math.max(0, Math.ceil((plazo - toDateOnly(new Date())) / 86400000));
+                  const deadline = daysLeft === 0 ? 'Last day!' : daysLeft < 3
+                    ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : `Due · ${plazo.getDate()} ${MONTH_ABBR[plazo.getMonth()]}`;
+                  const reviewText = buildReviewText(row.guestName);
+                  const draftProps = (type, text, label) => {
+                    const key = `${row.bookingId}-${type}`;
+                    return {
+                      href: row.reservationUrl || undefined,
+                      target: row.reservationUrl ? '_blank' : undefined,
+                      rel: row.reservationUrl ? 'noopener noreferrer' : undefined,
+                      'aria-label': label,
+                      title: copiedDrafts[key] ? 'Texto copiado. Puedes copiarlo de nuevo.' : label,
+                      onClick: () => copyDraft(key, text),
+                    };
+                  };
+                  return <Box component="li" key={row.bookingId} sx={{
+                    display: 'flex', gap: 1.25, minHeight: 72, boxSizing: 'border-box', px: 2, py: 1,
+                    borderBottom: `1px solid ${defaultTheme.hausin.colors.subtle}`, alignItems: 'flex-start',
+                    color: '#1E6F68', '& .MuiIconButton-root': { color: 'inherit' }
+                  }}>
+                    <Box sx={{ p: 0.75, display: 'flex', bgcolor: '#edf4f3', borderRadius: 1.5 }}>
+                      <StarIcon width={18} />
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+                      <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
+                        <Box sx={{ color: 'text.primary', overflowWrap: 'anywhere' }}>
+                          <strong>{formatGuestName(row.guestName || '')}</strong>{row.unitName && ` · ${row.unitName}`}
+                        </Box>
+                        <Box sx={{ whiteSpace: 'nowrap', fontSize: 12, color: daysLeft === 0 ? 'error.main' : daysLeft < 3 ? 'warning.dark' : 'text.secondary' }}>{deadline}</Box>
+                      </Stack>
+                      <Stack direction="row" alignItems="center" flexWrap="wrap" gap={0.5}>
+                        <Box sx={{ color: 'text.secondary', fontSize: 13 }}>Checkout · {co.getDate()} {MONTH_ABBR[co.getMonth()]}</Box>
+                        <Stack direction="row" alignItems="center" sx={{ ml: 'auto' }}>
+                          <Button size="small" {...draftProps('review', reviewText, row.reservationUrl ? 'Review' : 'Copiar reseña')}
+                            endIcon={row.reservationUrl && <ArrowTopRightOnSquareIcon width={13} />}
+                            sx={{ color: 'inherit', textTransform: 'none' }}>{row.reservationUrl ? 'Review' : 'Copiar reseña'}</Button>
+                          <IconButton size="small" {...draftProps('message', buildGuestMessage(row.guestName, reviewText), row.reservationUrl ? 'Enviar mensaje' : 'Copiar mensaje')}><ChatBubbleOvalLeftIcon width={18} /></IconButton>
+                          <Box sx={{ borderLeft: '1px solid', borderColor: 'divider', height: 18, mx: 0.5 }} />
+                          <IconButton size="small" title="Marcar completada" aria-label="Marcar completada" onClick={() => markMade(row)}><CheckCircleIcon width={18} /></IconButton>
+                          <IconButton size="small" title="Omitir" aria-label="Omitir" onClick={() => markSkipped(row)}><XMarkIcon width={18} color="#788783" /></IconButton>
+                        </Stack>
+                      </Stack>
+                      {!row.reservationUrl && <Box sx={{ color: 'warning.dark', fontSize: 12 }}>Sin enlace de Airbnb</Box>}
+                    </Box>
+                  </Box>;
+                }
 
                 return (
                   <li
                     key={`${row.bookingId}-${row.reviewActionId ?? 'new'}`}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: embedded ? 'minmax(0, 1fr)' : '1fr 120px',
+                      gridTemplateColumns: '1fr 120px',
                       columnGap: 12,
                       alignItems: 'center',
                       padding: '6px 0',
@@ -330,7 +378,7 @@ export default function AirbnbReviewsCard({ embedded = false, onPendingCountChan
                   >
                     <div style={{ fontSize: 14 }}>
                       {/* Guest name → clickable if reservationUrl */}
-                      {!embedded && row.reservationUrl ? (
+                      {row.reservationUrl ? (
                         <a
                           href={row.reservationUrl}
                           target="_blank"
@@ -410,62 +458,8 @@ export default function AirbnbReviewsCard({ embedded = false, onPendingCountChan
                           );
                         })()}
                       </span>
-                      {embedded && !row.reservationUrl && (
-                        <span style={{ marginLeft: 8, color: '#925400', fontSize: 12, fontWeight: 600 }}>
-                          Sin enlace de Airbnb
-                        </span>
-                      )}
                     </div>
 
-                    {embedded ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
-                        {[
-                          {
-                            type: 'review',
-                            label: row.reservationUrl ? 'Escribir reseña' : 'Copiar reseña',
-                            text: reviewText,
-                          },
-                          {
-                            type: 'message',
-                            label: row.reservationUrl ? 'Enviar mensaje' : 'Copiar mensaje',
-                            text: buildGuestMessage(row.guestName, reviewText),
-                          },
-                        ].map(({ type, label, text }) => {
-                          const key = `${row.bookingId}-${type}`;
-                          const copied = copiedDrafts[key];
-
-                          return (
-                            <Button
-                              key={type}
-                              size="small"
-                              href={row.reservationUrl || undefined}
-                              target={row.reservationUrl ? '_blank' : undefined}
-                              rel={row.reservationUrl ? 'noopener noreferrer' : undefined}
-                              title={copied ? 'Texto copiado. Puedes copiarlo de nuevo.' : undefined}
-                              onClick={() => copyDraft(key, text)}
-                              sx={{ textTransform: 'none', color: copied ? '#65717b' : '#087f80' }}
-                            >
-                              {label}
-                            </Button>
-                          );
-                        })}
-                        <Button
-                          size="small"
-                          onClick={() => markMade(row)}
-                          sx={{ textTransform: 'none', color: '#087f80', ml: 'auto' }}
-                        >
-                          Marcar completada
-                        </Button>
-                        <Button
-                          size="small"
-                          color="error"
-                          onClick={() => markSkipped(row)}
-                          sx={{ textTransform: 'none' }}
-                        >
-                          Omitir
-                        </Button>
-                      </div>
-                    ) : (
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                         <button
                           onClick={() => markMade(row)}
@@ -496,7 +490,6 @@ export default function AirbnbReviewsCard({ embedded = false, onPendingCountChan
                           ✖
                         </button>
                       </div>
-                    )}
                   </li>
                 );
               })}

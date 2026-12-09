@@ -52,6 +52,7 @@ import UnitContract from './pages/UnitContract';
 import CheckInOutView from './pages/CheckInOutView';
 import HKCleaningsView from './pages/HKCleaningsView';
 import HKCleaningsRecon from './pages/HKCleaningsRecon';
+import TimelineUnitCalendar from './pages/TimelineUnitCalendar';
 import BookingsTimeline from './pages/BookingsTimeline';
 import AirbnbCalTable from './pages/AirbnbCalTable';
 import HKResults from './components/reports/HKResults';
@@ -296,6 +297,7 @@ function App() {
         />
         <Route path="/check-in-out" element={<ActivityScheduleRoute />} />
         <Route path="/bookings-timeline" element={<BookingsTimeline />} />
+        <Route path="/bookings-timeline/unit/:unitId" element={<TimelineUnitCalendar />} />
         <Route
           path="/bookings-ical"
           element={

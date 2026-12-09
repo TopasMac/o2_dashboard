@@ -107,3 +107,7 @@ export default {
   capitalizeFirst,
   formatValue,
 };
+
+export function ownerStayBarLabel(guestName, nights) {
+  return /^reserva\s+propietario$/i.test((guestName || '').trim()) ? `Propietario • ${nights}n` : null;
+}

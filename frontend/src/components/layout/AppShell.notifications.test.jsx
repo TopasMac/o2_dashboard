@@ -90,14 +90,14 @@ test('JWT claims control notification eligibility despite stale stored Admin rol
 test('homepage card shares the persistent poller and unmounts cleanly on navigation', async () => {
   show(['ROLE_ADMIN'], true);
   await screen.findByRole('article', { name: 'Guest 1 wrote a review' });
-  expect(screen.getByRole('region', { name: 'Notificaciones' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
   const initialRequests = api.get.mock.calls.length;
   await act(async () => { jest.advanceTimersByTime(10000); });
   expect(api.get).toHaveBeenCalledTimes(initialRequests + 1);
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Go jobs'));
-  expect(screen.queryByRole('region', { name: 'Notificaciones' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument();
   const afterNavigation = api.get.mock.calls.length;
   await act(async () => { jest.advanceTimersByTime(10000); });
   expect(api.get).toHaveBeenCalledTimes(afterNavigation + 1);
@@ -106,6 +106,6 @@ test('homepage card shares the persistent poller and unmounts cleanly on navigat
 test('homepage notification card is unavailable for Managers', async () => {
   show(['ROLE_MANAGER'], true);
   await act(async () => {});
-  expect(screen.queryByRole('region', { name: 'Notificaciones' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument();
   expect(api.get).not.toHaveBeenCalled();
 });

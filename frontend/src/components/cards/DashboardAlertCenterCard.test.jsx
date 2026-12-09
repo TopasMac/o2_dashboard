@@ -43,7 +43,7 @@ test.each([
   render(<DashboardAlertCenterCard showAirbnbReviews />);
   fireEvent.click(await screen.findByRole('button', { name: 'Reseñas Airbnb (1)' }));
 
-  const reviewLink = await screen.findByRole('link', { name: 'Escribir reseña' });
+  const reviewLink = await screen.findByRole('link', { name: 'Review' });
   const messageLink = screen.getByRole('link', { name: 'Enviar mensaje' });
   expect(reviewLink.getAttribute('href')).toBe(booking.reservationUrl);
   expect(messageLink.getAttribute('href')).toBe(booking.reservationUrl);
@@ -78,11 +78,11 @@ test('copies distinct Airbnb drafts without recording completion', async () => {
   try {
     render(<DashboardAlertCenterCard showAirbnbReviews />);
     fireEvent.click(await screen.findByRole('button', { name: 'Reseñas Airbnb (1)' }));
-    const reviewLink = await screen.findByRole('link', { name: 'Escribir reseña' });
+    const reviewLink = await screen.findByRole('link', { name: 'Review' });
     const messageLink = screen.getByRole('link', { name: 'Enviar mensaje' });
     fireEvent.click(reviewLink);
     await waitFor(() => expect(reviewLink.title).toMatch(/Texto copiado/));
-    expect(messageLink.title).toBe('');
+    expect(messageLink.title).toBe('Enviar mensaje');
 
     fireEvent.click(messageLink);
     await waitFor(() => expect(messageLink.title).toMatch(/Texto copiado/));

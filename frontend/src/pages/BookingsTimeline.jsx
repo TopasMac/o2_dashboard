@@ -1,5 +1,7 @@
 import React, { useMemo, useEffect, useState, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import './BookingsTimeline.css';
+import { ownerStayBarLabel } from '../utils/formatters';
 import { getBookingsTimeline } from '../api/bookingsTimeline';
 import AppDrawer from '../components/common/AppDrawer';
 import BookingEditFormRHF from '../components/forms/BookingEditFormRHF';
@@ -110,23 +112,32 @@ const DAY_PARTS = 3;
 const DAY_PART_WIDTH = DAY_WIDTH / DAY_PARTS;
 
 export default function BookingsTimeline() {
+  const navigate = useNavigate();
+  const restored = useLocation().state?.timeline;
+  const restoreScroll = useRef(restored?.scroll);
   // Rolling window: include 1 month back through current month + 3 months
   const rangeEndInit = useMemo(() => endOfMonth(addMonths(new Date(), 3)), []);
   const rangeStartInit = useMemo(() => startOfMonth(addMonths(new Date(), -1)), []);
-  const [viewStart, setViewStart] = useState(rangeStartInit);
-  const [viewEnd, setViewEnd] = useState(rangeEndInit);
+  const [viewStart, setViewStart] = useState(restored?.viewStart ?? rangeStartInit);
+  const [viewEnd, setViewEnd] = useState(restored?.viewEnd ?? rangeEndInit);
   const scrollRef = useRef(null);
 
   const [visibleMonth, setVisibleMonth] = useState(() => monthLabel(new Date()));
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? '');
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
 
-  const [availCheckIn, setAvailCheckIn] = useState('');
-  const [availCheckOut, setAvailCheckOut] = useState('');
-  const [availCity, setAvailCity] = useState('All');
-  const [availType, setAvailType] = useState('Any');
-  const [availabilityFilter, setAvailabilityFilter] = useState(null);
+  const [availCheckIn, setAvailCheckIn] = useState(restored?.availCheckIn ?? '');
+  const [availCheckOut, setAvailCheckOut] = useState(restored?.availCheckOut ?? '');
+  const [availCity, setAvailCity] = useState(restored?.availCity ?? 'All');
+  const [availType, setAvailType] = useState(restored?.availType ?? 'Any');
+  const [availabilityFilter, setAvailabilityFilter] = useState(restored?.availabilityFilter ?? null);
+
+  function openUnitCalendar(id) {
+    const timeline = { viewStart, viewEnd, searchTerm, availabilityFilter, availCheckIn, availCheckOut, availCity, availType,
+      scroll: { left: scrollRef.current?.scrollLeft || 0, top: scrollRef.current?.scrollTop || 0 } };
+    navigate(`/bookings-timeline/unit/${id}`, { state: { timeline, timelineUrl: '/bookings-timeline' + window.location.search } });
+  }
 
   // Effect: On mount, read search from URL query string and initialize state if present
   useEffect(() => {
@@ -144,7 +155,7 @@ export default function BookingsTimeline() {
       if (!searchTerm) params.delete('q'); else params.set('q', searchTerm);
       const qs = params.toString();
       const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-      window.history.replaceState({}, '', newUrl);
+      window.history.replaceState(window.history.state, '', newUrl);
     } catch {}
   }, [searchTerm]);
 
@@ -578,6 +589,7 @@ export default function BookingsTimeline() {
   // Scroll to show today minus ~3 days on load/update
   useEffect(() => {
     if (!scrollRef.current) return;
+    if (restoreScroll.current) return;
     if (todayIdx < 0) return;
     const target = Math.max(0, RESOURCE_COL_WIDTH + ((todayIdx - 3) * DAY_WIDTH));
     requestAnimationFrame(() => {
@@ -586,6 +598,13 @@ export default function BookingsTimeline() {
       }
     });
   }, [todayIdx, days.length]);
+
+  useEffect(() => {
+    if (!restoreScroll.current || !scrollRef.current || !rawBookings.length) return;
+    scrollRef.current.scrollLeft = restoreScroll.current.left;
+    scrollRef.current.scrollTop = restoreScroll.current.top;
+    restoreScroll.current = null;
+  }, [rawBookings]);
 
   // Effect: update visibleMonth based on horizontal scroll position
   useEffect(() => {
@@ -637,6 +656,11 @@ export default function BookingsTimeline() {
           freeSolo
           value={searchTerm}
           onInputChange={(_, v) => setSearchTerm(v)}
+          onChange={(_, value, reason) => {
+            if (reason !== 'selectOption' && reason !== 'createOption') return;
+            const unit = allUnitsFromRaw.find(u => u.name === value && /^\d+$/.test(u.id));
+            if (unit) openUnitCalendar(unit.id);
+          }}
           sx={{ minWidth: { xs: '100%', sm: 240 }, maxWidth: 360 }}
           renderInput={(params) => (
             <TextField
@@ -770,6 +794,7 @@ export default function BookingsTimeline() {
                   <UnitRow
                     key={unit.id}
                     unit={unit}
+                    openUnitCalendar={openUnitCalendar}
                     bookings={bookingsByUnit.get(unit.id) || []}
                     days={days}
                     gridTemplateColumns={gridTemplateColumns}
@@ -1082,26 +1107,25 @@ export default function BookingsTimeline() {
   );
 }
 
-function UnitRow({ unit, bookings, days, gridTemplateColumns, todayIdx, onBarClick, onDayClick }) {
-  // Single column per day; gridTemplateColumns provided from parent
+function UnitRow({ unit, openUnitCalendar, bookings, days, gridTemplateColumns, todayIdx, onBarClick, onDayClick }) {
+  const hasCalendar = /^[1-9]\d*$/.test(unit.id);
+  const Cell = hasCalendar ? Link : 'div';
+  const city = unit.city === 'Playa del Carmen' ? 'Playa' : unit.city;
   return (
     <div
       className="bt-row"
       style={{ gridTemplateColumns, gridTemplateRows: '1fr', alignItems: 'center' }}
     >
       {/* Resource column (left) */}
-      <div className="bt-resource-cell" style={{ gridColumn: '1 / 2', gridRow: '1 / 2', alignSelf: 'center' }}>
-        <div style={{ fontWeight: 600, lineHeight: 1.2 }}>{unit.name}</div>
-        {(() => {
-          const shortCity = (unit.city || '') === 'Playa del Carmen' ? 'Playa' : (unit.city || '');
-          const typeLabel = unit.type || '';
-          return (
-            <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.2 }}>
-              {typeLabel ? `${typeLabel} • ${shortCity}` : shortCity}
-            </div>
-          );
-        })()}
-      </div>
+      <Cell className="bt-resource-cell"
+        {...(hasCalendar && { to: `/bookings-timeline/unit/${unit.id}`, onClick: event => {
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openUnitCalendar(unit.id);
+        } })}>
+        <span>{unit.name}</span>
+        <span>{[unit.type, city].filter(Boolean).join(' • ')}</span>
+      </Cell>
 
       {/* Today marker (if inside this window) */}
       {todayIdx >= 0 && (
@@ -1241,7 +1265,7 @@ function BookingBar({ booking, days, onClick }) {
     );
   } else {
     const payoutStr = booking.payout != null ? ` • ${fmtMoney(booking.payout)}` : '';
-    label = `${guestFirst} • ${nightsPart}${payoutStr}`;
+    label = ownerStayBarLabel(guestName, nights) ?? `${guestFirst} • ${nightsPart}${payoutStr}`;
   }
 
   const barClass = isHold
@@ -1423,7 +1447,7 @@ function BookingBarRight({ booking, days, onClick }) {
     );
   } else {
     const payoutStr = booking.payout != null ? ` • ${fmtMoney(booking.payout)}` : '';
-    label = `${guestFirst} • ${nightsPart}${payoutStr}`;
+    label = ownerStayBarLabel(guestName, nights) ?? `${guestFirst} • ${nightsPart}${payoutStr}`;
   }
 
   const barClass = isHold

@@ -100,48 +100,33 @@ class DashboardMonthSummaryService
     }
 
 
-    /**
-     * Compute a bottom-trimmed mean.
-     *
-     * - Sorts ascending and trims the bottom $bottomTrimRatio (e.g. 0.10 = 10%).
-     * - Returns null if there are no usable values.
-     *
-     * @param float[] $values
-     */
-    private function trimmedMeanWithCutoff(array $values, float $bottomTrimRatio = 0.10, float $cutoff = 0.0): ?float
+    // A confirmed hold is a private reservation even if its historical hold markers remain.
+    private const HOLD = "(LOWER(TRIM(COALESCE(b.guest_type,''))) = 'hold' OR LOWER(TRIM(COALESCE(b.source,''))) = 'hold')";
+    private const RESERVATION = "LOWER(TRIM(b.status)) NOT IN ('cancelled','canceled','expired')
+        AND LOWER(TRIM(COALESCE(b.guest_type,''))) <> 'block'
+        AND LOWER(TRIM(COALESCE(b.source,''))) <> 'block'
+        AND (NOT " . self::HOLD . " OR b.confirmed_at IS NOT NULL)";
+
+    private function arrivals(string $from, string $to): array
     {
-        // Filter out nulls
-        $filtered = [];
-        foreach ($values as $v) {
-            if ($v === null) {
-                continue;
-            }
-            $filtered[] = (float) $v;
-        }
-
-        $n = count($filtered);
-        if ($n === 0) {
-            return null;
-        }
-
-        sort($filtered); // ascending
-
-        $trim = (int) floor($n * $bottomTrimRatio);
-        if ($trim >= $n) {
-            // If trimming would remove everything, fall back to simple mean
-            return array_sum($filtered) / $n;
-        }
-
-        $slice = array_slice($filtered, $trim);
-        if (count($slice) === 0) {
-            $slice = $filtered;
-        }
-
-        return array_sum($slice) / count($slice);
+        return $this->db->fetchAssociative(
+            "SELECT COUNT(*) AS reservations, COALESCE(SUM(b.guests),0) AS guests,
+                    COUNT(CASE WHEN u.city = 'Playa del Carmen' THEN 1 END) AS reservationsPlaya,
+                    COUNT(CASE WHEN u.city = 'Tulum' THEN 1 END) AS reservationsTulum,
+                    COALESCE(SUM(CASE WHEN u.city = 'Playa del Carmen' THEN b.guests END),0) AS guestsPlaya,
+                    COALESCE(SUM(CASE WHEN u.city = 'Tulum' THEN b.guests END),0) AS guestsTulum,
+                    COUNT(CASE WHEN LOWER(TRIM(b.source)) = 'airbnb' AND NOT " . self::HOLD . " THEN 1 END) AS airbnb,
+                    COUNT(CASE WHEN LOWER(TRIM(b.source)) = 'private' OR " . self::HOLD . " THEN 1 END) AS private_count
+             FROM all_bookings b LEFT JOIN unit u ON u.id = b.unit_id
+             WHERE b.check_in >= :from AND b.check_in < :to AND " . self::RESERVATION,
+            ['from' => substr($from, 0, 10), 'to' => substr($to, 0, 10)]
+        );
     }
 
-    /** -------- helpers -------- */
-
+    private function meanOccupancy(array $values): ?float
+    {
+        return $values ? array_sum($values) / count($values) : null;
+    }
 
     private function buildMonth(DateTimeImmutable $month): array
     {
@@ -212,8 +197,10 @@ class DashboardMonthSummaryService
         }
 
         // Gross earnings for Owners2-managed units (sum of payout_in_month)
-        $grossEarnings = (float)$this->db->fetchOne(
-            "SELECT COALESCE(SUM(b.payout_in_month),0)
+        $gross = $this->db->fetchAssociative(
+            "SELECT COALESCE(SUM(b.payout_in_month),0) AS total,
+                    COALESCE(SUM(CASE WHEN u.city = 'Playa del Carmen' THEN b.payout_in_month END),0) AS playa,
+                    COALESCE(SUM(CASE WHEN u.city = 'Tulum' THEN b.payout_in_month END),0) AS tulum
              FROM `booking_month_slice` b
                INNER JOIN `unit` u ON u.`id` = b.`unit_id`
              WHERE b.`year_month` = :ym
@@ -251,38 +238,7 @@ class DashboardMonthSummaryService
         $netResult = $commissions + $o2Net - $employeeNet;
 
         // Reservations & Guests (check_in month = column month)
-        $resGuests = $this->db->fetchAssociative(
-            "SELECT COUNT(*) AS reservations, COALESCE(SUM(guests),0) AS guests
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'",
-            ['from' => $from, 'to' => $to]
-        ) ?: ['reservations' => 0, 'guests' => 0];
-
-        $reservations = (int)$resGuests['reservations'];
-        $guests       = (int)$resGuests['guests'];
-
-        // Reservations by source (Airbnb vs Private), same month window and status filter
-        $reservationsAirbnb = (int)$this->db->fetchOne(
-            "SELECT COUNT(*)
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'
-               AND `source` = 'Airbnb'",
-            ['from' => $from, 'to' => $to]
-        );
-
-        $reservationsPrivate = (int)$this->db->fetchOne(
-            "SELECT COUNT(*)
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'
-               AND `source` = 'Private'",
-            ['from' => $from, 'to' => $to]
-        );
+        $arrivals = $this->arrivals($from, $to);
 
         // Reviews (eligible = check_out in month; made = review_action.status='made')
         $reviewsTotal = (int)$this->db->fetchOne(
@@ -344,11 +300,12 @@ class DashboardMonthSummaryService
             "SELECT
                  u.id   AS unit_id,
                  u.city AS city,
-                 COALESCE(SUM(bms.nights_in_month), 0) AS nights_in_month
+                 COALESCE(SUM(CASE WHEN b.id IS NOT NULL THEN bms.nights_in_month ELSE 0 END), 0) AS nights_in_month
              FROM `unit` u
              LEFT JOIN `booking_month_slice` bms
                ON bms.`unit_id` = u.`id`
               AND bms.`year_month` = :ym
+             LEFT JOIN all_bookings b ON b.id = bms.booking_id AND " . self::RESERVATION . "
              WHERE (u.`date_ended` IS NULL OR u.`date_ended` >= :from)
                AND (u.`date_started` IS NULL OR u.`date_started` < :to)
                AND LOWER(COALESCE(u.`status`,'')) NOT IN ('inactive','onboarding','alor','internal')
@@ -376,9 +333,9 @@ class DashboardMonthSummaryService
             }
         }
 
-        $occupancyOverall = $this->trimmedMeanWithCutoff($occOverall, 0.10, 0.05);
-        $occupancyPlaya   = $this->trimmedMeanWithCutoff($occPlaya, 0.10, 0.05);
-        $occupancyTulum   = $this->trimmedMeanWithCutoff($occTulum, 0.10, 0.05);
+        $occupancyOverall = $this->meanOccupancy($occOverall);
+        $occupancyPlaya   = $this->meanOccupancy($occPlaya);
+        $occupancyTulum   = $this->meanOccupancy($occTulum);
 
         return [
             'label'        => $ym,
@@ -389,12 +346,18 @@ class DashboardMonthSummaryService
             'commissions'  => round($commissions, 2),
             'commissionsPlaya'  => round($commissionsPlaya, 2),
             'commissionsTulum'  => round($commissionsTulum, 2),
-            'grossEarnings' => round($grossEarnings, 2),
+            'grossEarnings' => round((float)$gross['total'], 2),
+            'grossEarningsPlaya' => round((float)$gross['playa'], 2),
+            'grossEarningsTulum' => round((float)$gross['tulum'], 2),
+            'reservationsPlaya' => (int)$arrivals['reservationsPlaya'],
+            'reservationsTulum' => (int)$arrivals['reservationsTulum'],
+            'guestsPlaya' => (int)$arrivals['guestsPlaya'],
+            'guestsTulum' => (int)$arrivals['guestsTulum'],
             'netResult'    => round($netResult, 2),
-            'reservations' => $reservations,
-            'reservationsAirbnb'  => $reservationsAirbnb,
-            'reservationsPrivate' => $reservationsPrivate,
-            'guests'       => $guests,
+            'reservations' => (int)$arrivals['reservations'],
+            'reservationsAirbnb'  => (int)$arrivals['airbnb'],
+            'reservationsPrivate' => (int)$arrivals['private_count'],
+            'guests'       => (int)$arrivals['guests'],
             'reviews'      => [
                 'total'   => $reviewsTotal,
                 'made'    => $reviewsMade,
@@ -523,34 +486,7 @@ class DashboardMonthSummaryService
 
         $netResult = $commissions + $o2Net - $employeeNet;
 
-        $resGuests = $this->db->fetchAssociative(
-            "SELECT COUNT(*) AS reservations, COALESCE(SUM(guests),0) AS guests
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'",
-            ['from' => $from, 'to' => $to]
-        ) ?: ['reservations' => 0, 'guests' => 0];
-
-        $reservationsAirbnb = (int)$this->db->fetchOne(
-            "SELECT COUNT(*)
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'
-               AND `source` = 'Airbnb'",
-            ['from' => $from, 'to' => $to]
-        );
-
-        $reservationsPrivate = (int)$this->db->fetchOne(
-            "SELECT COUNT(*)
-             FROM `all_bookings`
-             WHERE `check_in` >= :from
-               AND `check_in` < :to
-               AND `status` <> 'Cancelled'
-               AND `source` = 'Private'",
-            ['from' => $from, 'to' => $to]
-        );
+        $arrivals = $this->arrivals($from, $to);
 
         $reviewsTotal = (int)$this->db->fetchOne(
             "SELECT COUNT(*) FROM `all_bookings`
@@ -598,12 +534,13 @@ class DashboardMonthSummaryService
             "SELECT
                  u.id   AS unit_id,
                  u.city AS city,
-                 COALESCE(SUM(bms.nights_in_month), 0) AS nights_in_window
+                 COALESCE(SUM(CASE WHEN b.id IS NOT NULL THEN bms.nights_in_month ELSE 0 END), 0) AS nights_in_window
              FROM `unit` u
              LEFT JOIN `booking_month_slice` bms
                ON bms.`unit_id` = u.`id`
               AND bms.`year_month` >= :startYm
               AND bms.`year_month` <= :endYm
+             LEFT JOIN all_bookings b ON b.id = bms.booking_id AND " . self::RESERVATION . "
              WHERE (u.`date_ended` IS NULL OR u.`date_ended` >= :from)
                AND (u.`date_started` IS NULL OR u.`date_started` < :to)
                AND LOWER(COALESCE(u.`status`,'')) NOT IN ('inactive','onboarding','alor','internal')
@@ -631,9 +568,9 @@ class DashboardMonthSummaryService
             }
         }
 
-        $occupancyYtdOverall = $this->trimmedMeanWithCutoff($occYtdOverall, 0.10, 0.05);
-        $occupancyYtdPlaya   = $this->trimmedMeanWithCutoff($occYtdPlaya, 0.10, 0.05);
-        $occupancyYtdTulum   = $this->trimmedMeanWithCutoff($occYtdTulum, 0.10, 0.05);
+        $occupancyYtdOverall = $this->meanOccupancy($occYtdOverall);
+        $occupancyYtdPlaya   = $this->meanOccupancy($occYtdPlaya);
+        $occupancyYtdTulum   = $this->meanOccupancy($occYtdTulum);
 
         return [
             'label'        => sprintf('%04d-YTD', $year),
@@ -646,10 +583,10 @@ class DashboardMonthSummaryService
             'netResult'    => round($netResult, 2),
             'commissionsPlaya'  => round($commissionsPlaya, 2),
             'commissionsTulum'  => round($commissionsTulum, 2),
-            'reservations' => (int)$resGuests['reservations'],
-            'reservationsAirbnb'  => $reservationsAirbnb,
-            'reservationsPrivate' => $reservationsPrivate,
-            'guests'       => (int)$resGuests['guests'],
+            'reservations' => (int)$arrivals['reservations'],
+            'reservationsAirbnb'  => (int)$arrivals['airbnb'],
+            'reservationsPrivate' => (int)$arrivals['private_count'],
+            'guests'       => (int)$arrivals['guests'],
             'reviews'      => [
                 'total'   => $reviewsTotal,
                 'made'    => $reviewsMade,
