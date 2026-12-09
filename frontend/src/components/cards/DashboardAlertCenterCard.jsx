@@ -35,12 +35,13 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
   );
 
   const homepagePayments = homepage && tab === 'alerts';
+  const flushList = homepagePayments || (homepage && tab === 'reviews');
   const filters = (
     <Box component="span" role="group" aria-label="Filtrar alertas" sx={{ display: 'flex', flexWrap: 'wrap', gap: homepage ? 0.5 : 0.75, ml: homepage ? 'auto' : 0 }}>
       {[
-        { value: 'alerts', label: `${homepage ? 'Pagos' : 'Pagos de Servicios'} (${serviceAlerts.length})` },
-        { value: 'notifications', label: `${homepage ? 'Conflictos' : 'Conflictos de Reservas'} (${reservationAlerts.length})` },
-        ...(showAirbnbReviews ? [{ value: 'reviews', label: pendingReviews === null ? (homepage ? 'Reseñas' : 'Reseñas Airbnb') : `${homepage ? 'Reseñas' : 'Reseñas Airbnb'} (${pendingReviews})` }] : []),
+        { value: 'alerts', label: `${homepage ? 'Payments' : 'Pagos de Servicios'} (${serviceAlerts.length})` },
+        { value: 'notifications', label: `${homepage ? 'Conflicts' : 'Conflictos de Reservas'} (${reservationAlerts.length})` },
+        ...(showAirbnbReviews ? [{ value: 'reviews', label: pendingReviews === null ? (homepage ? 'Reviews' : 'Reseñas Airbnb') : `${homepage ? 'Reviews' : 'Reseñas Airbnb'} (${pendingReviews})` }] : []),
       ].map((t) => {
         const active = tab === t.value;
         return (
@@ -89,8 +90,8 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
         p: '14px',
       }}
     >
-      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', flexWrap: 'wrap', height: 'auto', py: 0.5, borderRadius: '15px 15px 0 0' }}>Alertas{filters}</DashboardCardHeader> : <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
-        Alertas
+      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', flexWrap: 'wrap', height: 'auto', py: 0.5, borderRadius: '15px 15px 0 0' }}>Alerts{filters}</DashboardCardHeader> : <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
+        Alerts
       </Box>}
 
       {stateError && (
@@ -118,11 +119,11 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
           display: 'flex',
           flexDirection: 'column',
           minHeight: 0,
-          mt: homepagePayments ? '14px' : 1.5,
+          mt: flushList ? '14px' : 1.5,
           border: `1px solid ${homepage ? colors.border : '#dce6e7'}`,
           borderRadius: '12px',
-          p: homepagePayments ? 0 : 1.5,
-          '&:last-child': { pb: homepagePayments ? 0 : 1.5 },
+          p: flushList ? 0 : 1.5,
+          '&:last-child': { pb: flushList ? 0 : 1.5 },
           ...(homepagePayments && {
             '& li': { px: 2, py: 1, borderBottom: `1px solid ${colors.subtle}` },
           }),

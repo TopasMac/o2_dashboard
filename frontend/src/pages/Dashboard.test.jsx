@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
 import Dashboard from './Dashboard';
-jest.mock('../components/cards/DashboardNotificationsCard', () => () => <div>Notificaciones</div>);
+jest.mock('../components/cards/DashboardNotificationsCard', () => () => <div>Notifications</div>);
 jest.mock('../components/layout/AppShell', () => ({ children }) => <main>{children}</main>);
 jest.mock('../components/cards/DashboardQuickActions', () => ({ onSaved }) => <button onClick={onSaved}>Synthetic save</button>);
 jest.mock('../components/cards/MonthSummaryCard', () => ({ refreshKey }) => <div>Summary refresh {refreshKey}</div>);

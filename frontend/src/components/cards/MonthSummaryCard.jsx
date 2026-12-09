@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, ButtonBase, IconButton, Popover, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { HomeIcon, CalendarDaysIcon, UsersIcon, ChartBarIcon, CurrencyDollarIcon, WalletIcon, ArrowTrendingUpIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import { HomeIcon, CalendarDaysIcon, ChartBarIcon, CurrencyDollarIcon, WalletIcon, ArrowTrendingUpIcon, UsersIcon } from '@heroicons/react/24/outline';
 import api from '../../api';
 import YearMonthPicker from '../layout/components/YearMonthPicker';
 import { CANCUN_TZ } from '../../utils/dateTimeCancun';
@@ -23,34 +23,39 @@ const money = value => available(value) ? Number(value).toLocaleString('en-US', 
 // Presentation-only adapter: use the server's values without aggregating or classifying bookings.
 export function summaryMetrics(period, city) {
   const all = city === 'all';
+  const field = key => period?.[all ? key : key + (city === 'playa' ? 'Playa' : 'Tulum')];
+  const commissions = field('commissions');
+  const total = period?.commissions;
+  const showShare = !all && available(commissions) && available(total) && Number(total) !== 0;
+  const share = showShare
+    ? `${String(Math.round(100 * commissions / total)).padStart(2, '0')}%`
+    : null;
   const occupancy = period?.occupancy?.[all ? 'overall' : city];
   return [{
     label: 'Active Units',
-    value: '—',
+    value: number(field('units')),
     icon: HomeIcon
   }, {
-    label: 'Reservations',
-    value: number(all ? period?.reservations : null),
-    icon: CalendarDaysIcon,
-    breakdown: true
-  }, {
-    label: 'Guests',
-    value: number(all ? period?.guests : null),
-    icon: UsersIcon
+    label: 'Reservations / Guests',
+    value: <Stack component="span" direction="row" alignItems="center" justifyContent="center" gap="0.15em">
+      <CalendarDaysIcon aria-hidden="true" width="0.85em" />{number(field('reservations'))} / <UsersIcon aria-hidden="true" width="0.85em" />{number(field('guests'))}
+    </Stack>,
+    icon: CalendarDaysIcon
   }, {
     label: 'Occupancy',
     value: available(occupancy) ? `${Math.round(Number(occupancy) * 100)}%` : '—',
     icon: ChartBarIcon
   }, {
-    label: 'Ingreso Bruto',
-    value: money(all ? period?.grossEarnings : null),
+    label: 'Gross Income',
+    value: money(field('grossEarnings')),
     icon: CurrencyDollarIcon
   }, {
     label: 'Commissions',
-    value: money(all ? period?.commissions : period?.[city === 'playa' ? 'commissionsPlaya' : 'commissionsTulum']),
+    value: money(commissions),
+    share,
     icon: WalletIcon
   }, {
-    label: 'Resultado Neto',
+    label: 'Net Result',
     value: money(period?.netResult),
     icon: ArrowTrendingUpIcon,
     companyWide: true
@@ -66,12 +71,10 @@ export default function MonthSummaryCard({
     }
   } = useTheme();
   const [month, setMonth] = useState(currentMonth);
-  const [city, setCity] = useState('all');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [anchor, setAnchor] = useState(null);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -96,6 +99,8 @@ export default function MonthSummaryCard({
   }, [month, refreshKey, retry]);
   // Do not display a previous month's figures while the new request is pending.
   const period = loading || result?.month !== month ? null : result?.period;
+  const metrics = summaryMetrics(period, 'all');
+  const cityMetrics = ['playa', 'tulum'].map(key => summaryMetrics(period, key));
   return <Box component="section" aria-label="Month Summary" sx={{
     bgcolor: 'white',
     border: `1px solid ${colors.border}`,
@@ -112,28 +117,11 @@ export default function MonthSummaryCard({
         fontWeight: 700,
         flexGrow: 1
       }}>Month Summary</Typography>
-        <YearMonthPicker value={month} onChange={value => {
-        if (value) {
-          setMonth(value);
-          setAnchor(null);
-        }
-      }} allowClear={false} />
-        <ToggleButtonGroup exclusive value={city} onChange={(_, value) => {
-        if (value) setCity(value);
-      }} size="small" aria-label="Destination" sx={{
-        '& .MuiToggleButton-root': {
-          textTransform: 'none',
-          px: 2,
-          py: 0.6,
-          borderColor: colors.border
-        },
-        '& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover': {
-          bgcolor: colors.primaryTeal,
-          color: 'white'
-        }
-      }}>
-          <ToggleButton value="all">All</ToggleButton><ToggleButton value="playa">Playa del Carmen</ToggleButton><ToggleButton value="tulum">Tulum</ToggleButton>
-        </ToggleButtonGroup>
+        <Box sx={{ ml: 'auto' }}>
+          <YearMonthPicker value={month} onChange={value => {
+            if (value) setMonth(value);
+          }} allowClear={false} />
+        </Box>
       </Stack>
       {error && <Alert severity="error" action={<Button onClick={() => setRetry(n => n + 1)}>Retry</Button>} sx={{
       mb: 1
@@ -142,18 +130,17 @@ export default function MonthSummaryCard({
       display: 'grid',
       gridTemplateColumns: {
         xs: 'repeat(2, minmax(0, 1fr))',
-        sm: 'repeat(4, minmax(0, 1fr))',
-        lg: 'repeat(7, minmax(0, 1fr))'
+        sm: 'repeat(3, minmax(0, 1fr))',
+        lg: 'minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr)'
       },
       gap: 1.25
     }}>
-        {summaryMetrics(period, city).map(({
+        {metrics.map(({
         label,
         value,
         icon: Icon,
-        breakdown,
         companyWide
-      }) => <Box key={label} component={breakdown ? ButtonBase : 'div'} onClick={breakdown ? event => setAnchor(event.currentTarget) : undefined} aria-label={breakdown ? 'Reservations breakdown' : undefined} aria-expanded={breakdown ? Boolean(anchor) : undefined} aria-haspopup={breakdown ? 'dialog' : undefined} sx={{
+      }, index) => <Box key={label} sx={{
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
@@ -183,12 +170,24 @@ export default function MonthSummaryCard({
             lineHeight: 1.2,
             fontWeight: 700,
             overflowWrap: 'anywhere'
-          }}>{value}</Typography>{breakdown && <ChevronDownIcon width={14} />}</Stack>
-            <Typography sx={{
+          }}>{value}</Typography></Stack>
+            {!companyWide ? <Box sx={{
+              display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              width: '100%', borderTop: `1px solid ${colors.border}`, mt: 0.75, pt: 1
+            }}>
+              {['Playa', 'Tulum'].map((name, i) => <Box key={name} sx={{
+                px: 0.25, borderLeft: i ? `1px solid ${colors.border}` : undefined
+              }}>
+                <Typography sx={{ fontSize: 11, color: colors.textSecondary }}>{name}{cityMetrics[i][index].share && ` (${cityMetrics[i][index].share})`}</Typography>
+                <Typography sx={{ fontSize: compact ? 12 : 13, fontWeight: 600, whiteSpace: label === 'Commissions' ? 'nowrap' : 'normal' }}>
+                  {cityMetrics[i][index].value}
+                </Typography>
+              </Box>)}
+            </Box> : <Typography sx={{
           fontSize: compact ? 10 : 11,
           color: colors.textSecondary,
           minHeight: 17
-        }}>{companyWide ? 'Company-wide' : '\u00a0'}</Typography>
+        }}>{companyWide ? 'Company-wide' : '\u00a0'}</Typography>}
           </Box>)}
       </Box>
       {loading && <Typography role="status" sx={{
@@ -196,25 +195,5 @@ export default function MonthSummaryCard({
       mt: 1,
       color: colors.textSecondary
     }}>Cargando resumen…</Typography>}
-      <Popover disableAutoFocus={false} disableEnforceFocus={false} disableRestoreFocus={false} open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{
-      vertical: 'bottom',
-      horizontal: 'center'
-    }} transformOrigin={{
-      vertical: 'top',
-      horizontal: 'center'
-    }}>
-        <Box role="dialog" aria-label="Reservation status breakdown" sx={{
-        p: 1.5,
-        minWidth: 200
-      }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between"><Typography sx={{
-            fontWeight: 600,
-            fontSize: 13
-          }}>Reservations</Typography><IconButton size="small" aria-label="Close breakdown" onClick={() => setAnchor(null)}>×</IconButton></Stack>
-          {[['Completed', 'past'], ['Ongoing', 'ongoing'], ['Upcoming', 'upcoming']].map(([label, key]) => <Stack key={key} direction="row" justifyContent="space-between" gap={3} sx={{
-          py: 0.5
-        }}><Typography>{label}</Typography><Typography fontWeight={700}>{number(city === 'all' ? period?.status?.[key] : null)}</Typography></Stack>)}
-        </Box>
-      </Popover>
     </Box>;
 }

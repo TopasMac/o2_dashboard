@@ -244,3 +244,12 @@ passed in the full run with unchanged timeouts, so no failure-triggered isolated
 rerun was needed. Optimized production build passed with existing warnings.
 Changed-source ESLint had zero errors and five pre-existing HK form warnings;
 whitespace checks passed. The fix was committed as `7fd1d9c` and included in squash-merged release #143.
+
+The dashboard counts Reservations and Guests by check-in date. It excludes
+blocks, unconfirmed holds and cancelled stays. Confirmed holds count as private
+reservations. Occupancy averages every eligible unit, including units with zero
+occupied nights. Monthly slices include carry-over reservation nights, and each
+unit contributes the full period to capacity, including blocked nights. The
+overall, city and year-to-date occupancy figures follow the same rule.
+
+The month picker is right-aligned in the summary header. The five operational and revenue tiles show the portfolio figure above Playa and Tulum. Reservations and Guests share a tile, with reservations first in each pair. Resultado Neto remains company-wide.

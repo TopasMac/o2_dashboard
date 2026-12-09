@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import api from '../../api';
@@ -13,19 +13,23 @@ test('uses Cancun month at the UTC year boundary', () => {
 });
 test('uses existing city values, keeps company net, and distinguishes missing values from zero', () => {
   const values = summaryMetrics(period, 'playa');
-  expect(values.map((item) => item.value)).toEqual(['—', '—', '—', '90%', '—', '$1,200', '$1,500']);
-  expect(summaryMetrics({ guests: 0 }, 'all')[2].value).toBe('0');
-  expect(summaryMetrics({}, 'all').every((item) => item.value === '—')).toBe(true);
+  expect(values.filter(item => item.label !== 'Reservations / Guests').map(item => item.value)).toEqual(['—', '90%', '—', '$1,200', '$1,500']);
+  expect(summaryMetrics({ commissions: 100, commissionsPlaya: 8 }, 'playa')[4].share).toBe('08%');
+  expect(summaryMetrics({ commissions: 0, commissionsPlaya: 0 }, 'playa')[4].value).toBe('$0');
+  const { container } = render(summaryMetrics({ guests: 0 }, 'all')[1].value);
+  expect(container).toHaveTextContent('— / 0');
 });
-test('loads current month, exposes server status counts and preserves city across year navigation', async () => {
+test('loads current month, displays paired counts and supports year navigation', async () => {
   mount();
   await screen.findByText('$12,000');
-  fireEvent.click(screen.getByRole('button', { name: 'Reservations breakdown' }));
-  const dialog = screen.getByRole('dialog', { name: 'Reservation status breakdown' });
-  expect(within(dialog).getByText('Completed')).toBeInTheDocument();
-  expect(within(dialog).getByText('2')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Close breakdown' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
+  expect(screen.getAllByText('Playa', { exact: true })).toHaveLength(4);
+  expect(screen.getByText('8 / 19')).toBeInTheDocument();
+  expect(screen.getByText('90%')).toBeInTheDocument();
+  expect(screen.getByText('Playa (60%)')).toBeInTheDocument();
+  expect(screen.getByText('$1,200')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reservations breakdown' })).not.toBeInTheDocument();
+  expect(screen.getByText('8 / 19').querySelectorAll('svg')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: /^(All|Playa del Carmen|Tulum)$/ })).not.toBeInTheDocument();
   expect(screen.getByText('70%')).toBeInTheDocument();
   expect(screen.getByText('$1,500')).toBeInTheDocument();
   const month = screen.getByRole('textbox', { name: 'Month' });
@@ -34,7 +38,6 @@ test('loads current month, exposes server status counts and preserves city acros
   await waitFor(() => expect(month).toHaveValue('December 2026'));
   fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
   await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/api/month-summary?yearMonth=2027-01'));
-  expect(screen.getByRole('button', { name: 'Tulum' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByText('$12,000')).not.toBeInTheDocument();
   expect(screen.queryByTitle('Clear month filter')).not.toBeInTheDocument();
 });

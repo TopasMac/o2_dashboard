@@ -787,3 +787,19 @@ Amounts stacks Charged above Paid. Balance shows charged minus paid, with negati
 The desktop `/hk-cleanings` table defaults to the current Cancún checkout month. The table renders every matching cleaning in a single scrollable list, ordered by latest checkout first by default. The Reservation header arrows select earliest or latest checkout first. Clearing Month shows all dates. Month precedes Unit (including city), Status and Type. The four filters apply together. Units & Fees and + New Cleaning sit on the right of the title row. The rates drawer uses the current Cancún month.
 
 Cleanings Table stacks Charged and Paid under Amounts. Only rows displayed as Reported show a balance (charged minus paid). Negative balances appear in red.
+
+### Bookings Timeline unit calendar (local)
+
+Selecting a unit suggestion or listing cell opens `/bookings-timeline/unit/:unitId`. Hovering or focusing the cell reveals a chevron. Back to timeline restores the search, period, availability filter and scroll position. The searchable unit selector preserves the displayed month. Navigation spans two months before and six months after the current Cancún month.
+
+The desktop calendar uses the existing booking segment positions and shows overlapping segments on separate lines. Selecting a bar opens its read-only details beside the grid. Selecting a day cell clears entry details and shows creation actions for that date. Selecting a bar opens only that entry and clears the day highlight. Reservation headers show the channel logo, guest name, and guest count. Edit opens the existing reservation, Hold or Block form. Occupied nights and occupancy come from Occupancy Watch for the selected unit and month. Reservations counts distinct reservation IDs from the unit’s timeline records in `all_bookings` with at least one occupied night in the selected month, excluding holds, blocks and cancelled stays. Available nights counts dates in the selected month outside all non-cancelled reservation and block intervals. Holds leave nights available, overlapping intervals deduct a night once, and checkout or block end dates are excluded.
+
+The monthly summary shows Reservations, Occupied, Available and Occupancy in four tiles above an occupancy bar. Occupancy uses all nights in the selected month as its denominator, including blocked nights.
+
+Opening a unit in the current month or returning to that month highlights today’s cell. The filled day-number circle marks today even when another day is selected.
+
+The calendar sidebar shows creation buttons in the empty details card. Selecting an available date enables New reservation, New Hold and New Block.
+
+Each reservation shows its channel icon, guest first name, full stay length and payout once. Stays starting in the displayed month use the earliest weekly segment that fits the full label. Carry-over stays and labels too wide for any segment use the widest visible segment.
+
+On both Bookings Timeline and the unit calendar, reservations named Reserva Propietario display “Propietario” and the night count on their calendar bar.
