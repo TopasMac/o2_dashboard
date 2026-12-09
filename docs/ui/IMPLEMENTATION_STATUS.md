@@ -803,3 +803,5 @@ The calendar sidebar shows creation buttons in the empty details card. Selecting
 Each reservation shows its channel icon, guest first name, full stay length and payout once. Stays starting in the displayed month use the earliest weekly segment that fits the full label. Carry-over stays and labels too wide for any segment use the widest visible segment.
 
 On both Bookings Timeline and the unit calendar, reservations named Reserva Propietario display “Propietario” and the night count on their calendar bar.
+
+In Reservations Basic, selecting a unit or filtering by guest name shows ongoing stays, all upcoming stays, past stays ending in the selected month, and cancellations with check-in today or later. Clearing both filters restores the month view.

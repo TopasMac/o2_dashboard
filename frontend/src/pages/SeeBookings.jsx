@@ -1,5 +1,5 @@
 import api from '../api';
-import { bookingBusinessDates, getBookingDisplayStatus, sortBookingsForTable } from '../utils/bookingTableOrder';
+import { bookingBusinessDates, getBookingDisplayStatus, bookingInScheduleWindow, sortBookingsForTable } from '../utils/bookingTableOrder';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import TableLite from '../components/layout/TableLite';
@@ -31,6 +31,8 @@ const SeeBookings = () => {
   const theme = useTheme();
   const tokens = theme.hausin;
   const [basicFilters, setBasicFilters] = useState({ ...INITIAL_BASIC_FILTERS });
+  const [selectedUnitId, setSelectedUnitId] = useState(null);
+  const requestSequence = React.useRef(0);
   // The combined option is handled as an OR before TableLite applies the other AND filters.
   const tableBasicFilters = STATUS_FILTER_GROUPS[basicFilters.status]
     ? { ...basicFilters, status: '' } : basicFilters;
@@ -294,6 +296,9 @@ const SeeBookings = () => {
     return HHMM ? `${dd}/${mm}/${yyyy} ${HHMM}` : `${dd}/${mm}/${yyyy}`;
   };
 
+  const basicUnitId = view === 'basic' ? selectedUnitId : null;
+  const expandedWindow = Boolean(basicUnitId || (view === 'basic' && basicFilters.guestName.trim()));
+  const scheduleMonth = stayFromYm || defaultYm;
   const fetchBookings = React.useCallback(({ fromStart, toEnd } = {}) => {
     const hasCustomRange =
       !!fromStart ||
@@ -302,7 +307,11 @@ const SeeBookings = () => {
       (stayFromYm && stayFromYm !== defaultYm);
 
     const params = {};
-    if (view === 'basic' && stayFromYm) {
+    if (expandedWindow) {
+      if (basicUnitId) params.unitId = basicUnitId;
+      // Include earlier arrivals and keep the window open for every future stay.
+      params.checkOutFrom = (scheduleMonth < defaultYm ? scheduleMonth : defaultYm) + '-01';
+    } else if (view === 'basic' && stayFromYm) {
       const range = deriveRangeFromYm(stayFromYm);
       if (range) {
         params.checkInFrom = range.start;
@@ -324,19 +333,22 @@ const SeeBookings = () => {
       params.focus = focusId;
     }
 
+    const sequence = ++requestSequence.current;
     setLoading(true);
     api.get('/api/bookings', { params })
       .then((response) => {
+        if (sequence !== requestSequence.current) return;
         const data = response.data;
         // Do not sort here; sorting is handled in dataForTable (status priority, then check-in)
         setBookings(data);
         setLoading(false);
       })
       .catch((error) => {
+        if (sequence !== requestSequence.current) return;
         console.error('Error fetching bookings:', error);
         setLoading(false);
       });
-  }, [stayFromDate, stayToRange, stayFromYm, defaultYm, focusId, view, deriveRangeFromYm]);
+  }, [stayFromDate, stayToRange, stayFromYm, defaultYm, focusId, view, deriveRangeFromYm, basicUnitId, expandedWindow, scheduleMonth]);
 
   const markAsPaid = async (bookingId, { note, paymentMethod }) => {
     // 1) Optimistic UI: mark as paid locally, set both keys for compatibility
@@ -473,7 +485,11 @@ const SeeBookings = () => {
   const normalizeSource = (src) => String(src || '').trim().toLowerCase();
 
   const dataForTable = React.useMemo(() => {
-    const copy = sortBookingsForTable(bookings);
+    const dates = bookingBusinessDates();
+    const scoped = expandedWindow ? bookings.filter(row =>
+      (!basicUnitId || String(row.unitId) === String(basicUnitId)) && bookingInScheduleWindow(row, scheduleMonth, dates)
+    ) : bookings;
+    const copy = sortBookingsForTable(scoped);
 
     const filteredBySource = sourceFilter
       ? copy.filter((row) => normalizeSource(row.source ?? row.bookingSource ?? row.channel) === sourceFilter)
@@ -488,12 +504,11 @@ const SeeBookings = () => {
         })
       : filteredBySource;
 
-    // No extra month-range slicing on the frontend; use the full backend window.
     const statusGroup = STATUS_FILTER_GROUPS[basicFilters.status];
     return view === 'basic' && statusGroup
       ? filteredByCity.filter((row) => statusGroup.includes(getBookingDisplayStatus(row)))
       : filteredByCity;
-  }, [bookings, sourceFilter, cityFilter, view, basicFilters.status]);
+  }, [bookings, sourceFilter, cityFilter, view, basicFilters.status, basicUnitId, expandedWindow, scheduleMonth]);
 
   // Define fixed field order for columns
   const fieldOrder = [
@@ -1241,8 +1256,8 @@ const SeeBookings = () => {
     setBasicFilters((previous) => ({ ...previous, [key]: value || '' }));
   };
   const basicUnitOptions = React.useMemo(() => Array.from(new Set(
-    bookings.map((booking) => booking.unitName).filter(Boolean)
-  )).sort(), [bookings]);
+    [...blockUnitOptions.map(unit => unit.label), ...bookings.map(booking => booking.unitName)].filter(Boolean)
+  )).sort(), [blockUnitOptions, bookings]);
   const renderStatus = (label) => {
     const group = STATUS_FILTER_GROUPS[label];
     if (group) {
@@ -1258,6 +1273,7 @@ const SeeBookings = () => {
   };
   const hasActiveFilters = !!stayFromYm || Object.values(basicFilters).some(Boolean) || !!sourceFilter || !!cityFilter;
   const clearBasicFilters = () => {
+    setSelectedUnitId(null);
     setBasicFilters({ ...INITIAL_BASIC_FILTERS });
     setStayFromYm('');
     setStayToYm('');
@@ -1392,11 +1408,19 @@ const SeeBookings = () => {
         <Box sx={{ ...filterFieldSx, width: 200 }}>
           <Typography component="span" sx={filterLabelSx}>Unit</Typography>
           <Autocomplete size="small" clearOnBlur={false} options={basicUnitOptions}
-            value={basicUnitOptions.includes(basicFilters.unitName) ? basicFilters.unitName : null}
+            value={selectedUnitId ? basicFilters.unitName : null}
             inputValue={basicFilters.unitName}
-            onChange={(_, value) => handleBasicFilterChange('unitName', value)}
+            onChange={(_, value) => {
+              const id = blockUnitOptions.find(unit => unit.label === value)?.value
+                ?? bookings.find(row => row.unitName === value)?.unitId;
+              setSelectedUnitId(id || null);
+              handleBasicFilterChange('unitName', value);
+            }}
             onInputChange={(_, value, reason) => {
-              if (reason !== 'reset') handleBasicFilterChange('unitName', value);
+              if (reason === 'input' || reason === 'clear') {
+                setSelectedUnitId(null);
+                handleBasicFilterChange('unitName', value);
+              }
             }} sx={controlSx} renderInput={(params) => (
               <TextField {...params} placeholder="All units" inputProps={{ ...params.inputProps, 'aria-label': 'Filter by unit' }} />
             )} />

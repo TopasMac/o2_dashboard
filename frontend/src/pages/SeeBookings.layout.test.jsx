@@ -67,7 +67,7 @@ test('basic layout uses toolbar filters and pagination while keeping booking act
   fireEvent.click(await screen.findByRole('option', { name: 'Upcoming' }));
   expect(screen.getByText('Showing 1–10 of 10')).toBeInTheDocument();
   fireEvent.change(toolbar.getByRole('textbox', { name: 'Search guest' }), { target: { value: 'JOH' } });
-  expect(screen.getByText('Showing 1–5 of 5')).toBeInTheDocument();
+  await screen.findByText('Showing 1–5 of 5');
   fireEvent.change(toolbar.getByRole('textbox', { name: 'Search guest' }), { target: { value: 'missing' } });
   expect(screen.getByText('Showing 0 of 0')).toBeInTheDocument();
   fireEvent.click(toolbar.getByRole('button', { name: 'Clear Filters' }));
@@ -168,4 +168,61 @@ test('Status dropdown always lists the requested order and shares table status c
   fireEvent.click(screen.getByRole('option', { name: 'Block / Hold', exact: true }));
   expect(within(screen.getByRole('combobox', { name: 'Filter by status' })).getByText('Hold'))
     .toHaveStyle({ color: theme.hausin.colors.holdAmber });
+});
+
+test('selecting a unit shows its open-ended schedule and anchors past stays to checkout month', async () => {
+  const booking = (id, status, checkIn, checkOut) => ({
+    ...rows[0], id, confirmationCode: 'UNIT-' + id, unitId: 91, unitName: 'Gamma', status, checkIn, checkOut,
+  });
+  const schedule = [
+    booking(1, 'Cancelled', '2099-12-10', '2099-12-15'),
+    booking(2, 'Past', '2024-01-30', '2024-02-01'),
+    booking(3, 'Upcoming', '2099-10-01', '2099-10-05'),
+    booking(4, 'Ongoing', '2024-01-15', '2099-01-15'),
+    booking(5, 'Past', '2024-02-29', '2024-03-01'),
+    booking(6, 'Cancelled', '2024-02-02', '2024-02-07'),
+  ];
+  api.get.mockImplementation(async (url, config) => ({ data: url !== '/api/bookings'
+    ? [{ id: 91, unitName: 'Gamma' }] : config.params.unitId ? schedule : rows }));
+  showPage();
+  await screen.findByText('BOOK-1');
+  const month = screen.getByLabelText('Check-in month');
+  fireEvent.change(month, { target: { value: 'February 2024' } });
+  fireEvent.blur(month);
+  const unit = screen.getByRole('combobox', { name: 'Filter by unit' });
+  fireEvent.change(unit, { target: { value: 'Gam' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Gamma' }));
+  await screen.findByText('UNIT-4');
+  expect(api.get).toHaveBeenCalledWith('/api/bookings', { params: { unitId: 91, checkOutFrom: '2024-02-01' } });
+  expect(screen.getAllByText(/^UNIT-/).map(cell => cell.textContent)).toEqual(['UNIT-4', 'UNIT-3', 'UNIT-2', 'UNIT-1']);
+  fireEvent.change(unit, { target: { value: '' } });
+  await screen.findByText('BOOK-1');
+});
+
+
+test('guest search finds future stays across units and combines with a selected unit', async () => {
+  const future = [7, 8, 9].map(unitId => ({
+    ...rows[0], id: unitId, unitId, unitName: 'Unit ' + unitId,
+    guestName: unitId === 9 ? 'Other' : 'Ann Smith', confirmationCode: 'FUTURE-' + unitId,
+    status: 'Upcoming', checkIn: '2099-08-02', checkOut: '2099-08-04',
+  }));
+  api.get.mockImplementation(async (url, config) => ({ data: url !== '/api/bookings'
+    ? [] : config.params.checkOutFrom ? future : rows }));
+  showPage();
+  await screen.findByText('BOOK-1');
+  const guest = screen.getByRole('textbox', { name: 'Search guest' });
+  fireEvent.change(guest, { target: { value: 'sMi' } });
+  await screen.findByText('FUTURE-7');
+  expect(screen.getByText('FUTURE-8')).toBeVisible();
+  expect(screen.queryByText('FUTURE-9')).toBeNull();
+  const unit = screen.getByRole('combobox', { name: 'Filter by unit' });
+  fireEvent.change(unit, { target: { value: 'Unit 8' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Unit 8' }));
+  await screen.findByText('FUTURE-8');
+  expect(screen.queryByText('FUTURE-7')).toBeNull();
+  fireEvent.change(unit, { target: { value: '' } });
+  await screen.findByText('FUTURE-7');
+  fireEvent.change(guest, { target: { value: '' } });
+  await screen.findByText('BOOK-1');
+  expect(screen.queryByText('FUTURE-8')).toBeNull();
 });
