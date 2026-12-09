@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-07
+Last updated: 2026-12-09
 
 ## Objective
 
@@ -102,15 +102,16 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `f092848` — Booking mismatch alerts and desktop transaction and cleaning tables (#164), deployed 2026-12-07.
-- **GitHub `main`:** `f092848` at release verification.
-- **Mobile frontend:** Release #164 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
+- **Production server checkout last verified:** `10ce114` — Desktop unit calendars, dashboard reporting and reviews (#166), and future stays in Basic bookings searches (#167), deployed 2026-12-09.
+- **GitHub `main`:** `10ce114` at release verification.
+- **Mobile frontend:** The combined #166 and #167 release was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
 - **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #164.
-- **Database backup:** S3 listed `owners2_dashboard_2026-12-07-02-30.sql` (3,733,286 bytes).
-- **Rollback point:** Server `21a338a`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #166 and #167.
+- **Database backup:** S3 listed `owners2_dashboard_2026-12-08-02-30.sql` (3,735,959 bytes).
+- **Rollback point:** Server `f092848`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Deferred findings (#166):** A failed unit-calendar save can reset draft edits. Historical Owners2 blocks stored by reason can count toward dashboard arrivals and occupancy. The December 2026 production check found zero such arrivals.
 - **Accepted issue (#162):** In Admin Agenda, Salidas counts departures but lists cleaning records. A standalone checkout without a cleaning can be absent from the list, and a manual cleaning can appear on a day with zero departures. The owner accepted this for release.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
 
