@@ -29,7 +29,7 @@ final class PublishedReviewNotificationTest extends TestCase
             [$status, $result] = $importer->import($payload);
             self::assertSame(201, $status);
             $saved = $db->fetchAssociative('SELECT * FROM notification WHERE id = ?', [$result['id']]);
-            self::assertSame('normal', $saved['priority']);
+            self::assertSame($rating <= 3 ? 'high' : 'normal', $saved['priority']);
             self::assertSame('New Airbnb Review', $saved['title']);
             self::assertSame('View review', $saved['action_label']);
             self::assertSame('Synthetic Review Guest left a '.$rating.'-star review.', $saved['message']);
@@ -40,6 +40,17 @@ final class PublishedReviewNotificationTest extends TestCase
         self::assertSame($tables, $db->createSchemaManager()->listTableNames(), 'No review/business tables are introduced or required.');
         $payload = self::payload('9900000000000000708'); $payload['unit_id'] = null;
         self::assertSame(201, $importer->import($payload)[0]);
+    }
+
+    public function testArchivedLegacyLowReviewDisplaysHighPriority(): void
+    {
+        $db = NotificationDatabase::create();
+        $store = new NotificationStore($db, new NotificationClock());
+        $payload = array_replace(self::payload(), ['rating' => 3]);
+        [, $result] = (new NotificationImporter($store, 1))->import($payload);
+        $db->update('notification', ['priority' => 'normal'], ['id' => $result['id']]);
+        $store->mark(1, [$result['id']], 'archive');
+        self::assertSame('high', $store->inbox(1, 'archived', 1, 25)['items'][0]['priority']);
     }
 
     public function testRetriesPreserveStateAndDifferentNotificationTypesCanShareExternalId(): void

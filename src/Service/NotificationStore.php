@@ -25,26 +25,35 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $stripePayment = $payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received';
                 $moneySent = $payload['notification_type'] === 'money_sent';
                 $change = $payload['notification_type'] === 'reservation_change_requested';
                 $published = $payload['notification_type'] === 'review_published';
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
                     'title' => match (true) {
+                        $stripePayment => 'Payment received · '.$payload['formatted_amount'],
                         $change => 'Reservation change requested',
                         $moneySent => 'Airbnb — Money Sent',
                         $published => 'New Airbnb Review',
                         default => 'Guest wrote a review',
                     },
                     'message' => match (true) {
+                        $stripePayment => $payload['description'] ?: 'Stripe payment',
                         $change => $payload['guest_name'].' requested a reservation change.',
                         $moneySent => 'Money sent to '.$payload['guest_name'].'.',
                         $published => $payload['guest_name'].' left a '.$payload['rating'].'-star review.',
                         default => $payload['guest_name'].' has written you a review.',
                     },
-                    'priority' => $change ? 'high' : 'normal',
+                    'priority' => $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
                     'action_url' => $payload['action_url'],
-                    'action_label' => $change ? 'Review' : ($moneySent ? 'View details' : ($published ? 'View review' : 'Write review')),
+                    'action_label' => match (true) {
+                        $stripePayment => 'View payment in Stripe',
+                        $change => 'Review',
+                        $moneySent => 'View details',
+                        $published => 'View review',
+                        default => 'Write review',
+                    },
                     'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     'email_received_at' => (new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
                     'received_at' => $now->format('Y-m-d H:i:s'),
@@ -62,6 +71,12 @@ final class NotificationStore
         }
     }
 
+    private static function isLowRatedReview(array $payload): bool
+    {
+        return ($payload['notification_type'] ?? null) === 'review_published'
+            && in_array($payload['rating'] ?? null, [1, 2, 3], true);
+    }
+
     private function existing(array $payload): array|false
     {
         return $this->db->fetchAssociative('SELECT id, payload FROM notification WHERE source = ? AND notification_type = ? AND external_id = ?',
@@ -70,6 +85,10 @@ final class NotificationStore
 
     private function duplicate(array $existing, array $payload): array
     {
+        // Stripe can send separate success events for the same payment, with different event timestamps.
+        if ($payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received') {
+            return [200, ['status' => 'duplicate', 'persisted' => false, 'id' => (int) $existing['id']]];
+        }
         // JSON key order is not meaningful, but every submitted normalized value is.
         $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
         ksort($original);
@@ -89,6 +108,10 @@ final class NotificationStore
         foreach ($rows as &$row) {
             $row['id'] = (int) $row['id'];
             $row['payload'] = json_decode($row['payload'], true, flags: JSON_THROW_ON_ERROR);
+            // Reviews imported before rating-based priority were stored as normal.
+            if ($row['priority'] === 'normal' && self::isLowRatedReview($row['payload'])) {
+                $row['priority'] = 'high';
+            }
             foreach (['email_received_at', 'received_at', 'read_at', 'archived_at', 'auto_archive_at'] as $key) {
                 if ($row[$key] !== null) $row[$key] = str_replace(' ', 'T', $row[$key]).'Z';
             }
