@@ -36,8 +36,9 @@ test('counts scheduled jobs and extra cleanings together for the selected city a
     return { data: { jobs: [
       {
         id: 1, city: 'Tulum', scheduledDate, unitName: 'Job unit', status: 'done',
-        description: 'Repair the pump', notes: 'Use the side entrance', providerName: 'Pump Services',
+        categoryId: 23, categoryName: 'Shuttle', description: 'Airport pickup', notes: 'Use the side entrance', providerName: 'Shuttle Services',
       },
+      { id: 3, city: 'Tulum', scheduledDate, unitName: 'Unassigned unit', categoryName: 'Blancos_extra', providerName: null },
       { id: 2, city: 'Tulum', scheduledDate: params.end, description: 'Later job' },
     ] } };
   });
@@ -46,10 +47,11 @@ test('counts scheduled jobs and extra cleanings together for the selected city a
   const tulum = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
   const section = within(tulum).getByText('Servicios').closest('details');
   expect(section).not.toHaveAttribute('open');
-  expect(within(section).getByText('(2)')).toBeInTheDocument();
+  expect(within(section).getByText('(3)')).toBeInTheDocument();
   section.open = true;
+  expect(within(section).getByTestId('AirportShuttleIcon')).toBeVisible();
   expect(within(section).getByRole('link', { name: /Done.*Job unit/ })).toHaveAttribute('href', '/service-jobs?job=1');
-  for (const text of ['Cleaning unit', 'Job unit', 'Done', 'Repair the pump', /Use the side entrance/, /Pump Services/]) {
+  for (const text of ['Cleaning unit', 'Job unit', 'Done', 'Shuttle · Shuttle Services', 'Blancos Extra', 'Airport pickup', /Use the side entrance/]) {
     expect(within(section).getByText(text)).toBeVisible();
   }
   expect(screen.queryByText('Later job')).not.toBeInTheDocument();

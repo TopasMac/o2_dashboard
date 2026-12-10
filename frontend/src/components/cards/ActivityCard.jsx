@@ -219,13 +219,16 @@ function CleaningRow({ item }) {
 
 function ServiceJobRow({ item }) {
   const isDone = item.status === 'done';
+  const category = item.categoryName?.replace(/_extra$/i, ' Extra').replace(/_/g, ' ').trim();
+  const serviceDetails = [category, item.providerName?.trim()].filter(Boolean).join(' · ');
   return (
     <div style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: 8 }}>
       <ServiceJobIcon job={item} />
       <div style={{ color: '#071825', fontSize: 14 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-          <strong>{item.unitName}</strong>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+          <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{item.unitName}</strong>
           <Link href={`/service-jobs?job=${item.id}`} aria-label={`${isDone ? 'Done' : 'Pending'} — ver servicio de ${item.unitName}`} underline="none" sx={{
+            flexShrink: 0,
             borderRadius: '10px',
             padding: '1px 6px',
             fontSize: 11,
@@ -237,9 +240,13 @@ function ServiceJobRow({ item }) {
             {isDone ? 'Done' : 'Pending'}
           </Link>
         </div>
+        {serviceDetails && (
+          <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}>
+            {serviceDetails}
+          </div>
+        )}
         <div style={{ color: '#4c5964', marginTop: 2 }}>{item.description}</div>
         {item.notes && <div style={{ color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><strong>Notas:</strong> {item.notes}</div>}
-        {item.providerName && <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Proveedor:</strong> {item.providerName}</div>}
       </div>
     </div>
   );
