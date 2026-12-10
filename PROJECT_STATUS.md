@@ -108,7 +108,7 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
 - **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #173. Comparison of a live alert’s paid and net amounts against Stripe remains unverified.
+- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #173. The owner compared a live payment alert with Stripe and confirmed that both the paid and net amounts matched.
 - **Database backup recorded for #173:** S3 listed `owners2_dashboard_2026-12-10-02-30.sql` (3,771,656 bytes).
 - **Rollback point:** Server `fdd4360`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
 - **Release verification (#173):** Backend passed 258 tests with 11 skipped. Frontend passed 366 of 369 tests. On rerun, 15 of 16 passed and the Service Jobs scheduling test still timed out. The production build succeeded.
