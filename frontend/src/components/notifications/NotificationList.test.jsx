@@ -54,3 +54,27 @@ test.each([[true, false], [false, true], [true, true]])(
     expect(changeArchive).not.toHaveBeenCalled();
   }
 );
+
+test('Stripe payment row uses the payment icon and groups View with Archive', () => {
+  const item = { ...items[0], notification_type: 'payment_received', title: 'Payment received · MXN 2,800.00',
+    payload: { product_name: 'Shuttle Steven', product_description: '2 Airport - Playa Shuttle Services',
+      formatted_amount: 'MXN 2,800.00', currency: 'mxn' },
+    action_label: 'View payment in Stripe', action_url: 'https://dashboard.stripe.com/test/payments/pi_example' };
+  const card = () => <ThemeProvider theme={theme}><NotificationList inline controller={{ items: [item], total: 1, busy: [] }} /></ThemeProvider>;
+  const { rerender } = render(card());
+  const article = screen.getByRole('article', { name: 'Stripe payment · Shuttle Steven' });
+  expect(article).toHaveStyle({ height: '72px' });
+  const row = within(article);
+  expect(row.getByText(item.payload.product_description)).toBeInTheDocument();
+  expect(row.getByText('Net: pending').parentElement).toHaveTextContent('Paid: $2,800.00 · Net: pending');
+  item.payload = { ...item.payload, formatted_net: 'MXN 2,650.00', net_currency: 'mxn' };
+  rerender(card());
+  const net = row.getByText('Net: $2,650.00');
+  expect(net).toHaveStyle({ color: theme.hausin.colors.primaryTeal });
+  expect(net.parentElement).toHaveTextContent('Paid: $2,800.00 · Net: $2,650.00');
+  expect(row.getByTestId('notification-icon-payment_received')).toBeInTheDocument();
+  const link = row.getByRole('link', { name: 'View' });
+  expect(link).toHaveAttribute('href', item.action_url);
+  expect(link.parentElement).toHaveStyle({ gridColumn: '2', gridRow: '2', alignSelf: 'end' });
+  expect(link.parentElement).toContainElement(row.getByRole('button', { name: 'Archive notification 1' }));
+});

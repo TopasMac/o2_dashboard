@@ -525,11 +525,17 @@ The production destination for this feature is `POST https://dashboard.myhausin.
 Configure a Stripe snapshot event destination for the account's `payment_intent.succeeded` events.
 Set its endpoint signing secret in `STRIPE_WEBHOOK_SECRET` for the matching environment.
 The existing `DASHBOARD_NOTIFICATION_ADMIN_USER_ID` selects the recipient. The endpoint returns
-503 until both settings are usable. A Stripe API key is unnecessary.
+503 for signed payment intake if either required setting is unavailable.
 
-Each successful PaymentIntent creates one informational Admin inbox entry. The amount uses
-`amount_received` in the payment currency. The detail uses the PaymentIntent description when
-supplied and falls back to “Stripe payment”. Checkout line items are separate Stripe records.
-The action opens the payment in Stripe. Repeated deliveries preserve the original notification
-and its read state. Sandbox deliveries link to the test dashboard. Local tests use signed synthetic
-requests and an in-memory database.
+The alert shows the first Checkout product name and description, amount paid, and the actual
+net and settlement currency from the charge's balance transaction. Additional items are
+indicated by “+ more”. A payment without a Checkout product uses the Stripe payment title and
+available payment description. Net is pending until Stripe supplies it. A zero net is valid.
+
+Set `STRIPE_READ_ONLY_API_KEY` for optional enrichment, with Checkout Sessions and Balance read
+permissions. Successful webhook deliveries and Admin inbox requests trigger at most one due lookup
+after the response. Without traffic, pending work resumes on the next eligible request. Temporary
+failures retry with increasing delays up to one hour. Workers also pick up existing payment alerts
+in the matching Stripe mode, including archived alerts. They update the existing notification JSON
+under a short lease, preserving recipient state and notification ID. No additional webhook event,
+database migration, or scheduled job is required. Missing credentials leave ordinary alerts working.
