@@ -10,7 +10,7 @@ export const BANKS = [
     "Scotiabank",
     "Inbursa",   
     "STP",
-    "Cibanco",
+    "Coppel",
     "Kapital Bank",
     "Mercado Pago",
     "Mifel",

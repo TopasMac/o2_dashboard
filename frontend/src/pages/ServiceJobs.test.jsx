@@ -48,7 +48,8 @@ test('shows jobs newest scheduled date first, with newer IDs first on the same d
 test('paginates newest jobs and resets the page when toolbar filters change', async () => {
   const jobs = Array.from({ length: 27 }, (_, index) => ({
     id: index + 1, scheduledDate: '2020-02-20', description: `Task ${index + 1}`,
-    unit: index === 0 ? { id: 2, name: 'Historical unit' } : { id: 1, name: 'Test unit' }, category: { id: 2, name: 'Mantenimiento' },
+    unit: index === 0 ? { id: 2, name: 'Historical unit' } : { id: 1, name: 'Test unit' },
+    category: [{ id: 23, name: 'Shuttle' }, { id: 15, name: 'Otros' }][index] ?? { id: 2, name: 'Mantenimiento' },
     status: index === 0 ? 'done' : 'pending', bill_to: 'CLIENT',
   }));
   api.get.mockImplementation(async (url) => ({ data: {
@@ -82,6 +83,10 @@ test('paginates newest jobs and resets the page when toolbar filters change', as
     fireEvent.click(screen.getByRole('option', { name: 'All' }));
     expect(screen.getByText('Task 1')).toBeInTheDocument();
     expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
+    fireEvent.mouseDown(filters.getByRole('combobox', { name: 'Category' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['All', 'Mantenimiento', 'Shuttle', 'Otros']);
+    fireEvent.click(screen.getByRole('option', { name: 'Mantenimiento' }));
+    expect(screen.getByText('Showing 0 of 0')).toBeInTheDocument();
     fireEvent.click(filters.getByRole('button', { name: 'Clear Filters' }));
     expect(screen.getByText('Showing 1–25 of 27')).toBeInTheDocument();
     expect(filters.getByRole('button', { name: 'Clear Filters' })).toBeDisabled();

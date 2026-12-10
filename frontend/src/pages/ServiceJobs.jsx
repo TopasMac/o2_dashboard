@@ -58,6 +58,11 @@ const EMPTY_FORM = {
 
 const SHUTTLE_CATEGORY_ID = 23;
 
+function compareCategories(a, b) {
+  const othersLast = Number(a.id === 15) - Number(b.id === 15);
+  return othersLast || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+}
+
 function eligibleProvider(provider, unit, categoryId) {
   return provider && providerServesUnit(provider, unit) && provider.is_active !== false
     && (Number(categoryId) !== SHUTTLE_CATEGORY_ID || provider.occupation === 'Shuttle');
@@ -104,6 +109,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
   const [defaultMonth] = useState(() => monthFormatter.format(new Date()));
   const [monthFilter, setMonth] = useState(null);
   const [status, setStatus] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [unitFilter, setUnitFilter] = useState(null);
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -367,12 +373,15 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
   const visibleJobs = (data?.jobs ?? []).filter((job) =>
     (!month || job.scheduledDate.startsWith(month)) &&
     (!unitFilter || job.unit.id === unitFilter.id) &&
+    (!categoryFilter || job.category.id === categoryFilter) &&
     (!status || displayStatus(job) === status)
   ).sort((a, b) =>
     b.scheduledDate.localeCompare(a.scheduledDate) || b.id - a.id
   );
   const filterUnits = Array.from(new Map((data?.jobs ?? []).map((job) => [job.unit.id, job.unit])).values())
     .sort((a, b) => a.name.localeCompare(b.name));
+  const filterCategories = Array.from(new Map((data?.jobs ?? []).map(({ category }) => [category.id, category])).values())
+    .sort(compareCategories);
   const selectedJob = data?.jobs.find((job) => job.id === form?.id);
   const activeUnits = data?.units ?? [];
   const existingUnit = selectedJob?.unit;
@@ -389,10 +398,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
   const providers = selectedUnit && currentProvider && !compatibleProviders.some(({ id }) => id === currentProvider.id)
     ? [...compatibleProviders, { ...currentProvider, unavailable: true }]
     : compatibleProviders;
-  const categories = [...(data?.categories ?? [])].sort((a, b) => {
-    const othersLast = Number(a.id === 15) - Number(b.id === 15);
-    return othersLast || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
-  });
+  const categories = [...(data?.categories ?? [])].sort(compareCategories);
   const field = (name) => ({
     value: form[name],
     onChange: (event) => {
@@ -553,6 +559,18 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                 />
               </Box>
               <Box sx={filterFieldSx}>
+                <Typography component="span" sx={filterLabelSx}>Category</Typography>
+                <TextField
+                  select size="small" value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  sx={{ ...controlSx, width: 180, flexShrink: 0 }}
+                  slotProps={{ select: { displayEmpty: true, inputProps: { 'aria-label': 'Category' } } }}
+                >
+                  <MenuItem value="">All</MenuItem>
+                  {filterCategories.map(({ id, name }) => <MenuItem key={id} value={id}>{name.replace(/_/g, ' ')}</MenuItem>)}
+                </TextField>
+              </Box>
+              <Box sx={filterFieldSx}>
                 <Typography component="span" sx={filterLabelSx}>Status</Typography>
                 <TextField
                   select size="small" value={status}
@@ -564,9 +582,9 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                   {Object.entries(FILTER_STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
                 </TextField>
               </Box>
-              <Button variant="outlined" disabled={!month && !unitFilter && !status}
+              <Button variant="outlined" disabled={!month && !unitFilter && !categoryFilter && !status}
                 sx={{ ...buttonSx, color: tokens.colors.primaryTeal, borderColor: tokens.colors.primaryTeal, flexShrink: 0, alignSelf: 'flex-end' }}
-                onClick={() => { setMonth(''); setUnitFilter(null); setStatus(''); }}>
+                onClick={() => { setMonth(''); setUnitFilter(null); setCategoryFilter(''); setStatus(''); }}>
                 Clear Filters
               </Button>
             </>
@@ -587,7 +605,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
           showHeaderFilters={false}
           visualVariant="hausin"
           clientPagination
-          paginationResetKey={`${month}|${unitFilter?.id ?? ''}|${status}`}
+          paginationResetKey={`${month}|${unitFilter?.id ?? ''}|${categoryFilter}|${status}`}
           loading={!data && !loadError}
           error={loadError}
           defaultStringTransform={null}
