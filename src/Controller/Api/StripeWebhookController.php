@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Service\NotificationStore;
+use App\Service\{NotificationStore, StripeAmount};
 use Stripe\Exception\{SignatureVerificationException, UnexpectedValueException};
 use Stripe\Webhook;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -43,16 +43,10 @@ final class StripeWebhookController
             return new Response('', 400);
         }
 
-        // Stripe charge units include zero-decimal and three-decimal exceptions.
-        $digits = match ($payment->currency) {
-            'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'vnd', 'vuv', 'xaf', 'xof', 'xpf' => 0,
-            'bhd', 'jod', 'kwd', 'omr', 'tnd' => 3,
-            default => 2,
-        };
-        $formatted = strtoupper($payment->currency).' '.number_format($payment->amount_received / (10 ** $digits), $digits);
         [$status] = $this->store->import([
             'source' => 'stripe', 'notification_type' => 'payment_received', 'external_id' => $payment->id,
-            'amount_received' => $payment->amount_received, 'currency' => $payment->currency, 'formatted_amount' => $formatted,
+            'amount_received' => $payment->amount_received, 'currency' => $payment->currency, 'formatted_amount' => StripeAmount::format($payment->amount_received, $payment->currency),
+            'charge_id' => $payment->latest_charge ?? null,
             'description' => trim($payment->description ?? ''),
             'received_at' => gmdate(DATE_ATOM, $event->created),
             'action_url' => 'https://dashboard.stripe.com/'.($event->livemode ? '' : 'test/').'payments/'.$payment->id,

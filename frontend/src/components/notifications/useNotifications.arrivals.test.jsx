@@ -74,3 +74,13 @@ test('new inserts during paged detection cannot hide the end of the original bur
   await poll();
   expect(result.current.arrivals.map((n) => n.id)).toEqual(Array.from({ length: 88 }, (_, i) => i + 2));
 });
+
+test('a net update refreshes the same loaded payment without queuing an arrival', async () => {
+  active = [item(1, { notification_type: 'payment_received', payload: {} })];
+  const { result } = renderHook(() => useNotifications(true, 'active'));
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  active[0] = { ...active[0], payload: { stripe_complete: true, net_amount: 0 } };
+  await poll();
+  expect(result.current.items[0].payload.net_amount).toBe(0);
+  expect(result.current.arrivals).toEqual([]);
+});
