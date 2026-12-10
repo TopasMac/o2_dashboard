@@ -102,17 +102,17 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `fdd4360` — Stripe payment alerts and priority for low-rated Airbnb reviews (#171), deployed 2026-12-10.
-- **GitHub `main`:** `fdd4360` at release verification.
-- **Mobile frontend:** Release #171 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
+- **Production server checkout last verified:** `101ec68` — Stripe product details and net proceeds in desktop payment alerts (#173), deployed 2026-12-10.
+- **GitHub `main`:** `101ec68` at release verification.
+- **Mobile frontend:** Release #173 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
 - **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #171.
-- **Database backup recorded for #169:** S3 listed `owners2_dashboard_2026-12-09-02-30.sql` (3,747,254 bytes).
-- **Rollback point:** Server `63331d0`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
-- **Release verification (#171):** Backend passed 256 tests with 11 skipped. All 367 frontend tests passed. The deployment published the frontend build.
-- **Stripe webhook activation:** Pending. The production CLI environment had no Stripe webhook secret at release verification.
+- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #173. Comparison of a live alert’s paid and net amounts against Stripe remains unverified.
+- **Database backup recorded for #173:** S3 listed `owners2_dashboard_2026-12-10-02-30.sql` (3,771,656 bytes).
+- **Rollback point:** Server `fdd4360`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Release verification (#173):** Backend passed 258 tests with 11 skipped. Frontend passed 366 of 369 tests. On rerun, 15 of 16 passed and the Service Jobs scheduling test still timed out. The production build succeeded.
+- **Stripe configuration:** The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
 - **Deferred findings (#166):** A failed unit-calendar save can reset draft edits. Historical Owners2 blocks stored by reason can count toward dashboard arrivals and occupancy. The December 2026 production check found zero such arrivals.
 - **Accepted issue (#162):** In Admin Agenda, Salidas counts departures but lists cleaning records. A standalone checkout without a cleaning can be absent from the list, and a manual cleaning can appear on a day with zero departures. The owner accepted this for release.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
