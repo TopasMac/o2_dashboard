@@ -71,6 +71,7 @@ security:
     # Easy way to control access for large sections of your site
     # Note: Only the *first* access control that matches will be used
     access_control:
+        - { path: ^/api/webhooks/stripe$, host: ^dashboard\.myhausin\.com$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/api/health$, roles: PUBLIC_ACCESS, methods: [GET, OPTIONS] }
         - { path: ^/api/public, roles: PUBLIC_ACCESS, methods: [GET, OPTIONS] }
         - { path: ^/api/contracts/preview/html, roles: PUBLIC_ACCESS }

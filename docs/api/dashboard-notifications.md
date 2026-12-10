@@ -518,3 +518,18 @@ test limitation remains recorded despite successful owner smoke checks.
 Rollback requires coordinating the new caller because previous code rejects
 reservation_change_requested; retain inputs for replay and notification history.
 No schema rollback is needed. The intake does not change reservations or finance.
+
+## Stripe payment alerts
+
+The production destination for this feature is `POST https://dashboard.myhausin.com/api/webhooks/stripe`.
+Configure a Stripe snapshot event destination for the account's `payment_intent.succeeded` events.
+Set its endpoint signing secret in `STRIPE_WEBHOOK_SECRET` for the matching environment.
+The existing `DASHBOARD_NOTIFICATION_ADMIN_USER_ID` selects the recipient. The endpoint returns
+503 until both settings are usable. A Stripe API key is unnecessary.
+
+Each successful PaymentIntent creates one informational Admin inbox entry. The amount uses
+`amount_received` in the payment currency. The detail uses the PaymentIntent description when
+supplied and falls back to “Stripe payment”. Checkout line items are separate Stripe records.
+The action opens the payment in Stripe. Repeated deliveries preserve the original notification
+and its read state. Sandbox deliveries link to the test dashboard. Local tests use signed synthetic
+requests and an in-memory database.
