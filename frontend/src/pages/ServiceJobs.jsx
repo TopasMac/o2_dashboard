@@ -23,7 +23,7 @@ import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
 import api from '../api';
 import { SERVICE_JOB_BILL_TO, SHUTTLE_CATEGORY_ID, allocationLabel } from '../utils/serviceJobBilling';
-import { formatServiceJobCompletionCell, providerServesUnit } from '../utils/serviceJobPresentation';
+import { formatServiceJobCompletionCell, providerServesUnit, SERVICE_JOB_STATUS_COLORS as STATUS_COLORS } from '../utils/serviceJobPresentation';
 import { AllocationDialog } from '../components/forms/AllocationDialog';
 import PageScaffoldTable from '../components/layout/PageScaffoldTable';
 import TableLite from '../components/layout/TableLite';
@@ -42,7 +42,6 @@ function displayStatus(job) {
   return job.allocations?.length ? 'allocated' : job.status;
 }
 
-const STATUS_COLORS = { pending: '#D4A017', done: '#1E6F68', cancelled: '#C62828', allocated: '#1565C0' };
 const BILL_TO = SERVICE_JOB_BILL_TO;
 const CLEANING_TYPES = ['Initial', 'Mid-stay', 'Redo', 'Refresh', 'Other', 'Sofa cleaning', 'Deep cleaning'];
 const EMPTY_FORM = {

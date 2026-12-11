@@ -26,7 +26,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ServiceJobsController extends AbstractController
 {
     private const CATEGORY_NAMES = ['Mantenimiento', 'Otros', 'Servicios Externos', 'Blancos_extra'];
-    private const SHUTTLE_CATEGORY_ID = 23;
+    private const SHUTTLE_CATEGORY_ID = ServiceJobBilling::SHUTTLE_CATEGORY_ID;
     private const SERVICE_CATEGORY_IDS = [8, self::SHUTTLE_CATEGORY_ID];
     private const ALLOCATION_CATEGORY_NAMES = ['Equipamiento', 'Limpieza_extra', 'Blancos_extra', 'Mantenimiento', 'Otros', 'Servicios Externos'];
 

@@ -2,6 +2,7 @@
 
 namespace App\Controller\Reports;
 
+use App\Service\Reports\DashboardMonthSummaryService;
 use App\Service\Reports\HKMonthlySummaryService;
 use App\Service\Reports\CleaningResultsService;
 use App\Service\Reports\O2MonthlySummaryService;
@@ -25,10 +26,11 @@ class O2MonthlyResultsController extends AbstractController
         Request $request,
         O2MonthlySummaryService $o2Svc,
         HKMonthlySummaryService $hkSvc,
-        CleaningResultsService $cleaningResults
+        CleaningResultsService $cleaningResults,
+        DashboardMonthSummaryService $dashboard
     ): Response {
         $scope = strtolower((string)($request->query->get('scope') ?? 'owners2'));
-        if (!in_array($scope, ['owners2', 'hk', 'all'], true)) {
+        if (!in_array($scope, ['owners2', 'hk', 'all', 'overview'], true)) {
             $scope = 'owners2';
         }
 
@@ -78,7 +80,7 @@ class O2MonthlyResultsController extends AbstractController
         }
 
         // Helpers
-        $buildHkBlock = function () use ($hkSvc, $cleaningResults, $yearOut, $monthOut, $city): array {
+        $buildHkBlock = function () use ($hkSvc, $cleaningResults, $yearOut, $monthOut, $city, $scope, $yearMonth): array {
             $rows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $city);
             $hrRows = $hkSvc->getHrByMonth($yearOut, $monthOut);
             $hrRowsWithDeductions = $hkSvc->getHrByMonth($yearOut, $monthOut, true);
@@ -104,6 +106,13 @@ class O2MonthlyResultsController extends AbstractController
                 }
             }
             $hrAmount = $hrSalary + $hrAdvances;
+
+            $details = $scope === 'hk' ? [] : null;
+            $cleaningTypeTotals = $cleaningResults->getTotalsByType($yearOut, $monthOut, $city, $details);
+            $financialTotals = CleaningResultsService::getFinancialTotals($rows, $cleaningTypeTotals, sprintf('%04d-%02d', $yearOut, $monthOut));
+
+            $companyTotals = ['income' => $financialTotals['charged'], 'expenses' => round($financialTotals['paid'] + $hrAmount, 2)];
+            if ($scope === 'overview') return ['financialTotals' => $companyTotals];
 
             $playaBalances = $cleaningResults->getMonth($yearOut, $monthOut, 'Playa del Carmen');
             $tulumBalances = $cleaningResults->getMonth($yearOut, $monthOut, 'Tulum');
@@ -141,9 +150,6 @@ class O2MonthlyResultsController extends AbstractController
                 }
             }
 
-            $cleaningTypeTotals = $cleaningResults->getTotalsByType($yearOut, $monthOut, $city);
-            $financialTotals = CleaningResultsService::getFinancialTotals($rows, $cleaningTypeTotals, sprintf('%04d-%02d', $yearOut, $monthOut));
-
             $byCity = [];
             foreach (['Playa del Carmen', 'Tulum'] as $resultCity) {
                 $cityRows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $resultCity);
@@ -151,7 +157,29 @@ class O2MonthlyResultsController extends AbstractController
                 $byCity[] = ['city' => $resultCity] + CleaningResultsService::getFinancialTotals($cityRows, $cityCleanings, sprintf('%04d-%02d', $yearOut, $monthOut));
             }
 
-            return [
+            $financialView = [];
+            if ($details !== null) {
+                $lines = $details['cleanings'] ?? [];
+                foreach ($details['extraJobs'] ?? [] as $row) {
+                    $lines[] = $row + ['category'=>'Limpiezas Extra', 'source'=>'transaction'];
+                }
+                foreach ($rows as $row) {
+                    $category = CleaningResultsService::financialTransactionCategory($row, $yearMonth);
+                    if ($category === null) continue;
+                    $label = $category === 13 ? 'Blancos Extra' : ($row['category_name'] ?: 'Uncategorized');
+                    $lines[] = $row + ['category'=>$label, 'source'=>'transaction'];
+                }
+                foreach ($hrRows as $row) {
+                    $lines[] = ['id'=>$row['id'], 'source'=>'payroll', 'category'=>'HR', 'date'=>$row['period_start'],
+                        'cost_centre'=>$row['cost_centre'], 'description'=>trim($row['employee_shortname'].' · '.$row['type']),
+                        'paid'=>$row['amount'], 'charged'=>0];
+                }
+                $financialView = ['financialLines'=>$lines, 'cleaningWarnings'=>$this->isGranted('ROLE_MANAGER') ? array_values($details['warnings'] ?? []) : [],
+                    'jobWarnings'=>$this->isGranted('ROLE_ADMIN') ? $hkSvc->getFinancialJobWarnings($yearMonth, 'hk') : []];
+            }
+
+            return $financialView + [
+                'financialTotals' => $companyTotals,
                 'by_city' => $byCity,
                 'data' => $rows,
                 'hr' => [
@@ -187,45 +215,6 @@ class O2MonthlyResultsController extends AbstractController
             ];
         };
 
-        $extractOwners2Net = static function (array $o2Payload): float {
-            // O2MonthlySummaryService payload does not provide a single "net" field.
-            // Compute a pragmatic Owners2 monthly net:
-            //   net = commissions (commissionTotals.overall)
-            //         + sum(o2transactions income)
-            //         - sum(o2transactions expense)
-            //         - sum(employeeLedger amounts)
-
-            $net = 0.0;
-
-            // commissions
-            if (isset($o2Payload['commissionTotals']['overall'])) {
-                $net += (float)$o2Payload['commissionTotals']['overall'];
-            }
-
-            // o2transactions
-            if (isset($o2Payload['transactions']) && is_array($o2Payload['transactions'])) {
-                foreach ($o2Payload['transactions'] as $tx) {
-                    $type = strtolower((string)($tx['type'] ?? ''));
-                    $amt = (float)($tx['amount'] ?? 0);
-
-                    if ($type === 'income' || $type === 'ingreso' || $type === 'in') {
-                        $net += $amt;
-                    } elseif ($type === 'expense' || $type === 'gasto' || $type === 'out') {
-                        $net -= $amt;
-                    }
-                }
-            }
-
-            // salaries / advances (Owners2)
-            if (isset($o2Payload['employeeLedger']) && is_array($o2Payload['employeeLedger'])) {
-                foreach ($o2Payload['employeeLedger'] as $r) {
-                    $net -= (float)($r['amount'] ?? 0);
-                }
-            }
-
-            return round($net, 2);
-        };
-
         // Scope routing
         if ($scope === 'hk') {
             $hkBlock = $buildHkBlock();
@@ -243,7 +232,11 @@ class O2MonthlyResultsController extends AbstractController
         if ($scope === 'owners2') {
             $o2 = $o2Svc->getMonthlySummary($yearOut, $monthOut, [
                 'includeBookings' => $includeBookingsBool,
+                'includeTransactionEditors' => true,
             ]);
+
+            $o2['canReviewCancellationCommission'] = $this->isGranted('ROLE_MANAGER');
+            $o2['jobWarnings'] = $this->isGranted('ROLE_ADMIN') ? $hkSvc->getFinancialJobWarnings($yearMonth, 'hausin') : [];
 
             return $this->json([
                 'ok' => true,
@@ -262,8 +255,18 @@ class O2MonthlyResultsController extends AbstractController
 
         $hkBlock = $buildHkBlock();
 
-        $o2Net = $extractOwners2Net(is_array($o2) ? $o2 : []);
-        $hkNet = (float)($hkBlock['summary']['balance'] ?? 0) - (float)($hkBlock['summary']['hr_amount'] ?? 0);
+        $hausin = $o2['financialTotals'];
+        $o2Net = $hausin['income'] - $hausin['expenses'];
+        $hkNet = $hkBlock['financialTotals']['income'] - $hkBlock['financialTotals']['expenses'];
+
+        if ($scope === 'overview') {
+            return $this->json([
+                'month' => $yearMonth,
+                'hausin' => $hausin,
+                'housekeepers' => $hkBlock['financialTotals'],
+                'commercial' => $dashboard->commercialOverview($yearMonth) + ['commissions' => $o2['commissionTotals']],
+            ]);
+        }
 
         $allSummary = [
             'owners2_net' => $o2Net,

@@ -24,6 +24,16 @@ class O2MonthlySummaryService
         $this->metrics = $metrics;
     }
 
+    public function setCancellationCommissionChecked(int $id, bool $checked): bool
+    {
+        $eligible = "id = :id AND LOWER(TRIM(status)) IN ('canceled', 'cancelled') AND payout <> 0";
+        $changed = $this->db->executeStatement(
+            "UPDATE all_bookings SET cancellation_commission_checked = :checked WHERE $eligible",
+            ['id' => $id, 'checked' => (int) $checked]
+        );
+        return $changed > 0 || (bool) $this->db->fetchOne("SELECT 1 FROM all_bookings WHERE $eligible AND cancellation_commission_checked = :checked", ['id' => $id, 'checked' => (int) $checked]);
+    }
+
     /** Read-only review of retained or stale amounts; these can be legitimate cancellation fees. */
     public function getCancelledBookingsWithAmounts(int $year, int $month): array
     {
@@ -32,20 +42,15 @@ class O2MonthlySummaryService
         return $this->db->fetchAllAssociative(<<<'SQL'
             SELECT b.id, COALESCE(u.unit_name, b.unit_name) AS unit_name,
                    b.confirmation_code, b.guest_name, b.check_in, b.check_out,
-                   b.payout, b.cleaning_fee, b.tax_amount, b.net_payout,
+                   b.cancellation_commission_checked, b.payout, b.cleaning_fee, b.tax_amount, b.net_payout,
                    b.commission_value, b.commission_base, b.client_income, b.o2_total, b.room_fee
             FROM all_bookings b
             LEFT JOIN unit u ON u.id = b.unit_id
             WHERE LOWER(TRIM(COALESCE(b.status, ''))) IN ('cancelled', 'canceled')
-              AND (b.payout IS NULL OR b.payout <> 0)
+              AND b.payout <> 0
               AND ((b.check_in < :end AND b.check_out > :start) OR EXISTS (
                   SELECT 1 FROM booking_month_slice s WHERE s.booking_id = b.id AND s.year_month = :month
               ))
-              AND (ABS(COALESCE(b.payout,0)) >= 0.005 OR ABS(COALESCE(b.cleaning_fee,0)) >= 0.005
-                OR ABS(COALESCE(b.tax_amount,0)) >= 0.005 OR ABS(COALESCE(b.net_payout,0)) >= 0.005
-                OR ABS(COALESCE(b.commission_value,0)) >= 0.005 OR ABS(COALESCE(b.commission_base,0)) >= 0.005
-                OR ABS(COALESCE(b.client_income,0)) >= 0.005 OR ABS(COALESCE(b.o2_total,0)) >= 0.005
-                OR ABS(COALESCE(b.room_fee,0)) >= 0.005)
             ORDER BY b.check_in ASC, b.id ASC
         SQL, ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d'), 'month' => $start->format('Y-m')]);
     }
@@ -139,10 +144,10 @@ class O2MonthlySummaryService
         ]);
 
         // COMMISSIONS + PAYOUTS via shared metrics service
-        $commissionByUnit = $this->metrics->getCommissionByUnit($yearMonth);
-        $commissionByCity = $this->metrics->getCommissionByCity($yearMonth);
-        $commissionBySource = $this->metrics->getCommissionBySource($yearMonth);
-        $commissionBySourceCity = $this->metrics->getCommissionBySourceCity($yearMonth);
+        $commissionByUnit = $this->metrics->getCommissionByUnit($yearMonth, true);
+        $commissionByCity = $this->metrics->getCommissionByCity($yearMonth, true);
+        $commissionBySource = $this->metrics->getCommissionBySource($yearMonth, true);
+        $commissionBySourceCity = $this->metrics->getCommissionBySourceCity($yearMonth, true);
 
         $payoutByCity = $this->metrics->getPayoutByCity($yearMonth);
         $payoutTotals = $this->metrics->getPayoutTotals($yearMonth);
@@ -205,6 +210,19 @@ class O2MonthlySummaryService
         }
 
         // TRANSACTIONS for the exact year-month
+        $editorColumns = '';
+        $editorJoins = '';
+        if ($options['includeTransactionEditors'] ?? false) {
+            $editorColumns = <<<'SQL'
+                COALESCE(sh.job_id, hk.service_job_id) AS serviceJobId,
+                CASE WHEN sh.id IS NOT NULL THEN CONCAT('shuttle-', sh.id) ELSE hk.id END AS allocationId,
+                hk.id AS hkTransactionId,
+            SQL;
+            $editorJoins = <<<'SQL'
+            LEFT JOIN shuttle_allocation sh ON sh.posting_id = t.id
+            LEFT JOIN hktransactions hk ON hk.owners2_expense_id = t.id
+            SQL;
+        }
         $transactionsSql = <<<SQL
             SELECT
                 t.`id`,
@@ -214,9 +232,11 @@ class O2MonthlySummaryService
                 t.`description`,
                 t.`amount`,
                 DATE_FORMAT(t.`date`, '%Y-%m-%d') AS `date`,
+                {$editorColumns}
                 c.`name` AS category_name
             FROM `o2transactions` t
             LEFT JOIN `transaction_category` c ON t.`category_id` = c.`id`
+            {$editorJoins}
             WHERE DATE_FORMAT(t.`date`, '%Y-%m') = :yearMonth
             ORDER BY t.`id` ASC
         SQL;
@@ -224,6 +244,11 @@ class O2MonthlySummaryService
             'yearMonth' => $yearMonth,
         ]);
         $transactions = array_map(function(array $row) {
+            $row['direction'] = match (strtolower(trim((string) $row['type']))) {
+                'income', 'in', 'ingreso', 'abono' => 'income',
+                'expense', 'out', 'gasto', 'egreso' => 'expense',
+                default => null,
+            };
             $row['id'] = (int)$row['id'];
             $row['category_id'] = isset($row['category_id']) ? (int)$row['category_id'] : null;
             $row['amount'] = isset($row['amount']) ? (float)$row['amount'] : 0.0;
@@ -308,6 +333,7 @@ class O2MonthlySummaryService
             'commissionBySource' => $commissionBySource,
             'commissionBySourceCity' => $commissionBySourceCity,
             'commissionByCityUnits' => $commissionByCityUnits,
+            'financialTotals' => self::financialTotals($commissionTotals['overall'], $transactions, $employeeLedger),
             'commissionTotals' => $commissionTotals,
             'payoutByCity' => $payoutByCity,
             'payoutTotals' => $payoutTotals,
@@ -318,5 +344,18 @@ class O2MonthlySummaryService
                 'slices' => count($slices),
             ],
         ];
+    }
+    public static function financialTotals(float $commission, array $transactions, array $payroll): array
+    {
+        $income = $commission;
+        $expenses = 0.0;
+        foreach ($transactions as $row) {
+            if ($row['direction'] === 'income') $income += $row['amount'];
+            if ($row['direction'] === 'expense') $expenses += $row['amount'];
+        }
+        foreach ($payroll as $row) {
+            if (in_array($row['type'], ['salary', 'advance'], true)) $expenses += (float) $row['amount'];
+        }
+        return ['income' => round($income, 2), 'expenses' => round($expenses, 2)];
     }
 }

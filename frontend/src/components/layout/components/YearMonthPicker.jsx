@@ -110,6 +110,7 @@ const YearMonthPicker = ({
   onChange,
   label = 'Month',
   inputAriaLabel = label,
+  leadingIcon,
   sx,
   options,
   minYm,
@@ -224,6 +225,22 @@ const YearMonthPicker = ({
     e.stopPropagation();
   };
 
+  const previousButton = (
+    <IconButton
+      size="small"
+      edge="end"
+      onMouseDown={stopMenuOpen}
+      onClick={(e) => {
+        stopMenuOpen(e);
+        handleShift(-1);
+      }}
+      aria-label="Previous month"
+      tabIndex={0}
+    >
+      <ChevronLeftIcon fontSize="small" />
+    </IconButton>
+  );
+
   return (
     <Box sx={{ minWidth: 235, ...(sx || {}) }}>
       <Box ref={inputAnchorRef} sx={{ width: '100%' }}>
@@ -245,6 +262,11 @@ const YearMonthPicker = ({
           }}
           autoComplete="off"
           InputProps={{
+            startAdornment: leadingIcon && (
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, mr: 1 }}>
+                {previousButton}{leadingIcon}
+              </Box>
+            ),
             endAdornment: (
               <Box sx={{ display: 'inline-flex', alignItems: 'center' }}>
                 {value && allowClear && (
@@ -262,19 +284,7 @@ const YearMonthPicker = ({
                     <CloseIcon fontSize="small" />
                   </IconButton>
                 )}
-                <IconButton
-                  size="small"
-                  edge="end"
-                  onMouseDown={stopMenuOpen}
-                  onClick={(e) => {
-                    stopMenuOpen(e);
-                    handleShift(-1);
-                  }}
-                  aria-label="Previous month"
-                  tabIndex={0}
-                >
-                  <ChevronLeftIcon fontSize="small" />
-                </IconButton>
+                {!leadingIcon && previousButton}
                 <IconButton
                   size="small"
                   edge="end"

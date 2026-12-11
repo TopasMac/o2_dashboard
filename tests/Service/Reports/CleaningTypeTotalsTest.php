@@ -35,6 +35,28 @@ final class CleaningTypeTotalsTest extends TestCase
         self::assertSame(100.0, $totals['extra']);
         self::assertSame(50.0, $totals['extra_paid']);
     }
+    public function testWarningDetailsUseDistinctDueRecordsAndReportedRowsSupplyFinancialLines(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchFirstColumn')->willReturn(['Tulum']);
+        $base = ['id'=>1, 'service_date'=>'2020-11-01', 'unit_name'=>'Sample', 'city'=>'Tulum',
+            'cleaning_type'=>'checkout', 'status'=>'pending', 'report_status'=>'pending', 'total_cost'=>30,
+            'charged_cost'=>45, 'cost_centre'=>'HK_Tulum', 'bill_to'=>'Client'];
+        $rows = [$base, $base, array_replace($base,['id'=>2,'status'=>'done']),
+            array_replace($base,['id'=>3,'status'=>'cancelled']),
+            array_replace($base,['id'=>4,'service_date'=>'2999-01-01']),
+            array_replace($base,['id'=>5,'status'=>'done','report_status'=>'reported'])];
+        $reconcile = $this->createMock(HKReconcileService::class);
+        $reconcile->method('getMonthView')->willReturn(['rows'=>$rows]);
+        $service = new CleaningResultsService($reconcile, $db, new HKMonthlySummaryService($db));
+        $details = [];
+        $totals = $service->getTotalsByType(2020, 11, null, $details);
+        self::assertSame([1,2], array_column($details['warnings'], 'id'));
+        self::assertSame([5], array_column($details['cleanings'], 'id'));
+        self::assertEquals($totals['checkout_paid'], array_sum(array_column($details['cleanings'], 'paid')));
+        self::assertEquals($totals['checkout'], array_sum(array_column($details['cleanings'], 'charged')));
+    }
+
     public function testDecemberExtraAllocationsAreScopedToTheRequestedCity(): void
     {
         $db = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);

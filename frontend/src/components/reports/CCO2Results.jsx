@@ -1,894 +1,137 @@
-import React from 'react';
-import CancelledBookingWarning from './CancelledBookingWarning';
-import {
-  Alert,
-  Box,
-  Grid,
-  IconButton,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
+import { formatDateDMY } from '../../utils/formatters';
+import React, { useMemo, useState } from 'react';
+import { alpha } from '@mui/material/styles';
+import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
+import Add from '@mui/icons-material/Add';
+import FinancialSummary, { money } from './FinancialSummary';
+import { FinancialChecks } from './FinancialChecks';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import { summarizeSoftwareExpenses } from '../../utils/recurringSoftware';
+import { summarizeHausin } from './hausinResults';
 
-import AddIcon from '@mui/icons-material/Add';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+const teal = theme => theme.hausin.colors.primaryTeal;
+const tealTint = theme => alpha(theme.hausin.colors.primaryTeal, 0.08);
+const panel = { minWidth: 0, p: 2, borderRadius: 2 };
+const line = { display: 'flex', alignItems: 'center', gap: 1, width: '100%', minWidth: 0 };
+const amountStyle = { marginLeft: 'auto', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
 
+function Branch({ name, total, shareOf, children }) {
+  const [open, setOpen] = useState(false);
+  const cityRow = shareOf !== undefined;
+  const sharedColumns = { display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1' };
+  return <Box sx={{ ...(cityRow && sharedColumns), borderBottom: 1, borderColor: 'divider' }}>
+    <Button aria-expanded={open} onClick={() => setOpen(!open)} sx={{ ...line, ...(cityRow && sharedColumns), color: 'inherit', textTransform: 'none', textAlign: 'left', py: 1 }}>
+      {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
+      <Box component="span">{name}</Box>
+        {cityRow && <Typography component="span" variant="caption" color="text.secondary" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+          {shareOf === 0 ? '—' : `${(total / shareOf * 100).toFixed(1)}%`}
+        </Typography>}
+      <Box component="span" sx={amountStyle}>{money(total)}</Box>
+    </Button>
+    <Box hidden={!open} sx={{ gridColumn: '1 / -1', pl: 1, bgcolor: 'action.hover' }}>{open && children()}</Box>
+  </Box>;
+}
 
-/**
- * CCO2Results
- *
- * Extracted Owners2 tab body from O2Results.jsx.
- *
- * NOTE: This component is intentionally a presentational “tab body” component.
- * It should NOT render PageScaffold / Tabs / Month picker.
- */
-export default function CCO2Results(props) {
-  const {
-    // numbers & formatters
-    cancelledBookingsWithAmounts = [],
-    totals,
-    otherExpenses,
-    otherIncome,
-    commissionSummary,
-    netMarginPct,
-    fmt,
-    fmtDate,
-
-    // data
-    slices,
-
-    // UI state
-    expandedCities,
-    expandedCentres,
-    expandedExpenseCentres,
-    expandedHrGroups,
-
-    // actions
-    toggleCity,
-    toggleCentre,
-    toggleExpenseCentre,
-    toggleHrGroup,
-    openNewExpenseDrawer,
-    openEditTxDrawer,
-  } = props;
-
-  const renderExpenseDetails = (categoryName, category) => {
-    const catKey = (categoryName || '').toString().trim().toLowerCase();
-
-    // HR: render groups that expand/collapse
-    if (catKey === 'hr') {
-      return Object.entries(category.groups || {}).map(([groupName, groupObj]) => {
-        const groupKey = `${categoryName}::${groupName}`;
-        const openGroup = expandedHrGroups.has(groupKey);
-        const items = Array.isArray(groupObj?.items) ? groupObj.items : [];
-
-        return (
-          <React.Fragment key={groupKey}>
-            <TableRow hover>
-              <TableCell sx={{ borderBottom: 'none', pl: 0 }} />
-              <TableCell sx={{ borderBottom: 'none', pl: 1, fontWeight: 600 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <IconButton
-                    size="small"
-                    sx={{ p: 0, mr: 0.5 }}
-                    onClick={() => toggleHrGroup(groupKey)}
-                    aria-label={openGroup ? 'Collapse' : 'Expand'}
-                  >
-                    {openGroup ? (
-                      <ExpandLessIcon fontSize="small" />
-                    ) : (
-                      <ExpandMoreIcon fontSize="small" />
-                    )}
-                  </IconButton>
-                  <Typography component="span" sx={{ ml: 0.25 }}>
-                    {groupName}
-                  </Typography>
-                </Box>
-              </TableCell>
-              <TableCell align="right" sx={{ borderBottom: 'none', fontWeight: 600 }}>
-                {fmt(groupObj?.total || 0)}
-              </TableCell>
-            </TableRow>
-
-            {openGroup &&
-              [...items]
-                .sort((a, b) => {
-                  const as = a?.date ? String(a.date).slice(0, 10) : '';
-                  const bs = b?.date ? String(b.date).slice(0, 10) : '';
-                  if (!as && !bs) return 0;
-                  if (!as) return 1;
-                  if (!bs) return -1;
-                  return as.localeCompare(bs);
-                })
-                .map((item, idx) => (
-                  <TableRow key={groupKey + '::' + idx}>
-                    <TableCell sx={{ borderBottom: 'none', pl: 0, color: 'text.secondary', pr: 1 }}>
-                      {fmtDate(item.date)}
-                    </TableCell>
-                    <TableCell sx={{ borderBottom: 'none', color: 'text.secondary', pl: 1 }}>
-                      {item.description || '—'}
-                    </TableCell>
-                    <TableCell align="right" sx={{ borderBottom: 'none', color: 'text.secondary' }}>
-                      {fmt(item.amount)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-          </React.Fragment>
-        );
-      });
+function UnitRows({ units }) {
+  const ranked = units.filter(u => ![10, 11].includes(u.unit_id) && !['sunrise', 'sunset'].includes((u.unit_name || '').trim().toLowerCase()))
+    .sort((a, b) => b.amount - a.amount);
+  return units.map(u => {
+    const rank = ranked.indexOf(u);
+    let band;
+    if (rank >= 0) {
+      if (rank < 3) band = 'Top three commissions in city';
+      else if (rank >= ranked.length - 3) band = 'Bottom three commissions in city';
     }
+    return <Box key={u.unit_id ?? u.unit_name} title={band} sx={{ ...line, px: 1, py: 0.6,
+      bgcolor: band && (rank < 3 ? '#e8f5e9' : '#ffebee') }}>
+      {u.unit_name || `Unit ${u.unit_id ?? '—'}`}<Box component="span" sx={amountStyle}>{money(u.amount)}</Box>
+    </Box>;
+  });
+}
 
-    // Default: render cities and items
-    return Object.entries(category.cities || {}).map(([cityName, cityObj]) => (
-      <React.Fragment key={categoryName + '::' + cityName}>
-        {catKey !== 'software' && (
-          <TableRow>
-            <TableCell sx={{ borderBottom: 'none', pl: 0 }} />
-            <TableCell sx={{ borderBottom: 'none', pl: 1, fontWeight: 600 }}>
-              {cityName}
-            </TableCell>
-            <TableCell align="right" sx={{ borderBottom: 'none', fontWeight: 600 }}>
-              {fmt(cityObj.total)}
-            </TableCell>
-          </TableRow>
-        )}
-
-        {[...(cityObj.items || [])]
-          .sort((a, b) => {
-            const as = a?.date ? String(a.date).slice(0, 10) : '';
-            const bs = b?.date ? String(b.date).slice(0, 10) : '';
-            if (!as && !bs) return 0;
-            if (!as) return 1;
-            if (!bs) return -1;
-            return as.localeCompare(bs);
-          })
-          .map((item, idx) => (
-            <TableRow key={categoryName + '::' + cityName + '::' + idx}>
-              <TableCell sx={{ borderBottom: 'none', pl: 0, color: 'text.secondary', pr: 1 }}>
-                {fmtDate(item.date)}
-              </TableCell>
-              <TableCell sx={{ borderBottom: 'none', color: 'text.secondary', pl: 1 }}>
-                {item.description || '—'}
-              </TableCell>
-              <TableCell align="right" sx={{ borderBottom: 'none', color: 'text.secondary' }}>
-                {fmt(item.amount)}
-              </TableCell>
-            </TableRow>
-          ))}
-      </React.Fragment>
-    ));
-  };
-
-  return (
-    <>
-      <CancelledBookingWarning rows={cancelledBookingsWithAmounts} onSaved={props.onBookingSaved} />
-      {/* Single summary card: Income / Expenses / Net */}
-      <Box sx={{ mt: 2, maxWidth: 950, ml: 0, mr: 'auto' }}>
-        <Paper
-          elevation={0}
-          variant="outlined"
-          sx={{
-            p: 2,
-            pt: 1.5,
-            borderRadius: 2,
-            position: 'relative',
-          }}
-        >
-          <Box
-            sx={{
-              position: 'absolute',
-              top: -10,
-              left: 12,
-              px: 0.5,
-              backgroundColor: 'background.paper',
-            }}
-          >
-            <Typography variant="caption" sx={{ fontWeight: 600 }}>
-              Owners2 – Monthly Result
-            </Typography>
-          </Box>
-
-          <Table
-            size="small"
-            sx={{
-              mt: 0.5,
-              '& td, & th': {
-                borderBottom: 'none',
-                py: 0.4,
-                px: 0,
-              },
-            }}
-          >
-            <TableBody>
-              {/* Income */}
-              <TableRow>
-                <TableCell align="left" sx={{ pl: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    Total Income
-                  </Typography>
-                </TableCell>
-                <TableCell align="right" sx={{ pr: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {fmt(totals.income)}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-
-              {/* Expenses */}
-              <TableRow>
-                <TableCell align="left" sx={{ pl: 0, pt: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    Total Expenses
-                  </Typography>
-                </TableCell>
-                <TableCell align="right" sx={{ pr: 0, pt: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {fmt(
-                      Number.isFinite(Number(totals.expenses))
-                        ? totals.expenses
-                        : otherExpenses?.total ?? 0
-                    )}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-
-              {/* Net result */}
-              <TableRow>
-                <TableCell align="left" sx={{ pl: 0, pt: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    Net Result
-                    {Number.isFinite(netMarginPct) && (
-                      <Typography
-                        component="span"
-                        variant="body2"
-                        sx={{
-                          ml: 1,
-                          fontWeight: 400,
-                          color: 'text.secondary',
-                        }}
-                      >
-                        ({netMarginPct.toFixed(1).replace('.', ',')}%)
-                      </Typography>
-                    )}
-                  </Typography>
-                </TableCell>
-                <TableCell align="right" sx={{ pr: 0, pt: 1 }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontWeight: 700,
-                    }}
-                  >
-                    {fmt(totals.month)}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </Paper>
-      </Box>
-
-      <Box sx={{ mt: 6 }}>
-        <Grid container spacing={2}>
-          {/* Left: Commissions (existing table) */}
-          <Grid item xs={12} sm={6} md={4} lg={4}>
-            <Paper
-              elevation={0}
-              sx={{
-                p: 2,
-                pt: 1,
-                borderRadius: 2,
-                border: '1px solid rgba(0,0,0,0.08)',
-                position: 'relative',
-                maxWidth: 400,
-              }}
-            >
-              <Box
-                sx={{
-                  position: 'absolute',
-                  top: -10,
-                  left: 12,
-                  px: 0.5,
-                  backgroundColor: 'background.paper',
-                }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Commissions
-                </Typography>
-              </Box>
-              <TableContainer>
-                <Table size="small" aria-label="commissions table">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ width: '60%', borderBottom: 'none' }} />
-                      <TableCell align="right" sx={{ borderBottom: 'none' }} />
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell sx={{ borderBottom: 'none', pt: 0.5 }}>
-                        <strong>Total</strong>
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ borderBottom: 'none', pt: 0.5 }}
-                      >
-                        <strong>{fmt(commissionSummary.total)}</strong>
-                      </TableCell>
-                    </TableRow>
-                    {Object.entries(commissionSummary.cities).map(([city, entry]) => {
-                      const open = expandedCities.has(city);
-                      return (
-                        <React.Fragment key={city}>
-                          <TableRow hover>
-                            <TableCell
-                              sx={{
-                                fontWeight: 600,
-                                borderBottom: 'none',
-                                py: 0.25,
-                                pl: 1,
-                              }}
-                            >
-                              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                                <IconButton
-                                  size="small"
-                                  sx={{ p: 0, mr: 0.5 }}
-                                  onClick={() => toggleCity(city)}
-                                  aria-label={open ? 'Collapse' : 'Expand'}
-                                >
-                                  {open ? (
-                                    <ExpandLessIcon fontSize="small" />
-                                  ) : (
-                                    <ExpandMoreIcon fontSize="small" />
-                                  )}
-                                </IconButton>
-                                <Typography component="span" sx={{ ml: 0.25 }}>
-                                  {city}
-                                </Typography>
-                                {(() => {
-                                  const base = Number(commissionSummary.total || 0);
-                                  const pct =
-                                    base > 0
-                                      ? (Number(entry.total || 0) / base) * 100
-                                      : 0;
-                                  const pctStr = pct.toFixed(1).replace('.', ',');
-                                  return (
-                                    <Typography
-                                      component="span"
-                                      sx={{
-                                        ml: 1,
-                                        color: 'text.secondary',
-                                        fontWeight: 400,
-                                      }}
-                                    >
-                                      {pctStr}%
-                                    </Typography>
-                                  );
-                                })()}
-                              </Box>
-                            </TableCell>
-                            <TableCell
-                              align="right"
-                              sx={{ borderBottom: 'none', color: 'text.primary' }}
-                            >
-                              {fmt(entry.total)}
-                            </TableCell>
-                          </TableRow>
-                          {open &&
-                            (() => {
-                              // Support both shapes:
-                              // 1) legacy: entry.units = { [unitLabel]: amount }
-                              // 2) new:    entry.units = [ { unit_id, unit_name, amount } ]
-
-                              const IGNORE_HIGHLIGHT_UNIT_IDS = new Set([10, 11]);
-                              const IGNORE_HIGHLIGHT_UNIT_NAMES = new Set(['sunrise', 'sunset']);
-
-                              const shouldIgnoreHighlight = (u) => {
-                                const id = u?.unit_id != null ? Number(u.unit_id) : null;
-                                const name = (u?.unit_name ?? u?.name ?? '').toString().trim().toLowerCase();
-                                return (id != null && IGNORE_HIGHLIGHT_UNIT_IDS.has(id)) || (name !== '' && IGNORE_HIGHLIGHT_UNIT_NAMES.has(name));
-                              };
-
-                              const normalizeUnits = (units) => {
-                                if (Array.isArray(units)) {
-                                  return units
-                                    .map((u) => {
-                                      const unitId = u?.unit_id != null ? Number(u.unit_id) : null;
-                                      const amount = Number(u?.amount ?? u?.o2_commission ?? 0);
-                                      const unitNameRaw = (u?.unit_name ?? u?.name ?? '').toString().trim();
-                                      const unitName = unitNameRaw !== ''
-                                        ? unitNameRaw
-                                        : unitId != null
-                                          ? `Unit ${unitId}`
-                                          : '—';
-                                      return {
-                                        unit_id: Number.isFinite(unitId) ? unitId : null,
-                                        unit_name: unitName,
-                                        amount: Number.isFinite(amount) ? amount : 0,
-                                      };
-                                    })
-                                    .filter((u) => u.unit_name && u.unit_name !== '—');
-                                }
-
-                                // legacy object map
-                                const parseUnitIdFromLabel = (label) => {
-                                  if (label == null) return null;
-                                  const s = String(label).trim();
-                                  // Common legacy format: "Unit 10" or just "10"
-                                  const m = s.match(/^(?:unit\s*)?(\d+)$/i) || s.match(/^unit\s+(\d+)$/i);
-                                  if (m && m[1]) {
-                                    const n = Number(m[1]);
-                                    return Number.isFinite(n) ? n : null;
-                                  }
-                                  return null;
-                                };
-
-                                return Object.entries(units || {}).map(([label, amt]) => {
-                                  const unitId = parseUnitIdFromLabel(label);
-                                  const amount = Number(amt || 0);
-                                  const unitName = String(label || '').trim() || (unitId != null ? `Unit ${unitId}` : '—');
-                                  return {
-                                    unit_id: unitId,
-                                    unit_name: unitName,
-                                    amount: Number.isFinite(amount) ? amount : 0,
-                                  };
-                                });
-                              };
-
-                              const unitRows = normalizeUnits(entry.units);
-                              if (unitRows.length === 0) return null;
-
-                              const eligibleForRanking = unitRows.filter((u) => !shouldIgnoreHighlight(u));
-                              const rowsForRanking = eligibleForRanking.length > 0 ? eligibleForRanking : unitRows;
-
-                              const sortedByAmount = [...rowsForRanking].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0));
-
-                              const topKeys = new Set(
-                                sortedByAmount
-                                  .slice(0, Math.min(3, sortedByAmount.length))
-                                  .map((u) => String(u.unit_id ?? u.unit_name))
-                              );
-
-                              const bottomKeys = new Set(
-                                sortedByAmount
-                                  .slice(Math.max(sortedByAmount.length - 3, 0), sortedByAmount.length)
-                                  .map((u) => String(u.unit_id ?? u.unit_name))
-                              );
-
-                              // Render alphabetically by unit_name, but with highlight based on ranking
-                              return [...unitRows]
-                                .sort((a, b) => String(a.unit_name).localeCompare(String(b.unit_name)))
-                                .map((u) => {
-                                  const ignored = shouldIgnoreHighlight(u);
-                                  const keyForRank = String(u.unit_id ?? u.unit_name);
-
-                                  let bg = 'transparent';
-                                  if (!ignored && topKeys.has(keyForRank)) {
-                                    bg = '#E8F5E9'; // light green
-                                  } else if (!ignored && bottomKeys.has(keyForRank)) {
-                                    bg = '#FFEBEE'; // light red
-                                  }
-
-                                  const rowKey = u.unit_id != null ? `${u.unit_id}` : u.unit_name;
-
-                                  return (
-                                    <TableRow key={rowKey} sx={{ backgroundColor: bg }}>
-                                      <TableCell
-                                        sx={{
-                                          pl: 6,
-                                          borderBottom: 'none',
-                                          color: 'text.secondary',
-                                        }}
-                                      >
-                                        {u.unit_name}
-                                      </TableCell>
-                                      <TableCell
-                                        align="right"
-                                        sx={{
-                                          borderBottom: 'none',
-                                          color: 'text.secondary',
-                                        }}
-                                      >
-                                        {fmt(u.amount)}
-                                      </TableCell>
-                                    </TableRow>
-                                  );
-                                });
-                            })()}
-                        </React.Fragment>
-                      );
-                    })}
-                    {slices.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={2} sx={{ borderBottom: 'none' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            No data for this month yet.
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Grid>
-
-          {/* Middle: Other Incomes */}
-          <Grid item xs={12} sm={6} md={4} lg={4}>
-            <Paper
-              elevation={0}
-              sx={{
-                p: 2,
-                pt: 1,
-                borderRadius: 2,
-                border: '1px solid rgba(0,0,0,0.08)',
-                position: 'relative',
-                maxWidth: 400,
-              }}
-            >
-              <Box
-                sx={{
-                  position: 'absolute',
-                  top: -10,
-                  left: 12,
-                  px: 0.5,
-                  backgroundColor: 'background.paper',
-                }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Other Incomes
-                </Typography>
-              </Box>
-              <TableContainer>
-                <Table size="small" aria-label="other incomes table">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ width: '60%', borderBottom: 'none' }} />
-                      <TableCell align="right" sx={{ borderBottom: 'none' }} />
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell sx={{ borderBottom: 'none', pt: 0.5 }}>
-                        <strong>Total</strong>
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ borderBottom: 'none', pt: 0.5 }}
-                      >
-                        <strong>{fmt(otherIncome.total)}</strong>
-                      </TableCell>
-                    </TableRow>
-
-                    {Object.entries(otherIncome.categories || {})
-                      .sort(([aName], [bName]) => aName.localeCompare(bName))
-                      .map(([categoryName, category]) => (
-                        <React.Fragment key={categoryName}>
-                          <TableRow hover>
-                            <TableCell
-                              sx={{
-                                fontWeight: 600,
-                                borderBottom: 'none',
-                                py: 0.25,
-                                pl: 1,
-                              }}
-                            >
-                              <Box
-                                sx={{ display: 'flex', alignItems: 'center' }}
-                              >
-                                <IconButton
-                                  size="small"
-                                  sx={{ p: 0, mr: 0.5 }}
-                                  onClick={() => toggleCentre(categoryName)}
-                                  aria-label={
-                                    expandedCentres.has(categoryName)
-                                      ? 'Collapse'
-                                      : 'Expand'
-                                  }
-                                >
-                                  {expandedCentres.has(categoryName) ? (
-                                    <ExpandLessIcon fontSize="small" />
-                                  ) : (
-                                    <ExpandMoreIcon fontSize="small" />
-                                  )}
-                                </IconButton>
-                                <Typography component="span" sx={{ ml: 0.25 }}>
-                                  {categoryName}
-                                </Typography>
-                                {Array.isArray(category?.missingRecurring) &&
-                                  category.missingRecurring.length > 0 && (
-                                    <Typography
-                                      component="span"
-                                      sx={{
-                                        ml: 1,
-                                        color: '#B26A00',
-                                        fontWeight: 500,
-                                        fontSize: 12,
-                                        whiteSpace: 'nowrap',
-                                      }}
-                                      title={`Missing: ${category.missingRecurring.join(
-                                        ', '
-                                      )}`}
-                                    >
-                                      ⚠ Missing:{' '}
-                                      {category.missingRecurring.join(', ')}
-                                    </Typography>
-                                  )}
-                              </Box>
-                            </TableCell>
-                            <TableCell
-                              align="right"
-                              sx={{
-                                borderBottom: 'none',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {fmt(category.total)}
-                            </TableCell>
-                          </TableRow>
-
-                          {expandedCentres.has(categoryName) &&
-                            Object.entries(category.cities).map(
-                              ([cityName, cityObj]) => (
-                                <React.Fragment
-                                  key={categoryName + '::' + cityName}
-                                >
-                                  <TableRow>
-                                    <TableCell
-                                      sx={{
-                                        borderBottom: 'none',
-                                        pl: 3,
-                                        fontWeight: 600,
-                                      }}
-                                    >
-                                      {cityName}
-                                    </TableCell>
-                                    <TableCell
-                                      align="right"
-                                      sx={{
-                                        borderBottom: 'none',
-                                        fontWeight: 600,
-                                      }}
-                                    >
-                                      {fmt(cityObj.total)}
-                                    </TableCell>
-                                  </TableRow>
-
-                                  {cityObj.items.map((item, idx2) => {
-                                    const tx = item?.tx || null;
-                                    const txId =
-                                      tx &&
-                                      (tx.id ??
-                                        tx.transaction_id ??
-                                        tx.transactionId);
-                                    const clickable = Boolean(txId);
-
-                                    return (
-                                      <TableRow
-                                        key={
-                                          categoryName +
-                                          '::' +
-                                          cityName +
-                                          '::' +
-                                          idx2
-                                        }
-                                        hover={clickable}
-                                        onClick={() => {
-                                          if (!clickable) return;
-                                          openEditTxDrawer(tx);
-                                        }}
-                                        sx={{
-                                          cursor: clickable
-                                            ? 'pointer'
-                                            : 'default',
-                                        }}
-                                      >
-                                        <TableCell
-                                          sx={{
-                                            borderBottom: 'none',
-                                            pl: 6,
-                                            color: 'text.secondary',
-                                          }}
-                                        >
-                                          {item.description || '—'}
-                                        </TableCell>
-                                        <TableCell
-                                          align="right"
-                                          sx={{
-                                            borderBottom: 'none',
-                                            color: 'text.secondary',
-                                          }}
-                                        >
-                                          {fmt(item.amount)}
-                                        </TableCell>
-                                      </TableRow>
-                                    );
-                                  })}
-                                </React.Fragment>
-                              )
-                            )}
-                        </React.Fragment>
-                      ))}
-
-                    {otherIncome.total === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={2} sx={{ borderBottom: 'none' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            No other incomes for this month.
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Grid>
-
-          {/* Right: Expenses */}
-          <Grid item xs={12} sm={6} md={4} lg={4}>
-            <Paper
-              elevation={0}
-              sx={{
-                p: 2,
-                pt: 1,
-                pl: 1,
-                borderRadius: 2,
-                border: '1px solid rgba(0,0,0,0.08)',
-                position: 'relative',
-                maxWidth: 400,
-              }}
-            >
-              <Box
-                sx={{
-                  position: 'absolute',
-                  top: -10,
-                  left: 12,
-                  px: 0.5,
-                  backgroundColor: 'background.paper',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                }}
-              >
-                <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Expenses
-                </Typography>
-                <IconButton
-                  size="small"
-                  onClick={openNewExpenseDrawer}
-                  aria-label="Add expense"
-                  sx={{
-                    p: 0.25,
-                    color: '#4E8379',
-                    '&:hover': { backgroundColor: 'rgba(78,131,121,0.10)' },
-                  }}
-                >
-                  <AddIcon fontSize="small" />
-                </IconButton>
-              </Box>
-              {otherExpenses.softwareAlerts?.missing.length > 0 && (
-                <Alert severity="warning" sx={{ mt: 1 }}>
-                  Missing Software expenses: {otherExpenses.softwareAlerts.missing.join(', ')}
-                </Alert>
-              )}
-              {otherExpenses.softwareAlerts?.duplicates.length > 0 && (
-                <Alert severity="warning" sx={{ mt: 1 }}>
-                  Possible duplicate Software expenses:{' '}
-                  {otherExpenses.softwareAlerts.duplicates.map(({ name, count }) => `${name} (${count})`).join(', ')}
-                </Alert>
-              )}
-              <TableContainer>
-                <Table size="small" aria-label="expenses table">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ width: '15%', borderBottom: 'none' }} />
-                      <TableCell sx={{ width: '60%', borderBottom: 'none' }} />
-                      <TableCell align="right" sx={{ borderBottom: 'none' }} />
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell sx={{ borderBottom: 'none', pt: 0.5 }} />
-                      <TableCell sx={{ borderBottom: 'none', pt: 0.5 }}>
-                        <strong>Total</strong>
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ borderBottom: 'none', pt: 0.5 }}
-                      >
-                        <strong>{fmt(otherExpenses.total)}</strong>
-                      </TableCell>
-                    </TableRow>
-
-                    {Object.entries(otherExpenses.categories || {})
-                      .sort(([aName], [bName]) => {
-                        const A = (aName || '').toString();
-                        const B = (bName || '').toString();
-
-                        const aIsOtros = A.toLowerCase() === 'otros';
-                        const bIsOtros = B.toLowerCase() === 'otros';
-
-                        if (aIsOtros && !bIsOtros) return 1;
-                        if (!aIsOtros && bIsOtros) return -1;
-
-                        return A.localeCompare(B);
-                      })
-                      .map(([categoryName, category]) => (
-                        <React.Fragment key={categoryName}>
-                          <TableRow hover>
-                            <TableCell sx={{ borderBottom: 'none', py: 0.25 }} />
-                            <TableCell
-                              sx={{
-                                fontWeight: 600,
-                                borderBottom: 'none',
-                                py: 0.25,
-                                pl: 0,
-                              }}
-                            >
-                              <Box
-                                sx={{ display: 'flex', alignItems: 'center' }}
-                              >
-                                <IconButton
-                                  size="small"
-                                  sx={{ p: 0, mr: 0.5 }}
-                                  onClick={() =>
-                                    toggleExpenseCentre(categoryName)
-                                  }
-                                  aria-label={
-                                    expandedExpenseCentres.has(categoryName)
-                                      ? 'Collapse'
-                                      : 'Expand'
-                                  }
-                                >
-                                  {expandedExpenseCentres.has(categoryName) ? (
-                                    <ExpandLessIcon fontSize="small" />
-                                  ) : (
-                                    <ExpandMoreIcon fontSize="small" />
-                                  )}
-                                </IconButton>
-                                <Typography component="span" sx={{ ml: 0.25 }}>
-                                  {categoryName}
-                                </Typography>
-                              </Box>
-                            </TableCell>
-                            <TableCell
-                              align="right"
-                              sx={{
-                                borderBottom: 'none',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {fmt(category.total)}
-                            </TableCell>
-                          </TableRow>
-
-                          {expandedExpenseCentres.has(categoryName) && renderExpenseDetails(categoryName, category)}
-                        </React.Fragment>
-                      ))}
-
-                    {otherExpenses.total === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={3} sx={{ borderBottom: 'none' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            No expenses for this month.
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Paper>
-          </Grid>
-        </Grid>
-      </Box>
-    </>
+function Transactions({ items, onEdit }) {
+  return [...items].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).map(tx =>
+    <Box key={tx.id ?? `ledger-${tx.ledgerId}`} sx={{ ...line, px: 0.75, py: 0.5, fontSize: 13 }}>
+      <Box component="time" dateTime={tx.date} sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{formatDateDMY(tx.date)}</Box>
+      <Typography noWrap variant="body2" title={tx.description}>{tx.description || '—'}</Typography>
+      <Box component="span" sx={amountStyle}>{money(tx.amount)}</Box>
+      {tx.id && <IconButton size="small" aria-label={`Edit transaction ${tx.id}`} onClick={() => onEdit(tx)} sx={{ color: teal }}>
+        <EditOutlined fontSize="inherit" /></IconButton>}
+    </Box>
   );
+}
+
+function ShuttleCentres({ items, onEdit }) {
+  const centres = new Map();
+  for (const tx of items) {
+    const centre = tx.cost_centre?.trim() || 'Unassigned';
+    if (!centres.has(centre)) centres.set(centre, []);
+    centres.get(centre).push(tx);
+  }
+  const labels = { Owners2: 'General', Owners2_Playa: 'Playa del Carmen', Owners2_Tulum: 'Tulum', Owners2_General: 'General' };
+  return Array.from(centres, ([centre, rows]) =>
+    <Branch key={centre} name={labels[centre] || centre} total={rows.reduce((sum, tx) => sum + tx.amount, 0)}>
+      {() => <Transactions items={rows} onEdit={onEdit} />}
+    </Branch>);
+}
+
+function LedgerCard({ title, total, action, children }) {
+  return <Paper variant="outlined" sx={panel}>
+    <Box sx={{ ...line, minHeight: 48, bgcolor: tealTint, color: teal, borderRadius: 1, p: 1, mb: 1 }}>
+      <Typography variant="h4">{title}</Typography>
+      <Box component="strong" sx={amountStyle}>{money(total)}</Box>{action}
+    </Box>{children}
+  </Paper>;
+}
+
+function Distribution({ groups, total }) {
+  const [all, setAll] = useState(false);
+  return <Paper component="section" aria-labelledby="expense-distribution-heading" variant="outlined" sx={panel}>
+    <Typography id="expense-distribution-heading" variant="h4" sx={{ mb: 2 }}>Expense distribution</Typography>
+    {total === 0 && <Typography color="text.secondary">No expenses to distribute.</Typography>}
+    {total > 0 && (all ? groups : groups.slice(0, 5)).map(g => {
+      const percent = g.total / total * 100;
+      return <Box key={g.name} sx={{ mb: 2 }}>
+        <Box sx={{ ...line, flexWrap: 'wrap', fontSize: 13 }}>{g.name}
+          <Box component="span" sx={amountStyle}>{money(g.total)} · {percent.toFixed(1)}%</Box>
+        </Box>
+        <Box sx={{ borderRadius: 5, bgcolor: 'action.selected', height: 7, mt: 0.6, overflow: 'hidden' }}>
+          <Box sx={{ width: `${percent}%`, height: '100%', bgcolor: teal, borderRadius: 5 }} />
+        </Box>
+      </Box>;
+    })}
+    {total > 0 && groups.length > 5 && <Button size="small" aria-expanded={all} onClick={() => setAll(!all)} sx={{ color: teal }}>
+      {all ? 'Show less' : 'Show all categories'}
+    </Button>}
+  </Paper>;
+}
+
+export default function CCO2Results({ report, month, onAdd, onEdit, onBookingSaved }) {
+  const data = useMemo(() => summarizeHausin(report), [report]);
+  const software = summarizeSoftwareExpenses(month, data.expenseGroups.filter(g => g.name.trim().toLowerCase() === 'software').flatMap(g => g.items));
+  const cancelled = report.cancelledBookingsWithAmounts || [];
+  return <Box sx={{ display: 'grid', gap: 2 }}>
+    <FinancialSummary income={data.income} expenses={data.expenses} />
+    <FinancialChecks company="HausIn" month={month} jobs={report.jobWarnings} onSaved={onBookingSaved}
+      software={software} cancelled={cancelled} canReviewBookings={report.canReviewCancellationCommission} />
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 35fr) minmax(0, 40fr) minmax(0, 25fr)' }, gap: 1.5, alignItems: 'start' }}>
+      <LedgerCard title="Income" total={data.income}>
+        <Branch name="Commissions" total={data.commission}>{() => <Box sx={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) max-content max-content', columnGap: 1 }}>{data.cities.map(city =>
+          <Branch key={city.city} shareOf={data.commission} name={city.city === 'Playa' ? 'Playa del Carmen' : city.city} total={city.units.reduce((s, u) => s + u.amount, 0)}>
+            {() => <UnitRows units={city.units} />}
+          </Branch>)}</Box>}</Branch>
+        {data.incomeGroups.map(group => <Branch key={group.name} name={group.name} total={group.total}>
+          {() => group.name.trim().toLowerCase() === 'shuttle' ? <ShuttleCentres items={group.items} onEdit={onEdit} /> : <Transactions items={group.items} onEdit={onEdit} />}
+        </Branch>)}
+      </LedgerCard>
+      <LedgerCard title="Expenses" total={data.expenses} action={<IconButton size="small" aria-label="Add transaction" title="Add transaction" onClick={onAdd} sx={{ color: teal }}><Add /></IconButton>}>
+        {data.expenseGroups.map(group => <Branch key={group.name} name={group.name} total={group.total}>
+          {() => <Transactions items={group.items} onEdit={onEdit} />}
+        </Branch>)}
+      </LedgerCard>
+      <Distribution groups={data.expenseGroups} total={data.expenses} />
+    </Box>
+  </Box>;
 }

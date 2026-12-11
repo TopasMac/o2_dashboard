@@ -176,6 +176,8 @@ class HKReconcileService
                 'total_cost'    => $this->fmt2($totalCostF),
 
                 // reconciliation meta
+                'cost_centre'   => $hc->getCostCentre(),
+                'assigned_to_id' => $hc->getAssignedToId(),
                 'bill_to'       => method_exists($hc, 'getBillTo') ? $hc->getBillTo() : null,
                 'source'        => method_exists($hc, 'getSource') ? $hc->getSource() : null,
                 'report_status' => method_exists($hc, 'getReportStatus') ? $hc->getReportStatus() : null,

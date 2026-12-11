@@ -1,3 +1,5 @@
+export const SERVICE_JOB_STATUS_COLORS = { pending: '#D4A017', done: '#1E6F68', cancelled: '#C62828', allocated: '#1565C0' };
+
 export function formatServiceJobCompletionCell(job) {
   if (job.status !== 'done' || !job.doneAt) return '-';
   const date = new Date(job.doneAt);

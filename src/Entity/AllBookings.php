@@ -46,6 +46,9 @@ class AllBookings
     #[ORM\Column]
     private ?int $id = null;
 
+    #[ORM\Column(name: 'cancellation_commission_checked', options: ['default' => false])]
+    private bool $cancellationCommissionChecked = false;
+
     #[Groups(['all_bookings:read', 'all_bookings:write'])]
     #[ORM\Column(name: "confirmation_code", length: 20)]
     private ?string $confirmationCode = null;

@@ -17,6 +17,30 @@ class HKMonthlySummaryService
     {
     }
 
+    public function getFinancialJobWarnings(string $period, string $company, ?DateTimeImmutable $today = null): array
+    {
+        $start = new DateTimeImmutable($period.'-01');
+        $today ??= new DateTimeImmutable('today', new DateTimeZone('America/Cancun'));
+        $destination = $company === 'hausin' ? '=' : '<>';
+        return $this->db->fetchAllAssociative(<<<SQL
+            SELECT job.id, job.description, job.scheduled_date AS date, job.status, u.city,
+                   u.unit_name, provider.name AS assignee,
+                   (EXISTS (SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id)
+                     OR EXISTS (SELECT 1 FROM shuttle_allocation sh WHERE sh.job_id = job.id)) AS allocated
+            FROM service_job job
+            LEFT JOIN unit u ON u.id = job.unit_id
+            LEFT JOIN service_providers provider ON provider.id = job.provider_id
+            WHERE job.scheduled_date >= :start AND job.scheduled_date < :end
+              AND job.category_id {$destination} :shuttle
+              AND ((job.status = 'pending' AND job.scheduled_date <= :today)
+                OR (job.status = 'done' AND NOT EXISTS (
+                    SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id
+                ) AND NOT EXISTS (SELECT 1 FROM shuttle_allocation sh WHERE sh.job_id = job.id)))
+            ORDER BY job.scheduled_date, job.id
+        SQL, ['start'=>$start->format('Y-m-d'), 'end'=>$start->modify('+1 month')->format('Y-m-d'),
+            'today'=>$today->format('Y-m-d'), 'shuttle'=>\App\Service\ServiceJobBilling::SHUTTLE_CATEGORY_ID]);
+    }
+
     /** Pending work for the cleaning-results card, independent of generated transactions. */
     public function getPendingCleaningWorkByMonth(int $year, int $month, string $city): array
     {
@@ -90,6 +114,8 @@ class HKMonthlySummaryService
               hk.id AS id,
               job.category_id AS service_job_category_id,
               job.status AS service_job_status,
+              job.id AS service_job_id, hk.hk_cleaning_id,
+              hc.checkout_date AS cleaning_date, COALESCE(cleaning_unit.city, hc.city) AS cleaning_city,
               hk.unit_id AS unit_id,
               u.unit_name AS unit_name,
               DATE(hk.`date`) AS `date`,
@@ -107,6 +133,7 @@ class HKMonthlySummaryService
             LEFT JOIN unit u ON u.id = hk.unit_id
             LEFT JOIN transaction_category tc ON tc.id = hk.category_id
             LEFT JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id
+            LEFT JOIN unit cleaning_unit ON cleaning_unit.id = hc.unit_id
             WHERE DATE(hk.`date`) BETWEEN :start AND LAST_DAY(:start)
               AND LOWER(COALESCE(hc.status, '')) <> 'cancelled'
         ";

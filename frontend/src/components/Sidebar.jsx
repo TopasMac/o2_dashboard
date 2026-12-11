@@ -393,7 +393,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                     {expandedGroup === 'reports' && (
                       <>
                         <li style={{ marginBottom: '8px' }}>
-                          <PanelLink to="/o2-results" label="O2 Results" icon={PresentationChartLineIcon} active={location.pathname === '/o2-results'} onClick={() => {}} />
+                          <PanelLink to="/o2-results" label="Financial Results" icon={PresentationChartLineIcon} active={location.pathname === '/o2-results'} onClick={() => {}} />
                         </li>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/unit-monthly-report" label="Unit Report" icon={DocumentChartBarIcon} active={location.pathname === '/unit-monthly-report'} onClick={() => {}} />
