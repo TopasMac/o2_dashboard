@@ -23,6 +23,7 @@ final class CleaningResultsService
         $warnings = ['done_unreported' => 0, 'pending' => 0, 'jobs_done_unallocated' => 0, 'jobs_pending' => 0];
         $usesServiceJobs = $period >= '2026-12';
         foreach ($view['rows'] as $row) {
+            if (self::isAlor($row)) continue;
             if ($usesServiceJobs && strtolower(trim((string) ($row['cleaning_type'] ?? ''))) !== 'checkout' && strtolower(trim((string) ($row['cleaning_type'] ?? ''))) !== 'owner') {
                 continue;
             }
@@ -49,7 +50,10 @@ final class CleaningResultsService
             FROM hktransactions hk
             INNER JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id
             LEFT JOIN unit u ON u.id = hk.unit_id
-            WHERE hk.date >= :start AND hk.date < :end
+            LEFT JOIN unit cleaning_unit ON cleaning_unit.id = hc.unit_id
+            WHERE LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+              AND LOWER(TRIM(COALESCE(cleaning_unit.status, ''))) <> 'alor'
+              AND hk.date >= :start AND hk.date < :end
               AND LOWER(TRIM(COALESCE(u.city, hk.city, ''))) = :city
               AND hk.category_id = 13
               AND LOWER(TRIM(COALESCE(hc.report_status, ''))) = 'reported'
@@ -70,6 +74,7 @@ final class CleaningResultsService
                 INNER JOIN unit u ON u.id = job.unit_id
                 INNER JOIN hktransactions hk ON hk.service_job_id = job.id AND hk.unit_id = job.unit_id
                 WHERE LOWER(TRIM(u.city)) = :city
+                  AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
                   AND job.category_id IN (8, 13) AND job.status = 'done'
                   AND job.scheduled_date >= '2026-12-01'
                   AND hk.date >= :start AND hk.date < :end
@@ -81,7 +86,7 @@ final class CleaningResultsService
                 $counts[$category] += (int) $row['count'];
             }
         }
-        $warnings = array_replace($warnings, $this->summary->getServiceJobReviewCountsByMonth($year, $month, $city));
+        $warnings = array_replace($warnings, $this->summary->getServiceJobReviewCountsByMonth($year, $month, $city, financialResults: true));
         $balances = array_map(static fn (float $value): float => round($value, 2), $balances);
         return ['categories' => $balances, 'counts' => $counts, 'result' => round(array_sum($balances), 2), 'warnings' => $warnings];
     }
@@ -104,6 +109,7 @@ final class CleaningResultsService
         $today = (new \DateTimeImmutable('today', new \DateTimeZone('America/Cancun')))->format('Y-m-d');
         foreach (array_filter($cities) as $viewCity) {
             foreach ($this->reconciliation->getMonthView($period, $viewCity, true)['rows'] as $row) {
+                if (self::isAlor($row)) continue;
                 if ($details !== null && $row['report_status'] !== 'reported'
                     && ($row['status'] === 'done' || (in_array($row['status'], ['pending','scheduled'], true) && $row['service_date'] <= $today))) {
                     $details['warnings'][$row['id']] = [
@@ -151,7 +157,8 @@ final class CleaningResultsService
                 SELECT {$selection}
                 FROM hktransactions hk INNER JOIN service_job job ON job.id = hk.service_job_id
                 INNER JOIN unit u ON u.id = job.unit_id
-                WHERE job.category_id = 8 AND job.status = 'done' AND hk.unit_id = job.unit_id
+                WHERE LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+                  AND job.category_id = 8 AND job.status = 'done' AND hk.unit_id = job.unit_id
                   AND job.scheduled_date >= '2026-12-01' AND hk.date >= :start AND hk.date < :end
             SQL . $cityFilter, $params);
             if ($details !== null) $details['extraJobs'] = $extraRows;
@@ -177,9 +184,14 @@ final class CleaningResultsService
         return ['charged' => round($charged, 2), 'paid' => round($paid, 2), 'balance' => round($charged - $paid, 2)];
     }
 
+    private static function isAlor(array $row): bool
+    {
+        return strtolower(trim((string) ($row['unit_status'] ?? ''))) === 'alor';
+    }
+
     public static function financialTransactionCategory(array $row, string $period): ?int
     {
-        if (strtolower((string) ($row['unit_status'] ?? '')) === 'alor') return null;
+        if (self::isAlor($row)) return null;
         $category = (int) ($row['category_id'] ?? 0);
         if ($period >= '2026-12' && in_array((int) ($row['service_job_category_id'] ?? 0), [8,13], true)) {
             if (($row['service_job_status'] ?? '') !== 'done') return null;

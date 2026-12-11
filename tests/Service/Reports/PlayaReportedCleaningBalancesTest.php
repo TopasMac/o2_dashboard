@@ -23,12 +23,12 @@ final class PlayaReportedCleaningBalancesTest extends TestCase
             array_replace($base, ['status' => 'pending', 'report_status' => 'pending']),
         ]]);
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT)');
-        $db->executeStatement('CREATE TABLE hk_cleanings (id INTEGER PRIMARY KEY, status TEXT, report_status TEXT)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT, status TEXT)');
+        $db->executeStatement('CREATE TABLE hk_cleanings (id INTEGER PRIMARY KEY, status TEXT, report_status TEXT, unit_id INTEGER)');
         $db->executeStatement('CREATE TABLE shuttle_allocation (job_id INTEGER)');
         $db->executeStatement('CREATE TABLE service_job (id INTEGER PRIMARY KEY, unit_id INTEGER, scheduled_date TEXT, status TEXT)');
         $db->executeStatement('CREATE TABLE hktransactions (service_job_id INTEGER, unit_id INTEGER, hk_cleaning_id INTEGER, date TEXT, city TEXT, category_id INTEGER, charged REAL, paid REAL)');
-        $db->executeStatement("INSERT INTO hk_cleanings VALUES (1,'done','reported'),(2,'done','pending'),(3,'cancelled','reported')");
+        $db->executeStatement("INSERT INTO hk_cleanings (id,status,report_status) VALUES (1,'done','reported'),(2,'done','pending'),(3,'cancelled','reported')");
         $insert = function ($cleaning, $date, $city, $category, $charged, $paid) use ($db): void {
             $db->insert('hktransactions', ['hk_cleaning_id' => $cleaning, 'date' => $date, 'city' => $city, 'category_id' => $category, 'charged' => $charged, 'paid' => $paid]);
         };
@@ -63,7 +63,7 @@ final class PlayaReportedCleaningBalancesTest extends TestCase
             array_replace($base, ['report_status' => 'needs_review']),
         ]]);
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT, status TEXT)');
         $db->executeStatement('CREATE TABLE shuttle_allocation (job_id INTEGER)');
         $db->executeStatement('CREATE TABLE service_job (id INTEGER PRIMARY KEY, unit_id INTEGER, category_id INTEGER, status TEXT, scheduled_date TEXT)');
         $db->executeStatement('CREATE TABLE hktransactions (service_job_id INTEGER, unit_id INTEGER, date TEXT, charged REAL, paid REAL)');

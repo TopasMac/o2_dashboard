@@ -166,6 +166,7 @@ class HKReconcileService
                 // core display fields
                 'unit_id'       => $unitId,
                 'unit_name'     => $hc->getUnit()?->getUnitName(),
+                'unit_status'   => $hc->getUnit()?->getStatus(),
                 'city'          => $rowCity,
                 'service_date'  => $serviceDate?->format('Y-m-d'),
                 'cleaning_type' => method_exists($hc, 'getCleaningType') ? $hc->getCleaningType() : null,

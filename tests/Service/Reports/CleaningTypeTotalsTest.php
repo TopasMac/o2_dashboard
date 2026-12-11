@@ -60,11 +60,11 @@ final class CleaningTypeTotalsTest extends TestCase
     public function testDecemberExtraAllocationsAreScopedToTheRequestedCity(): void
     {
         $db = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT, status TEXT)');
         $db->executeStatement('CREATE TABLE shuttle_allocation (job_id INTEGER)');
         $db->executeStatement('CREATE TABLE service_job (id INTEGER PRIMARY KEY, unit_id INTEGER, category_id INTEGER, status TEXT, scheduled_date TEXT)');
         $db->executeStatement('CREATE TABLE hktransactions (service_job_id INTEGER, unit_id INTEGER, date TEXT, charged REAL, paid REAL)');
-        $db->executeStatement("INSERT INTO unit VALUES (1,'Playa del Carmen'),(2,'Tulum')");
+        $db->executeStatement("INSERT INTO unit (id,city) VALUES (1,'Playa del Carmen'),(2,'Tulum')");
         $db->executeStatement("INSERT INTO service_job VALUES (1,1,8,'done','2026-12-01'),(2,2,8,'done','2026-12-01')");
         $db->executeStatement("INSERT INTO hktransactions VALUES (1,1,'2026-12-01',200,150),(2,2,'2026-12-01',100,40)");
         $reconciliation = $this->createMock(HKReconcileService::class);

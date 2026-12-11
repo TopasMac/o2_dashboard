@@ -81,7 +81,7 @@ class O2MonthlyResultsController extends AbstractController
 
         // Helpers
         $buildHkBlock = function () use ($hkSvc, $cleaningResults, $yearOut, $monthOut, $city, $scope, $yearMonth): array {
-            $rows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $city);
+            $rows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $city, financialResults: true);
             $hrRows = $hkSvc->getHrByMonth($yearOut, $monthOut);
             $hrRowsWithDeductions = $hkSvc->getHrByMonth($yearOut, $monthOut, true);
 
@@ -152,7 +152,7 @@ class O2MonthlyResultsController extends AbstractController
 
             $byCity = [];
             foreach (['Playa del Carmen', 'Tulum'] as $resultCity) {
-                $cityRows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $resultCity);
+                $cityRows = $hkSvc->getCleaningsByMonth($yearOut, $monthOut, $resultCity, financialResults: true);
                 $cityCleanings = $cleaningResults->getTotalsByType($yearOut, $monthOut, $resultCity);
                 $byCity[] = ['city' => $resultCity] + CleaningResultsService::getFinancialTotals($cityRows, $cityCleanings, sprintf('%04d-%02d', $yearOut, $monthOut));
             }
