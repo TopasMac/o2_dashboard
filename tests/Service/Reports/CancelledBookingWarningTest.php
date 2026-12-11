@@ -11,7 +11,7 @@ final class CancelledBookingWarningTest extends TestCase
     public function testFlagsOnlyRelevantCancelledReservationsWithNonzeroAmountsWithoutDuplicatesOrWrites(): void
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT, status TEXT)');
         $db->executeStatement('CREATE TABLE booking_month_slice (booking_id INTEGER, year_month TEXT)');
         $db->executeStatement('CREATE TABLE all_bookings (id INTEGER PRIMARY KEY, unit_id INTEGER, unit_name TEXT, confirmation_code TEXT, guest_name TEXT, check_in TEXT, check_out TEXT, status TEXT, payout REAL, cleaning_fee REAL, tax_amount REAL, net_payout REAL, commission_value REAL, commission_base REAL, client_income REAL, o2_total REAL, room_fee REAL, cancellation_commission_checked INTEGER DEFAULT 0)');
         $base = ['guest_name' => 'Test Guest', 'unit_id' => 1, 'unit_name' => 'Historical name', 'check_in' => '2026-11-05', 'check_out' => '2026-11-08', 'status' => 'Cancelled'];
@@ -23,7 +23,7 @@ final class CancelledBookingWarningTest extends TestCase
             8 => ['payout' => 60, 'check_in' => '2026-10-20', 'check_out' => '2026-11-01'],
             9 => ['payout' => 70, 'check_in' => '2026-10-01', 'check_out' => '2026-10-03'],
         ] as $id => $values) $db->insert('all_bookings', ['id' => $id] + array_replace($base, $values));
-        $db->executeStatement("INSERT INTO unit VALUES (1,'Current unit')");
+        $db->executeStatement("INSERT INTO unit (id,unit_name) VALUES (1,'Current unit')");
         $db->executeStatement("INSERT INTO booking_month_slice VALUES (9,'2026-11'),(9,'2026-11')");
         $service = new O2MonthlySummaryService($db, new BookingMonthSliceMetricsService($db));
         $rows = $service->getCancelledBookingsWithAmounts(2026,11);

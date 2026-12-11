@@ -107,8 +107,9 @@ class DashboardMonthSummaryService
         AND LOWER(TRIM(COALESCE(b.source,''))) <> 'block'
         AND (NOT " . self::HOLD . " OR b.confirmed_at IS NOT NULL)";
 
-    private function arrivals(string $from, string $to): array
+    private function arrivals(string $from, string $to, bool $financialResults = false): array
     {
+        $unitFilter = $financialResults ? 'AND ' . FinancialResultsUnitScope::UNIT : '';
         return $this->db->fetchAssociative(
             "SELECT COUNT(*) AS reservations, COALESCE(SUM(b.guests),0) AS guests,
                     COALESCE(SUM(CASE WHEN " . BookingMonthSliceMetricsService::COMMERCIAL_CHANNEL . " = 'Airbnb' THEN b.guests END),0) AS guestsAirbnb,
@@ -123,29 +124,32 @@ class DashboardMonthSummaryService
                     COUNT(CASE WHEN LOWER(TRIM(b.source)) = 'airbnb' AND NOT " . self::HOLD . " THEN 1 END) AS airbnb,
                     COUNT(CASE WHEN LOWER(TRIM(b.source)) = 'private' OR " . self::HOLD . " THEN 1 END) AS private_count
              FROM all_bookings b LEFT JOIN unit u ON u.id = b.unit_id
-             WHERE b.check_in >= :from AND b.check_in < :to
+             WHERE b.check_in >= :from AND b.check_in < :to $unitFilter
                AND LOWER(TRIM(COALESCE(b.guest_type,''))) <> 'client'
                AND " . self::RESERVATION,
             ['from' => substr($from, 0, 10), 'to' => substr($to, 0, 10)]
         );
     }
 
-    private function grossEarnings(string $ym): array
+    private function grossEarnings(string $ym, bool $financialResults = false): array
     {
+        $sliceFilter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE : '';
         return $this->db->fetchAssociative(
-            "SELECT COALESCE(SUM(b.payout_in_month),0) AS total,
-                    COALESCE(SUM(CASE WHEN u.city = 'Playa del Carmen' THEN b.payout_in_month END),0) AS playa,
-                    COALESCE(SUM(CASE WHEN u.city = 'Tulum' THEN b.payout_in_month END),0) AS tulum
-             FROM `booking_month_slice` b
-               INNER JOIN `unit` u ON u.`id` = b.`unit_id`
-             WHERE b.`year_month` = :ym
+            "SELECT COALESCE(SUM(bms.payout_in_month),0) AS total,
+                    COALESCE(SUM(CASE WHEN u.city = 'Playa del Carmen' THEN bms.payout_in_month END),0) AS playa,
+                    COALESCE(SUM(CASE WHEN u.city = 'Tulum' THEN bms.payout_in_month END),0) AS tulum
+             FROM `booking_month_slice` bms
+               INNER JOIN `unit` u ON u.`id` = bms.`unit_id`
+             WHERE bms.`year_month` = :ym $sliceFilter
                AND u.`payment_type` = 'Owners2'",
             ['ym' => $ym]
         );
     }
 
-    private function calendarOccupancy(string $ym, string $from, string $to, int $days): array
+    private function calendarOccupancy(string $ym, string $from, string $to, int $days, bool $financialResults = false): array
     {
+        $unitFilter = $financialResults ? 'AND ' . FinancialResultsUnitScope::UNIT : '';
+        $sliceFilter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE : '';
         $occRows = $this->db->fetchAllAssociative(
             "SELECT
                  u.id   AS unit_id,
@@ -154,11 +158,11 @@ class DashboardMonthSummaryService
              FROM `unit` u
              LEFT JOIN `booking_month_slice` bms
                ON bms.`unit_id` = u.`id`
-              AND bms.`year_month` = :ym
+              AND bms.`year_month` = :ym $sliceFilter
              LEFT JOIN all_bookings b ON b.id = bms.booking_id AND " . self::RESERVATION . "
              WHERE (u.`date_ended` IS NULL OR u.`date_ended` >= :from)
                AND (u.`date_started` IS NULL OR u.`date_started` < :to)
-               AND LOWER(COALESCE(u.`status`,'')) NOT IN ('inactive','onboarding','alor','internal')
+               AND LOWER(COALESCE(u.`status`,'')) NOT IN ('inactive','onboarding','alor','internal') $unitFilter
              GROUP BY u.id, u.city",
             ['ym' => $ym, 'from' => $from, 'to' => $to]
         );
@@ -184,38 +188,39 @@ class DashboardMonthSummaryService
         $start = new DateTimeImmutable($ym . '-01', $timezone);
         $today = new DateTimeImmutable('today', $timezone);
         $end = $start->modify('+1 month');
-        $arrivals = $this->arrivals($start->format('Y-m-d'), $end->format('Y-m-d'));
+        $arrivals = $this->arrivals($start->format('Y-m-d'), $end->format('Y-m-d'), financialResults: true);
+        $eligible = FinancialResultsUnitScope::UNIT;
         $active = null;
         if ($ym === $today->format('Y-m')) {
             $active = $this->db->fetchAllKeyValue(
-                "SELECT COALESCE(city, 'Unknown'), COUNT(*) FROM unit
+                "SELECT COALESCE(city, 'Unknown'), COUNT(*) FROM unit u
                  WHERE LOWER(TRIM(status)) = 'active' GROUP BY COALESCE(city, 'Unknown')"
             );
         } elseif ($end <= $today) {
             $active = $this->db->fetchAllKeyValue(
-                "SELECT COALESCE(city, 'Unknown'), COUNT(*) FROM unit
-                 WHERE date_started < :nextMonth AND (date_ended IS NULL OR date_ended >= :nextMonth)
+                "SELECT COALESCE(city, 'Unknown'), COUNT(*) FROM unit u
+                 WHERE $eligible AND date_started < :nextMonth AND (date_ended IS NULL OR date_ended >= :nextMonth)
                  GROUP BY COALESCE(city, 'Unknown')",
                 ['nextMonth' => $end->format('Y-m-d')]
             );
         }
         return [
             'arrivals' => array_map('intval', $arrivals),
-            'gross' => array_map('floatval', $this->grossEarnings($ym)),
+            'gross' => array_map('floatval', $this->grossEarnings($ym, financialResults: true)),
             'active' => $active,
             'channelAmounts' => $this->bmsMetrics->channelAmounts($ym),
-            'occupancy' => $this->calendarOccupancy($ym, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), (int) $start->format('t')),
+            'occupancy' => $this->calendarOccupancy($ym, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), (int) $start->format('t'), financialResults: true),
             'recordedChanges' => $this->db->fetchAllAssociative(
                 "SELECT unit_name, city,
                         CASE WHEN date_started >= :start AND date_started < :end THEN date_started END AS date_started,
                         CASE WHEN date_ended >= :start AND date_ended < :end THEN date_ended END AS date_ended
-                 FROM unit
-                 WHERE (date_started >= :start AND date_started < :end)
-                    OR (date_ended >= :start AND date_ended < :end)
+                 FROM unit u
+                 WHERE $eligible AND ((date_started >= :start AND date_started < :end)
+                    OR (date_ended >= :start AND date_ended < :end))
                  ORDER BY city, unit_name",
                 ['start' => $start->format('Y-m-d'), 'end' => min($end, $today->modify('+1 day'))->format('Y-m-d')]
             ),
-            'unitTypes' => $this->db->fetchFirstColumn("SELECT DISTINCT type FROM unit WHERE TRIM(type) <> '' ORDER BY type"),
+            'unitTypes' => $this->db->fetchFirstColumn("SELECT DISTINCT type FROM unit u WHERE $eligible AND TRIM(type) <> '' ORDER BY type"),
         ];
     }
 

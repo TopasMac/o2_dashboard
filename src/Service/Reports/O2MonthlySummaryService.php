@@ -26,7 +26,8 @@ class O2MonthlySummaryService
 
     public function setCancellationCommissionChecked(int $id, bool $checked): bool
     {
-        $eligible = "id = :id AND LOWER(TRIM(status)) IN ('canceled', 'cancelled') AND payout <> 0";
+        $eligible = "id = :id AND LOWER(TRIM(status)) IN ('canceled', 'cancelled') AND payout <> 0
+            AND NOT EXISTS (SELECT 1 FROM unit u WHERE u.id = all_bookings.unit_id AND LOWER(TRIM(u.status)) = 'alor')";
         $changed = $this->db->executeStatement(
             "UPDATE all_bookings SET cancellation_commission_checked = :checked WHERE $eligible",
             ['id' => $id, 'checked' => (int) $checked]
@@ -47,6 +48,7 @@ class O2MonthlySummaryService
             FROM all_bookings b
             LEFT JOIN unit u ON u.id = b.unit_id
             WHERE LOWER(TRIM(COALESCE(b.status, ''))) IN ('cancelled', 'canceled')
+              AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
               AND b.payout <> 0
               AND ((b.check_in < :end AND b.check_out > :start) OR EXISTS (
                   SELECT 1 FROM booking_month_slice s WHERE s.booking_id = b.id AND s.year_month = :month
@@ -114,6 +116,7 @@ class O2MonthlySummaryService
                     DATE_FORMAT(`check_out`, '%Y-%m-%d')  AS `check_out`
                 FROM `all_bookings`
                 WHERE `check_in` <= :end AND `check_out` >= :start
+                  AND NOT EXISTS (SELECT 1 FROM unit u WHERE u.id = all_bookings.unit_id AND LOWER(TRIM(u.status)) = 'alor')
                 ORDER BY `check_in` ASC, `id` ASC
             SQL;
 
@@ -124,6 +127,7 @@ class O2MonthlySummaryService
         }
 
         // MONTH SLICES for the exact year-month
+        $sliceScope = FinancialResultsUnitScope::SLICE;
         $slicesSql = <<<SQL
             SELECT
                 `id`,
@@ -134,8 +138,8 @@ class O2MonthlySummaryService
                 `o2_commission_in_month`,
                 `net_payout_in_month`,
                 `owner_payout_in_month`
-            FROM `booking_month_slice`
-            WHERE `year_month` = :yearMonth
+            FROM `booking_month_slice` bms
+            WHERE `year_month` = :yearMonth AND $sliceScope
             ORDER BY `id` ASC
         SQL;
 
@@ -149,8 +153,8 @@ class O2MonthlySummaryService
         $commissionBySource = $this->metrics->getCommissionBySource($yearMonth, true);
         $commissionBySourceCity = $this->metrics->getCommissionBySourceCity($yearMonth, true);
 
-        $payoutByCity = $this->metrics->getPayoutByCity($yearMonth);
-        $payoutTotals = $this->metrics->getPayoutTotals($yearMonth);
+        $payoutByCity = $this->metrics->getPayoutByCity($yearMonth, financialResults: true);
+        $payoutTotals = $this->metrics->getPayoutTotals($yearMonth, financialResults: true);
 
         // A compact structure for the UI: per-city units list like
         // [ { city: 'Playa del Carmen', units: [ {unit_id, unit_name, amount}, ... ] }, ... ]
@@ -238,6 +242,18 @@ class O2MonthlySummaryService
             LEFT JOIN `transaction_category` c ON t.`category_id` = c.`id`
             {$editorJoins}
             WHERE DATE_FORMAT(t.`date`, '%Y-%m') = :yearMonth
+              AND NOT EXISTS (
+                SELECT 1 FROM shuttle_allocation a
+                JOIN service_job j ON j.id = a.job_id JOIN unit u ON u.id = j.unit_id
+                WHERE a.posting_id = t.id AND LOWER(TRIM(u.status)) = 'alor'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM hktransactions h
+                LEFT JOIN hk_cleanings cleaning ON cleaning.id = h.hk_cleaning_id
+                LEFT JOIN service_job job ON job.id = h.service_job_id
+                JOIN unit u ON u.id IN (h.unit_id, cleaning.unit_id, job.unit_id)
+                WHERE h.owners2_expense_id = t.id AND LOWER(TRIM(u.status)) = 'alor'
+              )
             ORDER BY t.`id` ASC
         SQL;
         $transactions = $this->db->fetchAllAssociative($transactionsSql, [
