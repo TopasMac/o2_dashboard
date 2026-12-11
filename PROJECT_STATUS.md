@@ -102,15 +102,15 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `1e46e4b` — linked Service Job allocations and historical cleaning charges and rates (#176), deployed 2026-12-10.
-- **GitHub `main`:** `1e46e4b` at release verification.
-- **Mobile frontend:** Release #176 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
+- **Production server checkout last verified:** `b72e5cf` — desktop Financial Results for Consolidated, HausIn and Housekeepers (#178), deployed 2026-12-11.
+- **GitHub `main`:** `b72e5cf` at release verification.
+- **Mobile frontend:** Release #178 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 257 executed, 257 available, 0 pending, 0 executed unavailable. All five versions from `Version20261210000100` through `Version20261210000500` were applied.
-- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #176.
-- **Database backup for #176:** Verified the pre-deployment S3 object `owners2_dashboard_2026-12-10-21-04.sql` (3,790,485 bytes).
-- **Rollback point:** Previous application revision `101ec68`. The five migrations preserve financial history and have no automatic downgrade. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Doctrine migrations:** 258 executed, 258 available, 0 pending, 0 executed unavailable. Current version `Version20261210000600`. Production confirmed `all_bookings.cancellation_commission_checked` is `tinyint(1) NOT NULL DEFAULT 0`.
+- **Smoke tests:** The owner confirmed production smoke tests passed for #178.
+- **Database backup for #178:** Verified the pre-deployment S3 object `owners2_dashboard_2026-12-11-00-24.sql` (3,810,827 bytes).
+- **Rollback point:** Previous application revision `1e46e4b`. An application rollback can retain the added column. Dropping it would erase saved cancellation commission decisions. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
 - **Release verification (#176):** The five-migration rehearsal matched historical Charged and normal-rate values on all 833 eligible cleanings. In production, category 21 was the sole qualifying Servicios Externos category.
 - **Stripe configuration:** The owner verified that a live alert’s paid and net amounts matched Stripe after release #173. The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
 - **Deferred findings (#166):** A failed unit-calendar save can reset draft edits. Historical Owners2 blocks stored by reason can count toward dashboard arrivals and occupancy. The December 2026 production check found zero such arrivals.
