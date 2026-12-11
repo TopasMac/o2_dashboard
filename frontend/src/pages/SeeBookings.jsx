@@ -626,6 +626,7 @@ const SeeBookings = () => {
               }
             })(),
             render: (value, row) => {
+              if (originalKey === 'cleaningFee' && row.cleaningFeeWaived) return '0.00 · Waived';
               if (originalKey === 'bookingDate') {
                 return formatDDMMYYYY(value);
               }

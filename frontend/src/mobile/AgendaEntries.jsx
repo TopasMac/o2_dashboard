@@ -1,3 +1,4 @@
+import { isCancelledCleaning } from './activityModel';
 import React, { useState } from 'react';
 import { Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Stack } from '@mui/material';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -88,7 +89,7 @@ function Departure({ row, edit, work, turnover, showCleaning = true }) {
   return <><div className="agenda-phase">{turnover && <ReservationSourceIcon source={row.source} />}
     {turnover && <><strong>Salida</strong> · </>}{row.guest} {row.check_out_time}
     <ReservationNote label="Notas CheckOut" value={row.check_out_notes} /></div>
-    {showCleaning && <Cleaning row={row} edit={edit} work={work} />}</>;
+    {showCleaning && !isCancelledCleaning(row) && <Cleaning row={row} edit={edit} work={work} />}</>;
 }
 
 function Cleaning({ row, edit, work, label = 'Limpieza' }) {

@@ -174,3 +174,7 @@ export function buildDailyActivity(rows, selectedYmd) {
 
   return { cityGroups, summary };
 }
+
+export function isCancelledCleaning(row) {
+  return String(row.hk_status ?? row.hk?.status ?? '').trim().toLowerCase() === 'cancelled';
+}

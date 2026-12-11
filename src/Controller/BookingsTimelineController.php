@@ -2,6 +2,7 @@
 namespace App\Controller;
 
 use Doctrine\DBAL\Connection;
+use App\Repository\AllBookingsRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
@@ -63,6 +64,7 @@ class BookingsTimelineController extends AbstractController
             $binds['status'] = $status;
         }
 
+        $waiverSql = AllBookingsRepository::CANCELLED_CLEANING_SQL;
         $visibility = self::CALENDAR_VISIBILITY;
         $confirmedHold = self::CONFIRMED_HOLD;
         $sql = "
@@ -80,6 +82,7 @@ class BookingsTimelineController extends AbstractController
                 b.confirmation_code,
                 b.payout,
                 b.cleaning_fee,
+              $waiverSql AS cleaning_fee_waived,
                 b.notes,
                 b.check_in_notes,
                 b.check_out_notes,
@@ -170,6 +173,7 @@ class BookingsTimelineController extends AbstractController
             $binds['status'] = $status;
         }
 
+        $waiverSql = AllBookingsRepository::CANCELLED_CLEANING_SQL;
         $visibility = self::CALENDAR_VISIBILITY;
         $confirmedHold = self::CONFIRMED_HOLD;
         // Overlap filter: (check_in <= end) AND (check_out >= start)
@@ -188,6 +192,7 @@ class BookingsTimelineController extends AbstractController
               b.confirmation_code,
               b.payout,
               b.cleaning_fee,
+              $waiverSql AS cleaning_fee_waived,
               b.notes,
               b.check_in_notes,
               b.check_out_notes,

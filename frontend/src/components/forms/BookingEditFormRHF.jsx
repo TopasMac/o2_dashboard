@@ -401,6 +401,7 @@ export default function BookingEditFormRHF({
         cleaningFee: values.status === 'Cancelled' ? 0 : parseCommaNumber(values.cleaningFee),
         commissionPercent: parseCommaNumber(values.commissionPercent),
       };
+      if (initialValues?.cleaningFeeWaived && values.status !== 'Cancelled') delete payload.cleaningFee;
       // Ensure id is present for PUT /api/bookings/{id}
       payload.id = payload.id ?? initialValues?.id ?? initialValues?.bookingId ?? initialValues?.booking_id ?? null;
       if (typeof onSubmit === 'function') {
@@ -717,11 +718,11 @@ export default function BookingEditFormRHF({
                   <TextField
                     {...field}
                     label={isMobileLayout ? 'Cleaning' : 'Cleaning Fee'}
-                    disabled={curStatus === 'Cancelled'}
+                    disabled={curStatus === 'Cancelled' || initialValues?.cleaningFeeWaived}
                     size="small"
                     inputMode="decimal"
                     fullWidth
-                    value={field.value ?? ''}
+                    value={initialValues?.cleaningFeeWaived ? '0.00 · Waived' : field.value ?? ''}
                     onChange={(e) => field.onChange(e.target.value)}
                     helperText={fieldState.error?.message}
                     error={!!fieldState.error}

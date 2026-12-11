@@ -9,7 +9,7 @@ import HandymanOutlined from '@mui/icons-material/HandymanOutlined';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import api from '../api';
 import { getTodayYmd } from './calendarModel';
-import { activityCity, buildDailyActivity } from './activityModel';
+import { activityCity, buildDailyActivity, isCancelledCleaning } from './activityModel';
 import { AgendaControls, cities } from './AgendaControls';
 import { fetchBookings, fetchJobs, useSnapshot, useResumeRefresh } from './agendaData';
 import { AgendaEditor, AgendaEntry } from './AgendaEntries';
@@ -46,23 +46,27 @@ function buildWork(rows, jobs, date, cleanerView) {
       city.departures = day.summary.checkOuts;
       city.arrivals = day.summary.checkIns;
     }
-    if (cleanerView) {
-      for (const checkout of day.checkouts) {
+    for (const checkout of day.checkouts) {
+      if (isCancelledCleaning(checkout.row)) {
+        if (!cleanerView) group(day.city).cleanings.push({ ...checkout, withoutCleaning: true });
+      } else if (cleanerView) {
         if (!checkout.row.hk_cleaning_id) {
           group(day.city).cleanings.push({ ...checkout, id: 'checkout-' + checkout.bookingId, awaitingCleaning: true });
         }
       }
     }
     for (const unit of day.turnovers) {
-      const done = unit.checkOuts.every(({ row }) => row.hk_status === 'done');
-      group(day.city).turnovers.push({ ...unit, status: done ? 'done' : 'pending' });
+      const active = unit.checkOuts.filter(({ row }) => !isCancelledCleaning(row));
+      if (cleanerView && !active.length) continue;
+      const done = active.every(({ row }) => row.hk_status === 'done');
+      group(day.city).turnovers.push({ ...unit, checkOuts: cleanerView ? active : unit.checkOuts, withoutCleaning: !active.length, status: done ? 'done' : 'pending' });
       unit.checkOuts.forEach(({ row }) => turnoverCleanings.add(row.hk_cleaning_id));
     }
   }
   const seen = new Set();
   for (const row of rows) {
     const id = row.hk_cleaning_id;
-    if (!id || seen.has(id)) continue;
+    if (!id || seen.has(id) || isCancelledCleaning(row)) continue;
     if (!(row.event_check_out && row.check_out === date) && !(row.event_cleaning_only && row.service_date === date)) continue;
     seen.add(id);
     const city = group(row.city || row.unitCity);
@@ -139,7 +143,7 @@ export function WorkAgenda({ loadBookings = fetchBookings, loadJobs = fetchJobs,
       return <section aria-label={title} className="agenda-card agenda-section" key={key}>
         <button aria-expanded={!collapsed[key]} onClick={() => setCollapsed(v => ({ ...v, [key]: !v[key] }))}>
           <Icon className={iconClass} />{title} <span>({available ? items.length : '–'})</span>
-          {(key === 'cleanings' || key === 'services' || (key === 'turnovers' && !CleanerDialogs)) && <small className="agenda-progress">{available ? progress(items.filter(item => !item.awaitingCleaning)) : '–'}</small>}<ExpandMore /></button>
+          {(key === 'cleanings' || key === 'services' || (key === 'turnovers' && !CleanerDialogs)) && <small className="agenda-progress">{available ? progress(items.filter(item => !item.awaitingCleaning && !item.withoutCleaning)) : '–'}</small>}<ExpandMore /></button>
         {!collapsed[key] && <div className="agenda-details">{groups.filter(g => g[key].length).map(g => <div key={g.city}>
           {!CleanerDialogs && city === 'Todas' && <h3>{g.city} ({g[key].length})</h3>}
           {g[key].map(item => <AgendaEntry key={item.bookingId ?? item.id ?? item.unitId ?? item.unitName} worker={Boolean(CleanerDialogs)} type={key} item={item} edit={setEditor} openUnit={setUnit} />)}

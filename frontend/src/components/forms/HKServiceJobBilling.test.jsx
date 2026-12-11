@@ -21,8 +21,8 @@ function setup(city, target, serviceJobAllocation = true) {
 }
 
 test.each([
-  ['Playa del Carmen', 'Owners2', 'Owners2_Playa'],
-  ['Tulum', 'Owners2', 'Owners2_Tulum'],
+  ['Playa del Carmen', 'Owners2', 'HK_Playa'],
+  ['Tulum', 'Owners2', 'HK_Tulum'],
   ['Playa del Carmen', 'Housekeepers', 'HK_Playa'],
   ['Tulum', 'Housekeepers', 'HK_Tulum'],
   ['Tulum', 'Guest', 'HK_Tulum'],
@@ -36,15 +36,15 @@ test.each([
   expect(save.mock.calls[0][0]).toMatchObject({ allocationTarget: target, costCentre: centre, paid: 0, charged: 0 });
 });
 
-test('shows all four charge choices and recalculates the centre after an override', async () => {
+test('shows all four charge choices and keeps the HK centre after an override', async () => {
   const save = setup('Tulum', 'Guest');
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Charge to' }));
   expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Client', 'Guest', 'Housekeepers', 'Owners2']);
   fireEvent.click(screen.getByRole('option', { name: 'Owners2', exact: true }));
-  expect(screen.getByRole('combobox', { name: 'Cost Centre' })).toHaveTextContent('Owners2_Tulum');
+  expect(screen.getByRole('combobox', { name: 'Cost Centre' })).toHaveTextContent('HK_Tulum');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
-  expect(save.mock.calls[0][0]).toMatchObject({ allocationTarget: 'Owners2', costCentre: 'Owners2_Tulum' });
+  expect(save.mock.calls[0][0]).toMatchObject({ allocationTarget: 'Owners2', costCentre: 'HK_Tulum' });
 });
 
 test('ordinary HK forms keep their existing HK cost-centre behavior', () => {

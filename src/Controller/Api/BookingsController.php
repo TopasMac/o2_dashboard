@@ -334,7 +334,16 @@ class BookingsController extends AbstractController
             }
         }
 
-        return $this->json($bookings);
+        if (!$bookings) {
+            return $this->json([]);
+        }
+        $waived = array_flip($repository->cancelledCleaningBookingIds(array_map(static fn (AllBookings $b) => $b->getId(), $bookings)));
+        $rows = $this->container->get('serializer')->normalize($bookings, 'json');
+        foreach ($rows as &$row) {
+            $row['cleaningFeeWaived'] = isset($waived[$row['id']]);
+        }
+        unset($row);
+        return $this->json($rows);
     }
 
     #[Route('/api/bookings/check-activity', name: 'api_check_activity', methods: ['GET'])]
@@ -443,6 +452,7 @@ class BookingsController extends AbstractController
             'checkOut' => $booking->getCheckOut()?->format('Y-m-d'),
             'payout' => method_exists($booking, 'getPayout') ? $booking->getPayout() : null,
             'paymentMethod' => method_exists($booking, 'getPaymentMethod') ? $booking->getPaymentMethod() : null,
+            'cleaningFeeWaived' => (bool) $repository->cancelledCleaningBookingIds([$id]),
             'cleaningFee' => method_exists($booking, 'getCleaningFee') ? $booking->getCleaningFee() : null,
             'commissionPercent' => method_exists($booking, 'getCommissionPercent') ? $booking->getCommissionPercent() : null,
             'notes' => $booking->getNotes(),

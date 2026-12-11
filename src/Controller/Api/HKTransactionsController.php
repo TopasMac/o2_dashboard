@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Entity\Employee;
 use App\Entity\HKTransactions;
+use App\Service\ServiceJobBilling;
 use App\Entity\UnitDocument;
 use App\Entity\UnitDocumentAttachment;
 use App\Service\Document\AttachOptions;
@@ -100,6 +101,7 @@ class HKTransactionsController extends AbstractController
         $normalized = $serializer->normalize($transactions, null, ['groups' => ['hktransactions:read']]);
         if (is_array($normalized)) {
             foreach ($normalized as $i => &$row) {
+                $row['serviceJobId'] = $transactions[$i]->getServiceJob()?->getId();
                 try {
                     $unit = $transactions[$i]->getUnit();
                     $row['unitStatus'] = ($unit && method_exists($unit, 'getStatus')) ? $unit->getStatus() : null;
@@ -220,6 +222,7 @@ class HKTransactionsController extends AbstractController
             }
         }
 
+        ServiceJobBilling::syncExpense($transaction, $em);
         $em->persist($transaction);
         $em->flush();
 
@@ -387,6 +390,14 @@ class HKTransactionsController extends AbstractController
     #[Route('/{id}', name: 'update', methods: ['PUT'])]
     public function update(Request $request, HKTransactions $transaction, EntityManagerInterface $em): JsonResponse
     {
+        return $em->getConnection()->transactional(function () use ($request, $transaction, $em): JsonResponse {
+            $em->refresh($transaction, LockMode::PESSIMISTIC_WRITE);
+            return $this->updateLocked($request, $transaction, $em);
+        });
+    }
+
+    private function updateLocked(Request $request, HKTransactions $transaction, EntityManagerInterface $em): JsonResponse
+    {
         if ($transaction->getServiceJob() !== null) {
             return $this->json(['error' => 'Manage this allocation from Service Jobs.'], 403);
         }
@@ -420,6 +431,7 @@ class HKTransactionsController extends AbstractController
             }
         }
 
+        ServiceJobBilling::syncExpense($transaction, $em);
         $em->flush();
 
         return $this->json($transaction, 200, [], ['groups' => ['hktransactions:read']]);
@@ -569,6 +581,14 @@ class HKTransactionsController extends AbstractController
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
     public function delete(HKTransactions $transaction, EntityManagerInterface $em): JsonResponse
+    {
+        return $em->getConnection()->transactional(function () use ($transaction, $em): JsonResponse {
+            $em->refresh($transaction, LockMode::PESSIMISTIC_WRITE);
+            return $this->deleteLocked($transaction, $em);
+        });
+    }
+
+    private function deleteLocked(HKTransactions $transaction, EntityManagerInterface $em): JsonResponse
     {
         if ($transaction->getServiceJob() !== null) {
             return $this->json(['error' => 'Manage this allocation from Service Jobs.'], 403);

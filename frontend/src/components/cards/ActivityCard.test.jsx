@@ -187,7 +187,6 @@ async function selectStatus(dialog, label) {
 test.each([
   ['pending', 'Pendiente', 'Completada', 'done'],
   ['done', 'Completada', 'Pendiente', 'pending'],
-  ['cancelled', 'Cancelada', 'Pendiente', 'pending'],
 ])('shows %s and saves an explicit status change', async (initial, badge, next, status) => {
   mockCheckout(initial);
   api.put.mockResolvedValue({ data: { ok: true } });
@@ -200,6 +199,16 @@ test.each([
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(api.put.mock.calls).toEqual([['/api/hk-cleanings/73', { status }]]);
   expect(api.get.mock.calls.filter(([url]) => url === '/api/bookings/check-activity')).toHaveLength(2);
+});
+
+test('a cancelled cleaning is hidden while the booking checkout stays visible', async () => {
+  mockCheckout('cancelled');
+  render(<ActivityCard />);
+  const city = (await screen.findByRole('heading', { name: 'Tulum' })).parentElement;
+  within(city).getByText('CheckOut').closest('details').open = true;
+  expect(within(city).getByText('Test unit')).toBeVisible();
+  expect(within(city).queryByRole('button', { name: /Actualizar limpieza/ })).toBeNull();
+  expect(within(city).queryByText('Notas Limpieza:')).toBeNull();
 });
 
 test('checkout card body no longer opens the editor and missing cleanings have no editable status', async () => {

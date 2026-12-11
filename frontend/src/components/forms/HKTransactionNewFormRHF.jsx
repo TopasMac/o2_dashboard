@@ -1,4 +1,4 @@
-import { serviceJobCostCentre } from '../../utils/serviceJobBilling';
+import { serviceJobCostCentre, SHUTTLE_CATEGORY_ID } from '../../utils/serviceJobBilling';
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Controller, useForm } from 'react-hook-form';
@@ -38,6 +38,7 @@ export default function HKTransactionNewFormRHF({
   showInlineActions = false,
   onCancel,
   serviceJobAllocation = false,
+  shuttleJobId = null,
   attachmentSlots = 2,
   onSubmitComplete,
   onSubmitError,
@@ -69,7 +70,9 @@ export default function HKTransactionNewFormRHF({
   if (['Housekeepers_Playa', 'Housekeepers_Tulum', 'Housekeepers_General'].includes(initAllocationTarget)) initAllocationTarget = 'Housekeepers';
   if (!['Client', 'Owners2', 'Guest', 'Housekeepers'].includes(initAllocationTarget)) initAllocationTarget = 'Client';
 
-  const initCostCentre = serviceJobCostCentre(initCity, serviceJobAllocation ? initAllocationTarget : 'Housekeepers');
+  // Historical Shuttle allocations in HK keep their original target-based centre rules.
+  const legacyShuttle = serviceJobAllocation && !shuttleJobId && Number(effectiveInitial.jobCategoryId) === SHUTTLE_CATEGORY_ID;
+  const initCostCentre = serviceJobCostCentre(initCity, shuttleJobId ? 'Owners2' : legacyShuttle ? initAllocationTarget : 'Housekeepers');
 
   const methods = useForm({
     defaultValues: {
@@ -154,15 +157,16 @@ export default function HKTransactionNewFormRHF({
 
   const cityVal = watch('city');
   const allocationTargetVal = watch('allocationTarget');
+  const centreTarget = shuttleJobId ? 'Owners2' : legacyShuttle ? allocationTargetVal : 'Housekeepers';
   React.useEffect(() => {
     const current = watch('costCentre');
-    const cc = serviceJobCostCentre(cityVal, serviceJobAllocation ? allocationTargetVal : 'Housekeepers');
+    const cc = serviceJobCostCentre(cityVal, centreTarget);
 
     setCostCentreOptions([cc]);
     if (current !== cc) {
       setValue('costCentre', cc, { shouldValidate: true, shouldDirty: true });
     }
-  }, [cityVal, allocationTargetVal, serviceJobAllocation, setValue, watch]);
+  }, [cityVal, centreTarget, setValue, watch]);
 
   const [categoryType, setCategoryType] = React.useState(null); // 'Gasto' | 'Ingreso' | 'Both' | null
 
@@ -344,9 +348,9 @@ export default function HKTransactionNewFormRHF({
       allocationTarget = 'Client';
     }
 
-    // Service Job allocations derive the centre from city and target; other flows retain HK_* semantics.
+    // The centre identifies the ledger and city. Charge to identifies the payer.
     const costCentreOut = serviceJobAllocation
-      ? serviceJobCostCentre(values.city || effectiveInitial.city, allocationTarget)
+      ? serviceJobCostCentre(values.city || effectiveInitial.city, centreTarget)
       : values.costCentre || initCostCentre || 'HK_General';
 
     const paid = values.paid === '' || values.paid == null ? null : Number(values.paid);
@@ -362,7 +366,7 @@ export default function HKTransactionNewFormRHF({
       description: values.description,
       notes: values.comments || '', // API expects 'notes'
       paid,
-      charged: isPersonalExterno ? 0 : (serviceJobAllocation ? charged ?? paid : charged),
+      charged: isPersonalExterno ? 0 : (serviceJobAllocation && !shuttleJobId ? charged ?? paid : charged),
       mirrorToO2: !!values.mirrorToO2,
     };
     if (isNomina && values.description) {
@@ -420,10 +424,14 @@ export default function HKTransactionNewFormRHF({
       formData.append('tx_type', uploadValues.type || '');
 
       try {
-        await api.post(`/api/hk-transactions/${transactionId}/documents/upload`, formData);
+        const endpoint = shuttleJobId
+          ? `/api/service-jobs/${shuttleJobId}/allocations/${transactionId}/documents`
+          : `/api/hk-transactions/${transactionId}/documents/upload`;
+        const response = await api.post(endpoint, formData);
         if (resumeAttachmentRetries) uploadedFiles.current.add(file);
         if (serviceJobAllocation || resumeAttachmentRetries) methods.resetField(field);
-        onAttachmentUploaded?.(transactionId);
+        if (shuttleJobId) onAttachmentUploaded?.(transactionId, response.data.allocation);
+        else onAttachmentUploaded?.(transactionId);
       } catch (error) {
         if (!onUploadError) throw error;
         onUploadError(error);
@@ -494,6 +502,7 @@ export default function HKTransactionNewFormRHF({
     <RHFSelect
       name="categoryId"
       label="Category"
+      disabled={Boolean(shuttleJobId)}
       options={categories}
       getOptionLabel={(o) => o?.name ?? ''}
       getOptionValue={(o) => o?.id}
@@ -618,6 +627,7 @@ export default function HKTransactionNewFormRHF({
         <div style={{ ...(serviceJobAllocation ? {} : widthMap.half), minWidth: 0 }}>
           <RHFTextField
             name="charged"
+            required={Boolean(shuttleJobId)}
             label="Charged"
             isMoney
             widthVariant="full"
@@ -695,6 +705,7 @@ HKTransactionNewFormRHF.propTypes = {
   showInlineActions: PropTypes.bool,
   onCancel: PropTypes.func,
   serviceJobAllocation: PropTypes.bool,
+  shuttleJobId: PropTypes.number,
   attachmentSlots: PropTypes.number,
   onSubmitComplete: PropTypes.func,
   onUploadError: PropTypes.func,

@@ -55,7 +55,7 @@ Notes cells show assignment instructions above worker notes: a dash until Done, 
 
 Categories are Limpieza Extra, Mantenimiento, Servicios Externos, then Otros (ID 15). Bill To / Charge to choices are alphabetical: Client, Guest, Housekeepers, Owners2. Each allocation defaults to the job's Bill To; saved lines retain their own target and may be overridden without changing the job default. Zero amounts are allowed.
 
-The server derives Service Job allocation cost centres from unit city and line target: Owners2_Playa/Owners2_Tulum for Owners2; HK_Playa/HK_Tulum for Housekeepers, Client and Guest. Other cities use a General suffix. Ordinary HK forms retain existing HK_* semantics. Historical allocation lines are not rewritten. Owner reports still include only Client allocations.
+Non-Shuttle allocations use the unit’s HK cost centre. For Owners2 in Playa or Tulum, the same save posts a linked Gasto for the full positive Charged amount to Owners2_Playa or Owners2_Tulum. Editing updates the pair. Changing payer, setting Charged to zero or deleting the allocation removes the expense. Earlier allocations adopt the rule on edit. Owner reports include Client allocations only.
 
 Assigned Provider is disabled until a unit is selected. New/changed Playa assignments permit active Playa/Both providers; Tulum permits active Tulum/Both. Unit changes clear incompatible selections and retain compatible ones. Provider remains optional. Unrelated edits preserve existing legacy provider/unit pairs rather than silently rewriting them.
 

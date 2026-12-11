@@ -6,6 +6,10 @@ namespace App\Controller\Api;
 
 use App\Entity\HKTransactions;
 use App\Entity\ServiceJob;
+use App\Entity\ShuttleAllocation;
+use App\Service\Document\DocumentUploadService;
+use App\Service\Document\UploadRequestDTO;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use App\Entity\ServiceProvider;
 use App\Entity\TransactionCategory;
 use App\Entity\Unit;
@@ -34,12 +38,16 @@ final class ServiceJobsController extends AbstractController
     public function list(): JsonResponse
     {
         $jobs = $this->em->createQueryBuilder()
-            ->select('job', 'unit', 'category', 'provider', 'allocation')
+            ->select('job', 'unit', 'category', 'provider', 'allocation', 'shuttle', 'posting', 'doc1', 'doc2')
             ->from(ServiceJob::class, 'job')
             ->join('job.unit', 'unit')
             ->join('job.category', 'category')
             ->leftJoin('job.provider', 'provider')
             ->leftJoin('job.allocations', 'allocation')
+            ->leftJoin('job.shuttleAllocations', 'shuttle')
+            ->leftJoin('shuttle.posting', 'posting')
+            ->leftJoin('shuttle.firstDocument', 'doc1')
+            ->leftJoin('shuttle.secondDocument', 'doc2')
             ->orderBy('job.scheduledDate', 'ASC')
             ->addOrderBy('job.id', 'ASC')
             ->addOrderBy('allocation.id', 'ASC')
@@ -47,6 +55,13 @@ final class ServiceJobsController extends AbstractController
             ->getResult();
 
         return $this->respond(['jobs' => array_map(self::row(...), $jobs)]);
+    }
+
+    #[Route('/{id<\d+>}', name: 'show', methods: ['GET'])]
+    public function show(int $id): JsonResponse
+    {
+        $job = $this->em->find(ServiceJob::class, $id);
+        return $job ? $this->respond(['job' => self::row($job)]) : $this->respond(['error' => 'Service job not found.'], 404);
     }
 
     #[Route('/activity', name: 'activity', methods: ['GET'])]
@@ -181,13 +196,9 @@ final class ServiceJobsController extends AbstractController
 
         $categoryId = filter_var($data['categoryId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $category = $categoryId ? $this->em->find(TransactionCategory::class, $categoryId) : null;
-        if (!$category || !in_array($category->getType(), ['Gasto', 'Both'], true) || !in_array($category->getName(), self::ALLOCATION_CATEGORY_NAMES, true)) {
-            return $this->respond(['error' => 'Choose a housekeeping expense category.'], 400);
-        }
-
-        $lineType = $category->getName() === 'Equipamiento' ? HKTransactions::LINE_EQUIPMENT : HKTransactions::LINE_LABOUR;
         $allocationId = $data['allocationId'] ?? null;
-        if ($allocationId !== null && (!is_int($allocationId) || $allocationId < 1)) {
+        $shuttleId = is_string($allocationId) && preg_match('/^shuttle-([1-9]\d*)$/D', $allocationId, $matches) ? (int) $matches[1] : null;
+        if ($allocationId !== null && !$shuttleId && (!is_int($allocationId) || $allocationId < 1)) {
             return $this->respond(['error' => 'Invalid allocation reference.'], 400);
         }
 
@@ -202,6 +213,7 @@ final class ServiceJobsController extends AbstractController
         }
 
         $charged = $data['charged'] ?? '';
+        $explicitCharge = $charged !== '';
         $data['charged'] = $charged === '' ? $paid : $charged;
 
         foreach (['paid', 'charged'] as $field) {
@@ -211,13 +223,13 @@ final class ServiceJobsController extends AbstractController
             }
         }
 
-        $description = $data['description'] ?? null;
+        $description = $data['description'] ?? '';
         $notes = $data['notes'] ?? null;
-        if (!is_string($description) || trim($description) === '' || ($notes !== null && !is_string($notes))) {
+        if (!is_string($description) || ($notes !== null && !is_string($notes))) {
             return $this->respond(['error' => 'Enter a description and use text for comments.'], 400);
         }
 
-        return $this->em->wrapInTransaction(function () use ($id, $lineType, $allocationId, $requestKey, $transactionDate, $category, $target, $description, $notes, $data): JsonResponse {
+        return $this->em->wrapInTransaction(function () use ($id, $shuttleId, $allocationId, $requestKey, $transactionDate, $category, $target, $description, $notes, $data, $explicitCharge): JsonResponse {
             // Serialize saves for this job so a retry can update the same line.
             $job = $this->em->find(ServiceJob::class, $id, LockMode::PESSIMISTIC_WRITE);
             if (!$job) {
@@ -227,6 +239,17 @@ final class ServiceJobsController extends AbstractController
                 return $this->respond(['error' => 'Only Done service jobs can be allocated.'], 409);
             }
 
+            if ($job->getCategory()->getId() === self::SHUTTLE_CATEGORY_ID && ($allocationId === null || $shuttleId)) {
+                return $this->saveShuttleAllocation($job, $shuttleId, $shuttleId ? null : $requestKey, $transactionDate, $category, $target,
+                    trim($description), $notes, (string) $data['paid'], $explicitCharge ? (string) $data['charged'] : null);
+            }
+            if (trim($description) === '') {
+                return $this->respond(['error' => 'Enter a description.'], 400);
+            }
+            if ($shuttleId || !$category || !in_array($category->getType(), ['Gasto', 'Both'], true) || !in_array($category->getName(), self::ALLOCATION_CATEGORY_NAMES, true)) {
+                return $this->respond(['error' => 'Choose a housekeeping expense category.'], 400);
+            }
+            $lineType = $category->getName() === 'Equipamiento' ? HKTransactions::LINE_EQUIPMENT : HKTransactions::LINE_LABOUR;
             $allocations = $this->em->getRepository(HKTransactions::class);
             if ($allocationId !== null) {
                 $transaction = $allocations->findOneBy(['id' => $allocationId, 'serviceJob' => $job]);
@@ -240,6 +263,19 @@ final class ServiceJobsController extends AbstractController
                 }
             }
 
+            $unit = $job->getUnit();
+            $city = $unit->getCity();
+            $nonShuttle = $job->getCategory()->getId() !== self::SHUTTLE_CATEGORY_ID;
+            $owners2Centre = ServiceJobBilling::costCentre($city, HKTransactions::ALLOC_OWNERS2);
+            if ($nonShuttle && $target === HKTransactions::ALLOC_OWNERS2) {
+                if (!in_array($owners2Centre, ['Owners2_Playa', 'Owners2_Tulum'], true)) {
+                    return $this->respond(['error' => 'Owners2 allocations require a Playa or Tulum unit.'], 400);
+                }
+                if (mb_strlen(trim($description)) > 255) {
+                    return $this->respond(['error' => 'Enter a description up to 255 characters for the Owners2 expense.'], 400);
+                }
+            }
+
             if (!$transaction) {
                 $transaction = new HKTransactions();
                 $transaction->generateTransactionCode();
@@ -248,12 +284,10 @@ final class ServiceJobsController extends AbstractController
             }
 
             $transaction->linkServiceJob($job, $lineType);
-            $unit = $job->getUnit();
-            $city = $unit->getCity();
             $transaction
                 ->setUnit($unit)
                 ->setCity($city)
-                ->setCostCentre(ServiceJobBilling::costCentre($city, $target))
+                ->setCostCentre(ServiceJobBilling::costCentre($city, $nonShuttle ? HKTransactions::ALLOC_HOUSEKEEPERS : $target))
                 ->setDate($transactionDate)
                 ->setCategory($category)
                 ->setAllocationTarget($target)
@@ -261,10 +295,38 @@ final class ServiceJobsController extends AbstractController
                 ->setNotes($notes)
                 ->setPaid((string) $data['paid'])
                 ->setCharged((string) $data['charged']);
+            if ($nonShuttle) {
+                ServiceJobBilling::syncExpense($transaction, $this->em);
+            }
             $this->em->flush();
 
             return $this->respond(['allocation' => self::allocationRow($transaction)]);
         });
+    }
+
+    private function saveShuttleAllocation(ServiceJob $job, ?int $shuttleId, ?string $requestKey, \DateTimeImmutable $transactionDate,
+        ?TransactionCategory $category, string $target, string $description, ?string $notes, string $paid, ?string $charged): JsonResponse
+    {
+        if ($category !== $job->getCategory() || mb_strlen($description) > 255
+            || !in_array(ServiceJobBilling::costCentre($job->getUnit()->getCity(), 'Owners2'), ['Owners2_Playa', 'Owners2_Tulum'], true)) {
+            return $this->respond(['error' => 'Shuttle requires a Playa or Tulum unit, the Shuttle category and a description up to 255 characters.'], 400);
+        }
+        if ($charged === null) {
+            return $this->respond(['error' => 'Enter a Charged amount, including zero when applicable.'], 400);
+        }
+        $repo = $this->em->getRepository(ShuttleAllocation::class);
+        $line = $repo->findOneBy(['job' => $job] + ($shuttleId ? ['id' => $shuttleId] : ['requestKey' => $requestKey]));
+        if ($shuttleId && !$line) {
+            return $this->respond(['error' => 'Shuttle allocation not found.'], 404);
+        }
+        if (!$shuttleId && $line) {
+            return $this->respond(['allocation' => $line->row()]);
+        }
+        $line ??= new ShuttleAllocation($job, $requestKey);
+        $line->revise($transactionDate, $target, $description, $notes, $paid, $charged);
+        $this->em->persist($line);
+        $this->em->flush();
+        return $this->respond(['allocation' => $line->row()]);
     }
 
     #[Route('/{id<\d+>}/allocations/{allocationId<\d+>}', name: 'allocation_delete', methods: ['DELETE'])]
@@ -287,6 +349,47 @@ final class ServiceJobsController extends AbstractController
         });
     }
 
+    #[Route('/{id<\d+>}/allocations/shuttle-{lineId<\d+>}', name: 'shuttle_delete', methods: ['DELETE'])]
+    public function deleteShuttle(int $id, int $lineId): JsonResponse
+    {
+        return $this->em->wrapInTransaction(function () use ($id, $lineId) {
+            $job = $this->em->find(ServiceJob::class, $id, LockMode::PESSIMISTIC_WRITE);
+            // Document removal callbacks read the file URL after the database row has been deleted.
+            $line = $job ? $this->em->createQueryBuilder()
+                ->select('line', 'firstDoc', 'secondDoc')->from(ShuttleAllocation::class, 'line')
+                ->leftJoin('line.firstDocument', 'firstDoc')->leftJoin('line.secondDocument', 'secondDoc')
+                ->where('line.job = :job AND line.id = :id')
+                ->setParameter('job', $job)->setParameter('id', $lineId)
+                ->getQuery()->getOneOrNullResult() : null;
+            if (!$line) {
+                return $this->respond(['error' => 'Shuttle allocation not found.'], 404);
+            }
+            $this->em->remove($line);
+            return $this->respond([]);
+        });
+    }
+
+    #[Route('/{id<\d+>}/allocations/shuttle-{lineId<\d+>}/documents', name: 'shuttle_document', methods: ['POST'])]
+    public function uploadShuttleDocument(int $id, int $lineId, Request $request, DocumentUploadService $uploader): JsonResponse
+    {
+        $file = $request->files->get('file');
+        if (!$file instanceof UploadedFile || !$file->isValid() || !in_array($file->getMimeType(), ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            return $this->respond(['error' => 'Choose a PDF, JPEG, or PNG attachment.'], 400);
+        }
+        return $this->em->wrapInTransaction(function () use ($id, $lineId, $file, $uploader) {
+            $job = $this->em->find(ServiceJob::class, $id, LockMode::PESSIMISTIC_WRITE);
+            $line = $job ? $this->em->getRepository(ShuttleAllocation::class)->findOneBy(['job' => $job, 'id' => $lineId]) : null;
+            if (!$line) return $this->respond(['error' => 'Shuttle allocation not found.'], 404);
+            $row = $line->row();
+            if ($row['attachmentCount'] >= 2) return $this->respond(['error' => 'Both attachment slots are full.'], 409);
+            $document = $uploader->upload(new UploadRequestDTO(unitId: $job->getUnit()->getId(), category: 'Shuttle',
+                description: $row['description'], dateForName: new \DateTimeImmutable($row['date']), file: $file,
+                originalName: $file->getClientOriginalName(), categoryId: self::SHUTTLE_CATEGORY_ID));
+            $line->attach($document);
+            return $this->respond(['allocation' => $line->row()], 201);
+        });
+    }
+
     private static function allocationRow(HKTransactions $allocation): array
     {
         return [
@@ -294,6 +397,7 @@ final class ServiceJobsController extends AbstractController
             'lineType' => $allocation->getAllocationLineType(),
             'attachmentCount' => $allocation->getUnitDocuments()->count(),
             'transactionCode' => $allocation->getTransactionCode(),
+            'owners2ExpenseCode' => $allocation->getOwners2ExpenseCode(),
             'date' => $allocation->getDate()?->format('Y-m-d'),
             'categoryId' => $allocation->getCategory()?->getId(),
             'allocationTarget' => $allocation->getAllocationTarget(),
@@ -329,7 +433,7 @@ final class ServiceJobsController extends AbstractController
             return $this->respond(['error' => 'Choose an active unit.'], 400);
         }
 
-        if ($job && $unit !== $job->getUnit() && !$job->getAllocations()->isEmpty()) {
+        if ($job && $unit !== $job->getUnit() && (!$job->getAllocations()->isEmpty() || !$job->getShuttleAllocations()->isEmpty())) {
             return $this->respond(['error' => 'The unit cannot change after allocation.'], 409);
         }
 
@@ -340,6 +444,15 @@ final class ServiceJobsController extends AbstractController
             && !in_array($category->getName(), self::CATEGORY_NAMES, true)
         )) {
             return $this->respond(['error' => 'Choose a service category.'], 400);
+        }
+
+        if ($job && $category !== $existingCategory && !$job->getShuttleAllocations()->isEmpty()) {
+            return $this->respond(['error' => 'The category cannot change after shuttle allocation.'], 409);
+        }
+
+        if ($job && $category !== $existingCategory && $category->getId() === self::SHUTTLE_CATEGORY_ID
+            && $job->getAllocations()->exists(static fn ($key, HKTransactions $line) => $line->owners2Expense() !== null)) {
+            return $this->respond(['error' => 'Remove the paired Owners2 allocations before changing the job to Shuttle.'], 409);
         }
 
         $provider = null;
@@ -423,7 +536,10 @@ final class ServiceJobsController extends AbstractController
         return MobileServiceJobsController::completion($job) + [
             'id' => $job->getId(),
             'unit' => ['id' => $unit->getId(), 'name' => $unit->getUnitName(), 'city' => $unit->getCity()],
-            'allocations' => array_values($job->getAllocations()->map(self::allocationRow(...))->toArray()),
+            'allocations' => array_values(array_merge(
+                $job->getAllocations()->map(self::allocationRow(...))->toArray(),
+                $job->getShuttleAllocations()->map(static fn (ShuttleAllocation $line) => $line->row())->toArray(),
+            )),
             'category' => ['id' => $category->getId(), 'name' => $category->getName()],
             'provider' => $provider ? ['id' => $provider->getId(), 'name' => $provider->getName(), 'area' => $provider->getArea()] : null,
             'scheduledDate' => $job->getScheduledDate()->format('Y-m-d'),

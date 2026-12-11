@@ -99,6 +99,40 @@ class HKTransactions
     #[ORM\ManyToOne(inversedBy: 'allocations')]
     private ?ServiceJob $serviceJob = null;
 
+    #[ORM\OneToOne(targetEntity: O2Transactions::class, inversedBy: 'hkAllocation', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\JoinColumn(name: 'owners2_expense_id', unique: true, nullable: true)]
+    private ?O2Transactions $owners2Expense = null;
+
+    public function owners2Expense(): ?O2Transactions
+    {
+        return $this->owners2Expense;
+    }
+
+    #[Groups(['hktransactions:read'])]
+    public function getOwners2ExpenseCode(): ?string
+    {
+        return $this->owners2Expense?->getTransactionCode();
+    }
+
+    public function syncOwners2Expense(string $owners2Centre, ?TransactionCategory $external): void
+    {
+        if ($this->allocationTarget !== self::ALLOC_OWNERS2 || trim((string) $this->charged, '0.') === '') {
+            $this->owners2Expense = null;
+            return;
+        }
+
+        if (!$external || !$this->category) {
+            throw new \DomainException('A linked expense requires both HK and O2 categories.');
+        }
+        $description = trim((string) $this->description);
+        $label = $this->category->getName().($description === '' ? '' : ' · '.$description);
+        $this->owners2Expense ??= (new O2Transactions())->setTransactionCode(O2Transactions::newCode(10));
+        $this->owners2Expense->setCostCentre($owners2Centre)
+            ->setType('Gasto')->setAmount($this->charged)
+            ->setDate(\DateTime::createFromImmutable($this->date))
+            ->setCategory($external)->setDescription($label)->setComments($this->notes);
+    }
+
     #[ORM\Column(length: 16, nullable: true)]
     private ?string $allocationLineType = null;
 

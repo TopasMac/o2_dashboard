@@ -1,7 +1,10 @@
+import { BriefcaseIcon, LinkIcon } from '@heroicons/react/24/outline';
+import { LinkedAllocationDialog } from '../components/forms/AllocationDialog';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import TableLite from '../components/layout/TableLite';
 import api from '../api';
+import { formatMoney } from '../utils/formatters';
 import EditO2TransactionForm from '../components/forms/EditO2TransactionForm';
 import NewO2TransactionForm from '../components/forms/NewO2TransactionForm';
 import AppDrawer from '../components/common/AppDrawer';
@@ -26,17 +29,21 @@ const toDdMmYy = (s) => {
   return `${d}-${m}-${y}`;
 };
 
+const costCentreLabels = new Map([['Owners2_Playa', 'Playa'], ['Owners2_Tulum', 'Tulum'], ['Owners2', 'General']]);
+
 const filterFields = [
   { key: 'categoryName', label: 'Category', placeholder: 'All categories', width: 220 },
+  { key: 'type', label: 'Type', placeholder: 'All types', width: 160 },
   { key: 'description', label: 'Description', placeholder: 'Search description…', width: 360 },
 ];
-const emptyFilters = { categoryName: '', description: '' };
+const emptyFilters = { categoryName: '', type: '', description: '' };
 
 export default function O2Transactions() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [linkedAllocation, setLinkedAllocation] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -53,9 +60,22 @@ export default function O2Transactions() {
   ])), [visibleRows]);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const [focusHandled, setFocusHandled] = useState(false);
 
-  const openDrawer = (id) => { setIsCreating(false); setSelectedId(id); setDrawerOpen(true); };
+  const openDrawer = (row) => {
+    if (row.serviceJobId) {
+      setLinkedAllocation({ jobId: row.serviceJobId, allocationId: row.allocationId });
+      return;
+    }
+    if (row.hkTransactionId) {
+      navigate(`/hk-transactions?editId=${row.hkTransactionId}`);
+      return;
+    }
+    setIsCreating(false);
+    setSelectedId(row.id);
+    setDrawerOpen(true);
+  };
   const openNewDrawer = () => { setIsCreating(true); setSelectedId(null); setDrawerOpen(true); };
   const closeDrawer = () => { setDrawerOpen(false); setSelectedId(null); setIsCreating(false); };
 
@@ -92,16 +112,19 @@ export default function O2Transactions() {
   const columns = useMemo(() => [
     {
       header: 'Code',
+      width: 168,
       accessor: 'transactionCode',
       render: (value, row) => ({
         top: toDdMmYy(row.date),
         bottom: (
           <button
             type="button"
+            title={row.serviceJobId ? 'Service job allocation' : row.hkTransactionId ? 'Linked HK transaction' : undefined}
+            aria-description={row.serviceJobId ? 'Service job allocation' : row.hkTransactionId ? 'Linked HK transaction' : undefined}
             onClick={(e) => {
               e.stopPropagation();
               try {
-                openDrawer(row.id);
+                openDrawer(row);
               } catch (_) {}
             }}
             style={{
@@ -117,19 +140,13 @@ export default function O2Transactions() {
             onMouseLeave={(e) => (e.currentTarget.style.color = '#1e6f68')}
           >
             {value}
+            {Boolean(row.hkTransactionId && !row.serviceJobId) && <LinkIcon aria-hidden="true" width={14} height={14}
+              style={{ marginLeft: 4, verticalAlign: 'text-bottom' }} />}
+            {Boolean(row.serviceJobId) && <BriefcaseIcon aria-hidden="true" width={14} height={14}
+              style={{ marginLeft: 4, verticalAlign: 'text-bottom' }} />}
           </button>
         ),
       }),
-    },
-    {
-      header: 'Cost Centre',
-      accessor: 'costCentre',
-      render: (value) => {
-        if (value === 'Owners2_Playa') return 'Playa';
-        if (value === 'Owners2_Tulum') return 'Tulum';
-        if (value === 'Owners2') return 'General';
-        return value;
-      },
     },
     {
       header: 'Category',
@@ -138,24 +155,37 @@ export default function O2Transactions() {
       filterType: 'autocomplete',
       width: '200px',
       minWidth: '200px',
+      render: (value, row) => (
+        <Box>
+          <Box>{value}</Box>
+          {row.costCentre && (
+            <Box sx={{ typography: 'caption', color: theme => theme.hausin.colors.textSecondary }}>
+              {costCentreLabels.get(row.costCentre) ?? row.costCentre}
+            </Box>
+          )}
+        </Box>
+      ),
     },
-    {
-      header: 'Type',
-      accessor: 'type',
-      width: '140px',
-      minWidth: '140px',
-    },
-    { header: 'Description', accessor: 'description', filterType: 'autocomplete' },
+    { header: 'Description', accessor: 'description', filterType: 'autocomplete', width: 340 },
     {
       header: 'Amount',
       align: 'right',
       accessor: 'amount',
+      filter: { key: 'type', type: 'autocomplete', valueAccessor: 'type' },
       format: 'money',
       isMoney: true,
+      render: (value, row) => (
+        <Box sx={{ textAlign: 'right' }}>
+          <Box component="span" sx={{ color: theme => row.type === 'Ingreso' ? theme.hausin.colors.primaryTeal : 'inherit' }}>
+            {formatMoney(value)}
+          </Box>
+          {row.type && <Box sx={{ typography: 'caption', color: theme => theme.hausin.colors.textSecondary }}>{row.type}</Box>}
+        </Box>
+      ),
     },
-    { header: 'Comments', accessor: 'comments' },
+    { header: 'Comments', accessor: 'comments', width: 350 },
     {
-      header: 'File',
+      header: 'Files',
       accessor: 'documentUrl',
       render: (value) =>
         value ? (
@@ -189,13 +219,18 @@ export default function O2Transactions() {
           const dateYmd = toYmd(item.date);
           return {
             id: item.id ?? item.__id ?? null,
+            serviceJobId: item.serviceJobId,
+            allocationId: item.allocationId,
+            hkTransactionId: item.hkTransactionId,
             transactionCode: item.transactionCode || item.transaction_code || '',
             date: dateYmd,
             costCentre: item.costCentre || item.cost_centre || '',
             city: item.city || '',
             categoryName: item.categoryName || item.category_name || '',
             type: item.type || '',
-            description: item.description || '',
+            description: item.shuttleUnitName
+              ? [item.description?.trim(), item.shuttleUnitName].filter(Boolean).join(' · ')
+              : item.description || '',
             amount: amountNum,
             amountDisplay: amountNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
             documentUrl,
@@ -319,9 +354,12 @@ useEffect(() => {
           showHeaderFilters={false}
           visualVariant="hausin"
           clientPagination
-          onRowClick={(row) => openDrawer(row.id)}
+          onRowClick={openDrawer}
         />
       </Box>
+      {linkedAllocation && <LinkedAllocationDialog {...linkedAllocation}
+        onClose={() => setLinkedAllocation(null)}
+        onComplete={() => { setLinkedAllocation(null); fetchTransactions(); }} />}
       <AppDrawer anchor="right" open={drawerOpen} onClose={closeDrawer} title={isCreating ? 'New O2 Transaction' : 'Edit O2 Transaction'}>
         <div style={{ width: 'min(720px, 100vw)', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
           {isCreating ? (

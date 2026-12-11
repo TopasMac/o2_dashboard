@@ -464,3 +464,39 @@ test('Shuttle filters assignments by occupation, activity and coverage and can b
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 23, providerId: null })));
 }, 15000);
+
+test('allocates a Shuttle with locked category and city centre and reopens a break-even line', async () => {
+  const unit = { id: 1, name: 'Test unit', city: 'Playa del Carmen' };
+  const category = { id: 23, name: 'Shuttle' };
+  const job = { id: 17, unit, category, status: 'done', bill_to: 'GUEST', description: 'Airport ride',
+    scheduledDate: '2026-12-10', allocations: [] };
+  api.get.mockImplementation(async (url) => ({ data: {
+    '/api/service-jobs': { jobs: [job] },
+    '/api/service-jobs/options': { units: [unit], categories: [category], allocationCategories: [] },
+    '/api/service-providers': { providers: [] },
+  }[url] }));
+  api.put.mockImplementation(async (_, values) => ({ data: { allocation: { ...values, lineType: 'shuttle',
+    id: 'shuttle-1', transactionCode: null, attachmentCount: 0 } } }));
+  render(<LocalizationProvider dateAdapter={AdapterDayjs}><ServiceJobs /></LocalizationProvider>);
+  await screen.findByRole('columnheader', { name: 'Allocation' });
+  fireEvent.click(screen.getByTitle('Clear month filter'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('combobox', { name: 'Unit' })).toBeDisabled();
+  expect(dialog.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Shuttle');
+  expect(dialog.getByRole('combobox', { name: 'Category' })).toHaveAttribute('aria-disabled', 'true');
+  expect(dialog.getByRole('combobox', { name: 'Charge to' })).toHaveTextContent('Guest');
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Charge to' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Client' }));
+  expect(dialog.getByRole('combobox', { name: 'Cost Centre' })).toHaveTextContent('Owners2_Playa');
+  for (const name of ['Paid', 'Charged']) {
+    fireEvent.change(dialog.getByRole('textbox', { name }), { target: { value: '100' } });
+  }
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  const saved = await screen.findByRole('button', { name: 'Shuttle · Break-even' });
+  expect(api.put).toHaveBeenCalledWith('/api/service-jobs/17/allocations', expect.objectContaining({
+    categoryId: 23, allocationTarget: 'Client', costCentre: 'Owners2_Playa', paid: 100, charged: 100,
+  }));
+  fireEvent.click(saved);
+  expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Paid' })).toHaveValue('100');
+});

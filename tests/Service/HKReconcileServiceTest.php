@@ -44,6 +44,11 @@ final class HKReconcileServiceTest extends TestCase
                 ->setLaundryCost('0.00'),
         ];
 
+        // A completed cleaning keeps an explicitly frozen zero even if the reservation fee rises.
+        $frozen = clone $cleanings[0];
+        $frozen->rememberFrozenCharge('0.00', '275.00');
+        $cleanings[] = $frozen;
+
         $connection = $this->createMock(Connection::class);
         $connection->method('fetchAllAssociative')->willReturn([]);
         $connection->method('fetchAllAssociativeIndexed')->willReturn([
@@ -66,13 +71,14 @@ final class HKReconcileServiceTest extends TestCase
 
         $view = (new HKReconcileService($em))->getMonthView('2026-11', 'Playa del Carmen');
 
-        self::assertSame([1, 2, 3, 4, 1, null, 5], array_column($view['rows'], 'booking_id'));
+        self::assertSame([1, 2, 3, 4, 1, null, 5, 1], array_column($view['rows'], 'booking_id'));
         self::assertSame(HKCleanings::BILL_TO_CLIENT, $view['rows'][6]['bill_to']);
-        self::assertSame(['1200.00', '0.00', '900.00', '1050.00', '900.00', '900.00', '950.00'], array_column($view['rows'], 'charged_cost'));
-        self::assertSame([...array_fill(0, 6, '300.00'), '0.00'], array_column($view['rows'], 'total_cost'));
-        self::assertSame(['900.00', '-300.00', '600.00', '750.00', '600.00', '600.00', '950.00'], array_column($view['rows'], 'diff'));
+        self::assertSame('275.00', $view['rows'][7]['expected_cost']);
+        self::assertSame(['1200.00', '0.00', '900.00', '1050.00', '900.00', '900.00', '950.00', '0.00'], array_column($view['rows'], 'charged_cost'));
+        self::assertSame([...array_fill(0, 6, '300.00'), '0.00', '300.00'], array_column($view['rows'], 'total_cost'));
+        self::assertSame(['900.00', '-300.00', '600.00', '750.00', '600.00', '600.00', '950.00', '-300.00'], array_column($view['rows'], 'diff'));
         self::assertSame('5900.00', $view['totals']['charged']);
-        self::assertSame('4100.00', $view['totals']['diff']);
+        self::assertSame('3800.00', $view['totals']['diff']);
     }
     public function testCancelledRowsRemainVisibleButNeverContributeToTotals(): void
     {

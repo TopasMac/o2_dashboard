@@ -88,29 +88,52 @@ class HKCleaningsReconcileController extends AbstractController
         if (!$hk) {
             return $this->json(['message' => 'HK cleaning not found'], 404);
         }
-        $choice = $request->toArray()['status'] ?? '';
-        if (!in_array($choice, ['cancelled', 'pending', 'reported', 'needs_review'], true)) {
+        $input = $request->toArray();
+        $choice = $input['status'] ?? '';
+        $previous = $input['previous_status'] ?? null;
+        $tulum = $hk->getCity() === 'Tulum';
+        if (!in_array($choice, ['cancelled', 'pending', 'reported', 'needs_review'], true) && !($tulum && $choice === 'done')) {
             return $this->json(['message' => 'Invalid status'], 400);
         }
         if ($choice === 'cancelled') {
             $cancellation->setCancelled($hk);
         } else {
             // Reopen cancelled work, or explicitly report previously reopened pending work.
-            if (!in_array($hk->getStatus(), [HKCleanings::STATUS_CANCELLED, HKCleanings::STATUS_PENDING], true)) {
+            if ((!$tulum || $previous === null) && !in_array($hk->getStatus(), [HKCleanings::STATUS_CANCELLED, HKCleanings::STATUS_PENDING], true)) {
                 return $this->json(['message' => 'Cleaning status has changed. Refresh and try again.'], 409);
             }
-            $em->wrapInTransaction(function () use ($hk, $choice, $em, $manager, $cancellation): void {
-                $cancellation->retainSnapshot($hk);
-                $hk->setStatus(HKCleanings::STATUS_PENDING);
-                $hk->setReportStatus($choice);
-                if ($choice === 'reported') {
-                    // Explicit Admin/Manager reporting means the work was performed.
-                    $manager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
+            $em->wrapInTransaction(function () use ($hk, $choice, $em, $manager, $cancellation, $previous): void {
+                $em->refresh($hk, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
+                if ($previous !== null && $hk->getStatus() !== $previous) {
+                    throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Cleaning status has changed. Refresh and try again.');
                 }
+                $this->applyStatus($hk, $choice, $manager, $cancellation);
                 $em->flush();
             });
         }
         return $this->json(['ok' => true, 'status' => $hk->getStatus(), 'report_status' => $hk->getReportStatus()]);
+    }
+
+    private function applyStatus(HKCleanings $hk, string $choice, HKCleaningManager $manager, \App\Service\HKCleaningCancellation $cancellation): void
+    {
+        if ($choice === 'cancelled') {
+            $cancellation->setCancelled($hk);
+            return;
+        }
+        $cancellation->retainSnapshot($hk);
+        $wasDone = $hk->getStatus() === HKCleanings::STATUS_DONE;
+        $hk->setReportStatus($choice === 'done' ? 'pending' : $choice);
+        if ($choice === 'reported' || $choice === 'done') {
+            if (!$wasDone) {
+                $manager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
+            }
+        } elseif (!$wasDone || $choice === 'pending') {
+            if ($wasDone) {
+                $manager->deleteTransactionForCleaning($hk);
+                $hk->setDoneAt(null)->setDoneByEmployee(null)->setDoneByUser(null)->setCompletionRecordedAt(null);
+            }
+            $hk->setStatus(HKCleanings::STATUS_PENDING);
+        }
     }
 
     #[Route('/{id<\d+>}', name: 'api_hk_reconcile_update', methods: ['PUT'])]
@@ -133,6 +156,39 @@ class HKCleaningsReconcileController extends AbstractController
             ], Response::HTTP_NOT_FOUND);
         }
 
+        if (array_key_exists('row_status', $payload)) {
+            $this->denyAccessUnlessGranted('ROLE_MANAGER');
+            if (!in_array($payload['row_status'], ['pending', 'done', 'reported', 'needs_review', 'cancelled'], true)) {
+                return $this->json(['message' => 'Invalid reconciliation status.'], 400);
+            }
+            return $em->getConnection()->transactional(function () use ($hk, $payload, $request, $em, $cleaningManager): JsonResponse {
+                $em->refresh($hk, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
+                $current = $hk->getStatus() === 'cancelled' ? 'cancelled' :
+                    (in_array($hk->getReportStatus(), ['reported', 'needs_review'], true) ? $hk->getReportStatus() : $hk->getStatus());
+                if ($current !== ($payload['previous_status'] ?? null)) {
+                    return $this->json(['message' => 'This cleaning changed. Reload it before saving.'], 409);
+                }
+                $payload['report_status'] = match ($payload['row_status']) {
+                    'reported', 'needs_review' => $payload['row_status'],
+                    'cancelled' => $hk->getReportStatus() ?: 'pending',
+                    default => 'pending',
+                };
+                return $this->saveCosts($hk, $payload, $request, $em, $cleaningManager, false);
+            });
+        }
+        if ($hk->getCity() === 'Tulum' && ($payload['cost_edit'] ?? false) === true) {
+            $this->denyAccessUnlessGranted('ROLE_MANAGER');
+            return $em->getConnection()->transactional(function () use ($hk, $em, $payload, $request, $cleaningManager): JsonResponse {
+                $em->refresh($hk, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
+                return $this->saveCosts($hk, $payload, $request, $em, $cleaningManager, true);
+            });
+        }
+        return $this->saveCosts($hk, $payload, $request, $em, $cleaningManager, false);
+    }
+
+    private function saveCosts(HKCleanings $hk, array $payload, Request $request, EntityManagerInterface $em, HKCleaningManager $cleaningManager, bool $tulumCostEdit): JsonResponse
+    {
+        $id = $hk->getId();
         // Optional guardrails: city/month filters (frontend passes them on the list endpoint; we accept them here too)
         $qCity = (string) $request->query->get('city', '');
         if ($qCity !== '') {
@@ -168,7 +224,7 @@ class HKCleaningsReconcileController extends AbstractController
         $status = method_exists($hk, 'getStatus') ? (string)($hk->getStatus() ?? '') : '';
         $isDone = strtolower($status) === 'done';
         if ($status !== '' && !$isDone && $status !== HKCleanings::STATUS_CANCELLED) {
-            $allowsPreDone = HKCleaningDisplayStatus::appliesToCity($hk->getCity())
+            $allowsPreDone = (isset($payload['row_status']) || $tulumCostEdit || HKCleaningDisplayStatus::appliesToCity($hk->getCity()))
                 && strtolower($status) !== HKCleanings::STATUS_CANCELLED;
             if (!$allowsPreDone && $em->getConnection()->fetchOne('SELECT 1 FROM hk_cleanings_reconcile WHERE hk_cleaning_id = ?', [$id]) === false) {
                 return $this->json([
@@ -253,11 +309,21 @@ class HKCleaningsReconcileController extends AbstractController
             $normalizedReportStatus = $rs;
         }
 
+        $completeTulum = false;
+        if ($tulumCostEdit) {
+            $normalizedReportStatus = $hk->getReportStatus() ?: 'pending';
+            $changed = (float) $cc !== (float) $hk->getCleaningCost() || (float) $lc !== (float) $hk->getLaundryCost();
+            if ($changed && in_array($status, ['pending', 'done'], true) && $normalizedReportStatus === 'pending') {
+                $normalizedReportStatus = 'reported';
+                $completeTulum = $status === 'pending';
+            }
+        }
+
         if (method_exists($hk, 'setCleaningCost')) {
-            $hk->setCleaningCost($cc);
+            $hk->setCleaningCost(isset($payload['row_status']) && $cleaningCost === null ? null : $cc);
         }
         if (method_exists($hk, 'setLaundryCost')) {
-            $hk->setLaundryCost($lc);
+            $hk->setLaundryCost(isset($payload['row_status']) && ($payload['laundry_cost'] ?? null) === null ? null : $lc);
         }
 
         $checkoutForPolicy = method_exists($hk, 'getCheckoutDate') ? $hk->getCheckoutDate() : null;
@@ -397,8 +463,28 @@ class HKCleaningsReconcileController extends AbstractController
                 );
             }
         }
-            if (HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
+            if (isset($payload['row_status'])) {
+                if ($payload['previous_status'] !== $payload['row_status']) {
+                    $this->applyStatus($hk, $payload['row_status'], $cleaningManager, new \App\Service\HKCleaningCancellation($em));
+                }
+                if ($payload['note_changed'] ?? false) {
+                    $repo = $em->getRepository(\App\Entity\HKCleaningsReconNotes::class);
+                    $criteria = ['hkCleaningId' => $id, 'month' => $checkoutDate->format('Y-m'), 'city' => $hk->getCity()];
+                    $note = $repo->findOneBy($criteria, ['updatedAt' => 'DESC', 'id' => 'DESC']);
+                    if (!$note) {
+                        $note = (new \App\Entity\HKCleaningsReconNotes())->setHkCleaningId($id)->setCity($hk->getCity())
+                            ->setMonth($criteria['month'])->setUnitId($hk->getUnit()?->getId())
+                            ->setItemText(($hk->getUnit()?->getUnitName() ?? 'Unit').' • '.$checkoutDate->format('d-m-Y').' * ('.ucfirst($hk->getCleaningType()).')');
+                        $em->persist($note);
+                    }
+                    $note->setResolution(trim((string) $notes))->touchUpdatedAt();
+                }
+                $em->flush();
+            } elseif (HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
                 $cleaningManager->completionEmployee($hk);
+            }
+            if ($completeTulum) {
+                $cleaningManager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
             }
             $conn->commit();
         } catch (\Throwable $e) {
@@ -411,7 +497,7 @@ class HKCleaningsReconcileController extends AbstractController
         }
 
         // Reporting a cleaning means it was performed: complete it explicitly (Admin/Manager action).
-        if (HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
+        if (!isset($payload['row_status']) && HKCleaningDisplayStatus::shouldCompleteWhenReported($hk->getCity(), $hk->getStatus(), $hk->getReportStatus())) {
             $cleaningManager->completeCleaning($hk, null, $this->getUser() instanceof \App\Entity\User ? $this->getUser() : null, true);
         }
 
@@ -419,8 +505,9 @@ class HKCleaningsReconcileController extends AbstractController
             'ok' => true,
             'id' => $id,
             'updated' => [
-                'cleaning_cost' => $cc,
-                'laundry_cost' => $lc,
+                'status' => $hk->getStatus(),
+                'cleaning_cost' => $hk->getCleaningCost(),
+                'laundry_cost' => $hk->getLaundryCost(),
                 'notes' => $notes,
                 'report_status' => (method_exists($hk, 'getReportStatus') ? $hk->getReportStatus() : ($normalizedReportStatus ?? null)),
             ],

@@ -140,7 +140,7 @@ final class ServiceJobsTest extends KernelTestCase
             self::assertSame($before, $connection->fetchOne('SELECT COUNT(*) FROM hktransactions'));
 
             $allocationPath = $path.'/allocations';
-            $equipmentCategory = $categories['Equipamiento'];
+            $equipmentCategory = array_column($options['allocationCategories'], 'id', 'name')['Equipamiento'];
             $line = [
                 'requestKey' => '00000000-0000-4000-8000-000000000001',
                 'date' => '2026-10-31',
@@ -199,6 +199,10 @@ final class ServiceJobsTest extends KernelTestCase
                     $row['sourceType'] === 'HK_TRANSACTION' && in_array((int) $row['id'], [$labour['id'], $equipment['id'], $secondEquipment['id']], true)
                 ));
             };
+            self::assertSame($created['id'], (int) $allocationRows('2026-10')[0]['serviceJobId']);
+            $linkedJob = $this->json('GET', $path, $admin, 200)['job'];
+            self::assertContains($labour['id'], array_column($linkedJob['allocations'], 'id'));
+            self::assertSame(403, $this->request('GET', $path, $manager, [])->getStatusCode());
             self::assertSame([$labour['id']], array_map('intval', array_column($allocationRows('2026-10'), 'id')));
             self::assertSame([$equipment['id']], array_map('intval', array_column($allocationRows('2026-11'), 'id')));
 
@@ -218,6 +222,16 @@ final class ServiceJobsTest extends KernelTestCase
             self::assertSame($equipment['id'], $edited['id']);
             self::assertSame($equipment['transactionCode'], $edited['transactionCode']);
             self::assertSame('160.00', $edited['charged']);
+            $expense = $connection->fetchAssociative(
+                'SELECT o.id, o.type, o.amount, o.cost_centre FROM hktransactions hk
+                 JOIN o2transactions o ON o.id = hk.owners2_expense_id WHERE hk.id = ?',
+                [$equipment['id']]
+            );
+            self::assertIsArray($expense);
+            self::assertSame('HK_'.$unitArea, $edited['costCentre']);
+            self::assertSame('Owners2_'.$unitArea, $expense['cost_centre']);
+            self::assertSame('Gasto', $expense['type']);
+            self::assertSame('160.00', $expense['amount']);
             self::assertSame([], $allocationRows('2026-11'));
             self::assertSame([$labour['id']], array_map('intval', array_column($allocationRows('2026-10'), 'id')));
             self::assertSame(3, (int) $connection->fetchOne('SELECT COUNT(*) FROM hktransactions WHERE service_job_id = ?', [$created['id']]));
@@ -279,6 +293,7 @@ final class ServiceJobsTest extends KernelTestCase
             self::assertSame(403, $this->request('DELETE', $deletePath, $manager, [])->getStatusCode());
             self::assertSame(404, $this->request('DELETE', self::JOBS.'/'.$second['id'].'/allocations/'.$equipment['id'], $admin, [])->getStatusCode());
             $this->json('DELETE', $deletePath, $admin, 200);
+            self::assertFalse($connection->fetchOne('SELECT id FROM o2transactions WHERE id = ?', [$expense['id']]));
             self::assertEqualsCanonicalizing([$labour['id'], $secondEquipment['id']], array_map('intval', $connection->fetchFirstColumn(
                 'SELECT id FROM hktransactions WHERE service_job_id = ?', [$created['id']]
             )));

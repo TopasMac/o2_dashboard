@@ -484,6 +484,7 @@ export default function NotificationsCard({
 
                 // Money & fees
                 payout: drawerRow?.status === 'suspected_cancelled' ? 0 : (drawerInit?.payout ?? ''),
+                cleaningFeeWaived: drawerInit?.cleaningFeeWaived,
                 cleaningFee: drawerRow?.status === 'suspected_cancelled' ? 0 : (drawerInit?.cleaningFee ?? 0),
                 commissionPercent: drawerInit?.commissionPercent ?? '',
 

@@ -53,7 +53,7 @@ class HKMonthlySummaryService
               AND LOWER(TRIM(u.city)) = :city
               AND (job.status = 'pending' OR (job.status = 'done' AND NOT EXISTS (
                   SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id
-              )))
+              ) AND NOT EXISTS (SELECT 1 FROM shuttle_allocation shuttle WHERE shuttle.job_id = job.id)))
             GROUP BY job.status
         SQL, $params);
         $counts = ['jobs_pending' => 0, 'jobs_done_unallocated' => 0];

@@ -14,13 +14,13 @@ jest.mock('../components/common/AppDrawer', () => ({ children, open }) => open ?
 jest.mock('../components/forms/EditO2TransactionForm', () => () => <div>Edit transaction form</div>);
 jest.mock('../components/forms/NewO2TransactionForm', () => () => <div>New transaction form</div>);
 
-test('filters all months using both suggestions and preserves the transaction actions', async () => {
+test('filters all months using the toolbar filters and preserves the transaction actions', async () => {
   const transactions = Array.from({ length: 26 }, (_, index) => ({
     id: index + 1, transactionCode: `TX-${index + 1}`, date: '2026-01-01',
-    categoryName: 'Utilities', description: 'Internet',
+    categoryName: 'Utilities', type: 'Gasto', description: 'Internet',
   }));
   transactions.push(
-    { id: 27, transactionCode: 'FUTURE', date: '2099-12-31', categoryName: 'Utilities', description: 'Water', documentUrl: '/sample.pdf' },
+    { id: 27, transactionCode: 'FUTURE', date: '2099-12-31', categoryName: 'Utilities', type: 'Ingreso', description: 'Water', documentUrl: '/sample.pdf' },
     { id: 28, transactionCode: 'OTHER', date: '2026-01-01', categoryName: 'Supplies', description: 'Water' },
     { id: 29, private: true, categoryName: 'Private category', description: 'Private description' },
   );
@@ -35,6 +35,12 @@ test('filters all months using both suggestions and preserves the transaction ac
   expect(screen.queryByRole('option', { name: 'Private category' })).toBeNull();
   fireEvent.click(screen.getByRole('option', { name: 'Utilities' }));
   expect(screen.getByText('Showing 1–25 of 27')).toBeVisible();
+  expect(screen.getAllByRole('combobox').map(input => input.getAttribute('aria-label')))
+    .toEqual(['Category', 'Type', 'Description']);
+  const type = screen.getByRole('combobox', { name: 'Type' });
+  fireEvent.keyDown(type, { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('option', { name: 'Ingreso' }));
+  expect(screen.getByText('Showing 1–1 of 1')).toBeVisible();
   const description = screen.getByRole('combobox', { name: 'Description' });
   fireEvent.change(description, { target: { value: 'wat' } });
   fireEvent.click(screen.getByRole('option', { name: 'Water' }));
@@ -47,4 +53,31 @@ test('filters all months using both suggestions and preserves the transaction ac
   expect(screen.getByText('Showing 1–25 of 28')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '+ New Transaction' }));
   expect(screen.getByText('New transaction form')).toBeInTheDocument();
+});
+
+test('shows the unit after the shuttle description and on its own for a blank description', async () => {
+  api.get.mockResolvedValue({ data: { member: [
+    { id: 1, description: 'Dee Return flight', shuttleUnitName: 'IT_001' },
+    { id: 2, description: '', shuttleUnitName: 'IT_002' },
+    { id: 3, description: 'Office supplies' },
+  ] } });
+  render(<ThemeProvider theme={theme}><O2Transactions /></ThemeProvider>);
+  expect(await screen.findByText('Dee Return flight · IT_001')).toBeVisible();
+  expect(screen.getByText('IT_002')).toBeVisible();
+  expect(screen.getByText('Office supplies')).toBeVisible();
+});
+
+test('shows income and expense types beneath their formatted amounts', async () => {
+  api.get.mockResolvedValue({ data: { member: [
+    { id: 1, type: 'Ingreso', amount: 1200, categoryName: 'Shuttle', costCentre: 'Owners2_Playa' },
+    { id: 2, type: 'Gasto', amount: 75 },
+  ] } });
+  render(<ThemeProvider theme={theme}><O2Transactions /></ThemeProvider>);
+  const income = await screen.findByText('1.200,00');
+  expect(screen.getByText('Shuttle').nextElementSibling).toHaveTextContent('Playa');
+  expect(screen.queryByRole('columnheader', { name: 'Cost Centre' })).toBeNull();
+  expect(income.nextElementSibling).toHaveTextContent('Ingreso');
+  expect(income).toHaveStyle({ color: theme.hausin.colors.primaryTeal });
+  expect(screen.getByText('75,00').nextElementSibling).toHaveTextContent('Gasto');
+  expect(screen.queryByRole('columnheader', { name: 'Type' })).toBeNull();
 });

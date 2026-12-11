@@ -230,6 +230,7 @@ export default function MobileBookingsCalendar() {
           unit_name: r.unit_name ?? '',
           payment_method: r.payment_method ?? '',
           is_paid: r.is_paid ?? 0,
+          cleaningFeeWaived: Boolean(Number(r.cleaning_fee_waived)),
           cleaning_fee: r.cleaning_fee ?? null,
           commission_percent: r.commission_percent ?? null,
           notes: r.notes ?? '',
@@ -371,6 +372,7 @@ export default function MobileBookingsCalendar() {
 
       // Money / numbers (camelCase expected by form)
       payout: b.payout != null ? Number(b.payout) : 0,
+      cleaningFeeWaived: b.cleaningFeeWaived,
       cleaningFee: b.cleaning_fee != null ? String(b.cleaning_fee) : '',
       commissionPercent: b.commission_percent != null ? String(b.commission_percent) : '',
 
@@ -410,7 +412,7 @@ export default function MobileBookingsCalendar() {
     payout: v.payout != null ? Number(v.payout) : 0,
     is_paid: v.isPaid ? 1 : 0,
     payment_method: v.paymentMethod ?? v.payment_method ?? '',
-    cleaning_fee: v.cleaningFee != null ? Number(v.cleaningFee) : (v.cleaning_fee != null ? Number(v.cleaning_fee) : 0),
+    ...(v.cleaningFee === undefined && selectedBooking?.cleaningFeeWaived ? {} : { cleaning_fee: Number(v.cleaningFee ?? v.cleaning_fee ?? 0) }),
     commission_percent: v.commissionPercent != null ? Number(v.commissionPercent) : (v.commission_percentage != null ? Number(v.commission_percentage) : 0),
     notes: v.notes ?? '',
     check_in_notes: v.checkInNotes ?? v.check_in_notes ?? '',
