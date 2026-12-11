@@ -102,17 +102,17 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `101ec68` — Stripe product details and net proceeds in desktop payment alerts (#173), deployed 2026-12-10.
-- **GitHub `main`:** `101ec68` at release verification.
-- **Mobile frontend:** Release #173 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
+- **Production server checkout last verified:** `1e46e4b` — linked Service Job allocations and historical cleaning charges and rates (#176), deployed 2026-12-10.
+- **GitHub `main`:** `1e46e4b` at release verification.
+- **Mobile frontend:** Release #176 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
 - **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
 - **Nginx:** active
-- **Doctrine migrations:** 252 executed, 252 available, 0 new, 0 executed unavailable. Latest `Version20261204000100`.
-- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #173. The owner compared a live payment alert with Stripe and confirmed that both the paid and net amounts matched.
-- **Database backup recorded for #173:** S3 listed `owners2_dashboard_2026-12-10-02-30.sql` (3,771,656 bytes).
-- **Rollback point:** Server `fdd4360`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
-- **Release verification (#173):** Backend passed 258 tests with 11 skipped. Frontend passed 366 of 369 tests. On rerun, 15 of 16 passed and the Service Jobs scheduling test still timed out. The production build succeeded.
-- **Stripe configuration:** The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
+- **Doctrine migrations:** 257 executed, 257 available, 0 pending, 0 executed unavailable. All five versions from `Version20261210000100` through `Version20261210000500` were applied.
+- **Smoke tests:** The dashboard returned HTTP 200 and the owner confirmed production smoke tests passed for #176.
+- **Database backup for #176:** Verified the pre-deployment S3 object `owners2_dashboard_2026-12-10-21-04.sql` (3,790,485 bytes).
+- **Rollback point:** Previous application revision `101ec68`. The five migrations preserve financial history and have no automatic downgrade. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- **Release verification (#176):** The five-migration rehearsal matched historical Charged and normal-rate values on all 833 eligible cleanings. In production, category 21 was the sole qualifying Servicios Externos category.
+- **Stripe configuration:** The owner verified that a live alert’s paid and net amounts matched Stripe after release #173. The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
 - **Deferred findings (#166):** A failed unit-calendar save can reset draft edits. Historical Owners2 blocks stored by reason can count toward dashboard arrivals and occupancy. The December 2026 production check found zero such arrivals.
 - **Accepted issue (#162):** In Admin Agenda, Salidas counts departures but lists cleaning records. A standalone checkout without a cleaning can be absent from the list, and a manual cleaning can appear on a day with zero departures. The owner accepted this for release.
 - **Safety recovery:** production WIP was archived and retained in stash `pre-deploy-production-wip-2026-09-16`; do not reapply it without review because its intended behavior is now reconciled in Git.
