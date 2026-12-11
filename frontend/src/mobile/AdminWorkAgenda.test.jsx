@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
-import AdminWorkAgenda from './AdminWorkAgenda';
+import AdminWorkAgenda, { WorkAgenda } from './AdminWorkAgenda';
 import api from '../api';
 
 jest.mock('../api', () => ({ get: jest.fn(), put: jest.fn() }));
@@ -91,4 +91,16 @@ test('the key preserves access on scheduled work outside the active unit directo
   expect(await within(screen.getByRole('dialog')).findByText('00-test')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
   expect(await screen.findByRole('button', { name: 'Ver acceso de Historical unit' })).toBeVisible();
+});
+
+test.each([false, true])('hides cancelled independent and turnover cleaning work (cleaner=%s)', async cleaner => {
+  const bookings = async () => rows.map(row => row.hk_cleaning_id ? { ...row, hk_status: 'cancelled' } : row);
+  render(<ThemeProvider theme={theme}><WorkAgenda loadBookings={bookings} loadJobs={async () => []}
+    CleanerDialogs={cleaner ? () => null : undefined} /></ThemeProvider>);
+  await screen.findByRole('button', { name: cleaner ? /Otras salidas \(0\)/ : /Salidas \(0\)/ });
+  expect(screen.queryByText('Additional')).toBeNull();
+  expect(screen.queryByText('Cancelada')).toBeNull();
+  expect(screen.queryByText('Checklist complete')).toBeNull();
+  if (cleaner) expect(screen.getByRole('button', { name: /Cambios \(0\)/ })).toBeVisible();
+  else expect(screen.getByText(/New guest · 2 pax/)).toBeVisible();
 });

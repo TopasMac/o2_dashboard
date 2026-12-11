@@ -39,6 +39,7 @@ final class CleaningTypeTotalsTest extends TestCase
     {
         $db = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT)');
+        $db->executeStatement('CREATE TABLE shuttle_allocation (job_id INTEGER)');
         $db->executeStatement('CREATE TABLE service_job (id INTEGER PRIMARY KEY, unit_id INTEGER, category_id INTEGER, status TEXT, scheduled_date TEXT)');
         $db->executeStatement('CREATE TABLE hktransactions (service_job_id INTEGER, unit_id INTEGER, date TEXT, charged REAL, paid REAL)');
         $db->executeStatement("INSERT INTO unit VALUES (1,'Playa del Carmen'),(2,'Tulum')");

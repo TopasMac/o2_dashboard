@@ -22,9 +22,9 @@ import TableToolbar from '../components/layout/TableToolbar';
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
 import api from '../api';
-import { SERVICE_JOB_BILL_TO } from '../utils/serviceJobBilling';
+import { SERVICE_JOB_BILL_TO, SHUTTLE_CATEGORY_ID, allocationLabel } from '../utils/serviceJobBilling';
 import { formatServiceJobCompletionCell, providerServesUnit } from '../utils/serviceJobPresentation';
-import HKTransactionNewFormRHF from '../components/forms/HKTransactionNewFormRHF';
+import { AllocationDialog } from '../components/forms/AllocationDialog';
 import PageScaffoldTable from '../components/layout/PageScaffoldTable';
 import TableLite from '../components/layout/TableLite';
 import TableLiteTwoLineCell from '../components/layout/TableLiteTwoLineCell';
@@ -56,7 +56,6 @@ const EMPTY_FORM = {
   notes: '',
 };
 
-const SHUTTLE_CATEGORY_ID = 23;
 
 function compareCategories(a, b) {
   const othersLast = Number(a.id === 15) - Number(b.id === 15);
@@ -119,11 +118,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
   const [saveError, setSaveError] = useState('');
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [allocation, setAllocation] = useState(null);
-  const [allocationError, setAllocationError] = useState('');
   const [attachmentWarning, setAttachmentWarning] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
-  const [savingAllocation, setSavingAllocation] = useState(false);
   const [statusError, setStatusError] = useState('');
   const linkedJobId = new URLSearchParams(window.location.search).get('job');
   const linkedJob = data?.jobs.find((job) => String(job.id) === linkedJobId);
@@ -154,6 +149,15 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
     });
     return () => { current = false; };
   }, [loadAttempt, createOnly, initialJob]);
+
+  useEffect(() => {
+    if (createOnly) return;
+    const refreshAllocation = event => {
+      if (event.key === 'serviceJobAllocationChanged') setLoadAttempt(attempt => attempt + 1);
+    };
+    window.addEventListener('storage', refreshAllocation);
+    return () => window.removeEventListener('storage', refreshAllocation);
+  }, [createOnly]);
 
   function open(job) {
     setSaveError('');
@@ -211,55 +215,23 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
   }
 
   function openAllocation(job, line) {
-    setAllocationError('');
-    setAllocation({ job, line, editing: Boolean(line), attachmentSlots: 2 - (line?.attachmentCount ?? 0), requestKey: line ? undefined : crypto.randomUUID() });
+    setAllocation({ job, line });
   }
 
-  async function saveAllocation(values) {
-    if (savingAllocation) return;
-    const { job, line, requestKey } = allocation;
-    setSavingAllocation(true);
-    setAllocationError('');
-    try {
-      const response = await api.put(`${ENDPOINT}/${job.id}/allocations`, { ...values, allocationId: line?.id, requestKey });
-      const saved = response.data?.allocation;
-      if (!saved?.id) throw new Error('Unexpected allocation response.');
-      setData((previous) => ({
-        ...previous,
-        jobs: previous.jobs.map((row) => row.id === job.id ? {
-          ...row,
-          allocations: [...(row.allocations ?? []).filter((line) => line.id !== saved.id), saved].sort((a, b) => a.id - b.id),
-        } : row),
-      }));
-      setAllocation((current) => ({ ...current, line: saved }));
-      return saved;
-    } catch (error) {
-      setSavingAllocation(false);
-      setAllocationError(error.response?.data?.error || 'Could not save the allocation.');
-    }
-  }
-
-  async function deleteAllocation() {
-    if (savingAllocation) return;
+  function finishAllocation(saved, warning) {
     const { job, line } = allocation;
-    setSavingAllocation(true);
-    setDeleteError('');
-    try {
-      await api.delete(`${ENDPOINT}/${job.id}/allocations/${line.id}`);
-      setData((previous) => ({
-        ...previous,
-        jobs: previous.jobs.map((row) => row.id === job.id ? {
-          ...row,
-          allocations: row.allocations.filter((item) => item.id !== line.id),
-        } : row),
-      }));
-      setConfirmDelete(false);
-      setAllocation(null);
-    } catch (error) {
-      setDeleteError(error.response?.data?.error || 'Could not delete the allocation.');
-    } finally {
-      setSavingAllocation(false);
-    }
+    setData(previous => ({
+      ...previous,
+      jobs: previous.jobs.map(row => {
+        if (row.id !== job.id) return row;
+        const allocations = (row.allocations ?? []).filter(item => item.id !== line?.id && item.id !== saved?.id);
+        if (saved) allocations.push(saved);
+        allocations.sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+        return { ...row, allocations };
+      }),
+    }));
+    setAttachmentWarning(warning || '');
+    setAllocation(null);
   }
 
   const columns = [
@@ -345,7 +317,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                 {allocations.map((line) => {
                   const equipment = line.lineType === 'equipment';
                   const Icon = equipment ? CubeIcon : WrenchIcon;
-                  const label = `${equipment ? 'Equipment' : 'Labour'} · ${line.transactionCode}`;
+                  const label = allocationLabel(line);
                   return (
                     <Tooltip key={line.id} title={label}>
                       <span>
@@ -613,83 +585,8 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
         />
       </Box>
 
-      <Dialog open={Boolean(allocation)} onClose={savingAllocation ? undefined : () => setAllocation(null)} fullWidth maxWidth="sm">
-        {allocation && (
-          <>
-            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
-              {allocation.editing ? 'Edit' : 'Allocate'} - {allocation.job.unit.name} * {allocation.job.description}
-            </DialogTitle>
-            <DialogContent sx={{ pt: '12px !important' }}>
-              {allocationError && <Alert severity="error" sx={{ mb: 2 }}>{allocationError}</Alert>}
-              <HKTransactionNewFormRHF
-                formId="service-job-allocation"
-                serviceJobAllocation
-                attachmentSlots={allocation.attachmentSlots}
-                showInlineActions={!allocation.editing}
-                unitOptions={[{ ...allocation.job.unit, unitName: allocation.job.unit.name }]}
-                categoryOptions={data.allocationCategories}
-                initialValues={{
-                  date: allocation.job.scheduledDate,
-                  unitId: allocation.job.unit.id,
-                  city: allocation.job.unit.city,
-                  description: allocation.job.description,
-                  allocationTarget: BILL_TO[allocation.job.bill_to],
-                  categoryId: allocation.job.allocations?.length ? undefined : allocation.job.category.id,
-                  ...allocation.line,
-                  comments: allocation.line?.notes,
-                }}
-                onSubmit={saveAllocation}
-                onSubmitComplete={() => {
-                  setSavingAllocation(false);
-                  setAllocation(null);
-                }}
-                onAttachmentUploaded={(transactionId) => {
-                  setData((previous) => ({
-                    ...previous,
-                    jobs: previous.jobs.map((job) => job.id === allocation.job.id ? {
-                      ...job,
-                      allocations: job.allocations.map((line) => line.id === transactionId ? {
-                        ...line, attachmentCount: (line.attachmentCount ?? 0) + 1,
-                      } : line),
-                    } : job),
-                  }));
-                }}
-                onUploadError={() => {
-                  setSavingAllocation(false);
-                  setAllocation(null);
-                  setAttachmentWarning('Allocation saved. An attachment could not be uploaded. Reopen the allocation to try again.');
-                }}
-                onCancel={() => { if (!savingAllocation) setAllocation(null); }}
-              />
-            </DialogContent>
-            {allocation.editing && (
-              <DialogActions sx={{ justifyContent: 'flex-start', px: 3, '& > .delete-allocation': { ml: 'auto' } }}>
-                <Button type="submit" form="service-job-allocation" variant="outlined" disabled={savingAllocation}
-                  sx={{ color: '#1E6F68', borderColor: '#1E6F68' }}>Save</Button>
-                <Button variant="outlined" disabled={savingAllocation} onClick={() => setAllocation(null)}
-                  sx={{ color: '#C24125', borderColor: '#F0907D' }}>Cancel</Button>
-                <Button variant="contained" color="error" disabled={savingAllocation}
-                  className="delete-allocation"
-                  onClick={() => { setDeleteError(''); setConfirmDelete(true); }}>Delete</Button>
-              </DialogActions>
-            )}
-          </>
-        )}
-      </Dialog>
-
-      <Dialog open={confirmDelete} onClose={savingAllocation ? undefined : () => setConfirmDelete(false)}
-        aria-labelledby="delete-allocation-title">
-        <DialogTitle id="delete-allocation-title">Delete allocation?</DialogTitle>
-        <DialogContent>
-          Delete transaction {allocation?.line?.transactionCode} and its attachments?
-          {deleteError && <Alert severity="error" sx={{ mt: 1 }}>{deleteError}</Alert>}
-        </DialogContent>
-        <DialogActions>
-          <Button autoFocus disabled={savingAllocation} onClick={() => setConfirmDelete(false)}>Cancel</Button>
-          <Button variant="contained" color="error" disabled={savingAllocation} onClick={deleteAllocation}>Delete</Button>
-        </DialogActions>
-      </Dialog>
-
+      {allocation && <AllocationDialog {...allocation} categories={data.allocationCategories}
+        onClose={() => setAllocation(null)} onComplete={finishAllocation} />}
       {jobDialog}
     </PageScaffoldTable>
   );

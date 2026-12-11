@@ -1,4 +1,4 @@
-import { SERVICE_JOB_BILL_TO } from '../../utils/serviceJobBilling';
+import { SERVICE_JOB_BILL_TO, isShuttleAllocation } from '../../utils/serviceJobBilling';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Divider, Drawer, Dialog, DialogTitle, DialogContent, DialogActions, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import api from '../../api';
@@ -183,6 +183,7 @@ export default function CleaningReviewDrawer({ review, month, onClose, onSaved }
     } catch (err) { setError(err.response?.data?.error || 'Could not allocate service.'); setSaving(false); return null; }
   }
   const field = (name) => ({ value: form[name], onChange: (event) => setForm((previous) => ({ ...previous, [name]: event.target.value })) });
+  const shuttleAllocation = isShuttleAllocation(selected, selectedLine);
   const cityLabel = review.city === 'Playa del Carmen' ? 'Playa' : review.city;
   const title = `Review ${cityLabel} ${services ? 'Services' : 'Cleanings'}`;
   return (
@@ -221,8 +222,9 @@ export default function CleaningReviewDrawer({ review, month, onClose, onSaved }
             {services && (review.filter === 'jobs_done_unallocated' || (review.filter === 'all' && selected.status === 'done')) ? (
               <HKTransactionNewFormRHF
                 key={`${selected.id}-${selectedLine?.id || 'new'}`} formId="review-service-allocation" serviceJobAllocation showInlineActions attachmentSlots={2 - (selectedLine?.attachmentCount ?? 0)}
-                unitOptions={[{ ...selected.unit, unitName: selected.unit.name }]} categoryOptions={categories}
-                initialValues={{ date: selected.scheduledDate, unitId: selected.unit.id, city: selected.unit.city, description: selected.description, categoryId: selected.category.id, allocationTarget: SERVICE_JOB_BILL_TO[selected.bill_to] || 'Client', ...selectedLine, comments: selectedLine?.notes }}
+                unitOptions={[{ ...selected.unit, unitName: selected.unit.name }]} categoryOptions={shuttleAllocation ? [selected.category] : categories}
+                shuttleJobId={shuttleAllocation ? selected.id : null}
+                initialValues={{ jobCategoryId: selected.category.id, date: selected.scheduledDate, unitId: selected.unit.id, city: selected.unit.city, description: selected.description, categoryId: selected.category.id, allocationTarget: SERVICE_JOB_BILL_TO[selected.bill_to] || 'Client', ...selectedLine, comments: selectedLine?.notes }}
                 onSubmit={allocate} onSubmitComplete={finished}
                 onUploadError={() => { setNotice('Allocation saved, but an attachment failed. Use Service Jobs to retry the attachment.'); finished(); }}
               />

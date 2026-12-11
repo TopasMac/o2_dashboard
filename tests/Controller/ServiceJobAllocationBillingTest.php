@@ -17,7 +17,7 @@ final class ServiceJobAllocationBillingTest extends TestCase
     {
         foreach (['Playa del Carmen' => 'Playa', 'Tulum' => 'Tulum'] as $city => $suffix) {
             foreach (['Client', 'Owners2', 'Guest', 'Housekeepers'] as $target) {
-                yield $city.' '.$target => [$city, $target, ($target === 'Owners2' ? 'Owners2_' : 'HK_').$suffix];
+                yield $city.' '.$target => [$city, $target, 'HK_'.$suffix];
             }
         }
     }
@@ -66,6 +66,31 @@ final class ServiceJobAllocationBillingTest extends TestCase
         self::assertSame($unit, $saved->getUnit()); self::assertSame($city, $saved->getCity());
         self::assertSame('0', $saved->getPaid()); self::assertSame('0', $saved->getCharged());
         self::assertSame('CLIENT', $job->getBillTo(), 'An allocation override does not rewrite the job default.');
+    }
+
+    public function testOwners2ExpenseTracksChargedIncludingWhenHkHasNoMargin(): void
+    {
+        $category = (new TransactionCategory())->setName('Equipment');
+        $external = (new TransactionCategory())->setName('Servicios Externos');
+        $line = (new HKTransactions())->setAllocationTarget('Owners2')->setDate(new \DateTimeImmutable('2026-12-10'))
+            ->setCategory($category)->setDescription('Repair')->setNotes('Invoice')->setPaid('50')->setCharged('50');
+        $line->syncOwners2Expense('Owners2_Tulum', $external);
+        $expense = $line->owners2Expense();
+        self::assertSame('Gasto', $expense->getType());
+        self::assertSame('Owners2_Tulum', $expense->getCostCentre());
+        self::assertSame('50', $expense->getAmount());
+        self::assertSame($external, $expense->getCategory());
+        self::assertSame('Invoice', $expense->getComments());
+        $line->setCharged('75.25')->setDescription('Revised')->syncOwners2Expense('Owners2_Tulum', $external);
+        self::assertSame($expense, $line->owners2Expense());
+        self::assertSame('75.25', $expense->getAmount());
+        self::assertSame('Equipment · Revised', $expense->getDescription());
+        $line->setDescription('  ')->syncOwners2Expense('Owners2_Tulum', $external);
+        self::assertSame('Equipment', $expense->getDescription());
+        $line->setAllocationTarget('Guest')->syncOwners2Expense('Owners2_Tulum', $external);
+        self::assertNull($line->owners2Expense());
+        $line->setAllocationTarget('Owners2')->setCharged('0.00')->syncOwners2Expense('Owners2_Tulum', $external);
+        self::assertNull($line->owners2Expense());
     }
 
     public function testJobSupportsAllFourBillingDefaults(): void

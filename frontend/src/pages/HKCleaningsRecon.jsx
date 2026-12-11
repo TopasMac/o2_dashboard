@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageScaffold from '../components/layout/PageScaffold';
 import AppDrawer from '../components/common/AppDrawer';
 import HKCleaningsEditFormRHF from '../components/forms/HKCleaningsEditFormRHF';
@@ -12,9 +12,9 @@ import {
   Button,
   CircularProgress,
   Divider,
+  Dialog, DialogTitle, DialogContent, DialogActions,
   FormControl,
   InputLabel,
-  InputAdornment,
   MenuItem,
   Paper,
   Popover,
@@ -40,7 +40,6 @@ import {
   HK_STATUS_LABELS,
   displayStatusAfterChoice,
   reportStatusFromChoice,
-  resolveHkStatus,
 } from '../utils/hkStatus';
 
 
@@ -69,24 +68,6 @@ function formatMoneyEU(n) {
   });
 }
 
-const REPORT_STATUS_OPTIONS = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'reported', label: 'Reported' },
-  { value: 'needs_review', label: 'Needs review' },
-];
-
-function normalizeReportStatus(v) {
-  const raw = (v ?? '').toString().trim();
-  if (!raw) return '';
-  const lower = raw.toLowerCase();
-  if (lower === 'pending') return 'pending';
-  if (lower === 'reported') return 'reported';
-  if (lower === 'needs_review' || lower === 'needs review') return 'needs_review';
-  return ''; // unknown -> empty
-}
-
-
-
 const statusColor = (v) => HK_STATUS_COLORS[v] || HK_STATUS_COLORS.pending;
 
 const FILTER_STATUS_VALUES = ['pending', 'done', 'reported', 'needs_review', 'cancelled'];
@@ -101,7 +82,6 @@ const normalizeBookingField = (b, keys, fallback = '') => {
 };
 
 const RECON_CITIES = ['Tulum', 'Playa del Carmen'];
-const PLAYA_LAUNDRY_RATE_PER_KG = 18;
 
 const isPlayaCleaning = (row) =>
   String(row?.city ?? row?.unit_city ?? row?.unitCity ?? '')
@@ -113,29 +93,25 @@ const moneyToNum = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-// Tulum: paid above the expected rate. Playa: total paid (cleaning + laundry) above what was charged.
-const isOverExpected = (r) =>
-  isPlayaCleaning(r)
-    ? moneyToNum(r.cleaning_cost) + moneyToNum(r.laundry_cost) > moneyToNum(r.charged_cost)
-    : moneyToNum(r.cleaning_cost) > moneyToNum(r.expected_cost);
+const cents = value => Math.round(moneyToNum(value) * 100);
+const overCharged = row => cents(row.cleaning_cost) + cents(row.laundry_cost) > cents(row.charged_cost);
+const aboveNormal = row => row.expected_cost != null && cents(row.cleaning_cost) > cents(row.expected_cost);
 
-const laundryWeightFromCost = (value) => {
-  const raw = (value ?? '').toString().trim();
-  if (raw === '') return '';
-  const cost = Number(raw.replace(',', '.'));
-  if (!Number.isFinite(cost)) return '';
-  return String(Number((cost / PLAYA_LAUNDRY_RATE_PER_KG).toFixed(6)));
-};
+const amountKey = value => String(value ?? '').trim() === '' ? null : Number(String(value).replace(',', '.'));
 
-const laundryCostFromWeight = (value) => {
-  const raw = (value ?? '').toString().trim();
-  if (raw === '') return '';
-  const weight = Number(raw.replace(',', '.'));
-  if (!Number.isFinite(weight) || weight < 0) return null;
-  return (weight * PLAYA_LAUNDRY_RATE_PER_KG).toFixed(2);
-};
+function savedRow(row) {
+  const status = row.status === 'cancelled' ? 'cancelled' : row.display_status || displayStatusAfterChoice(row, row.report_status);
+  return { ...row, notes: row.notes ?? row.resolution ?? '', display_status: status,
+    saved: { status, cleaning_cost: row.cleaning_cost, laundry_cost: row.laundry_cost, notes: row.notes ?? row.resolution ?? '' } };
+}
 
-export default function HKCleaningsRecon() {
+function changeCount(row) {
+  return Number(amountKey(row.cleaning_cost) !== amountKey(row.saved.cleaning_cost))
+    + Number(amountKey(row.laundry_cost) !== amountKey(row.saved.laundry_cost))
+    + Number(row.notes !== row.saved.notes) + Number(row.display_status !== row.saved.status);
+}
+
+export default function HKCleaningsRecon({ useRouteGuard = () => null }) {
   const [month, setMonth] = useState(ymNow());
   const city = RECON_CITIES[0];
 
@@ -143,7 +119,31 @@ export default function HKCleaningsRecon() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
   const [cancelRow, setCancelRow] = useState(null);
-  const [savingStatusRowId, setSavingStatusRowId] = useState(null);
+  const saving = useRef(new Set());
+  const [clearedZero, setClearedZero] = useState(null);
+  const [editingNote, setEditingNote] = useState(null);
+  const [pendingFilter, setPendingFilter] = useState(null);
+  const unsaved = rows.reduce((count, row) => count + changeCount(row), 0);
+  const blocker = useRouteGuard(unsaved > 0);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+
+  function changeFilter(action) {
+    if (unsaved) setPendingFilter(() => action);
+    else action();
+  }
+
+  function discardAndProceed() {
+    if (blocker?.state === 'blocked') { blocker.proceed(); return; }
+    setRows(previous => previous.map(row => ({ ...row, ...row.saved, status: row.status, display_status: row.saved.status })));
+    setEditingNote(null);
+    pendingFilter?.();
+    setPendingFilter(null);
+  }
 
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
   const [editingCleaning, setEditingCleaning] = useState(null);
@@ -151,17 +151,15 @@ export default function HKCleaningsRecon() {
   const [statusFilter, setStatusFilter] = useState(''); // '' = All
 
   const [unitFilter, setUnitFilter] = useState(null); // string unit_name or null
-  const [overExpectedOnly, setOverExpectedOnly] = useState(false);
+  const [warningFilter, setWarningFilter] = useState('');
 
   const [monthNotesOpen, setMonthNotesOpen] = useState(false);
   const [monthNotesLoading, setMonthNotesLoading] = useState(false);
   const [monthNotesHasValue, setMonthNotesHasValue] = useState(false);
   const [monthNotesAllDone, setMonthNotesAllDone] = useState(false);
   const [monthNotesOpenCount, setMonthNotesOpenCount] = useState(0);
-  const [monthNotesFocusCleaningId, setMonthNotesFocusCleaningId] = useState(null);
   const [monthNotesCity, setMonthNotesCity] = useState(city);
 
-  const [rowNotesByCleaningId, setRowNotesByCleaningId] = useState({}); // { [hk_cleaning_id]: resolution }
 
   // Month bookings popover (per unit)
   const [bookingsByKey, setBookingsByKey] = useState({}); // { ["YYYY-MM::unitId"]: [] }
@@ -370,13 +368,6 @@ export default function HKCleaningsRecon() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [rows]);
 
-  const toNum = (v) => {
-    if (v === null || v === undefined) return 0;
-    const s = String(v).trim().replace(',', '.');
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
-  };
-
   const rowsToRender = useMemo(() => {
     let out = rows;
 
@@ -386,7 +377,7 @@ export default function HKCleaningsRecon() {
 
     if (statusFilter) {
       out = out.filter((r) => {
-        return resolveHkStatus(r) === statusFilter;
+        return r.saved.status === statusFilter;
       });
     }
 
@@ -395,12 +386,13 @@ export default function HKCleaningsRecon() {
       out = out.filter((r) => (r.unit_name ?? '').toString().toLowerCase() === needle);
     }
 
-    if (overExpectedOnly) {
-      out = out.filter(isOverExpected);
+    if (warningFilter) {
+      const matches = warningFilter === 'loss' ? overCharged : aboveNormal;
+      out = out.filter(row => matches({ ...row, ...row.saved }));
     }
 
     return out;
-  }, [rows, cityFilter, statusFilter, unitFilter, overExpectedOnly]);
+  }, [rows, cityFilter, statusFilter, unitFilter, warningFilter]);
 
   const canSave = useMemo(() => rows.length > 0, [rows.length]);
 
@@ -416,10 +408,10 @@ export default function HKCleaningsRecon() {
       let cost = 0;
       let savedRows = 0;
       for (const r of list) {
-        if (resolveHkStatus(r) !== 'reported') continue;
+        if (r.saved.status !== 'reported') continue;
         savedRows += 1;
         charged += toNum(r.charged_cost);
-        cost += toNum(r.cleaning_cost) + toNum(r.laundry_cost);
+        cost += toNum(r.saved.cleaning_cost) + toNum(r.saved.laundry_cost);
       }
       return { totalRows: list.length, savedRows, charged, cost, net: charged - cost };
     };
@@ -445,26 +437,10 @@ export default function HKCleaningsRecon() {
       const res = await api.get(`/api/hk-reconcile?${q}`);
       const json = res?.data;
       const arr = Array.isArray(json?.data) ? json.data : [];
-      setRows(
-        arr.map((r) => {
-          const n = (r?.notes ?? '').toString();
-          const cc = (r?.cleaning_cost ?? '').toString();
-          const lc = (r?.laundry_cost ?? '').toString();
-          const rs = normalizeReportStatus(r?.report_status ?? r?.reportStatus) || 'pending';
-          const laundryWeight = isPlayaCleaning(r) ? laundryWeightFromCost(lc) : '';
-
-          return {
-            ...r,
-            __laundryWeight: laundryWeight,
-            __notesSaved: n,
-            __notesDirty: false,
-            __cleaningCostSaved: cc,
-            __laundryCostSaved: lc,
-            __reportStatusSaved: rs,
-            __rowDirty: false,
-          };
-        })
-      );
+      setRows(previous => arr.map(item => {
+        const draft = previous.find(row => row.id === item.id);
+        return draft && changeCount(draft) ? draft : savedRow(item);
+      }));
     } catch (e) {
       setErr(e?.response?.data?.message || e?.response?.data?.error || e?.message || String(e));
     } finally {
@@ -485,19 +461,6 @@ export default function HKCleaningsRecon() {
         const data = res?.data?.data;
         return Array.isArray(data) ? data : [];
       });
-      // Build a quick lookup of resolution text per hk_cleaning_id
-      // If multiple notes exist for the same cleaning, prefer the most recent (last in list)
-      const byId = {};
-      for (const it of items) {
-        const hkId = it?.hk_cleaning_id ?? it?.hkCleaningId;
-        if (!hkId) continue;
-        const resolution = (it?.resolution ?? '').toString();
-        if (resolution.trim() !== '') {
-          byId[String(hkId)] = resolution;
-        }
-      }
-      setRowNotesByCleaningId(byId);
-
       const hasAny = items.length > 0;
       const openCount = items.filter((it) => String(it?.status ?? '').toLowerCase() === 'open').length;
       const allDone = hasAny && openCount === 0;
@@ -511,7 +474,6 @@ export default function HKCleaningsRecon() {
       setMonthNotesHasValue(false);
       setMonthNotesAllDone(false);
       setMonthNotesOpenCount(0);
-      setRowNotesByCleaningId({});
     } finally {
       setMonthNotesLoading(false);
     }
@@ -527,9 +489,7 @@ export default function HKCleaningsRecon() {
     setRows((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
-        const next = { ...r, ...patch };
-        next.__rowDirty = computeRowDirty(next);
-        return next;
+        return { ...r, ...patch };
       }),
     );
   };
@@ -540,237 +500,63 @@ export default function HKCleaningsRecon() {
     return (c + l).toFixed(2);
   };
 
-  const computeRowDirty = (row) => {
-    const cc = (row.cleaning_cost ?? '').toString();
-    const lc = (row.laundry_cost ?? '').toString();
-    const rs = normalizeReportStatus(row.report_status ?? row.reportStatus) || 'pending';
-    const notes = (row.notes ?? '').toString();
-
-    const ccSaved = (row.__cleaningCostSaved ?? '').toString();
-    const lcSaved = (row.__laundryCostSaved ?? '').toString();
-    const rsSaved = (row.__reportStatusSaved ?? 'pending').toString();
-    const notesSaved = (row.__notesSaved ?? '').toString();
-
-    const sameMoney = (a, b) => (parseFloat(String(a).replace(',', '.')) || 0) === (parseFloat(String(b).replace(',', '.')) || 0);
-
-    return !sameMoney(cc, ccSaved) || !sameMoney(lc, lcSaved) || rs !== rsSaved || notes !== notesSaved;
-  };
-
-
-  const normalizeNoteStatus = (v) => {
-    const raw = (v ?? '').toString().toLowerCase().trim();
-    if (raw === 'open') return 'open';
-    if (raw === 'done') return 'done';
-    return '';
-  };
-
-  const deriveReportStatusForSave = (row) => {
-    const noteStatus = normalizeNoteStatus(row.resolution_status ?? row.resolutionStatus);
-    // Highest precedence: open notes => needs_review
-    if (String(row.status).toLowerCase() === 'cancelled') return normalizeReportStatus(row.report_status) || 'pending';
-    if (noteStatus === 'open') return 'needs_review';
-
-    // Reporting is explicit: entering costs alone must not mark the row as reported.
-    return normalizeReportStatus(row.report_status ?? row.reportStatus) || 'pending';
-  };
-
-  // Helper to create a row-level note after reconcile save
-  const createRowNote = async (row) => {
-    const hkCleaningId = row.hk_cleaning_id ?? row.hkCleaningId;
-    if (!hkCleaningId) return; // cannot create row note without a cleaning id
-
-    const unitName = (row.unit_name ?? '').toString().trim() || 'Unit';
-    const rawDate = (row.service_date || '').toString().trim();
-    const ddmmyyyy = rawDate && rawDate.includes('-') ? rawDate.split('-').reverse().join('-') : rawDate;
-
-    const ctRaw = (row.cleaning_type ?? row.cleaningType ?? '').toString().trim();
-    const ctLabel = ctRaw ? (ctRaw.charAt(0).toUpperCase() + ctRaw.slice(1)) : '';
-
-    const title = `${unitName} • ${ddmmyyyy}${ctLabel ? ` * (${ctLabel})` : ''}`.trim();
-    const content = (row.notes ?? '').toString();
-    if (!content.trim()) return;
-
-    const unitId = row.unit_id ?? row.unitId ?? null;
-
-    const rowCity = row.city || city;
-
-    await api.post('/api/hk-reconcile/notes', {
-      city: rowCity,
-      month,
-      hk_cleaning_id: Number(hkCleaningId),
-      unit_id: unitId != null ? Number(unitId) : null,
-      text: title,
-      resolution: content,
-      status: 'open',
-    });
-  };
-
-  const saveRow = async (row, { autosave = false } = {}) => {
-    const toMoneyStr = (v) => {
-      if (v === '' || v === null || v === undefined) return '0';
-      const s = String(v).trim();
-      if (s === '' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return '0';
-      return s;
-    };
-    const rowCity = row.city || city;
-    const laundryCost = isPlayaCleaning(row)
-      ? laundryCostFromWeight(row.__laundryWeight ?? laundryWeightFromCost(row.laundry_cost))
-      : row.laundry_cost;
-    if (laundryCost === null) {
-      throw new Error('Laundry weight must be a valid non-negative number.');
-    }
-
-    const payload = {
-      month,
-      city: rowCity,
-      unit_id: Number(row.unit_id),
-      service_date: row.service_date,
-      cleaning_cost: toMoneyStr(row.cleaning_cost),
-      laundry_cost: toMoneyStr(laundryCost),
-      report_status: deriveReportStatusForSave(row) || null,
-      notes: row.notes ?? null,
-    };
-
-    if (!payload.unit_id || Number.isNaN(payload.unit_id)) {
-      throw new Error('Unit ID is required');
-    }
-    if (!payload.service_date) {
-      throw new Error('Service date is required');
-    }
-
-    const q = new URLSearchParams({ month, city: rowCity }).toString();
-    if (row.__isNew) {
-      await api.post(`/api/hk-reconcile?${q}`, payload);
-      await load();
-      return;
-    }
-
-    await api.put(`/api/hk-reconcile/${row.id}?${q}`, payload);
-
-    if (autosave) {
-      // Patch in place (no reload) so fields the user is still typing in are not overwritten.
-      const savedStatus = deriveReportStatusForSave(row) || 'pending';
-      updateRow(row.id, {
-        report_status: savedStatus,
-        display_status: row.display_status,
-        __cleaningCostSaved: (row.cleaning_cost ?? '').toString(),
-        __laundryCostSaved: (laundryCost ?? '').toString(),
-        __reportStatusSaved: savedStatus,
+  async function saveRow(row, status = row.display_status) {
+    if (!changeCount(row)) { setEditingNote(null); return; }
+    if (saving.current.has(row.id)) return;
+    saving.current.add(row.id);
+    updateRow(row.id, { saving: true });
+    setErr(null);
+    try {
+      const query = new URLSearchParams({ month, city: row.city });
+      const { data } = await api.put(`/api/hk-reconcile/${row.id}?${query}`, {
+        row_status: status, previous_status: row.saved.status,
+        report_status: status === 'cancelled' ? row.report_status : reportStatusFromChoice(status),
+        cleaning_cost: amountKey(row.cleaning_cost) === null ? null : row.cleaning_cost,
+        laundry_cost: amountKey(row.laundry_cost) === null ? null : row.laundry_cost,
+        notes: row.notes, note_changed: row.notes !== row.saved.notes,
       });
-      return;
+      const updated = data?.updated || {};
+      updateRow(row.id, savedRow({ ...row, status: updated.status ?? row.status,
+        report_status: updated.report_status ?? reportStatusFromChoice(status), display_status: status, saving: false }));
+      setEditingNote(current => current === row.id ? null : current);
+      if (row.notes !== row.saved.notes) refreshMonthNotesSummary();
+    } catch (error) {
+      updateRow(row.id, { saving: false });
+      setErr(error.response?.data?.message || error.message);
+    } finally {
+      saving.current.delete(row.id);
     }
+  }
 
-   // If NOTES changed, create a row-level note item (history)
-   const notesChanged = (row.notes ?? '').toString() !== (row.__notesSaved ?? '').toString();
-   const hasText = ((row.notes ?? '').toString().trim() !== '');
-   if (notesChanged && hasText) {
-      try {
-        await createRowNote(row);
-        // Optimistically mark as saved (load() will refresh anyway)
-        updateRow(row.id, {
-          __notesSaved: (row.notes ?? '').toString(),
-        });
-      } catch (e) {
-        // Non-blocking: keep reconcile save successful, but show error
-        setErr((prev) => prev || (e?.response?.data?.message || e?.response?.data?.error || e?.message || String(e)));
-      }
-    }
-
-    // Snapshot saved values so row becomes clean immediately
-    const derivedStatus = deriveReportStatusForSave(row) || 'pending';
-
-    updateRow(row.id, {
-      // reflect derived status in UI immediately
-      report_status: derivedStatus,
-      laundry_cost: laundryCost,
-      __cleaningCostSaved: (row.cleaning_cost ?? '').toString(),
-      __laundryCostSaved: (laundryCost ?? '').toString(),
-      __reportStatusSaved: derivedStatus,
-      __rowDirty: false,
-    });
-
-    await load();
-  };
-
-  // Entering costs on a Pending Playa cleaning reports it automatically.
-  const withAutoReport = (row) => {
-    if (!isPlayaCleaning(row) || resolveHkStatus(row) !== 'pending') return row;
-    const laundryCost = isPlayaCleaning(row)
-      ? laundryCostFromWeight(row.__laundryWeight ?? laundryWeightFromCost(row.laundry_cost))
-      : row.laundry_cost;
-    const hasData = toNum(row.cleaning_cost) > 0 || toNum(laundryCost) > 0;
-    if (!hasData) return row;
+  function amountInput(row, field) {
+    const key = `${row.id}:${field}`;
     return {
-      ...row,
-      report_status: 'reported',
-      display_status: row.display_status ? 'reported' : row.display_status,
+      value: clearedZero === key ? '' : row[field] ?? '',
+      onFocus: () => setClearedZero(amountKey(row[field]) === 0 ? key : null),
+      onChange: event => {
+        setClearedZero(null);
+        updateRow(row.id, { [field]: event.target.value });
+      },
+      onBlur: () => {
+        setClearedZero(null);
+        autoSaveRow(row);
+      },
     };
-  };
+  }
 
-  // Saves a row when a Paid/Laundry field loses focus; skips rows with no changes.
-  const autoSaveRow = async (row) => {
-    if (row.__isNew || !computeRowDirty(row)) return;
-    try {
-      await saveRow(withAutoReport(row), { autosave: true });
-    } catch (e) {
-      setErr(e?.response?.data?.message || e?.response?.data?.error || e?.message || String(e));
+  function autoSaveRow(row) {
+    if (!['pending', 'done'].includes(row.saved.status) || row.display_status !== row.saved.status
+        || row.notes !== row.saved.notes || !changeCount(row)) return;
+    const ready = value => amountKey(value) !== null && Number.isFinite(amountKey(value)) && amountKey(value) >= 0;
+    if (ready(row.cleaning_cost) && (isPlayaCleaning(row) || ready(row.laundry_cost))) {
+      saveRow(row, 'reported');
     }
-  };
+  }
 
-  const saveCleaningWorkflowStatus = async (row, status) => {
-    setSavingStatusRowId(row.id);
-    setErr(null);
-    try {
-      await api.put(`/api/hk-reconcile/${row.id}/status`, { status });
-      await load();
-    } catch (e) {
-      setErr(e?.response?.data?.message || e?.message || String(e));
-    } finally {
-      setSavingStatusRowId(null);
-    }
-  };
-
-  const changeReportStatus = async (row, reportStatus) => {
-    if (reportStatus === 'cancelled') {
-      setCancelRow(row);
-      return;
-    }
-    if (String(row.status).toLowerCase() === 'cancelled'
-      || (row.city === 'Tulum' && String(row.status).toLowerCase() === 'pending')) {
-      await saveCleaningWorkflowStatus(row, reportStatus);
-      return;
-    }
-    const nextReportStatus = reportStatusFromChoice(reportStatus);
-    const nextRow = { ...row, report_status: nextReportStatus };
-    const nextDisplay = row.display_status ? displayStatusAfterChoice(row, reportStatus) : row.display_status;
-    updateRow(row.id, { report_status: nextReportStatus, display_status: nextDisplay });
-    setSavingStatusRowId(row.id);
-    setErr(null);
-
-    try {
-      await saveRow(nextRow);
-    } catch (e) {
-      const message = e?.response?.data?.message
-        || e?.response?.data?.error
-        || e?.message
-        || String(e);
-      await load();
-      setErr(message);
-    } finally {
-      setSavingStatusRowId(null);
-    }
-  };
-
-  const deleteRow = async (row) => {
-    if (row.__isNew) {
-      setRows((prev) => prev.filter((r) => r.id !== row.id));
-      return;
-    }
-    const rowCity = row.city || city;
-    const q = new URLSearchParams({ month, city: rowCity }).toString();
-    await api.delete(`/api/hk-reconcile/${row.id}?${q}`);
-    await load();
-  };
+  function changeReportStatus(row, status) {
+    if (status === 'cancelled') setCancelRow(row);
+    else updateRow(row.id, { display_status: status });
+  }
 
   const openCleaning = async (hkCleaningId) => {
     if (!hkCleaningId) return;
@@ -802,7 +588,7 @@ export default function HKCleaningsRecon() {
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
             <YearMonthPicker
               value={month}
-              onChange={setMonth}
+              onChange={(value) => changeFilter(() => setMonth(value))}
               label="Month"
               size="small"
               sx={{ width: 180 }}
@@ -814,7 +600,7 @@ export default function HKCleaningsRecon() {
                 labelId="hk-recon-city"
                 value={cityFilter}
                 label="City"
-                onChange={(e) => setCityFilter(e.target.value)}
+                onChange={({ target: { value } }) => changeFilter(() => setCityFilter(value))}
               >
                 <MenuItem value="">
                   <Typography variant="body2" color="text.secondary">All</Typography>
@@ -833,7 +619,7 @@ export default function HKCleaningsRecon() {
                 labelId="hk-recon-status"
                 value={statusFilter}
                 label="Status"
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={({ target: { value } }) => changeFilter(() => setStatusFilter(value))}
               >
                 <MenuItem value="">
                   <Typography variant="body2" color="text.secondary">All</Typography>
@@ -845,14 +631,12 @@ export default function HKCleaningsRecon() {
                 ))}
               </Select>
             </FormControl>
-            <Button
-              size="small"
-              variant={overExpectedOnly ? 'contained' : 'outlined'}
-              onClick={() => setOverExpectedOnly((v) => !v)}
-              sx={{ textTransform: 'none' }}
-            >
-              Over expected
-            </Button>
+            {[['loss', 'Total above Charged'], ['normal', 'Paid above normal']].map(([value, label]) => (
+              <Button key={value} size="small" aria-pressed={warningFilter === value}
+                variant={warningFilter === value ? 'contained' : 'outlined'}
+                onClick={() => changeFilter(() => setWarningFilter(current => current === value ? '' : value))}
+                sx={{ textTransform: 'none' }}>{label}</Button>
+            ))}
 
             {/* Summary metrics block */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
@@ -1003,7 +787,7 @@ export default function HKCleaningsRecon() {
                     size="small"
                     options={unitOptions}
                     value={unitFilter}
-                    onChange={(_e, v) => setUnitFilter(v)}
+                    onChange={(_e, v) => changeFilter(() => setUnitFilter(v))}
                     clearOnEscape
                     renderInput={(params) => (
                       <TextField
@@ -1029,7 +813,7 @@ export default function HKCleaningsRecon() {
                     variant="standard"
                     size="small"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={({ target: { value } }) => changeFilter(() => setStatusFilter(value))}
                     displayEmpty
                     renderValue={(v) => {
                       if (!v) return 'Status';
@@ -1082,23 +866,19 @@ export default function HKCleaningsRecon() {
                 const formattedDate = r.service_date
                   ? r.service_date.split('-').reverse().join('-')
                   : '—';
-                const playaLaundryByWeight = isPlayaCleaning(r);
-                const rowStatus = resolveHkStatus(r);
-                const rowAutoStatus = r.display_status && String(r.status).toLowerCase() === 'done' ? 'done' : 'pending';
+                const rowStatus = r.display_status;
 
                 // Compute charged, total, diff, and color
                 const chargedVal = Number(r.charged_cost ?? (dirtyTotal ? total : (r.total_cost ?? total)) ?? 0);
                 const totalVal = Number(total ?? 0);
                 const diffVal = chargedVal - totalVal;
-                const diffColor =
-                  diffVal > 0 ? '#1e6f68' : diffVal < 0 ? '#dc2626' : '#6b7280';
 
-                const overExpected = isOverExpected(r);
+                const overExpected = aboveNormal(r);
                 const overExpectedSx = overExpected
                   ? {
-                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#dc2626' },
-                      '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#dc2626' },
-                      '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#dc2626' },
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#C47D00' },
+                      '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#C47D00' },
+                      '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#C47D00' },
                     }
                   : {};
 
@@ -1222,50 +1002,29 @@ export default function HKCleaningsRecon() {
                     {/* Cleaning cost */}
                     <TableCell sx={{ py: 0.5, width: 120, minWidth: 120, maxWidth: 120, textAlign: 'center' }}>
                       <TextField
-                        value={r.cleaning_cost ?? ''}
-                        onChange={(e) => updateRow(r.id, { cleaning_cost: e.target.value })}
-                        onBlur={() => autoSaveRow(r)}
+                        disabled={r.saving}
+                        {...amountInput(r, 'cleaning_cost')}
                         size="small"
                         variant="outlined"
                         sx={{ width: 96, mx: 'auto', ...overExpectedSx }}
-                        inputProps={{ inputMode: 'decimal', style: { textAlign: 'center' } }}
+                        inputProps={{ 'aria-label': 'Paid', inputMode: 'decimal', style: { textAlign: 'center' } }}
                       />
                     </TableCell>
 
                     {/* Laundry */}
                     <TableCell sx={{ py: 0.5, width: 120, minWidth: 120, maxWidth: 120, textAlign: 'center' }}>
-                      <TextField
-                        value={playaLaundryByWeight
-                          ? (r.__laundryWeight ?? laundryWeightFromCost(r.laundry_cost))
-                          : (r.laundry_cost ?? '')}
-                        onChange={(e) => {
-                          if (playaLaundryByWeight) {
-                            updateRow(r.id, { __laundryWeight: e.target.value });
-                          } else {
-                            updateRow(r.id, { laundry_cost: e.target.value });
-                          }
-                        }}
-                        onBlur={() => {
-                          if (!playaLaundryByWeight) {
-                            autoSaveRow(r);
-                            return;
-                          }
-                          const laundryCost = laundryCostFromWeight(r.__laundryWeight);
-                          if (laundryCost === null) {
-                            setErr('Laundry weight must be a valid non-negative number.');
-                            return;
-                          }
-                          updateRow(r.id, { laundry_cost: laundryCost });
-                          autoSaveRow({ ...r, laundry_cost: laundryCost });
-                        }}
-                        size="small"
-                        variant="outlined"
-                        sx={{ width: playaLaundryByWeight ? 110 : 96, mx: 'auto' }}
-                        InputProps={playaLaundryByWeight ? {
-                          endAdornment: <InputAdornment position="end">kg</InputAdornment>,
-                        } : undefined}
-                        inputProps={{ inputMode: 'decimal', style: { textAlign: 'center' } }}
-                      />
+                      {isPlayaCleaning(r) && rowStatus !== 'reported' ? (
+                        moneyToNum(r.laundry_cost) > 0 ? `${formatMoneyEU(r.laundry_cost)} MXN` : '—'
+                      ) : (
+                        <TextField
+                          disabled={r.saving}
+                          {...amountInput(r, 'laundry_cost')}
+                          size="small"
+                          variant="outlined"
+                          sx={{ width: 96, mx: 'auto' }}
+                          inputProps={{ 'aria-label': 'Laundry', inputMode: 'decimal', style: { textAlign: 'center' } }}
+                        />
+                      )}
                     </TableCell>
 
                     {/* Result (Paid + Charged + Diff) */}
@@ -1320,40 +1079,19 @@ export default function HKCleaningsRecon() {
                     </TableCell>
 
                     <TableCell sx={{ py: 0.5, width: 240, minWidth: 240, maxWidth: 240 }}>
-                      {(() => {
-                        const hkId = r.hk_cleaning_id ?? r.hkCleaningId;
-                        const resolutionText = hkId ? (rowNotesByCleaningId[String(hkId)] ?? '') : '';
-
-                        if (resolutionText.toString().trim() !== '') {
-                          return (
-                            <TextField
-                              value={resolutionText}
-                              size="small"
-                              variant="outlined"
-                              sx={{ width: '100%', cursor: 'pointer', ...noteBorderSx }}
-                              placeholder="Optional"
-                              InputProps={{ readOnly: true }}
-                              onClick={async () => {
-                                setMonthNotesFocusCleaningId(hkId ? Number(hkId) : null);
-                                setMonthNotesCity(r.city || city);
-                                await refreshMonthNotesSummary();
-                                setMonthNotesOpen(true);
-                              }}
-                            />
-                          );
-                        }
-
-                        return (
-                          <TextField
-                            value={r.notes ?? ''}
-                            onChange={(e) => updateRow(r.id, { notes: e.target.value })}
-                            size="small"
-                            variant="outlined"
-                            sx={{ width: '100%', ...noteBorderSx }}
-                            placeholder="Optional"
-                          />
-                        );
-                      })()}
+                      <TextField
+                        value={r.notes}
+                        multiline
+                        minRows={editingNote === r.id ? 3 : 1}
+                        maxRows={editingNote === r.id ? 10 : 1}
+                        onFocus={() => setEditingNote(r.id)}
+                        onChange={event => updateRow(r.id, { notes: event.target.value })}
+                        disabled={r.saving}
+                        inputProps={{ 'aria-label': 'Notes' }}
+                        size="small"
+                        placeholder="Optional"
+                        sx={{ width: '100%', ...noteBorderSx }}
+                      />
                     </TableCell>
                     
                     <TableCell sx={{ py: 0.5, width: 120, minWidth: 120, maxWidth: 120, textAlign: 'center' }}>
@@ -1362,17 +1100,17 @@ export default function HKCleaningsRecon() {
                           size="small"
                           value={rowStatus}
                           onChange={(e) => changeReportStatus(r, e.target.value)}
-                          disabled={loading || savingStatusRowId === r.id}
+                          disabled={loading || r.saving}
                           sx={{
                             width: 110,
                             color: statusColor(rowStatus),
                             '& .MuiSelect-icon': { color: statusColor(rowStatus) },
                           }}
                         >
-                          {[rowAutoStatus, 'reported', 'needs_review', 'cancelled'].map((value) => (
+                          {FILTER_STATUS_VALUES.map((value) => (
                             <MenuItem key={value} value={value}>
                               <Typography variant="body2" sx={{ color: statusColor(value) }}>
-                                {HK_STATUS_LABELS[value]}
+                                {value === 'needs_review' ? 'Needs Review' : HK_STATUS_LABELS[value]}
                               </Typography>
                             </MenuItem>
                           ))}
@@ -1382,19 +1120,16 @@ export default function HKCleaningsRecon() {
 
                     <TableCell sx={{ py: 0.5, width: 120, minWidth: 120, maxWidth: 120, textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <IconButton
-                        title={r.__rowDirty ? 'Save pending changes (notes, or retry)' : 'Saved'}
+                        title={changeCount(r) || editingNote === r.id ? 'Save changes' : 'Saved'}
+                        aria-label="Save changes"
                         size="small"
                         type="button"
-                        onClick={async () => {
-                          try {
-                            await saveRow(withAutoReport(r));
-                          } catch (e) {
-                            setErr(e?.response?.data?.message || e?.response?.data?.error || e?.message || String(e));
-                          }
-                        }}
-                        disabled={loading}
+                        onClick={() => saveRow(r)}
+                        disabled={loading || r.saving || (!changeCount(r) && editingNote !== r.id)}
+                        sx={{ color: theme => r.saved.status === 'reported' || editingNote === r.id || r.notes !== r.saved.notes
+                          ? theme.hausin?.colors?.success || '#2E7D5B' : theme.hausin?.colors?.primaryTeal || '#1E6F68' }}
                       >
-                        <SaveIcon fontSize="small" sx={{ color: r.__rowDirty ? '#1e6f68' : 'inherit' }} />
+                        <SaveIcon fontSize="small" />
                       </IconButton>
 
                     </TableCell>
@@ -1429,16 +1164,14 @@ export default function HKCleaningsRecon() {
               open={monthNotesOpen}
               onClose={async () => {
                 setMonthNotesOpen(false);
-                setMonthNotesFocusCleaningId(null);
                 setMonthNotesCity(city);
                 await refreshMonthNotesSummary();
               }}
               title="Month notes"
               city={monthNotesCity}
               month={month}
-              focusHkCleaningId={monthNotesFocusCleaningId}
               onChanged={async () => {
-                await refreshMonthNotesSummary();
+                await Promise.all([refreshMonthNotesSummary(), load()]);
               }}
             />
           </Box>
@@ -1451,10 +1184,26 @@ export default function HKCleaningsRecon() {
         </Typography>
       )}
 
+      <Dialog open={Boolean(pendingFilter) || blocker?.state === 'blocked'} aria-labelledby="recon-unsaved-title"
+        onClose={() => { setPendingFilter(null); blocker?.reset?.(); }}>
+        <DialogTitle id="recon-unsaved-title" sx={{
+          bgcolor: theme => theme.hausin?.colors?.primaryTeal ?? '#1E6F68',
+          color: 'common.white', fontWeight: 700,
+        }}>Unsaved changes</DialogTitle>
+        <DialogContent sx={{ mt: 2 }}>You have {unsaved} unsaved {unsaved === 1 ? 'change' : 'changes'}. Proceed without saving?</DialogContent>
+        <DialogActions>
+          <Button autoFocus variant="contained" onClick={() => { setPendingFilter(null); blocker?.reset?.(); }}
+            sx={{ bgcolor: theme => theme.hausin?.colors?.danger ?? '#D9534F', color: 'common.white',
+              '&:hover': { bgcolor: '#B5413E' } }}>Cancel</Button>
+          <Button variant="contained" onClick={discardAndProceed}
+            sx={{ bgcolor: theme => theme.hausin?.colors?.primaryTeal ?? '#1E6F68', color: 'common.white',
+              '&:hover': { bgcolor: '#185952' } }}>Proceed</Button>
+        </DialogActions>
+      </Dialog>
       <HKCancelDialog
         row={cancelRow}
         onClose={() => setCancelRow(null)}
-        onConfirm={(row) => saveCleaningWorkflowStatus(row, 'cancelled')}
+        onConfirm={(row) => updateRow(row.id, { display_status: 'cancelled' })}
       />
       <Popover
         open={Boolean(bookingsAnchorEl) && Boolean(bookingsOpenKey)}

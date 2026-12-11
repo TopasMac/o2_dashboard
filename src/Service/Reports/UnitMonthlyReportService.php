@@ -481,7 +481,7 @@ SELECT
   tc.name AS category_name,
   tc.allow_unit AS category_allow_unit,
   tc.allow_hk   AS category_allow_hk,
-  'HK_TRANSACTION' AS source_type
+  'HK_TRANSACTION' AS source_type, hk.service_job_id AS service_job_id
 FROM hktransactions hk
 LEFT JOIN transaction_category tc ON tc.id = hk.category_id
 WHERE hk.unit_id = :unit
@@ -511,7 +511,7 @@ SELECT
   tc.name AS category_name,
   tc.allow_unit AS category_allow_unit,
   tc.allow_hk AS category_allow_hk,
-  'HK_CLEANING' AS source_type
+  'HK_CLEANING' AS source_type, NULL AS service_job_id
 FROM hk_cleanings hc
 LEFT JOIN transaction_category tc
   ON tc.id = CASE WHEN LOWER(TRIM(hc.cleaning_type)) = 'checkout' THEN 7 ELSE 8 END
@@ -537,6 +537,7 @@ SQL;
         foreach ($hkRowsRaw as $hr) {
             $row = [
                 'id'          => $hr['id'] ?? null,
+                'serviceJobId' => $hr['service_job_id'] ?? null,
                 'sourceType'  => $hr['source_type'] ?? 'HK_TRANSACTION',
                 'unitId'      => $hr['unit_id'] ?? null,
                 'date'        => $hr['date'] ?? null,

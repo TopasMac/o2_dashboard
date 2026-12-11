@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter as Router,
+  createBrowserRouter, RouterProvider, useBlocker,
   Routes,
   Route,
   Navigate,
@@ -195,11 +196,9 @@ function PrivateRoute({ children }) {
   return token ? children : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
-function App() {
-  const mobileHost = isMobileHost();
+function AppRoutes({ mobileHost }) {
   return (
-    <LocalizationProvider dateAdapter={AdapterDayjs}>
-      <Router>
+    <>
         <AppBranding />
         {!mobileHost && <PreferredShellStickyRedirect />}
         <Routes>
@@ -291,7 +290,7 @@ function App() {
           path="/hk-cleanings-reconcile"
           element={
             <RoleRoute roles={['ROLE_ADMIN','ROLE_MANAGER']}>
-              <HKCleaningsRecon />
+              <HKCleaningsRecon useRouteGuard={useBlocker} />
             </RoleRoute>
           }
         />
@@ -459,9 +458,24 @@ function App() {
         {/* Default route: redirect to login */}
         <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
-      </Router>
-    </LocalizationProvider>
+    </>
   );
 }
 
-export default App;
+function DesktopRouter() {
+  const [router, setRouter] = useState(null);
+  useEffect(() => {
+    const desktop = createBrowserRouter([{ path: '*', element: <AppRoutes mobileHost={false} /> }]);
+    setRouter(desktop);
+    return () => desktop.dispose();
+  }, []);
+  return router && <RouterProvider router={router} />;
+}
+
+export default function App() {
+  return (
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      {isMobileHost() ? <Router><AppRoutes mobileHost /></Router> : <DesktopRouter />}
+    </LocalizationProvider>
+  );
+}

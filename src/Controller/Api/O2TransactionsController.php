@@ -20,9 +20,13 @@ class O2TransactionsController extends AbstractController
     public function list(EntityManagerInterface $em): Response
     {
         $qb = $em->createQueryBuilder()
-            ->select('t', 'c')
+            ->select('t', 'c', 'unit.unitName AS shuttleUnitName', 'job.id AS serviceJobId', 'shuttle.id AS shuttleId', 'IDENTITY(hk.serviceJob) AS hkJobId', 'hk.id AS hkId')
             ->from(O2Transactions::class, 't')
             ->leftJoin('t.category', 'c')
+            ->leftJoin('t.hkAllocation', 'hk')
+            ->leftJoin('t.shuttleAllocation', 'shuttle')
+            ->leftJoin('shuttle.job', 'job')
+            ->leftJoin('job.unit', 'unit')
             ->orderBy('t.date', 'DESC')
             ->addOrderBy('t.id', 'DESC');
 
@@ -32,17 +36,8 @@ class O2TransactionsController extends AbstractController
 
         $member = [];
         foreach ($results as $row) {
-            if ($row instanceof O2Transactions) {
-                $t = $row;
-                $c = $t->getCategory();
-            } else {
-                // When Doctrine returns array with [0 => t, 'c' => c]
-                $t = $row[0] ?? null;
-                $c = $row['c'] ?? null;
-            }
-            if (!$t instanceof O2Transactions) {
-                continue;
-            }
+            $t = $row[0];
+            $c = $t->getCategory();
 
             // Derive latest document linked via o2_transaction_id
             $latestDoc = $docRepo->findOneBy(
@@ -71,6 +66,10 @@ class O2TransactionsController extends AbstractController
                 'categoryName'     => ($c && method_exists($c, 'getName')) ? $c->getName() : null,
                 'type'             => $t->getType(),
                 'description'      => $t->getDescription(),
+                'shuttleUnitName'   => $row['shuttleUnitName'],
+                'serviceJobId'      => $row['serviceJobId'] ?? $row['hkJobId'],
+                'hkTransactionId'   => $row['hkId'],
+                'allocationId'      => $row['shuttleId'] ? 'shuttle-'.$row['shuttleId'] : $row['hkId'],
                 'amount'           => $t->getAmount(),
                 'comments'         => $t->getComments(),
                 'documentUrl'      => $documentUrl,
@@ -419,6 +418,9 @@ class O2TransactionsController extends AbstractController
         if (!$tx) {
             return new JsonResponse(['error' => 'Transaction not found'], Response::HTTP_NOT_FOUND);
         }
+        if ($tx->isServiceJobPosting()) {
+            return new JsonResponse(['error' => 'Open the linked HK transaction or service job allocation to edit or delete this expense.'], 409);
+        }
 
         $data = json_decode($request->getContent(), true) ?? [];
 
@@ -508,7 +510,6 @@ class O2TransactionsController extends AbstractController
             $tx->setUpdatedBy($data['updatedBy'] ?? $data['updated_by']);
         }
 
-
         // Amount / Type handling — support either (paid/charged) or (amount + type)
         $paid    = isset($data['paid'])    && $data['paid']    !== '' ? (float)$data['paid']    : null;
         $charged = isset($data['charged']) && $data['charged'] !== '' ? (float)$data['charged'] : null;
@@ -572,6 +573,9 @@ class O2TransactionsController extends AbstractController
         if (!$tx) {
             return new JsonResponse(['error' => 'Transaction not found'], Response::HTTP_NOT_FOUND);
         }
+        if ($tx->isServiceJobPosting()) {
+            return new JsonResponse(['error' => 'Open the linked HK transaction or service job allocation to edit or delete this expense.'], 409);
+        }
 
         try {
             $em->remove($tx);
@@ -591,20 +595,10 @@ class O2TransactionsController extends AbstractController
     {
         $repo = $em->getRepository(O2Transactions::class);
         do {
-            $code = 'O2' . $this->randomAlnum($len);
+            $code = O2Transactions::newCode($len);
             $exists = $repo->findOneBy(['transactionCode' => $code]) !== null;
         } while ($exists);
         return $code;
-    }
-
-    private function randomAlnum(int $len): string
-    {
-        $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/I/1
-        $out = '';
-        for ($i = 0; $i < $len; $i++) {
-            $out .= $chars[random_int(0, strlen($chars) - 1)];
-        }
-        return $out;
     }
 
     private function bad(string $message, int $code = Response::HTTP_BAD_REQUEST): JsonResponse
@@ -623,6 +617,10 @@ class O2TransactionsController extends AbstractController
         $tx = $em->getRepository(O2Transactions::class)->find($id);
         if (!$tx) {
             return new JsonResponse(['error' => 'Transaction not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($tx->isServiceJobPosting()) {
+            return new JsonResponse(['error' => 'Attach documents to the linked HK transaction or service job allocation.'], 409);
         }
 
         // 2) Validate file
@@ -801,7 +799,6 @@ class O2TransactionsController extends AbstractController
         } elseif (method_exists($doc, 'getS3Url')) {
             $docUrl = $doc->getS3Url();
         }
-
 
         return new JsonResponse([
             'ok'         => true,

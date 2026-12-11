@@ -13,8 +13,9 @@ final class BookingsTimelineVisibilityTest extends TestCase
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $db->executeStatement('CREATE TABLE unit (id INTEGER, type TEXT, city TEXT, status TEXT)');
+        $db->executeStatement('CREATE TABLE hk_cleanings (unit_id INTEGER, status TEXT, cleaning_type TEXT, booking_id INTEGER, reservation_code TEXT)');
         $db->executeStatement("CREATE TABLE all_bookings (id INTEGER, unit_id INTEGER, unit_name, guest_name,
-            guests, check_in, check_out, status, confirmation_code, payout, cleaning_fee, notes, check_in_notes,
+            guests, check_in, check_out, status, reservation_code, confirmation_code, payout, cleaning_fee, notes, check_in_notes,
             check_out_notes, commission_base, commission_percent, payment_method, is_paid, guest_type,
             hold_expires_at, hold_policy, booking_date, source, confirmed_at)");
         foreach ([1, 2] as $unit) {
@@ -31,6 +32,9 @@ final class BookingsTimelineVisibilityTest extends TestCase
                     'hold_expires_at' => $expiry, 'check_in' => '2026-11-24', 'check_out' => '2027-02-17']);
             }
         }
+        $db->update('all_bookings', ['cleaning_fee' => 850, 'reservation_code' => 'LEGACY'], ['id' => 18]);
+        $db->insert('hk_cleanings', ['unit_id' => 1, 'status' => 'cancelled', 'cleaning_type' => 'checkout', 'reservation_code' => 'LEGACY']);
+        $db->insert('hk_cleanings', ['unit_id' => 2, 'status' => 'cancelled', 'cleaning_type' => 'refresh', 'booking_id' => 28]);
         $controller = new BookingsTimelineController($db);
         foreach (['__invoke', 'calendarByUnit'] as $method) {
             foreach ([1, 2] as $unit) {
@@ -38,6 +42,9 @@ final class BookingsTimelineVisibilityTest extends TestCase
                     $request = new Request(['unitId' => $unit, 'start' => '2026-12-01', 'end' => '2026-12-31', 'status' => $filter]);
                     $rows = json_decode($controller->$method($request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
                     if ($filter === '') {
+                        $reservation = array_column($rows, null, 'id')[$unit * 10 + 8];
+                        self::assertSame($unit === 1, (bool) $reservation['cleaning_fee_waived']);
+                        if ($unit === 1) self::assertEquals(850, $reservation['cleaning_fee']);
                         $converted = array_column($rows, null, 'id')[$unit * 10 + 9] ?? [];
                         self::assertSame('Private', $converted['source'] ?? null);
                         if ($method === '__invoke') {

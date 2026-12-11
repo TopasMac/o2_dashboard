@@ -21,10 +21,21 @@ use Doctrine\DBAL\Types\Types;
 #[ApiResource(
     normalizationContext: ['groups' => ['o2tx:read']],
     denormalizationContext: ['groups' => ['o2tx:write']],
-    operations: [new Get(), new GetCollection(), new Post(), new Patch(), new Delete()]
+    operations: [new Get(), new GetCollection(), new Post(), new Patch(security: "object.isServiceJobPosting() == false"), new Delete(security: "object.isServiceJobPosting() == false")]
 )]
 class O2Transactions
 {
+    #[ORM\OneToOne(mappedBy: 'posting', targetEntity: ShuttleAllocation::class)]
+    private ?ShuttleAllocation $shuttleAllocation = null;
+
+    #[ORM\OneToOne(mappedBy: 'owners2Expense', targetEntity: HKTransactions::class)]
+    private ?HKTransactions $hkAllocation = null;
+
+    public function isServiceJobPosting(): bool
+    {
+        return $this->shuttleAllocation !== null || $this->hkAllocation !== null;
+    }
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: Types::INTEGER)]
@@ -70,7 +81,7 @@ class O2Transactions
     #[Groups(['o2tx:read','o2tx:write'])]
     private string $type; // 'Ingreso' | 'Gasto'
 
-    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     #[Groups(['o2tx:read','o2tx:write'])]
     private ?string $description = null;
 
@@ -136,6 +147,16 @@ class O2Transactions
     // ---------- Getters / Setters ----------
 
     public function getId(): ?int { return $this->id; }
+
+    public static function newCode(int $len = 6): string
+    {
+        $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/I/1
+        $out = '';
+        for ($i = 0; $i < $len; $i++) {
+            $out .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+        return 'O2'.$out;
+    }
 
     public function getCostCentre(): string { return $this->costCentre; }
     public function setCostCentre(string $costCentre): self

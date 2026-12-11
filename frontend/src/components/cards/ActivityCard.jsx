@@ -1,3 +1,4 @@
+import { isCancelledCleaning } from '../../mobile/activityModel';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
 import Link from '@mui/material/Link';
@@ -164,7 +165,7 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
         <span style={{ display: type === 'checkOut' ? 'flex' : 'flow-root', alignItems: 'center', flexWrap: 'wrap', gap: '2px 8px', color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
           {type === 'checkIn' && !turnover && <VacancyBadge days={item.vacantDays} />}
           <strong>{item.unitName}</strong>
-          {type === 'checkOut' && (
+          {type === 'checkOut' && item.status !== 'cancelled' && (
             <Button
               size="small" variant="outlined"
               disabled={!(item.cleaningId > 0)}
@@ -194,7 +195,7 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
         ) : (
           <>
             <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}><strong>Notas CheckOut:</strong> {item.checkOutNotes || '-'}</span>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas Limpieza:</strong> {item.cleaningNotes || '-'}</span>
+            {item.status !== 'cancelled' && <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas Limpieza:</strong> {item.cleaningNotes || '-'}</span>}
           </>
         )}
       </span>
@@ -505,7 +506,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
             }
           }
 
-          if (isManualCleaning(row)) {
+          if (isManualCleaning(row) && !isCancelledCleaning(row)) {
             const key = String(row.service_date).slice(0, 10);
             if (days[key]) {
               days[key][cityKey].services.push({

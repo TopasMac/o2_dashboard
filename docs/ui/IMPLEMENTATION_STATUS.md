@@ -332,7 +332,7 @@ Service Jobs Notes cells use the shared two-line cell: assignment instructions a
 
 ## Service Job allocation billing — local implementation
 
-Service Job Bill To and allocation Charge to offer Client, Owners2, Guest and Housekeepers. New allocation lines default to the job's Bill To; an existing line opens with its saved target. Charge to remains editable. Cost Centre is derived from unit city and the chosen target: Owners2_Playa/Owners2_Tulum for Owners2, and existing HK_Playa/HK_Tulum for Housekeepers, Client and Guest. The disabled Cost Centre field updates immediately after a target change. Ordinary HK forms retain their existing HK_* behavior.
+Service Job Bill To and allocation Charge to offer Client, Owners2, Guest and Housekeepers. New allocation lines default to the job's Bill To; an existing line opens with its saved target. Charge to remains editable. Non-Shuttle allocations display the HK ledger’s city cost centre for all four targets. Owners2 charges also post to the corresponding O2 ledger. Either transaction table opens the same allocation editor.
 
 Validation: 14 frontend tests passed across the billing form and desktop Service Jobs suite (all 5 desktop cases passed), plus 33 backend tests. A rolled-back local synthetic API check verified all targets/cities, zero amounts, edited allocation centres, preserved job defaults, and Client-only owner-report inclusion. Existing allocations are not rewritten. Not deployed.
 
@@ -805,3 +805,17 @@ Each reservation shows its channel icon, guest first name, full stay length and 
 On both Bookings Timeline and the unit calendar, reservations named Reserva Propietario display “Propietario” and the night count on their calendar bar.
 
 In Reservations Basic, selecting a unit or filtering by guest name shows ongoing stays, all upcoming stays, past stays ending in the selected month, and cancellations with check-in today or later. Clearing both filters restores the month view.
+
+## Service Job shuttle allocations (local)
+
+Service Jobs and the Services review drawer lock Unit, Cost Centre and Category on new Shuttle allocations. Charge to starts with the job’s Bill To and stays editable. The allocation action shows the O2 code or “Shuttle · Break-even”.
+
+HK Transactions and O2 Transactions show a small teal briefcase after each linked transaction code. The Unit Monthly Report’s Gastos section labels linked rows “Service job”. Selecting the transaction or the report edit action opens the Service Jobs allocation editor. Saving or confirming deletion refreshes the originating view.
+
+O2 Transactions shows Cost Centre beneath Category and transaction type beneath the right-aligned Amount. Ingreso amounts use HausIn primary teal.
+
+O2 Transactions identifies standalone HK expenses with a teal link after the code. Selecting it opens the source HK editor. Service Job postings retain the briefcase and allocation editor.
+
+In HK Cleanings Reconcile, Tulum offers Pending, Done, Reported, Needs Review and Cancelled. Pending and Done work auto-reports once Paid and Laundry are entered (Paid alone in Playa). Manual status changes, notes and edits to Reported rows use the row save icon. Filtering or navigating away from drafts offers Proceed or Cancel with the number of changed fields.
+
+HK reconciliation shows a red warning in Result for total cost above Charged and an amber warning on Paid for amounts above the normal rate. Each toolbar filter includes rows that also meet the other warning.

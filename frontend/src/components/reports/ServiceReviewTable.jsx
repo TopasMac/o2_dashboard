@@ -1,3 +1,4 @@
+import { allocationLabel } from '../../utils/serviceJobBilling';
 import React from 'react';
 import { Box, Button, IconButton, MenuItem, Select, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
@@ -24,7 +25,7 @@ export default function ServiceReviewTable({ rows, saving, onOpen, onStatus, onA
           {(job.allocations || []).map((line) => {
             const equipment = line.lineType === 'equipment';
             const Icon = equipment ? CubeIcon : WrenchIcon;
-            const label = `${equipment ? 'Equipment' : 'Labour'} · ${line.transactionCode}`;
+            const label = allocationLabel(line);
             return <Tooltip key={line.id} title={label}><span><IconButton size="small" aria-label={label} disabled={saving || !done} onClick={() => onAllocate(job, line)} sx={{ color: equipment ? 'primary.main' : '#1E6F68' }}><Icon width={18} height={18} /></IconButton></span></Tooltip>;
           })}
         </Stack></TableCell>

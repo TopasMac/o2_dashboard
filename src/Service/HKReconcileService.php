@@ -137,7 +137,7 @@ class HKReconcileService
             $isClientBilledOwnerCleaning = $isOwnerStay
                 && $cleaningType === HKCleanings::TYPE_OWNER
                 && $hc->getBillTo() === HKCleanings::BILL_TO_CLIENT;
-            $chargedF = $this->toFloat($isClientBilledOwnerCleaning ? $savedFee : ($bookingFee ?? $savedFee ?? $unitFee));
+            $chargedF = $this->toFloat($hc->getFrozenCharge() ?? ($isClientBilledOwnerCleaning ? $savedFee : ($bookingFee ?? $savedFee ?? $unitFee)));
 
             // Total cost = cleaning_cost + laundry_cost
             $cleaningCostF = $this->toFloat(method_exists($hc, 'getCleaningCost') ? $hc->getCleaningCost() : null);
@@ -182,14 +182,14 @@ class HKReconcileService
                 'status'         => $hc->getStatus(),
                 'display_status' => $displayStatus,
 
-                'notes'         => method_exists($hc, 'getNotes') ? $hc->getNotes() : null,
+                'notes'         => $rowNotesByCleaningId[$hc->getId()]['resolution'] ?? null,
 
                 // latest row-level note data (from hk_cleanings_recon_notes)
                 'resolution'         => $rowNotesByCleaningId[$hc->getId()]['resolution'] ?? null,
                 'resolution_status'  => $rowNotesByCleaningId[$hc->getId()]['status'] ?? null,
 
                 // computed fields for reconciliation
-                'expected_cost' => $expected,
+                'expected_cost' => $hc->getFrozenCharge() === null ? $expected : $hc->getFrozenExpectedCost(),
                 'charged_cost'  => $this->fmt2($chargedF),
                 'diff'          => $this->fmt2($diff),
             ];
@@ -250,7 +250,7 @@ LEFT JOIN hk_unit_cleaning_rate r
   AND (r.effective_to   IS NULL OR r.effective_to   >= :asOf)
 WHERE u.status = 'Active'
   AND u.city = :city
-ORDER BY u.unit_name ASC
+ORDER BY u.unit_name ASC, r.effective_from ASC, r.id ASC
 SQL;
 
         $rows = $conn->fetchAllAssociative($sql, [
@@ -287,7 +287,7 @@ FROM hk_cleanings_recon_notes
 WHERE city = :city
   AND month = :month
   AND hk_cleaning_id IS NOT NULL
-ORDER BY hk_cleaning_id ASC, COALESCE(updated_at, created_at) DESC
+ORDER BY hk_cleaning_id ASC, COALESCE(updated_at, created_at) DESC, id DESC
 SQL;
 
         $rows = $conn->fetchAllAssociative($sql, [

@@ -83,6 +83,14 @@ class ServiceJob
     #[ORM\OneToMany(mappedBy: 'serviceJob', targetEntity: HKTransactions::class)]
     private Collection $allocations;
 
+    #[ORM\OneToMany(mappedBy: 'job', targetEntity: ShuttleAllocation::class)]
+    private Collection $shuttleAllocations;
+
+    public function getShuttleAllocations(): Collection
+    {
+        return $this->shuttleAllocations;
+    }
+
     public function getAllocations(): Collection
     {
         return $this->allocations;
@@ -97,6 +105,7 @@ class ServiceJob
         ?string $notes = null,
     ) {
         $this->allocations = new ArrayCollection();
+        $this->shuttleAllocations = new ArrayCollection();
         $this->schedule($unit, $category, $scheduledDate, $description, $provider, $notes);
     }
 

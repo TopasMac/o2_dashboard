@@ -1,3 +1,4 @@
+import { LinkedAllocationDialog } from '../components/forms/AllocationDialog';
 // frontend/src/pages/UnitMonthlyReport.jsx
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, CircularProgress, Divider, Typography, Paper, Chip, Drawer, IconButton, Snackbar, Alert, TextField, Autocomplete, Tooltip } from '@mui/material';
@@ -712,6 +713,7 @@ export default function UnitMonthlyReport() {
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [bookingEditOpen, setBookingEditOpen] = useState(false);
   const [selectedUnitTransactionId, setSelectedUnitTransactionId] = useState(null);
+  const [linkedAllocation, setLinkedAllocation] = useState(null);
   const [selectedHKTransactionId, setSelectedHKTransactionId] = useState(null);
   const [hkEditOpen, setHkEditOpen] = useState(false);
   const [hkCategories, setHkCategories] = useState([]);
@@ -763,12 +765,16 @@ export default function UnitMonthlyReport() {
 
   const openEditHKTransactionDrawer = (row) => {
     if (!row || !row.id) return;
+    if (row.serviceJobId) {
+      setLinkedAllocation({ jobId: row.serviceJobId, allocationId: row.id });
+      return;
+    }
     setSelectedHKTransactionId(row.id);
     setHkEditOpen(true);
     // load categories on demand
     fetchHkCategories();
   };
-  const openEditBookingDrawer = (bookingRow) => {
+  const openEditBookingDrawer = async (bookingRow) => {
     if (!bookingRow) return;
     // Helper: convert various shapes to boolean
     const toBool = (v) => {
@@ -809,6 +815,14 @@ export default function UnitMonthlyReport() {
       paid: paidFlag,
       isPaid: paidFlag,
     };
+    try {
+      const { data } = await api.get(`/api/bookings/${booking.id}`);
+      booking.cleaningFee = data.cleaningFee;
+      booking.cleaningFeeWaived = data.cleaningFeeWaived;
+    } catch (error) {
+      setError(error.response?.data?.message || 'Could not load the reservation.');
+      return;
+    }
     setSelectedBooking(booking);
     setBookingEditOpen(true);
   };
@@ -2262,6 +2276,7 @@ export default function UnitMonthlyReport() {
                 description: r.localizedDescription ?? r.description ?? '',
                 comments: r.notes ?? null,
                 amount: Number(r.charged ?? 0),
+                serviceJobId: r.serviceJobId,
                 source: r.sourceType === 'HK_CLEANING' ? 'HK_CLEANING' : 'HK',
                 categoryId: r.categoryId ?? null,
                 categoryName: r.categoryName ?? null,
@@ -2348,14 +2363,17 @@ export default function UnitMonthlyReport() {
                             {formatExpenseDate(r.date)}
                           </Typography>
                           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                            <Typography variant="body2" sx={{ flex: 1 }}>{r.description || '-'}</Typography>
+                            <Box sx={{ flex: 1 }}>
+                              <Typography variant="body2">{r.description || '-'}</Typography>
+                              {r.serviceJobId && <Typography variant="caption" color="text.secondary">Service job</Typography>}
+                            </Box>
                             {r.source === 'UT' && (
                               <IconButton size="small" aria-label="Edit transaction" onClick={() => openEditUnitTransactionDrawer(r)} sx={{ ml: 1, '&:hover': { color: 'primary.main' } }}>
                                 <PencilSquareIcon width={16} height={16} />
                               </IconButton>
                             )}
                             {r.source === 'HK' && (
-                              <IconButton size="small" aria-label="Edit HK transaction" onClick={() => openEditHKTransactionDrawer(r)} sx={{ ml: 1, '&:hover': { color: 'primary.main' } }}>
+                              <IconButton size="small" aria-label={r.serviceJobId ? "Edit service job allocation" : "Edit HK transaction"} onClick={() => openEditHKTransactionDrawer(r)} sx={{ ml: 1, '&:hover': { color: 'primary.main' } }}>
                                 <PencilSquareIcon width={16} height={16} />
                               </IconButton>
                             )}
@@ -2536,6 +2554,9 @@ export default function UnitMonthlyReport() {
           </Box>
         )}
       </PreviewOverlay>
+      {linkedAllocation && <LinkedAllocationDialog {...linkedAllocation}
+        onClose={() => setLinkedAllocation(null)}
+        onComplete={() => { setLinkedAllocation(null); afterMutation(); }} />}
       <AppDrawer
         open={hkEditOpen}
         onClose={closeDrawer}

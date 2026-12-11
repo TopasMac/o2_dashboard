@@ -100,6 +100,30 @@ class HKCleanings
     #[ORM\Column(name: 'o2_collected_fee', type: 'decimal', precision: 10, scale: 2, nullable: true)]
     private ?string $o2CollectedFee = null;
 
+    #[ORM\Column(type: 'decimal', precision: 12, scale: 2, nullable: true, insertable: false, updatable: false)]
+    private ?string $frozenCharge = null;
+
+    public function getFrozenCharge(): ?string
+    {
+        return $this->frozenCharge;
+    }
+
+    #[ORM\Column(type: 'decimal', precision: 10, scale: 2, nullable: true, insertable: false, updatable: false)]
+    private ?string $frozenExpectedCost = null;
+
+    public function getFrozenExpectedCost(): ?string
+    {
+        return $this->frozenExpectedCost;
+    }
+
+    public function rememberFrozenCharge(string $charge, ?string $expectedCost): void
+    {
+        if ($this->frozenCharge === null) {
+            $this->frozenCharge = $charge;
+            $this->frozenExpectedCost = $expectedCost;
+        }
+    }
+
     // Amount Owners2 pays housekeeper in Tulum per cleaning
     #[ORM\Column(name: 'cleaning_cost', type: 'decimal', precision: 10, scale: 2, nullable: true)]
     private ?string $cleaningCost = null;

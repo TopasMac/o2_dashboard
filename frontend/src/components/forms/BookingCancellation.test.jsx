@@ -85,3 +85,13 @@ test('ordinary saves do not require cancellation confirmation', async () => {
   await screen.findByText('Editor closed');
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: 'Upcoming', payout: 1200, cleaningFee: 300 }));
 });
+
+test('a waived cleaning fee is display-only when saving an unrelated edit', async () => {
+  const save = jest.fn();
+  render(<Editor save={save} initialValues={{ ...values, cleaningFee: 850, cleaningFeeWaived: true }} />);
+  expect(screen.getByLabelText('Cleaning Fee')).toHaveValue('0.00 · Waived');
+  fireEvent.change(screen.getByLabelText('Guest Name'), { target: { value: 'Updated Guest' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save booking' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][0]).not.toHaveProperty('cleaningFee');
+});

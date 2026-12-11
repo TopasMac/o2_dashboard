@@ -47,7 +47,7 @@ export function CalendarDetails({ booking: b, edit }) {
       {b.isBlock ? <><Field label="Reason" value={b.guestName} /><Field label="Notes" value={b.notes} /></> : <>
         {b.isHold && guest}
         <div className="uc-pair"><Field label="Payout" value={money(b.payout)} />
-          {b.isHold ? <Field label="Payment method" value={b.paymentMethod} /> : <Field label="Cleaning fee" value={money(b.cleaningFee)} />}</div>
+          {b.isHold ? <Field label="Payment method" value={b.paymentMethod} /> : <Field label="Cleaning fee" value={b.cleaningFeeWaived ? '0.00 · Waived' : money(b.cleaningFee)} />}</div>
         {!b.isHold && <><div className="uc-pair"><Field label="Payment method" value={b.paymentMethod} />
           <Field label="Commission" value={b.commissionPercent == null || b.commissionPercent === '' ? missing : b.commissionPercent + '%'} /></div>
           <Field label="Notes" value={b.notes} /><Field label="Check-in notes" value={b.checkInNotes} /><Field label="Check-out notes" value={b.checkOutNotes} /></>}

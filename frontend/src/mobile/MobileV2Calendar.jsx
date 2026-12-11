@@ -563,6 +563,7 @@ export default function MobileV2Calendar() {
             checkOut: editBooking.checkOut,
             payout: editBooking.payout ?? '',
             paymentMethod: editBooking.paymentMethod,
+            cleaningFeeWaived: editBooking.cleaningFeeWaived,
             cleaningFee: editBooking.cleaningFee ?? '',
             commissionPercent: editBooking.commissionPercent ?? '',
             notes: editBooking.notes,

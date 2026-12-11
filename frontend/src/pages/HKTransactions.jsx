@@ -1,3 +1,5 @@
+import { BriefcaseIcon } from '@heroicons/react/24/outline';
+import { LinkedAllocationDialog } from '../components/forms/AllocationDialog';
 import { eligibleHKTransactionUnitNames } from './hkTransactionFilters';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -50,6 +52,7 @@ const formatDateDMY = (isoDate) => {
 };
 
 const HKTransactions = () => {
+  const [linkedAllocation, setLinkedAllocation] = useState(null);
   const [allTransactions, setAllTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -142,6 +145,15 @@ const HKTransactions = () => {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    const editId = Number(params.get('editId'));
+    const source = editId && allTransactions.find(row => Number(row.id) === editId);
+    if (source && !loading && new URLSearchParams(window.location.search).has('editId')) {
+      setSelectedId(source.id);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('editId');
+      window.history.replaceState(window.history.state, '', url);
+      setDrawerOpen(true);
+    }
     const focusParam = params.get('focusId');
     if (!focusParam || loading) return;
 
@@ -156,7 +168,7 @@ const HKTransactions = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('focusId');
     window.history.replaceState({}, '', url.toString());
-  }, [location.search, loading]);
+  }, [location.search, loading, allTransactions]);
 
   useEffect(() => {
     let ignore = false;
@@ -177,6 +189,15 @@ const HKTransactions = () => {
     return () => { ignore = true; };
   }, []);
 
+  function openTransaction(row) {
+    if (row.serviceJobId) {
+      setLinkedAllocation({ jobId: row.serviceJobId, allocationId: row.id });
+      return;
+    }
+    setSelectedId(row.id);
+    setDrawerOpen(true);
+  }
+
   const columns = [
     {
       header: 'Transaction',
@@ -190,23 +211,25 @@ const HKTransactions = () => {
           <div
             className="o2-cell-meta"
             role="button"
+            title={row.serviceJobId ? 'Service job allocation' : undefined}
+            aria-description={row.serviceJobId ? 'Service job allocation' : undefined}
             tabIndex={0}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setSelectedId(row.id);
-              setDrawerOpen(true);
+              openTransaction(row);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 e.stopPropagation();
-                setSelectedId(row.id);
-                setDrawerOpen(true);
+                openTransaction(row);
               }
             }}
           >
             {row.transactionCode}
+            {Boolean(row.serviceJobId) && <BriefcaseIcon aria-hidden="true" width={14} height={14}
+              style={{ marginLeft: 4, verticalAlign: 'text-bottom' }} />}
           </div>
         </div>
       ),
@@ -373,9 +396,13 @@ const HKTransactions = () => {
             showHeaderFilters={false}
             visualVariant="hausin"
             clientPagination
+            onRowClick={openTransaction}
             rowProps={row => ({ id: `row-${row.id}` })}
           />
         </div>
+      {linkedAllocation && <LinkedAllocationDialog {...linkedAllocation}
+        onClose={() => setLinkedAllocation(null)}
+        onComplete={() => { setLinkedAllocation(null); fetchData(); }} />}
         <AppDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
@@ -386,7 +413,7 @@ const HKTransactions = () => {
           onDelete={async () => {
             try {
               if (!selectedRow) return;
-              const ok = window.confirm(`Delete transaction ${selectedRow.transactionCode}? This cannot be undone.`);
+              const ok = window.confirm(selectedRow.owners2ExpenseCode ? `Delete both HK transaction ${selectedRow.transactionCode} and O2 expense ${selectedRow.owners2ExpenseCode}?` : `Delete transaction ${selectedRow.transactionCode}? This cannot be undone.`);
               if (!ok) return;
               await api.delete(`/api/hk-transactions/${selectedRow.id}`);
               setDrawerOpen(false);
@@ -397,6 +424,7 @@ const HKTransactions = () => {
             }
           }}
         >
+          {selectedRow?.owners2ExpenseCode && <p>Saving updates this HK transaction and linked O2 expense {selectedRow.owners2ExpenseCode}.</p>}
           {selectedRow && (
             <HKTransactionEditFormRHF
               formId="hk-tx-form-edit"
