@@ -166,6 +166,7 @@ class HKReconcileService
                 // core display fields
                 'unit_id'       => $unitId,
                 'unit_name'     => $hc->getUnit()?->getUnitName(),
+                'unit_status'   => $hc->getUnit()?->getStatus(),
                 'city'          => $rowCity,
                 'service_date'  => $serviceDate?->format('Y-m-d'),
                 'cleaning_type' => method_exists($hc, 'getCleaningType') ? $hc->getCleaningType() : null,
@@ -176,6 +177,8 @@ class HKReconcileService
                 'total_cost'    => $this->fmt2($totalCostF),
 
                 // reconciliation meta
+                'cost_centre'   => $hc->getCostCentre(),
+                'assigned_to_id' => $hc->getAssignedToId(),
                 'bill_to'       => method_exists($hc, 'getBillTo') ? $hc->getBillTo() : null,
                 'source'        => method_exists($hc, 'getSource') ? $hc->getSource() : null,
                 'report_status' => method_exists($hc, 'getReportStatus') ? $hc->getReportStatus() : null,

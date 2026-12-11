@@ -17,6 +17,31 @@ class HKMonthlySummaryService
     {
     }
 
+    public function getFinancialJobWarnings(string $period, string $company, ?DateTimeImmutable $today = null): array
+    {
+        $start = new DateTimeImmutable($period.'-01');
+        $today ??= new DateTimeImmutable('today', new DateTimeZone('America/Cancun'));
+        $destination = $company === 'hausin' ? '=' : '<>';
+        return $this->db->fetchAllAssociative(<<<SQL
+            SELECT job.id, job.description, job.scheduled_date AS date, job.status, u.city,
+                   u.unit_name, provider.name AS assignee,
+                   (EXISTS (SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id)
+                     OR EXISTS (SELECT 1 FROM shuttle_allocation sh WHERE sh.job_id = job.id)) AS allocated
+            FROM service_job job
+            LEFT JOIN unit u ON u.id = job.unit_id
+            LEFT JOIN service_providers provider ON provider.id = job.provider_id
+            WHERE job.scheduled_date >= :start AND job.scheduled_date < :end
+              AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+              AND job.category_id {$destination} :shuttle
+              AND ((job.status = 'pending' AND job.scheduled_date <= :today)
+                OR (job.status = 'done' AND NOT EXISTS (
+                    SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id
+                ) AND NOT EXISTS (SELECT 1 FROM shuttle_allocation sh WHERE sh.job_id = job.id)))
+            ORDER BY job.scheduled_date, job.id
+        SQL, ['start'=>$start->format('Y-m-d'), 'end'=>$start->modify('+1 month')->format('Y-m-d'),
+            'today'=>$today->format('Y-m-d'), 'shuttle'=>\App\Service\ServiceJobBilling::SHUTTLE_CATEGORY_ID]);
+    }
+
     /** Pending work for the cleaning-results card, independent of generated transactions. */
     public function getPendingCleaningWorkByMonth(int $year, int $month, string $city): array
     {
@@ -42,15 +67,17 @@ class HKMonthlySummaryService
     }
 
     /** All Service Job categories participate in workflow review, regardless of report cutover. */
-    public function getServiceJobReviewCountsByMonth(int $year, int $month, string $city): array
+    public function getServiceJobReviewCountsByMonth(int $year, int $month, string $city, bool $financialResults = false): array
     {
         $start = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
         $params = ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+1 month')->format('Y-m-d'), 'city' => strtolower(trim($city))];
-        $services = $this->db->fetchAllAssociative(<<<'SQL'
+        $unitFilter = $financialResults ? "AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'" : '';
+        $services = $this->db->fetchAllAssociative(<<<SQL
             SELECT job.status, COUNT(*) AS count FROM service_job job
             INNER JOIN unit u ON u.id = job.unit_id
             WHERE job.scheduled_date >= :start AND job.scheduled_date < :end
               AND LOWER(TRIM(u.city)) = :city
+              $unitFilter
               AND (job.status = 'pending' OR (job.status = 'done' AND NOT EXISTS (
                   SELECT 1 FROM hktransactions hk WHERE hk.service_job_id = job.id AND hk.unit_id = job.unit_id
               ) AND NOT EXISTS (SELECT 1 FROM shuttle_allocation shuttle WHERE shuttle.job_id = job.id)))
@@ -81,7 +108,7 @@ class HKMonthlySummaryService
      *  - city
      *  - report_status
      */
-    public function getCleaningsByMonth(int $year, int $month, ?string $city = null): array
+    public function getCleaningsByMonth(int $year, int $month, ?string $city = null, bool $financialResults = false): array
     {
         $start = sprintf('%04d-%02d-01', $year, $month);
 
@@ -90,8 +117,10 @@ class HKMonthlySummaryService
               hk.id AS id,
               job.category_id AS service_job_category_id,
               job.status AS service_job_status,
+              job.id AS service_job_id, hk.hk_cleaning_id,
+              hc.checkout_date AS cleaning_date, COALESCE(cleaning_unit.city, hc.city) AS cleaning_city,
               hk.unit_id AS unit_id,
-              u.unit_name AS unit_name,
+              u.unit_name AS unit_name, u.status AS unit_status,
               DATE(hk.`date`) AS `date`,
               hk.category_id AS category_id,
               tc.name AS category_name,
@@ -107,10 +136,18 @@ class HKMonthlySummaryService
             LEFT JOIN unit u ON u.id = hk.unit_id
             LEFT JOIN transaction_category tc ON tc.id = hk.category_id
             LEFT JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id
+            LEFT JOIN unit cleaning_unit ON cleaning_unit.id = hc.unit_id
             WHERE DATE(hk.`date`) BETWEEN :start AND LAST_DAY(:start)
               AND LOWER(COALESCE(hc.status, '')) <> 'cancelled'
         ";
 
+        if ($financialResults) {
+            // Some historical postings identify the unit only through the cleaning or job.
+            $sql .= " AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+                      AND LOWER(TRIM(COALESCE(cleaning_unit.status, ''))) <> 'alor'
+                      AND NOT EXISTS (SELECT 1 FROM unit job_unit WHERE job_unit.id = job.unit_id
+                                      AND LOWER(TRIM(job_unit.status)) = 'alor')";
+        }
         $params = ['start' => $start];
 
         if ($city !== null && $city !== '' && strtolower($city) !== 'all') {
@@ -139,6 +176,7 @@ class HKMonthlySummaryService
             INNER JOIN unit u ON u.id = hc.unit_id
             WHERE DATE(hc.checkout_date) BETWEEN :start AND LAST_DAY(:start)
               AND LOWER(TRIM(COALESCE(u.city, ''))) = LOWER(:city)
+              AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
               AND LOWER(TRIM(COALESCE(hc.status, ''))) = 'done'
               AND UPPER(TRIM(COALESCE(hc.bill_to, ''))) IN ('OWNERS2', 'CLIENT', 'GUEST')
         SQL;

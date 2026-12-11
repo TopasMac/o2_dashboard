@@ -35,14 +35,36 @@ final class CleaningTypeTotalsTest extends TestCase
         self::assertSame(100.0, $totals['extra']);
         self::assertSame(50.0, $totals['extra_paid']);
     }
+    public function testWarningDetailsUseDistinctDueRecordsAndReportedRowsSupplyFinancialLines(): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchFirstColumn')->willReturn(['Tulum']);
+        $base = ['id'=>1, 'service_date'=>'2020-11-01', 'unit_name'=>'Sample', 'city'=>'Tulum',
+            'cleaning_type'=>'checkout', 'status'=>'pending', 'report_status'=>'pending', 'total_cost'=>30,
+            'charged_cost'=>45, 'cost_centre'=>'HK_Tulum', 'bill_to'=>'Client'];
+        $rows = [$base, $base, array_replace($base,['id'=>2,'status'=>'done']),
+            array_replace($base,['id'=>3,'status'=>'cancelled']),
+            array_replace($base,['id'=>4,'service_date'=>'2999-01-01']),
+            array_replace($base,['id'=>5,'status'=>'done','report_status'=>'reported'])];
+        $reconcile = $this->createMock(HKReconcileService::class);
+        $reconcile->method('getMonthView')->willReturn(['rows'=>$rows]);
+        $service = new CleaningResultsService($reconcile, $db, new HKMonthlySummaryService($db));
+        $details = [];
+        $totals = $service->getTotalsByType(2020, 11, null, $details);
+        self::assertSame([1,2], array_column($details['warnings'], 'id'));
+        self::assertSame([5], array_column($details['cleanings'], 'id'));
+        self::assertEquals($totals['checkout_paid'], array_sum(array_column($details['cleanings'], 'paid')));
+        self::assertEquals($totals['checkout'], array_sum(array_column($details['cleanings'], 'charged')));
+    }
+
     public function testDecemberExtraAllocationsAreScopedToTheRequestedCity(): void
     {
         $db = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, city TEXT, status TEXT)');
         $db->executeStatement('CREATE TABLE shuttle_allocation (job_id INTEGER)');
         $db->executeStatement('CREATE TABLE service_job (id INTEGER PRIMARY KEY, unit_id INTEGER, category_id INTEGER, status TEXT, scheduled_date TEXT)');
         $db->executeStatement('CREATE TABLE hktransactions (service_job_id INTEGER, unit_id INTEGER, date TEXT, charged REAL, paid REAL)');
-        $db->executeStatement("INSERT INTO unit VALUES (1,'Playa del Carmen'),(2,'Tulum')");
+        $db->executeStatement("INSERT INTO unit (id,city) VALUES (1,'Playa del Carmen'),(2,'Tulum')");
         $db->executeStatement("INSERT INTO service_job VALUES (1,1,8,'done','2026-12-01'),(2,2,8,'done','2026-12-01')");
         $db->executeStatement("INSERT INTO hktransactions VALUES (1,1,'2026-12-01',200,150),(2,2,'2026-12-01',100,40)");
         $reconciliation = $this->createMock(HKReconcileService::class);

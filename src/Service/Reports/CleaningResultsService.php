@@ -23,6 +23,7 @@ final class CleaningResultsService
         $warnings = ['done_unreported' => 0, 'pending' => 0, 'jobs_done_unallocated' => 0, 'jobs_pending' => 0];
         $usesServiceJobs = $period >= '2026-12';
         foreach ($view['rows'] as $row) {
+            if (self::isAlor($row)) continue;
             if ($usesServiceJobs && strtolower(trim((string) ($row['cleaning_type'] ?? ''))) !== 'checkout' && strtolower(trim((string) ($row['cleaning_type'] ?? ''))) !== 'owner') {
                 continue;
             }
@@ -49,7 +50,10 @@ final class CleaningResultsService
             FROM hktransactions hk
             INNER JOIN hk_cleanings hc ON hc.id = hk.hk_cleaning_id
             LEFT JOIN unit u ON u.id = hk.unit_id
-            WHERE hk.date >= :start AND hk.date < :end
+            LEFT JOIN unit cleaning_unit ON cleaning_unit.id = hc.unit_id
+            WHERE LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+              AND LOWER(TRIM(COALESCE(cleaning_unit.status, ''))) <> 'alor'
+              AND hk.date >= :start AND hk.date < :end
               AND LOWER(TRIM(COALESCE(u.city, hk.city, ''))) = :city
               AND hk.category_id = 13
               AND LOWER(TRIM(COALESCE(hc.report_status, ''))) = 'reported'
@@ -70,6 +74,7 @@ final class CleaningResultsService
                 INNER JOIN unit u ON u.id = job.unit_id
                 INNER JOIN hktransactions hk ON hk.service_job_id = job.id AND hk.unit_id = job.unit_id
                 WHERE LOWER(TRIM(u.city)) = :city
+                  AND LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
                   AND job.category_id IN (8, 13) AND job.status = 'done'
                   AND job.scheduled_date >= '2026-12-01'
                   AND hk.date >= :start AND hk.date < :end
@@ -81,12 +86,12 @@ final class CleaningResultsService
                 $counts[$category] += (int) $row['count'];
             }
         }
-        $warnings = array_replace($warnings, $this->summary->getServiceJobReviewCountsByMonth($year, $month, $city));
+        $warnings = array_replace($warnings, $this->summary->getServiceJobReviewCountsByMonth($year, $month, $city, financialResults: true));
         $balances = array_map(static fn (float $value): float => round($value, 2), $balances);
         return ['categories' => $balances, 'counts' => $counts, 'result' => round(array_sum($balances), 2), 'warnings' => $warnings];
     }
     /** Category-card figures use the same reservation-aware, owner-placeholder-safe reconciliation rows. */
-    public function getTotalsByType(int $year, int $month, ?string $city = null): array
+    public function getTotalsByType(int $year, int $month, ?string $city = null, ?array &$details = null): array
     {
         $start = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
         $period = $start->format('Y-m');
@@ -101,8 +106,17 @@ final class CleaningResultsService
             $totals[$key] = 0.0;
             $totals[$key . '_paid'] = 0.0;
         }
+        $today = (new \DateTimeImmutable('today', new \DateTimeZone('America/Cancun')))->format('Y-m-d');
         foreach (array_filter($cities) as $viewCity) {
             foreach ($this->reconciliation->getMonthView($period, $viewCity, true)['rows'] as $row) {
+                if (self::isAlor($row)) continue;
+                if ($details !== null && $row['report_status'] !== 'reported'
+                    && ($row['status'] === 'done' || (in_array($row['status'], ['pending','scheduled'], true) && $row['service_date'] <= $today))) {
+                    $details['warnings'][$row['id']] = [
+                        'id'=>$row['id'], 'date'=>$row['service_date'], 'city'=>$row['city'], 'unit_name'=>$row['unit_name'],
+                        'description'=>$row['cleaning_type'], 'assigned_to_id'=>$row['assigned_to_id'] ?? null, 'status'=>$row['status'] === 'done' ? 'done' : 'pending', 'report_status'=>$row['report_status'],
+                    ];
+                }
                 if (strtolower(trim((string) $row['status'])) === 'cancelled'
                     || strtolower(trim((string) $row['report_status'])) !== 'reported') continue;
                 $type = strtolower(trim((string) $row['cleaning_type']));
@@ -111,20 +125,44 @@ final class CleaningResultsService
                     'checkout' => 'checkout', 'owner' => 'owner',
                     'mid-stay', 'midstay' => 'mid_stay', 'refresh' => 'refresh', default => 'extra',
                 };
+                if ($details !== null) {
+                    $details['cleanings'][] = [
+                        'id'=>$row['id'], 'source'=>'cleaning', 'category'=>in_array($key, ['checkout','owner'], true) ? 'Limpiezas' : 'Limpiezas Extra',
+                        'description'=>$row['cleaning_type'], 'city'=>$row['city'], 'date'=>$row['service_date'], 'unit_name'=>$row['unit_name'],
+                        'charged'=>$row['charged_cost'], 'paid'=>$row['total_cost'], 'cost_centre'=>$row['cost_centre'], 'allocation_target'=>$row['bill_to'],
+                    ];
+                }
                 $totals[$key] += (float) $row['charged_cost'];
                 $totals[$key . '_paid'] += (float) $row['total_cost'];
             }
         }
+        if (!empty($details['warnings'])) {
+            $employeeIds = array_filter(array_unique(array_column($details['warnings'], 'assigned_to_id')));
+            $names = $employeeIds ? $this->db->fetchAllKeyValue(
+                'SELECT id, short_name FROM employee WHERE id IN (?)',
+                [array_values($employeeIds)], [\Doctrine\DBAL\ArrayParameterType::INTEGER]
+            ) : [];
+            foreach ($details['warnings'] as &$warning) {
+                $warning['assignee'] = $names[$warning['assigned_to_id']] ?? null;
+            }
+            unset($warning);
+        }
         if ($period >= '2026-12') {
             $cityFilter = $city !== null ? ' AND LOWER(TRIM(u.city)) = :city' : '';
             if ($city !== null) $params['city'] = strtolower(trim($city));
-            $jobTotals = $this->db->fetchAssociative(<<<'SQL'
-                SELECT SUM(COALESCE(hk.charged, 0)) AS charged, SUM(COALESCE(hk.paid, 0)) AS paid
+            $selection = $details === null
+                ? 'SUM(COALESCE(hk.charged, 0)) AS charged, SUM(COALESCE(hk.paid, 0)) AS paid'
+                : 'hk.id, hk.service_job_id, hk.date, hk.cost_centre, hk.allocation_target, hk.description, hk.charged, hk.paid, u.unit_name';
+            $extraRows = $this->db->fetchAllAssociative(<<<SQL
+                SELECT {$selection}
                 FROM hktransactions hk INNER JOIN service_job job ON job.id = hk.service_job_id
                 INNER JOIN unit u ON u.id = job.unit_id
-                WHERE job.category_id = 8 AND job.status = 'done' AND hk.unit_id = job.unit_id
+                WHERE LOWER(TRIM(COALESCE(u.status, ''))) <> 'alor'
+                  AND job.category_id = 8 AND job.status = 'done' AND hk.unit_id = job.unit_id
                   AND job.scheduled_date >= '2026-12-01' AND hk.date >= :start AND hk.date < :end
             SQL . $cityFilter, $params);
+            if ($details !== null) $details['extraJobs'] = $extraRows;
+            $jobTotals = ['charged'=>array_sum(array_column($extraRows, 'charged')), 'paid'=>array_sum(array_column($extraRows, 'paid'))];
             $totals['extra'] += (float) ($jobTotals['charged'] ?? 0);
             $totals['extra_paid'] += (float) ($jobTotals['paid'] ?? 0);
         }
@@ -139,16 +177,27 @@ final class CleaningResultsService
             else $charged += (float) $amount;
         }
         foreach ($rows as $row) {
-            if (strtolower((string) ($row['unit_status'] ?? '')) === 'alor') continue;
-            $category = (int) ($row['category_id'] ?? 0);
-            if ($period >= '2026-12' && in_array((int) ($row['service_job_category_id'] ?? 0), [8,13], true)) {
-                if (($row['service_job_status'] ?? '') !== 'done') continue;
-                $category = (int) $row['service_job_category_id'];
-            }
-            if (in_array($category, [7,8,14], true)) continue;
+            if (self::financialTransactionCategory($row, $period) === null) continue;
             $charged += (float) ($row['charged'] ?? 0);
             $paid += (float) ($row['paid'] ?? 0);
         }
         return ['charged' => round($charged, 2), 'paid' => round($paid, 2), 'balance' => round($charged - $paid, 2)];
+    }
+
+    private static function isAlor(array $row): bool
+    {
+        return strtolower(trim((string) ($row['unit_status'] ?? ''))) === 'alor';
+    }
+
+    public static function financialTransactionCategory(array $row, string $period): ?int
+    {
+        if (self::isAlor($row)) return null;
+        $category = (int) ($row['category_id'] ?? 0);
+        if ($period >= '2026-12' && in_array((int) ($row['service_job_category_id'] ?? 0), [8,13], true)) {
+            if (($row['service_job_status'] ?? '') !== 'done') return null;
+            $category = (int) $row['service_job_category_id'];
+        }
+        if (in_array($category, [7,8,14], true)) return null;
+        return $category;
     }
 }

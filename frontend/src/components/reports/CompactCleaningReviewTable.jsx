@@ -1,16 +1,18 @@
+import { formatDateDMY } from '../../utils/formatters';
 import React, { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 
 const payerLabels = { OWNERS2: 'O2', CLIENT: 'Client', GUEST: 'Guest', HOUSEKEEPERS: 'Housekeepers' };
 const money = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value ?? 0));
 function CleaningRow({ row, disabled, onSave, onDirtyChange }) {
-  const [draft, setDraft] = useState({ cleaning_cost: row.cleaning_cost ?? '0', laundry_cost: row.laundry_cost ?? '0', notes: row.notes ?? '', status: row.status === 'done' ? 'done' : 'pending' });
+  const initialStatus = row.report_status === 'reported' ? 'reported' : row.status === 'done' ? 'done' : 'pending';
+  const [draft, setDraft] = useState({ cleaning_cost: row.cleaning_cost ?? '0', laundry_cost: row.laundry_cost ?? '0', notes: row.notes ?? '', status: initialStatus });
   useEffect(() => {
     const dirty = Number(draft.cleaning_cost || 0) !== Number(row.cleaning_cost ?? 0)
       || Number(draft.laundry_cost || 0) !== Number(row.laundry_cost ?? 0)
-      || draft.status !== (row.status === 'done' ? 'done' : 'pending');
+      || draft.status !== initialStatus;
     onDirtyChange?.(row.id, dirty);
-  }, [draft, row, onDirtyChange]);
+  }, [draft, row, initialStatus, onDirtyChange]);
   const field = (name) => ({ value: draft[name], onChange: (event) => {
     const value = event.target.value;
     setDraft((previous) => ({ ...previous, [name]: value,
@@ -27,7 +29,7 @@ function CleaningRow({ row, disabled, onSave, onDirtyChange }) {
   }, disabled });
   const paid = Number(draft.cleaning_cost || 0) + Number(draft.laundry_cost || 0);
   const charged = Number(row.charged_cost ?? 0);
-  const date = row.service_date?.split('-').reverse().join('-');
+  const date = formatDateDMY(row.service_date);
   return <TableRow sx={{ verticalAlign: 'top' }}>
     <TableCell><Typography variant="body2">{date}</Typography><Typography variant="body2" fontWeight={600}>{row.unit_name || `#${row.unit_id}`}</Typography><Typography variant="caption" color="text.secondary">HK-{row.id}</Typography></TableCell>
     <TableCell sx={{ overflowWrap: 'anywhere' }}>

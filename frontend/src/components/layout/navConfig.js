@@ -102,7 +102,7 @@ import {
       icon: DocumentDuplicateIcon,
       roles: ['ROLE_ADMIN'],
       submenu: [
-        { label: 'O2 Results', icon: PresentationChartLineIcon, to: '/o2-results' },
+        { label: 'Financial Results', icon: PresentationChartLineIcon, to: '/o2-results' },
         { label: 'Unit Report', icon: DocumentChartBarIcon, to: '/unit-monthly-report' },
         { label: 'Unit Balance', icon: ScaleIcon, to: '/unit-balance' },
         { label: 'Accounting', icon: DocumentTextIcon, to: '/accounting/import' },

@@ -10,6 +10,20 @@ use Symfony\Component\Routing\Annotation\Route;
 
 class O2ResultsController extends AbstractController
 {
+    #[Route('/api/reports/o2/cancelled-reservations/{id}/commission', requirements: ['id' => '\d+'], methods: ['PUT'])]
+    public function reviewCommission(int $id, Request $request, O2MonthlySummaryService $service): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_MANAGER');
+        $checked = $request->toArray()['checked'] ?? null;
+        if (!is_bool($checked)) {
+            return $this->json(['message' => 'A boolean checked value is required.'], 400);
+        }
+        if (!$service->setCancellationCommissionChecked($id, $checked)) {
+            return $this->json(['message' => 'The reservation is no longer eligible for review.'], 409);
+        }
+        return $this->json(['checked' => $checked]);
+    }
+
     #[Route('/api/reports/o2/monthly-summary', name: 'api_reports_o2_monthly_summary', methods: ['GET'])]
     public function monthlySummary(Request $request, O2MonthlySummaryService $service): JsonResponse
     {

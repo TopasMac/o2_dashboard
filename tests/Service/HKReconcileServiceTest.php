@@ -17,7 +17,7 @@ final class HKReconcileServiceTest extends TestCase
     {
         $unit = (new Unit())->setCleaningFee(1050.0);
         (new \ReflectionProperty(Unit::class, 'id'))->setValue($unit, 1);
-        $unit->setUnitName('IT_001')->setCity('Playa del Carmen');
+        $unit->setUnitName('IT_001')->setStatus('Alor')->setCity('Playa del Carmen');
         $checkout = (new HKCleanings())
             ->setUnit($unit)
             ->setCity('Playa del Carmen')
@@ -71,6 +71,7 @@ final class HKReconcileServiceTest extends TestCase
 
         $view = (new HKReconcileService($em))->getMonthView('2026-11', 'Playa del Carmen');
 
+        self::assertSame(['Alor'], array_values(array_unique(array_column($view['rows'], 'unit_status'))));
         self::assertSame([1, 2, 3, 4, 1, null, 5, 1], array_column($view['rows'], 'booking_id'));
         self::assertSame(HKCleanings::BILL_TO_CLIENT, $view['rows'][6]['bill_to']);
         self::assertSame('275.00', $view['rows'][7]['expected_cost']);

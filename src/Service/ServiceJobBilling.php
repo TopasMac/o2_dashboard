@@ -9,6 +9,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final class ServiceJobBilling
 {
+    public const SHUTTLE_CATEGORY_ID = 23;
+
     public static function syncExpense(HKTransactions $row, EntityManagerInterface $em): void
     {
         $centre = self::costCentre($row->getCity(), HKTransactions::ALLOC_OWNERS2);

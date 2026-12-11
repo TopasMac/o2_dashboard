@@ -69,13 +69,48 @@ class BookingMonthSliceMetricsService
         ];
     }
 
+    // Booking alias b is shared with the monthly arrivals query.
+    public const COMMERCIAL_CHANNEL = "CASE
+        WHEN LOWER(TRIM(COALESCE(b.guest_type,''))) IN ('owner','client','block') THEN NULL
+        WHEN LOWER(TRIM(b.source)) = 'block' THEN NULL
+        WHEN LOWER(TRIM(b.guest_type)) = 'hold' OR LOWER(TRIM(b.source)) = 'hold'
+            THEN CASE WHEN b.confirmed_at IS NOT NULL THEN 'Private' END
+        WHEN LOWER(TRIM(b.source)) = 'airbnb' THEN 'Airbnb'
+        WHEN LOWER(TRIM(b.source)) = 'private' OR (LOWER(TRIM(b.source)) = 'owners2' AND b.confirmed_at IS NOT NULL) THEN 'Private'
+        ELSE 'Other' END";
+
+    public function channelAmounts(string $yearMonth): array
+    {
+        $channel = self::COMMERCIAL_CHANNEL;
+        $review = self::REVIEWED_COMMISSION;
+        $scope = FinancialResultsUnitScope::SLICE;
+        return $this->db->fetchAllAssociative(
+            "SELECT $channel AS channel,
+                    SUM(CASE WHEN u.payment_type = 'Owners2' THEN bms.payout_in_month ELSE 0 END) AS gross,
+                    SUM(CASE WHEN 1=1 $review THEN bms.o2_commission_in_month ELSE 0 END) AS commissions
+             FROM booking_month_slice bms
+             JOIN all_bookings b ON b.id = bms.booking_id
+             LEFT JOIN unit u ON u.id = bms.unit_id
+             WHERE bms.year_month = :month AND $scope
+             GROUP BY $channel HAVING channel IS NOT NULL",
+            ['month' => $yearMonth]
+        );
+    }
+
+    private const REVIEWED_COMMISSION = "AND NOT EXISTS (
+            SELECT 1 FROM all_bookings booking
+            WHERE booking.id = bms.booking_id AND LOWER(TRIM(booking.status)) IN ('cancelled','canceled')
+              AND booking.payout <> 0 AND booking.cancellation_commission_checked = 0
+        )";
+
     /**
      * @return list<array{unit_id:int,unit_name:string|null,city:string|null,o2_commission:float}>
      */
-    public function getCommissionByUnit(string $yearMonth): array
+    public function getCommissionByUnit(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE . ' ' . self::REVIEWED_COMMISSION : '';
         $sql = <<<SQL
             SELECT
                 bms.`unit_id` AS `unit_id`,
@@ -84,7 +119,7 @@ class BookingMonthSliceMetricsService
                 COALESCE(SUM(bms.`o2_commission_in_month`),0) AS `o2_commission`
             FROM `booking_month_slice` bms
             LEFT JOIN `unit` u ON u.`id` = bms.`unit_id`
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
             GROUP BY bms.`unit_id`, u.`unit_name`, u.`city`
             ORDER BY u.`city` ASC, u.`unit_name` ASC, bms.`unit_id` ASC
         SQL;
@@ -104,17 +139,18 @@ class BookingMonthSliceMetricsService
     /**
      * @return list<array{city:string|null,o2_commission:float}>
      */
-    public function getCommissionByCity(string $yearMonth): array
+    public function getCommissionByCity(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE . ' ' . self::REVIEWED_COMMISSION : '';
         $sql = <<<SQL
             SELECT
                 u.`city` AS `city`,
                 COALESCE(SUM(bms.`o2_commission_in_month`),0) AS `o2_commission`
             FROM `booking_month_slice` bms
             LEFT JOIN `unit` u ON u.`id` = bms.`unit_id`
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
             GROUP BY u.`city`
             ORDER BY u.`city` ASC
         SQL;
@@ -135,17 +171,18 @@ class BookingMonthSliceMetricsService
      *
      * @return list<array{source:string|null,o2_commission:float}>
      */
-    public function getCommissionBySource(string $yearMonth): array
+    public function getCommissionBySource(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE . ' ' . self::REVIEWED_COMMISSION : '';
         $sql = <<<SQL
             SELECT
                 ab.`source` AS `source`,
                 COALESCE(SUM(bms.`o2_commission_in_month`),0) AS `o2_commission`
             FROM `booking_month_slice` bms
             LEFT JOIN `all_bookings` ab ON ab.`id` = bms.`booking_id`
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
             GROUP BY ab.`source`
             ORDER BY ab.`source` ASC
         SQL;
@@ -163,10 +200,11 @@ class BookingMonthSliceMetricsService
     /**
      * @return list<array{city:string|null,source:string|null,o2_commission:float}>
      */
-    public function getCommissionBySourceCity(string $yearMonth): array
+    public function getCommissionBySourceCity(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE . ' ' . self::REVIEWED_COMMISSION : '';
         $sql = <<<SQL
             SELECT
                 u.`city` AS `city`,
@@ -175,7 +213,7 @@ class BookingMonthSliceMetricsService
             FROM `booking_month_slice` bms
             LEFT JOIN `unit` u ON u.`id` = bms.`unit_id`
             LEFT JOIN `all_bookings` ab ON ab.`id` = bms.`booking_id`
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
             GROUP BY u.`city`, ab.`source`
             ORDER BY u.`city` ASC, ab.`source` ASC
         SQL;
@@ -194,10 +232,11 @@ class BookingMonthSliceMetricsService
     /**
      * @return list<array{city:string|null,net_payout:float,owner_payout:float}>
      */
-    public function getPayoutByCity(string $yearMonth): array
+    public function getPayoutByCity(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE : '';
         $sql = <<<SQL
             SELECT
                 u.`city` AS `city`,
@@ -205,7 +244,7 @@ class BookingMonthSliceMetricsService
                 COALESCE(SUM(bms.`owner_payout_in_month`),0) AS `owner_payout`
             FROM `booking_month_slice` bms
             LEFT JOIN `unit` u ON u.`id` = bms.`unit_id`
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
             GROUP BY u.`city`
             ORDER BY u.`city` ASC
         SQL;
@@ -224,16 +263,17 @@ class BookingMonthSliceMetricsService
     /**
      * @return array{net_payout:float,owner_payout:float}
      */
-    public function getPayoutTotals(string $yearMonth): array
+    public function getPayoutTotals(string $yearMonth, bool $financialResults = false): array
     {
         $this->assertYearMonth($yearMonth);
 
+        $filter = $financialResults ? 'AND ' . FinancialResultsUnitScope::SLICE : '';
         $sql = <<<SQL
             SELECT
                 COALESCE(SUM(bms.`net_payout_in_month`),0) AS `net_payout`,
                 COALESCE(SUM(bms.`owner_payout_in_month`),0) AS `owner_payout`
             FROM `booking_month_slice` bms
-            WHERE bms.`year_month` = :yearMonth
+            WHERE bms.`year_month` = :yearMonth $filter
         SQL;
 
         $row = $this->db->fetchAssociative($sql, ['yearMonth' => $yearMonth]) ?: [];

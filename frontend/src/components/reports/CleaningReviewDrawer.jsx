@@ -11,6 +11,10 @@ const normal = (value) => String(value ?? '').trim().toLowerCase();
 
 export function matchesCleaningReview(row, review, month) {
   const status = normal(row.status);
+  if (review.id != null) {
+    if (String(row.id) !== String(review.id)) return false;
+    if (review.kind === 'cleanings') return status !== 'cancelled' && (review.reported || normal(row.report_status) !== 'reported');
+  }
   if (review.kind === 'services') {
     return normal(row.unit?.city) === normal(review.city) && row.scheduledDate?.slice(0, 7) === month
       && (review.filter === 'all' ? status === 'pending' || (status === 'done' && !row.allocations?.length) : review.filter === 'jobs_pending' ? status === 'pending' : status === 'done' && !row.allocations?.length);
@@ -21,7 +25,7 @@ export function matchesCleaningReview(row, review, month) {
     && (review.filter === 'all' ? ['pending', 'done'].includes(status) : status === (review.filter === 'pending' ? 'pending' : 'done'));
 }
 
-export default function CleaningReviewDrawer({ review, month, onClose, onSaved }) {
+export default function CleaningReviewDrawer({ review, month, onClose, onSaved, onPartialSave = onSaved }) {
   const [dirtyRows, setDirtyRows] = useState({});
   const [discardAction, setDiscardAction] = useState(null);
   const onDirtyChange = useCallback((id, dirty) => setDirtyRows((previous) => {
@@ -63,11 +67,11 @@ export default function CleaningReviewDrawer({ review, month, onClose, onSaved }
     setError('');
     setSelected(null);
     const request = services
-      ? Promise.all([api.get('/api/service-jobs'), api.get('/api/service-jobs/options')])
+      ? Promise.all([api.get(review.id ? `/api/service-jobs/${review.id}` : '/api/service-jobs'), api.get('/api/service-jobs/options')])
       : Promise.all([api.get('/api/hk-reconcile/review', { params: { month, city: review.city } })]);
     request.then(([list, options]) => {
       if (!current) return;
-      const source = services ? list.data.jobs : list.data.data;
+      const source = services ? (review.id ? [list.data.job] : list.data.jobs) : list.data.data;
       if (!Array.isArray(source)) throw new Error('Unexpected review response.');
       setRows(source.filter((row) => matchesCleaningReview(row, review, month) || (services && retainedServiceIds.current.has(row.id) && normal(row.unit?.city) === normal(review.city) && row.scheduledDate?.slice(0, 7) === month && row.status === 'done')).sort((a, b) =>
         String(a.service_date || a.scheduledDate).localeCompare(String(b.service_date || b.scheduledDate)) || a.id - b.id));
@@ -140,7 +144,7 @@ export default function CleaningReviewDrawer({ review, month, onClose, onSaved }
       setError(err.response?.data?.message || err.response?.data?.error || err.message || 'Could not save cleaning.');
       if (completed) {
         setRows((previous) => previous.map((item) => item.id === row.id ? { ...item, status: 'done' } : item));
-        onSaved?.();
+        onPartialSave?.();
       }
       setSaving(false);
     }

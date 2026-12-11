@@ -56,5 +56,26 @@ final class DashboardMonthSummaryTest extends TestCase
         self::assertSame(3, $periods['ytd']['reservations']);
         self::assertSame(9, $periods['ytd']['guests']);
         self::assertEqualsWithDelta(6 / 3650, $periods['ytd']['occupancy']['overall'], 0.000001);
+        $db->executeStatement('ALTER TABLE unit ADD type TEXT');
+        $db->executeStatement('ALTER TABLE unit ADD unit_name TEXT');
+        $db->insert('all_bookings', ['id'=>8, 'source'=>'Private', 'guest_type'=>'Owner', 'guests'=>3, 'check_in'=>'2026-12-02', 'status'=>'Past']);
+        $db->insert('all_bookings', ['id'=>9, 'source'=>'Unknown', 'guests'=>2, 'check_in'=>'2026-12-02', 'status'=>'Past']);
+        $db->insert('all_bookings', ['id'=>10, 'source'=>'Private', 'guest_type'=>' Client ', 'guests'=>4, 'check_in'=>'2026-12-02', 'status'=>'Past']);
+        $overview = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2026-12');
+        $db->insert('unit', ['unit_name'=>'Started', 'date_started'=>'2025-11-01', 'date_ended'=>'2025-12-01']);
+        $db->insert('unit', ['unit_name'=>'Both', 'date_started'=>'2025-11-03', 'date_ended'=>'2025-11-30']);
+        $changes = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2025-11')['recordedChanges'];
+        self::assertCount(2, array_filter(array_column($changes, 'date_started')));
+        self::assertSame(['2025-11-30'], array_values(array_filter(array_column($changes, 'date_ended'))));
+        $db->insert('unit', ['city'=>'Tulum', 'status'=>'Inactive', 'date_started'=>'2025-11-30']);
+        $db->insert('unit', ['city'=>'Tulum', 'status'=>'Active', 'date_started'=>'2025-12-01']);
+        $closing = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2025-11')['active'];
+        self::assertEquals(['Unknown'=>1, 'Tulum'=>1], $closing);
+        self::assertSame(4, $overview['arrivals']['reservations']);
+        self::assertSame(1, $overview['arrivals']['owners']);
+        self::assertSame(1, $overview['arrivals']['commercial_private']);
+        self::assertSame(1, $overview['arrivals']['commercial_airbnb']);
+        self::assertSame($dec['occupancy'], $overview['occupancy']);
+        self::assertSame($dec['grossEarnings'], $overview['gross']['total']);
     }
 }

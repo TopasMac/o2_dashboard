@@ -1,3 +1,4 @@
+import { formatDateDMY } from '../../utils/formatters';
 import { allocationLabel } from '../../utils/serviceJobBilling';
 import React from 'react';
 import { Box, Button, IconButton, MenuItem, Select, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
@@ -5,7 +6,7 @@ import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
 const statuses = { pending: 'Pending', done: 'Done', cancelled: 'Cancelled' };
 const payers = { CLIENT: 'Client', OWNERS2: 'O2', GUEST: 'Guest', HOUSEKEEPERS: 'Housekeepers' };
-export const reviewDate = (value) => value ? String(value).slice(0, 10).split('-').reverse().join('-') : '—';
+export const reviewDate = (value) => formatDateDMY(value) || '—';
 
 export default function ServiceReviewTable({ rows, saving, onOpen, onStatus, onAllocate }) {
   return <TableContainer><Table size="small" aria-label="Review records" sx={{ tableLayout: 'fixed', minWidth: 700, '& th, & td': { px: 1, py: 1, fontSize: 12, verticalAlign: 'top', overflowWrap: 'anywhere' } }}>
