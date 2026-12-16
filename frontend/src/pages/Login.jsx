@@ -1,4 +1,5 @@
 import { isMobileHost } from '../mobile/mobileRoutes';
+import { refreshAfterLogin } from '../utils/appRefresh';
 import React, { useState } from 'react';
 import api from '../api';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -130,12 +131,13 @@ function Login() {
           document.activeElement.blur();
         }
 
-        navigate(target, { replace: true });
         try {
           sessionStorage.removeItem('loginError');
         } catch (_e) {
           // ignore
         }
+        if ((isMobileHost() || isStandalone) && await refreshAfterLogin(target)) return;
+        navigate(target, { replace: true });
       } else {
         setError('Login succeeded but no token was returned by the server.');
       }
