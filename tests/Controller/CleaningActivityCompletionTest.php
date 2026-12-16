@@ -68,12 +68,14 @@ final class CleaningActivityCompletionTest extends TestCase
     {
         $cleaner = (new \App\Entity\Employee())->setArea('Cleaner');
         $row = [
-            'guest' => 'Private guest', 'notes' => 'Reservation only', 'check_out_notes' => 'Late checkout',
+            'guest' => 'Private guest', 'notes' => 'Reservation only',
+            'check_in_notes' => 'Early arrival', 'check_out_notes' => 'Late checkout',
             'cleaning_notes' => 'Extra linen', 'cleaner_notes' => 'Checklist report',
         ];
         $visible = CheckActivityController::activityRowForViewer($row, $cleaner, false);
         self::assertNull($visible['notes']);
         self::assertSame('Extra linen', $visible['cleaning_notes']);
+        self::assertNull($visible['check_in_notes']);
         self::assertNull($visible['check_out_notes']);
         self::assertNull($visible['guest']);
         self::assertSame('Checklist report', $visible['cleaner_notes']);

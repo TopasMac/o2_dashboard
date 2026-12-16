@@ -69,6 +69,7 @@ class CheckActivityController extends AbstractController
         }
         $row['notes'] = null;
         $row['guest'] = null;
+        $row['check_in_notes'] = null;
         $row['check_out_notes'] = null;
 
         return $row;
