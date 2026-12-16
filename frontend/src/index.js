@@ -8,6 +8,8 @@ import './components/layouts/FormLayout.css'; // global form layout styles
 import './components/layouts/Layout.css'; // global layout styles
 import './components/layouts/Buttons.css'; // global button styles
 import './i18n';
+import axios from 'axios';
+import api from './api';
 import { startAppRefresh } from './utils/appRefresh';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
@@ -47,7 +49,7 @@ const theme = createTheme(baseTheme, {
   },
 });
 
-startAppRefresh();
+startAppRefresh({ client: api, getAdapter: axios.getAdapter });
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>

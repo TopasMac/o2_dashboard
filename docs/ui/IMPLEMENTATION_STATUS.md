@@ -846,3 +846,7 @@ The Service Jobs page and dashboard quick action share the Add Service Job form.
 ## Front desk notifications (feature/shortcuts)
 
 New Booking uses three lines. The calendar title comes first, then unit name, first and last guest names and pax, then stay dates. Copy and Archive align with the New Review actions alongside the two detail lines. Long guest names truncate with the full name on hover. WhatsApp retains the full guest name and the booking’s unit name. Copy on the homepage card and bell places a Spanish front desk message on the clipboard with DD/MM dates and a closing ¡Gracias! Missing names or guest counts appear as [nombre] or X for manual completion. Copy does not archive or send the message.
+
+## Mobile build label (feature/appRefresh, pending review)
+
+Production builds show the non-interactive version (for example `v2026.001`) directly below HausIn at the left of the fixed teal footer. Admins see it on Inicio and Cleaners on Mi agenda. The label uses pale mint (#D2E8E5) at 11px with a 14px line height. The running bundle supplies the label and the full Git SHA in its `data-commit` attribute. There is no update action or prompt. Other pages and desktop layouts are unchanged.

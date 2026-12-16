@@ -1,4 +1,4 @@
-import { mobilePath } from '../mobile/mobileRoutes';
+import { mobilePath, mobilePage } from '../mobile/mobileRoutes';
 import * as React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import AppBar from '@mui/material/AppBar';
@@ -37,6 +37,8 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
   const navigate = useNavigate();
   const shellRef = React.useRef(null);
   const cleanerOnly = access.isCleaner && !access.isAdmin;
+  const home = cleanerOnly ? '/cleanings' : '/';
+  const showVersion = (cleanerOnly || access.isAdmin) && mobilePage(window.location.pathname)?.path === home;
   const navigation = getAccessibleMobileFeatures(access).sort(
     (a, b) => NAV_ORDER.indexOf(a.id) - NAV_ORDER.indexOf(b.id)
   );
@@ -181,9 +183,17 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
                 <Typography component="span" sx={{ fontSize: 11, fontWeight: 600 }}>Recargar</Typography>
               </IconButton>
             ) : (
-              <Typography noWrap sx={{ fontWeight: 800, fontSize: 14, lineHeight: 1.1 }}>
-                HausIn
-              </Typography>
+              <>
+                <Typography noWrap sx={{ fontWeight: 800, fontSize: 14, lineHeight: 1.1 }}>
+                  HausIn
+                </Typography>
+                {showVersion && process.env.REACT_APP_BUILD_VERSION && (
+                  <Typography component="small" noWrap data-commit={process.env.REACT_APP_BUILD_COMMIT}
+                    sx={{ display: 'block', fontSize: 11, lineHeight: '14px', letterSpacing: '0.1px', color: '#d2e8e5' }}>
+                    v{process.env.REACT_APP_BUILD_VERSION}
+                  </Typography>
+                )}
+              </>
             )}
           </Box>
 
