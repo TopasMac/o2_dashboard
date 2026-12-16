@@ -2,7 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import MobileV2Shell from './MobileV2Shell';
 
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn(), NavLink: 'a' }), { virtual: true });
+const mockNavigate = jest.fn();
+jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate, NavLink: 'a' }), { virtual: true });
 
 test('tracks both the height and offset of the keyboard viewport before the first keystroke', () => {
   const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
@@ -26,4 +27,10 @@ test('tracks both the height and offset of the keyboard viewport before the firs
     if (original) Object.defineProperty(window, 'visualViewport', original);
     else delete window.visualViewport;
   }
+});
+
+test('local reload requests a full browser reload of the current history entry', () => {
+  render(<MobileV2Shell access={{ permissions: [] }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recargar aplicación' }));
+  expect(mockNavigate).toHaveBeenCalledWith(0);
 });

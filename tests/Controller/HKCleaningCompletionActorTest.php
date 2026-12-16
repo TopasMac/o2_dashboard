@@ -74,6 +74,36 @@ final class HKCleaningCompletionActorTest extends TestCase
         self::assertTrue(json_decode($response->getContent(), true)['ok']);
     }
 
+    public function testOnlyCompleterCanReviseNotesUntilReported(): void
+    {
+        $employee = (new Employee())->setArea('Cleaner')->setCity('Tulum')->setPlatformEnabled(true);
+        $user = (new User())->setRoles(['ROLE_EMPLOYEE'])->setEmployee($employee);
+        (new \ReflectionProperty(Employee::class, 'id'))->setValue($employee, 7);
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, 8);
+        $cleaning = (new HKCleanings())->setCity('Tulum')->setStatus('done')->setDoneByUser($user);
+        $list = (new \App\Entity\HKCleaningChecklist())->setCleaner($employee)->setChecklistData(['bed' => true]);
+        [$controller, , $em] = $this->controller($cleaning, $user);
+        $em->getRepository(\App\Entity\HKCleaningChecklist::class)->method('findOneBy')->willReturn($list);
+        $em->expects(self::once())->method('flush');
+        self::assertSame(200, $controller->workerNotes(42, new Request(content: '{"notes":" Edited "}'))->getStatusCode());
+        self::assertSame('Edited', $list->getCleaningNotes());
+        self::assertSame(['bed' => true], $list->getChecklistData());
+        $request = new Request(content: '{"notes":"Overwrite"}');
+        $cleaning->setDoneByUser(null);
+        self::assertSame(403, $controller->workerNotes(42, $request)->getStatusCode());
+        $cleaning->setDoneByUser(new User());
+        self::assertSame(403, $controller->workerNotes(42, $request)->getStatusCode());
+        $cleaning->setDoneByUser($user);
+        $employee->setPlatformEnabled(false);
+        self::assertSame(403, $controller->workerNotes(42, $request)->getStatusCode());
+        $employee->setPlatformEnabled(true);
+        $cleaning->setReportStatus('reported');
+        self::assertSame(409, $controller->workerNotes(42, $request)->getStatusCode());
+        self::assertSame(409, $controller->saveChecklistDraft(42, $request)->getStatusCode());
+        self::assertSame(409, $controller->submitChecklist(42, $request)->getStatusCode());
+        self::assertSame('Edited', $list->getCleaningNotes());
+    }
+
     private function controller(HKCleanings $cleaning, User $user): array
     {
         $repo = $this->createMock(EntityRepository::class);

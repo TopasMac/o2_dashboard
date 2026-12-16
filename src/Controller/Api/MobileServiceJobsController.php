@@ -37,7 +37,9 @@ final class MobileServiceJobsController extends AbstractController
         if (!$date || $date->format('Y-m-d') !== $value) throw new BadRequestHttpException('Provide date in YYYY-MM-DD format.');
         $qb = $this->em->createQueryBuilder()
             ->select('job', 'unit', 'condo', 'provider', 'category', 'actor', 'employee')
+            ->addSelect('allocation', 'shuttle')
             ->from(ServiceJob::class, 'job')
+            ->leftJoin('job.allocations', 'allocation')->leftJoin('job.shuttleAllocations', 'shuttle')
             ->join('job.unit', 'unit')->leftJoin('unit.condo', 'condo')
             ->leftJoin('job.provider', 'provider')->join('job.category', 'category')
             ->leftJoin('job.doneBy', 'actor')->leftJoin('actor.employee', 'employee')
@@ -52,7 +54,7 @@ final class MobileServiceJobsController extends AbstractController
             $qb->andWhere('unit.city = :city')->setParameter('city', $city);
         }
         $jobs = $qb->orderBy('unit.unitName', 'ASC')->addOrderBy('job.id', 'ASC')->getQuery()->getResult();
-        return $this->json(['jobs' => array_map(self::row(...), $jobs)], 200, ['Cache-Control' => 'private, no-store']);
+        return $this->json(['jobs' => array_map(static fn (ServiceJob $job) => self::row($job, $actor), $jobs)], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     #[Route('/{id<\d+>}', name: 'update', methods: ['PATCH'])]
@@ -81,11 +83,19 @@ final class MobileServiceJobsController extends AbstractController
             if (!$job) throw $this->createNotFoundException('Service Job not found.');
             $this->access->assertJob($actor, $job);
             if ($job->getStatus() === ServiceJob::CANCELLED) throw new ConflictHttpException('Cancelled jobs cannot be updated.');
-            if ($job->getStatus() === ServiceJob::DONE && !$actor->isAdmin()) {
-                // A retry returns the original attribution without modifying completed work.
-                if (!$complete || $reopen || (isset($data['workerNotes']) && trim($data['workerNotes']) !== ($job->getWorkerNotes() ?? '')))
-                    throw new ConflictHttpException('Completed jobs are read-only.');
-                return $this->json(['job' => self::row($job)], 200, ['Cache-Control' => 'private, no-store']);
+            if (!$actor->isAdmin()) {
+                if (self::closed($job)) throw new ConflictHttpException('Service closed.');
+                if ($job->getStatus() === ServiceJob::DONE) {
+                    // A completion retry may acknowledge existing work, never replace it.
+                    if ($complete && (!isset($data['workerNotes']) || trim($data['workerNotes']) === ($job->getWorkerNotes() ?? ''))) {
+                        return $this->json(['job' => self::row($job, $actor)], 200, ['Cache-Control' => 'private, no-store']);
+                    }
+                    if (array_keys($data) !== ['workerNotes'] || !self::completedBy($job, $actor)) {
+                        throw new ConflictHttpException('Completed job cannot be updated.');
+                    }
+                } elseif (array_keys($data) === ['workerNotes']) {
+                    throw new ConflictHttpException('Job is no longer completed.');
+                }
             }
             if ($reopen) {
                 if ($job->getStatus() !== ServiceJob::DONE) throw new ConflictHttpException('Only completed jobs can be reopened.');
@@ -97,7 +107,7 @@ final class MobileServiceJobsController extends AbstractController
             }
             if ($complete) $job->complete($actor);
             $this->em->flush();
-            return $this->json(['job' => self::row($job)], 200, ['Cache-Control' => 'private, no-store']);
+            return $this->json(['job' => self::row($job, $actor)], 200, ['Cache-Control' => 'private, no-store']);
         });
     }
 
@@ -112,11 +122,23 @@ final class MobileServiceJobsController extends AbstractController
         ];
     }
 
-    public static function row(ServiceJob $job): array
+    private static function closed(ServiceJob $job): bool
+    {
+        return !$job->getAllocations()->isEmpty() || !$job->getShuttleAllocations()->isEmpty();
+    }
+
+    private static function completedBy(ServiceJob $job, ?User $actor): bool
+    {
+        return $job->getStatus() === ServiceJob::DONE && $actor?->getId() && $actor->getId() === $job->getDoneBy()?->getId();
+    }
+
+    public static function row(ServiceJob $job, ?User $actor = null): array
     {
         $unit = $job->getUnit();
         $condo = $unit->getCondo();
+        $closed = self::closed($job);
         return self::completion($job) + [
+            'closed' => $closed, 'canEditNotes' => !$closed && self::completedBy($job, $actor),
             'id' => $job->getId(), 'unitId' => $unit->getId(), 'unitName' => $unit->getUnitName(), 'city' => $unit->getCity(),
             'scheduledDate' => $job->getScheduledDate()->format('Y-m-d'), 'description' => $job->getDescription(),
             'instructions' => $job->getNotes(), 'status' => $job->getStatus(),

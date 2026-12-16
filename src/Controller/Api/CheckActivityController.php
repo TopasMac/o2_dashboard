@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Entity\AllBookings;
 use App\Entity\Employee;
+use App\Service\CleaningNoteAccess;
 use App\Service\CleaningCityScopeService;
 use App\Service\HKCleaningDisplayStatus;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,6 +48,32 @@ class CheckActivityController extends AbstractController
         ];
     }
 
+    private static function cleanerView(?Employee $employee, bool $isAdmin): bool
+    {
+        return !$isAdmin && strtolower(trim((string) $employee?->getArea())) === 'cleaner';
+    }
+
+    public static function activityRowForViewer(array $row, ?Employee $employee, bool $isAdmin, ?string $linkedNotes = null): array
+    {
+        if (!self::cleanerView($employee, $isAdmin)) {
+            return $row;
+        }
+
+        // Older booking syncs copied general notes into hk_cleanings.assign_notes.
+        // Suppress those copies without changing the stored assignment or checklist.
+        $instructions = trim((string) ($row['cleaning_notes'] ?? ''));
+        if ($instructions === '' || $instructions === trim((string) ($row['notes'] ?? ''))
+            || $instructions === trim((string) $linkedNotes)
+            || str_starts_with($instructions, 'Created from iCal (missing Airbnb email import).')) {
+            $row['cleaning_notes'] = null;
+        }
+        $row['notes'] = null;
+        $row['guest'] = null;
+        $row['check_out_notes'] = null;
+
+        return $row;
+    }
+
     #[Route('/api/bookings/check-activity', name: 'api_check_activity', methods: ['GET'])]
     public function __invoke(
         Request $request,
@@ -70,13 +97,16 @@ class CheckActivityController extends AbstractController
         $employee = $user && method_exists($user, 'getEmployee')
             ? $user->getEmployee()
             : null;
+        $isAdmin = $this->isGranted('ROLE_ADMIN');
+        $employee = $employee instanceof Employee ? $employee : null;
+        $cleanerView = self::cleanerView($employee, $isAdmin);
         $city = $cityScope->resolve(
-            $employee instanceof Employee ? $employee : null,
-            $this->isGranted('ROLE_ADMIN'),
+            $employee,
+            $isAdmin,
             is_string($requestedCity) ? $requestedCity : null,
         );
 
-        $excludedUnitIds = $cityScope->excludedUnitIds($employee instanceof Employee ? $employee : null, $this->isGranted('ROLE_ADMIN'));
+        $excludedUnitIds = $cityScope->excludedUnitIds($employee, $isAdmin);
 
         if (!$start || !$end) {
             return $this->json(['error' => 'Start and end dates are required.'], 400);
@@ -299,6 +329,9 @@ class CheckActivityController extends AbstractController
         $hkSql[] = '       h.cleaning_type AS cleaningType,';
         $hkSql[] = '       h.reservation_code AS reservationCode,';
         $hkSql[] = '       h.assign_notes AS cleaningNotes,';
+        if ($cleanerView) {
+            $hkSql[] = '       linked_booking.notes AS linkedNotes,';
+        }
         $hkSql[] = '       h.status,';
         $hkSql[] = '       h.done_at AS doneAt, h.done_by_employee_id AS doneById, h.completion_recorded_at AS completionRecordedAt,';
         $hkSql[] = '       EXISTS(SELECT 1 FROM hk_cleaning_checklist audit_checklist WHERE audit_checklist.cleaning_id = h.id AND audit_checklist.submitted_at = h.done_at AND audit_checklist.cleaner_id = h.done_by_employee_id) AS checklistCompletion,';
@@ -317,6 +350,9 @@ class CheckActivityController extends AbstractController
         $hkSql[] = '       c.door_code AS condoDoorCode,';
             $hkSql[] = '       c.google_maps AS condoGoogleMaps';
         $hkSql[] = 'FROM hk_cleanings h';
+        if ($cleanerView) {
+            $hkSql[] = 'LEFT JOIN all_bookings linked_booking ON linked_booking.id = h.booking_id';
+        }
         $hkSql[] = 'LEFT JOIN unit u ON u.id = h.unit_id';
         $hkSql[] = 'LEFT JOIN condo c ON c.id = u.condo_id';
         $hkSql[] = 'LEFT JOIN employee e ON e.id = h.assigned_to_id';
@@ -338,6 +374,7 @@ class CheckActivityController extends AbstractController
         }
         $hkRowsRaw = $stmt->executeQuery()->fetchAllAssociative();
 
+        $linkedNotes = $cleanerView ? array_column($hkRowsRaw, 'linkedNotes', 'id') : [];
         $hkRows = [];
         $hkIndex = [];
         foreach ($hkRowsRaw as $h) {
@@ -554,6 +591,7 @@ class CheckActivityController extends AbstractController
             $row['checklist_cleaning_notes'] = null;
 
             $cid = !empty($row['hk_cleaning_id']) ? (int) $row['hk_cleaning_id'] : 0;
+            $row = self::activityRowForViewer($row, $employee, $isAdmin, $linkedNotes[$cid] ?? null);
             if ($cid > 0 && array_key_exists($cid, $checklistIndex)) {
                 $submittedAt = $checklistIndex[$cid]['submittedAt'] ?? null;
                 $row['checklist_cleaner_id'] = $checklistIndex[$cid]['cleanerId'] ?? null;
@@ -581,6 +619,12 @@ class CheckActivityController extends AbstractController
 
                     $row['checklist_has_draft'] = false;
                 }
+            }
+            if ($cleanerView) {
+                $row['can_edit_cleaner_notes'] = CleaningNoteAccess::canRevise(
+                    $user instanceof \App\Entity\User ? $user : null, $row['hk_status'], $row['hk_report_status'],
+                    $row['hk_done_by']['id'] ?? null, $row['checklist_cleaner_id']
+                );
             }
         }
         unset($row);

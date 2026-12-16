@@ -501,6 +501,7 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
   return {
     alerts,
     dismissAlert,
+    statesReady: alertStates.ready,
     stateError: alertStates.error,
     retryStates: alertStates.refresh,
     legacyDismissalCount: alertStates.ready ? alertStates.legacyCount : 0,

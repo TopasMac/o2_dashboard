@@ -5,7 +5,7 @@ import { resolveLoginTarget } from '../utils/loginRedirect';
 
 const mobile = 'app.myhausin.com';
 
-test.each(['/', '/calendar', '/cleanings', '/units', '/login'])(
+test.each(['/', '/calendar', '/cleanings', '/units', '/payments', '/notifications', '/login'])(
   'generates host-specific links for %s', page => {
     expect(mobilePath(page, mobile)).toBe(page);
     for (const desktop of ['dashboard.myhausin.com', 'dashboard.owners2.com']) {
@@ -15,7 +15,7 @@ test.each(['/', '/calendar', '/cleanings', '/units', '/login'])(
   }
 );
 
-test.each(['calendar', 'cleanings', 'units'])('restores the full %s bookmark', page => {
+test.each(['calendar', 'cleanings', 'units', 'payments', 'notifications'])('restores the full %s bookmark', page => {
   const suffix = '?name=A%26B#details';
   const from = '/m/v2/' + page + suffix;
   expect(mobilePage(from)).toEqual({ path: '/' + page, suffix });
@@ -40,4 +40,17 @@ test('the linked manifest retains its identity and scope and launches at home', 
   expect(html).toContain('rel="manifest" href="%PUBLIC_URL%/manifest-hausin.json"');
   const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'manifest-hausin.json'), 'utf8'));
   expect(manifest).toMatchObject({ id: '/m/v2', start_url: '/', scope: '/' });
+});
+
+test('the iPhone proxy stays in Mobile V2 on launch, login and saved bookmarks', () => {
+  const hostname = 'Topass-iMac.local';
+  const admin = { hostname, roles: ['ROLE_ADMIN'] };
+  expect(mobilePath('/', hostname)).toBe('/');
+  expect(mobilePath('/payments', hostname)).toBe('/payments');
+  for (const from of [null, '/', '/m/v2', '/dashboard']) {
+    expect(resolveLoginTarget({ ...admin, from })).toBe('/');
+  }
+  expect(resolveLoginTarget({ ...admin, from: '/m/v2/payments' })).toBe('/payments');
+  expect(resolveLoginTarget({ ...admin, hostname: 'localhost' })).toBe('/dashboard');
+  expect(mobilePath('/', 'localhost')).toBe('/m/v2');
 });

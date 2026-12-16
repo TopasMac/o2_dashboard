@@ -8,14 +8,9 @@ import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
 import { notificationStayLabel } from './notificationStayLabel';
 import FrontDeskBooking, { frontDeskText } from './FrontDeskBooking';
 import PublishedReviewDetails from './PublishedReviewDetails';
-import { notificationPresentation } from './notificationPresentation';
+import { notificationAction, notificationPresentation } from './notificationPresentation';
 
-export function notificationActionUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
-  } catch { return null; }
-}
+export { notificationActionUrl } from './notificationPresentation';
 
 function receivedLabel(value, includeYear = true) {
   const date = new Date(value);
@@ -149,7 +144,8 @@ export default function NotificationList({ controller, inline = false, highOnly 
         {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey } = notificationPresentation(item);
           const booking = item.notification_type === 'front_desk_booking';
-          const href = booking ? null : notificationActionUrl(item.action_url);
+          const action = notificationAction(item);
+          const href = action?.href;
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
@@ -199,7 +195,7 @@ export default function NotificationList({ controller, inline = false, highOnly 
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyText(item); } : undefined}
                   title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
-                  {receivedReview || changeRequest ? 'Review' : compactDetails ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
+                  {action.label}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
                 </Button>}
                 {(booking || href) && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
                 <Button disabled={busy.includes(item.id)} onClick={() => changeArchive(item.id, 'archive')}

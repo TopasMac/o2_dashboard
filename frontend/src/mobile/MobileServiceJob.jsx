@@ -6,6 +6,7 @@ import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded';
 import ServiceJobIcon from '../components/ServiceJobIcon';
 import MobileFormDrawer from '../components/common/mobile/MobileFormDrawer';
 import api from '../api';
+import useWorkerFormClose from './useWorkerFormClose';
 
 export function formatServiceJobCompletion(job) {
   if (!job?.doneAt) return 'Fecha y autor de finalización no registrados';
@@ -32,10 +33,10 @@ export function MobileServiceJobCard({ job, onOpenAccess, onOpenJob }) {
             <IconButton size="small" aria-label={`Ver acceso de ${job.unitName} para servicio`} onClick={() => onOpenAccess(job)} sx={{ color: '#1E6F68', p: 0.55 }}>
               <VpnKeyRoundedIcon sx={{ fontSize: 19 }} />
             </IconButton>
-            <Chip size="small" variant="outlined" label={done ? 'Completado' : 'Pendiente'}
+            <Chip size="small" variant="outlined" label={job.closed ? 'Cerrado' : done ? 'Completado' : 'Pendiente'}
               aria-label={`Actualizar servicio: ${job.description}`}
-              onClick={() => onOpenJob(job)}
-              sx={{ height: 22, color: done ? '#2f8f62' : '#c58a16', borderColor: 'currentColor', fontSize: 10.5, fontWeight: 750 }} />
+              onClick={job.closed ? undefined : () => onOpenJob(job)}
+              sx={{ height: 22, color: job.closed ? '#1565c0' : done ? '#2f8f62' : '#c58a16', borderColor: 'currentColor', fontSize: 10.5, fontWeight: 750 }} />
           </Box>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
@@ -61,24 +62,27 @@ export function MobileServiceJobPanel({ job, onClose, onSaved, isAdmin = false }
     setNotes(job?.workerNotes || ''); setComplete(false); setReopen(false); setError('');
   }, [job]);
   const done = job?.status === 'done';
-  const readOnly = done && !isAdmin;
+  const readOnly = !isAdmin && (job?.closed || (done && !job?.canEditNotes));
+  const closeForm = useWorkerFormClose(onClose, !isAdmin && !readOnly &&
+    (notes !== (job?.workerNotes || '') || complete), saving);
   const save = async (event) => {
     event.preventDefault();
     if (!job || saving || readOnly) return;
     setSaving(true); setError('');
     try {
-      await api.patch(`/api/mobile/service-jobs/${job.id}`, { workerNotes: notes.trim(), complete, reopen });
+      const workerNotes = notes.trim();
+      await api.patch(`/api/mobile/service-jobs/${job.id}`, done && !isAdmin ? { workerNotes } : { workerNotes, complete, reopen });
       onSaved();
     } catch (requestError) {
       setError('No pudimos guardar el servicio. Puede que haya cambiado su asignación o estado. Actualiza e intenta nuevamente.');
     } finally { setSaving(false); }
   };
   return (
-    <MobileFormDrawer open={Boolean(job)} onClose={saving ? () => {} : onClose} title="Actualizar servicio"
+    <MobileFormDrawer open={Boolean(job)} onClose={closeForm} title="Actualizar servicio"
       formId="mobile-service-job-form" showActions={!readOnly}
       actions={{ saveLabel: saving ? 'Guardando…' : 'Guardar', cancelLabel: 'Cancelar', saveDisabled: saving, cancelDisabled: saving }}
       mobileVariant="fullscreen" contentSx={{ p: 2 }}
-      headerLink={<IconButton aria-label="Cerrar servicio" onClick={onClose} disabled={saving} sx={{ color: '#fff' }}><CloseRoundedIcon /></IconButton>}
+      headerLink={<IconButton aria-label="Cerrar servicio" onClick={closeForm} disabled={saving} sx={{ color: '#fff' }}><CloseRoundedIcon /></IconButton>}
     >
       <Box component="form" id="mobile-service-job-form" onSubmit={save}>
         <Typography sx={{ color: '#173f3b', fontSize: 17, fontWeight: 850 }}>{job?.unitName}</Typography>
@@ -103,7 +107,7 @@ export function MobileServiceJobPanel({ job, onClose, onSaved, isAdmin = false }
             </ToggleButton>}
           </Box>
         ) : (
-          <ToggleButton value="complete" selected={complete} disabled={saving} fullWidth onChange={() => setComplete((value) => !value)}
+          <ToggleButton value="complete" selected={complete} disabled={saving || readOnly} fullWidth onChange={() => setComplete((value) => !value)}
             sx={{
               mt: 1.5,
               minHeight: 46,

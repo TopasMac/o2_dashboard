@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Entity\HKCleanings;
 use App\Entity\HKCleaningChecklist;
+use App\Service\CleaningNoteAccess;
 use App\Entity\Unit;
 use App\Entity\Employee;
 use App\Entity\User;
@@ -881,6 +882,9 @@ public function markDoneBy(Request $request): JsonResponse
         }
 
         $this->assertCurrentUserCanAccessCleaning($hk);
+        if (strtolower(trim((string) $this->currentEmployeeArea())) === 'cleaner' && $this->workerChecklistLocked($hk)) {
+            return $this->json(['ok' => false, 'error' => 'Cleaning is locked'], 409);
+        }
 
         $oldStatus = method_exists($hk, 'getStatus') ? strtolower((string)$hk->getStatus()) : null;
 
@@ -1269,6 +1273,47 @@ public function markDoneBy(Request $request): JsonResponse
             'data' => ['id' => $id, 'deleted' => true],
         ]);
     }
+    #[Route('/api/hk-cleanings/{id<\d+>}/worker-notes', name: 'api_hk_cleanings_worker_notes', methods: ['PATCH'])]
+    public function workerNotes(int $id, Request $request): JsonResponse
+    {
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data) || array_keys($data) !== ['notes'] || !is_string($data['notes']) || mb_strlen($data['notes']) > 10000) {
+            return $this->json(['error' => 'Expected notes only, up to 10000 characters.'], 400);
+        }
+
+        return $this->em->getConnection()->transactional(function () use ($id, $data): JsonResponse {
+            $hk = $this->em->find(HKCleanings::class, $id, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
+            if (!$hk) return $this->json(['error' => 'Cleaning not found'], 404);
+            $this->assertCurrentUserCanAccessCleaning($hk);
+            if ($hk->getStatus() !== HKCleanings::STATUS_DONE || $hk->getReportStatus() === HKCleanings::REPORT_STATUS_REPORTED) {
+                return $this->json(['error' => 'Cleaning no longer editable'], 409);
+            }
+            $list = $this->em->getRepository(HKCleaningChecklist::class)->findOneBy(['cleaningId' => $id], ['id' => 'DESC']);
+            if (!CleaningNoteAccess::canRevise(
+                $this->completionUser(), $hk->getStatus(), $hk->getReportStatus(),
+                $hk->getDoneByUser()?->getId(), $list?->getCleaner()?->getId()
+            )) {
+                return $this->json(['error' => 'Cannot revise these notes'], 403);
+            }
+            if (!$list) {
+                $list = (new HKCleaningChecklist())->setCleaningId($id)->setCleaner($this->currentEmployee());
+                $this->em->persist($list);
+            }
+            $notes = trim($data['notes']);
+            $list->setCleaningNotes($notes === '' ? null : $notes);
+            $list->setHasIssues($notes !== '' || array_filter($list->getChecklistData(), static fn ($item) => !empty($item['hasIssue'])));
+            $this->em->flush();
+            return $this->json(['ok' => true]);
+        });
+    }
+
+    private function workerChecklistLocked(HKCleanings $hk): bool
+    {
+        return !$this->isGranted('ROLE_MANAGER') && !$this->isGranted('ROLE_ADMIN')
+            && ($hk->getReportStatus() === HKCleanings::REPORT_STATUS_REPORTED
+                || !in_array($hk->getStatus(), [HKCleanings::STATUS_PENDING, HKCleanings::STATUS_SCHEDULED], true));
+    }
+
     /**
      * Save a checklist draft (no submission) + optional photos.
      *
@@ -1285,12 +1330,22 @@ public function markDoneBy(Request $request): JsonResponse
     #[Route('/api/hk-cleanings/{id}/save-checklist-draft', name: 'api_hk_cleanings_save_checklist_draft', methods: ['POST'])]
     public function saveChecklistDraft(int $id, Request $request): JsonResponse
     {
-        $hk = $this->em->getRepository(HKCleanings::class)->find($id);
+        return $this->em->getConnection()->transactional(
+            fn () => $this->saveChecklistDraftInTransaction($id, $request)
+        );
+    }
+
+    private function saveChecklistDraftInTransaction(int $id, Request $request): JsonResponse
+    {
+        $hk = $this->em->find(HKCleanings::class, $id, \Doctrine\DBAL\LockMode::PESSIMISTIC_WRITE);
         if (!$hk) {
             return $this->json(['ok' => false, 'error' => 'Cleaning not found'], Response::HTTP_NOT_FOUND);
         }
 
         $this->assertCurrentUserCanAccessCleaning($hk);
+        if ($this->workerChecklistLocked($hk)) {
+            return $this->json(['ok' => false, 'error' => 'Cleaning is locked'], 409);
+        }
 
         // Resolve cleaner from the authenticated actor. Cleaners can only submit
         // as themselves; managers/admins may select a cleaner.
@@ -1476,6 +1531,9 @@ public function markDoneBy(Request $request): JsonResponse
         }
 
         $this->assertCurrentUserCanAccessCleaning($hk);
+        if ($this->workerChecklistLocked($hk)) {
+            return $this->json(['ok' => false, 'error' => 'Cleaning is locked'], 409);
+        }
 
         // Resolve the completion actor through the same authorization policy
         // used by every other manual completion path. Cleaners may only submit

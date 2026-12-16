@@ -31,7 +31,7 @@ export function buildCleaningDateStrip(selectedYmd, radius = 3) {
 }
 
 function isDone(row) {
-  return Boolean(row?.hk_done || row?.hk?.done || String(row?.hk?.status || '').toLowerCase() === 'done');
+  return Boolean(row?.hk_done || row?.hk?.done || String(row?.hk_status || row?.hk?.status || '').toLowerCase() === 'done');
 }
 
 export function getCleaningTypeLabel(value) {

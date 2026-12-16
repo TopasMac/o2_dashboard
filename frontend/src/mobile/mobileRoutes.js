@@ -1,5 +1,7 @@
 export function isMobileHost(hostname = window.location.hostname) {
-  return hostname.toLowerCase() === 'app.myhausin.com';
+  const host = hostname.toLowerCase();
+  return host === 'app.myhausin.com'
+    || (process.env.NODE_ENV !== 'production' && host === 'topass-imac.local');
 }
 
 export function mobilePath(path, hostname = window.location.hostname) {
@@ -13,6 +15,6 @@ export function mobilePage(target) {
   if (!target) return null;
   const [pathname] = target.split(/[?#]/);
   const path = pathname.replace(/\/$/, '').replace(/^\/m\/v2(?=\/|$)/, '') || '/';
-  if (!['/', '/calendar', '/cleanings', '/units'].includes(path)) return null;
+  if (!['/', '/calendar', '/cleanings', '/units', '/payments', '/notifications'].includes(path)) return null;
   return { path, suffix: target.slice(pathname.length) };
 }

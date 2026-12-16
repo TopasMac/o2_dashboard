@@ -67,6 +67,8 @@ import EmployeeTasks from './pages/EmployeeTasks';
 import AppBranding from './components/AppBranding';
 import MobileV2AccessGate from './mobile/MobileV2AccessGate';
 import MobileV2Shell from './mobile/MobileV2Shell';
+import MobileV2Notifications from './mobile/MobileV2Notifications';
+import MobileV2Payments from './mobile/MobileV2Payments';
 import MobileV2Home from './mobile/MobileV2Home';
 import MobileV2Calendar from './mobile/MobileV2Calendar';
 import AdminWorkAgenda from './mobile/AdminWorkAgenda';
@@ -75,7 +77,7 @@ import MobileV2Units from './mobile/MobileV2Units';
 import MobileV2EntryRedirect from './mobile/MobileV2EntryRedirect';
 import { MOBILE_FEATURES } from './mobile/mobileFeatures';
 
-import { isMobileHost, mobilePage } from './mobile/mobileRoutes';
+import { isMobileHost, mobilePage, mobilePath } from './mobile/mobileRoutes';
 
 function LegacyMobileRedirect() {
   const { pathname, search, hash, state } = useLocation();
@@ -396,6 +398,34 @@ function AppRoutes({ mobileHost }) {
                 {(access) => (
                   <MobileV2Shell access={access}>
                     <MobileV2Home />
+                  </MobileV2Shell>
+                )}
+              </MobileV2AccessGate>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={mobilePath('/payments')}
+          element={
+            <PrivateRoute>
+              <MobileV2AccessGate feature={MOBILE_FEATURES.dashboard} redirectToEntry={mobileHost}>
+                {(access) => (
+                  <MobileV2Shell access={access}>
+                    <MobileV2Payments />
+                  </MobileV2Shell>
+                )}
+              </MobileV2AccessGate>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={mobilePath('/notifications')}
+          element={
+            <PrivateRoute>
+              <MobileV2AccessGate feature={MOBILE_FEATURES.dashboard} redirectToEntry={mobileHost}>
+                {(access) => (
+                  <MobileV2Shell access={access}>
+                    <MobileV2Notifications />
                   </MobileV2Shell>
                 )}
               </MobileV2AccessGate>
