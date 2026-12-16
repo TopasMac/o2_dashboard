@@ -9,22 +9,23 @@ const items = [1, 2, 3].map((id) => ({
   read_at: id === 3 ? '2026-12-05T11:00:00Z' : null,
 }));
 
-test('card reads on selection, retains the selected row in Unread and advances with arrows', () => {
+test('High keeps read rows and advances with arrows', () => {
   const markRead = jest.fn();
-  const controller = { items, total: 3, busy: [], markRead };
-  const card = (data) => <ThemeProvider theme={theme}><NotificationList controller={data} inline unreadOnly /></ThemeProvider>;
+  const entries = items.map(item => ({ ...item, priority: item.id === 3 ? 'normal' : 'high' }));
+  const controller = { items: entries, total: 3, busy: [], markRead, highCount: 2 };
+  const card = (data) => <ThemeProvider theme={theme}><NotificationList controller={data} inline highOnly /></ThemeProvider>;
   const { rerender } = render(card(controller));
   expect(markRead).not.toHaveBeenCalled();
   expect(screen.queryByRole('article', { name: 'Notification 3' })).not.toBeInTheDocument();
   const first = screen.getByRole('article', { name: 'Notification 1' });
   fireEvent.click(first);
   expect(markRead).toHaveBeenLastCalledWith([1]);
-  rerender(card({ ...controller, items: [{ ...items[0], read_at: '2026-12-05T11:00:00Z' }, ...items.slice(1)] }));
+  rerender(card({ ...controller, items: [{ ...entries[0], read_at: '2026-12-05T11:00:00Z' }, ...entries.slice(1)] }));
   expect(within(first).queryByLabelText('Unread')).not.toBeInTheDocument();
   fireEvent.keyDown(first, { key: 'ArrowDown' });
   expect(markRead).toHaveBeenLastCalledWith([2]);
   expect(screen.getByRole('article', { name: 'Notification 2' })).toHaveFocus();
-  expect(first).not.toBeInTheDocument();
+  expect(first).toBeInTheDocument();
 });
 
 test.each([[true, false], [false, true], [true, true]])(
@@ -77,4 +78,29 @@ test('Stripe payment row uses the payment icon and groups View with Archive', ()
   expect(link).toHaveAttribute('href', item.action_url);
   expect(link.parentElement).toHaveStyle({ gridColumn: '2', gridRow: '2', alignSelf: 'end' });
   expect(link.parentElement).toContainElement(row.getByRole('button', { name: 'Archive notification 1' }));
+});
+
+test.each([true, false])('front desk booking copies only the Spanish message (inline=%s)', async inline => {
+  const item = { ...items[0], title: 'New Booking', priority: 'high', notification_type: 'front_desk_booking',
+    payload: { unit_name: 'IT_001', guest_name: 'Synthetic Middle Guest', guests: 3, check_in: '2027-11-22', check_out: '2027-12-02' } };
+  const controller = { items: [item], total: 1, busy: [], markRead: jest.fn(), changeArchive: jest.fn() };
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    render(<ThemeProvider theme={theme}><NotificationList controller={controller} inline={inline} active={false} /></ThemeProvider>);
+    expect(screen.getByTestId('notification-icon-front_desk_booking')).toBeInTheDocument();
+    expect(screen.getByText('Synthetic Guest')).toHaveAttribute('title', 'Synthetic Middle Guest');
+    expect(screen.getByText('IT_001').parentElement).toHaveTextContent('IT_001 · Synthetic Guest · 3 pax');
+    expect(screen.getByText('22 Nov – 2 Dec')).toHaveStyle({ lineHeight: '16px' });
+    expect(screen.getByRole('button', { name: 'Copy' }).parentElement).toHaveStyle({ gridColumn: '2', gridRow: '2', alignSelf: 'start' });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await screen.findByText('Copied');
+    expect(writeText).toHaveBeenCalledWith('📋 NUEVA RESERVA\n\n🚪 Unidad: IT_001\n👤 Huésped: Synthetic Middle Guest (3 pax)\n🔑 Check-in: 22/11\n👋 Check-out: 02/12\n\n¡Gracias!');
+    expect(controller.changeArchive).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else delete navigator.clipboard;
+  }
 });

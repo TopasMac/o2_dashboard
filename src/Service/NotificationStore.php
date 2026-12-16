@@ -25,6 +25,7 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $frontDesk = $payload['source'] === 'owners2' && $payload['notification_type'] === 'front_desk_booking';
                 $stripePayment = $payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received';
                 $moneySent = $payload['notification_type'] === 'money_sent';
                 $change = $payload['notification_type'] === 'reservation_change_requested';
@@ -32,6 +33,7 @@ final class NotificationStore
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
                     'title' => match (true) {
+                        $frontDesk => 'New Booking',
                         $stripePayment => 'Payment received · '.$payload['formatted_amount'],
                         $change => 'Reservation change requested',
                         $moneySent => 'Airbnb — Money Sent',
@@ -39,15 +41,17 @@ final class NotificationStore
                         default => 'Guest wrote a review',
                     },
                     'message' => match (true) {
+                        $frontDesk => $payload['unit_name'].' · '.$payload['guest_name'],
                         $stripePayment => $payload['description'] ?: 'Stripe payment',
                         $change => $payload['guest_name'].' requested a reservation change.',
                         $moneySent => 'Money sent to '.$payload['guest_name'].'.',
                         $published => $payload['guest_name'].' left a '.$payload['rating'].'-star review.',
                         default => $payload['guest_name'].' has written you a review.',
                     },
-                    'priority' => $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
-                    'action_url' => $payload['action_url'],
+                    'priority' => $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
+                    'action_url' => $frontDesk ? '' : $payload['action_url'],
                     'action_label' => match (true) {
+                        $frontDesk => 'Copy',
                         $stripePayment => 'View payment in Stripe',
                         $change => 'Review',
                         $moneySent => 'View details',
@@ -55,7 +59,7 @@ final class NotificationStore
                         default => 'Write review',
                     },
                     'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    'email_received_at' => (new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
+                    'email_received_at' => ($frontDesk ? $now : new \DateTimeImmutable($payload['received_at']))->format('Y-m-d H:i:s'),
                     'received_at' => $now->format('Y-m-d H:i:s'),
                 ]);
                 $id = (int) $this->db->lastInsertId();
@@ -117,8 +121,17 @@ final class NotificationStore
             }
         }
         unset($row);
+        // Match the legacy review promotion above across every page, regardless of read state.
+        $counts = $this->db->fetchAssociative(
+            "SELECT COUNT(*) AS total, COUNT(CASE WHEN n.priority = 'high'
+                OR (n.priority = 'normal' AND n.notification_type = 'review_published'
+                    AND JSON_EXTRACT(n.payload, '$.rating') IN (1, 2, 3))
+                THEN 1 END) AS high_count
+             FROM notification_user_state s JOIN notification n ON n.id = s.notification_id
+             WHERE ".$where.' AND n.id <= ?', [$userId, $latestId]
+        );
         return ['items' => $rows, 'view' => $view, 'page' => $page, 'limit' => $limit,
-            'total' => (int) $this->db->fetchOne('SELECT COUNT(*) FROM notification_user_state s WHERE '.$where, [$userId]),
+            'total' => (int) $counts['total'], 'high_count' => (int) $counts['high_count'],
             'unread_count' => $this->unreadCount($userId),
             // Include archived/read records so restores never look like new arrivals.
             'latest_id' => $latestId];

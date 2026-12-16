@@ -11,6 +11,7 @@ import {
   IconButton,
   MenuItem,
   Select,
+  Snackbar,
   Stack,
   TextField,
   Tooltip,
@@ -21,6 +22,8 @@ import TableToolbar from '../components/layout/TableToolbar';
 
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { direction, SHUTTLE_NOTES, shuttleMessage, shuttleRoute, withDirection } from '../utils/shuttleMessage';
 import api from '../api';
 import { SERVICE_JOB_BILL_TO, SHUTTLE_CATEGORY_ID, allocationLabel } from '../utils/serviceJobBilling';
 import { formatServiceJobCompletionCell, providerServesUnit, SERVICE_JOB_STATUS_COLORS as STATUS_COLORS } from '../utils/serviceJobPresentation';
@@ -55,6 +58,23 @@ const EMPTY_FORM = {
   notes: '',
 };
 
+
+function categoryBilling(previous, categoryId) {
+  if (previous.id) return previous.bill_to;
+  if (Number(categoryId) === SHUTTLE_CATEGORY_ID) return 'GUEST';
+  if (Number(previous.categoryId) === SHUTTLE_CATEGORY_ID && previous.bill_to === 'GUEST') return EMPTY_FORM.bill_to;
+  return previous.bill_to;
+}
+
+function categoryNotes(previous, categoryId) {
+  if (Number(categoryId) === SHUTTLE_CATEGORY_ID) {
+    if (previous.id || previous.notes.includes('👤')) return previous.notes;
+    return [SHUTTLE_NOTES, previous.notes].filter(Boolean).join('\n');
+  }
+  if (Number(previous.categoryId) !== SHUTTLE_CATEGORY_ID) return previous.notes;
+  const body = withDirection(previous.notes, '');
+  return body === SHUTTLE_NOTES ? '' : body;
+}
 
 function compareCategories(a, b) {
   const othersLast = Number(a.id === 15) - Number(b.id === 15);
@@ -233,6 +253,21 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
     setAllocation(null);
   }
 
+  const [copyNotice, setCopyNotice] = useState('');
+  async function copyShuttle(job) {
+    const message = shuttleMessage(job);
+    if (!message) {
+      setCopyNotice('Check the pickup location, city and Notes icons. Departures need a ⏰ pickup time.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopyNotice(job.unit.googleMaps ? 'WhatsApp message copied.' : 'Copied without a map link. Check the condo details.');
+    } catch {
+      setCopyNotice('Could not copy. Check browser clipboard permissions.');
+    }
+  }
+
   const columns = [
     {
       accessor: 'scheduledDate', header: 'Date', width: 140,
@@ -248,7 +283,17 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
     },
     {
       accessor: 'unit', header: 'Unit', width: 170,
-      render: (unit) => unit.name,
+      render: (unit, job) => job.category.id === SHUTTLE_CATEGORY_ID ? (
+        <Stack direction="row" alignItems="center" spacing={0.5}>
+          <Tooltip title="Copy WhatsApp message">
+            <IconButton size="small" aria-label="Copy WhatsApp message" sx={{ color: tokens.colors.primaryTeal }}
+              onClick={(event) => { event.stopPropagation(); copyShuttle(job); }}>
+              <ContentCopyIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <span>{unit.name}</span>
+        </Stack>
+      ) : unit.name,
     },
     {
       accessor: 'category', header: 'Description', width: 250,
@@ -360,6 +405,12 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
     ? [...activeUnits, { ...existingUnit, inactive: true }]
     : activeUnits;
   const selectedUnit = units.find(({ id }) => id === form?.unitId);
+  function routeDescription(job, unit, trip) {
+    if (Number(job.categoryId) !== SHUTTLE_CATEGORY_ID) return job.description;
+    const current = shuttleRoute(selectedUnit, direction(job.notes));
+    return !job.description.trim() || job.description === current ? shuttleRoute(unit, trip) : job.description;
+  }
+
   const activeProviders = data?.providers ?? [];
   const existingProvider = selectedJob?.provider;
   const compatibleProviders = selectedUnit ? activeProviders.filter((provider) => eligibleProvider(provider, selectedUnit, form?.categoryId)) : [];
@@ -383,6 +434,12 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
     if (createOnly) onClose?.();
   }
 
+  const billToField = form && (
+    <TextField label="Bill To" select required {...field('bill_to')}>
+      {Object.entries(BILL_TO).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+    </TextField>
+  );
+
   const jobDialog = (
       <Dialog open={Boolean(form)} onClose={saving ? undefined : closeForm} fullWidth maxWidth="sm"
         sx={createOnly ? { '& .MuiButton-contained': { bgcolor: tokens.colors.primaryTeal }, '& .MuiButton-text': { color: tokens.colors.primaryTeal } } : undefined}
@@ -399,7 +456,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                 {loadError && <Alert severity="error">{loadError} <Button onClick={() => { setLoadError(''); setLoadAttempt((n) => n + 1); }}>Retry</Button></Alert>}
                 {!data && !loadError && <p>Loading form options…</p>}
                 {saveError && <Alert severity="error">{saveError}</Alert>}
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
                   <TextField
                     label="Scheduled Date" type="date" required
                     slotProps={{ inputLabel: { shrink: true } }}
@@ -410,8 +467,6 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                       {Object.entries(STATUSES).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
                     </TextField>
                   )}
-                </Box>
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
                   <Autocomplete
                     options={units}
                     value={units.find(({ id }) => id === form.unitId) ?? null}
@@ -420,23 +475,27 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     onChange={(_, unit) => setForm((previous) => {
                       const provider = activeProviders.find(({ id }) => id === previous.providerId);
-                      return { ...previous, unitId: unit?.id ?? '', providerId: eligibleProvider(provider, unit, previous.categoryId) ? previous.providerId : '' };
+                      return {
+                        ...previous, unitId: unit?.id ?? '',
+                        description: routeDescription(previous, unit, direction(previous.notes)),
+                        providerId: eligibleProvider(provider, unit, previous.categoryId) ? previous.providerId : '',
+                      };
                     })}
                     renderInput={(params) => <TextField {...params} label="Unit" required />}
                   />
-                  <TextField label="Bill To" select required {...field('bill_to')}>
-                    {Object.entries(BILL_TO).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-                  </TextField>
+                  {form.id && billToField}
                 </Box>
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: form.id ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
                   <TextField label="Category" select required {...field('categoryId')}
                     onChange={(event) => {
                       const categoryId = event.target.value;
                       setForm((previous) => ({
                         ...previous, categoryId,
+                        notes: categoryNotes(previous, categoryId),
+                        bill_to: categoryBilling(previous, categoryId),
                         providerId: Number(categoryId) === SHUTTLE_CATEGORY_ID && !eligibleProvider(selectedActiveProvider, selectedUnit, categoryId)
                           ? '' : previous.providerId,
-                        description: Number(categoryId) === 8 || Number(previous.categoryId) === 8 ? '' : previous.description,
+                        description: Number(categoryId) === 8 || Number(previous.categoryId) === 8 ? '' : routeDescription(previous, selectedUnit, ''),
                       }));
                     }}>
                     {selectedJob && !categories.some(({ id }) => id === selectedJob.category.id) && (
@@ -459,6 +518,23 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                     renderInput={(params) => <TextField {...params} label="Assigned Provider" />}
                   />
                 </Box>
+                {(!form.id || Number(form.categoryId) === SHUTTLE_CATEGORY_ID) && (
+                  <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: !form.id && Number(form.categoryId) === SHUTTLE_CATEGORY_ID ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                    {!form.id && billToField}
+                    {Number(form.categoryId) === SHUTTLE_CATEGORY_ID && (
+                      <TextField select label="Pickup location" value={direction(form.notes)}
+                        onChange={(event) => setForm({
+                          ...form,
+                          notes: withDirection(form.notes, event.target.value),
+                          description: routeDescription(form, selectedUnit, event.target.value),
+                        })}>
+                        <MenuItem value="">Not specified</MenuItem>
+                        <MenuItem value="Llegada">Airport (arrival)</MenuItem>
+                        <MenuItem value="Salida">{selectedUnit?.name || 'Unit'} (departure)</MenuItem>
+                      </TextField>
+                    )}
+                  </Box>
+                )}
                 {Number(form.categoryId) === 8 ? (
                   <TextField label="Cleaning Type" select required {...field('description')}>
                     {form.description && !CLEANING_TYPES.includes(form.description) && (
@@ -563,6 +639,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
         />
       )}
     >
+      <Snackbar open={Boolean(copyNotice)} message={copyNotice} autoHideDuration={4500} onClose={() => setCopyNotice('')} />
       {attachmentWarning && (
         <Alert severity="warning" onClose={() => setAttachmentWarning('')}>{attachmentWarning}</Alert>
       )}

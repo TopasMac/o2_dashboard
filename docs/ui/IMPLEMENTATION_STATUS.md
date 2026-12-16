@@ -702,9 +702,10 @@ Money Sent row headings show a dollar prefix with the existing number formatting
 (`$28.223,20`). The shared notification list separates external links from Archive
 with a vertical divider wherever both controls appear.
 
-The Notificaciones card defaults to All and offers an Unread filter. Clicking a
-row or selecting it with the arrow keys marks it read. The Unread filter retains
-the selected row until selection moves. The bell opens with unread items and
+The Notifications card defaults to All and offers High (count). The count includes
+all active High notifications across pages, including read messages. Archiving
+removes a message from the count. Clicking a row or selecting it with the arrow
+keys marks it read without removing it from High. The bell opens with unread items and
 keeps displayed rows in the open list as it marks them read. Both surfaces share
 the same read state and badge count.
 
@@ -833,3 +834,13 @@ Expanded Financial checks use compact overview cards in HausIn and Housekeepers.
 - Gross earnings reuse the homepage sum of monthly property payouts for Owners2 payment-type units. Occupancy divides eligible occupied nights by combined unit capacity. As on the homepage, capacity uses a full calendar month for each eligible unit and eligibility uses its current status. Historical availability and partial-month activations need separate review.
 - Monthly overview requests through the selected reporting month supply the calendar-year charts. Current-month figures include scheduled activity. Gross earnings display in whole pesos. Closed months count units started by month-end with no end date or an end date after month-end. The Active Units card and Portfolio Growth chart use the same city counts. Current-month counts use current Active status.
 - ADR awaits a revenue-basis decision. Monthly slices carry nights, room fees and payout measures. A payout-derived basis can be investigated using net payout less cleaning fees. Consistent guest-facing pre-deduction accommodation revenue across channels has not been verified. The breakdown uses configured unit types. Inbound Airbnb ratings, reviews and checkout-based review rates await the future reviews source.
+
+## Service Jobs — Shuttle shortcut (feature branch)
+
+New Shuttle jobs prefill editable Notes with passenger, phone, flight and time markers plus an internal Status line. Pickup location writes a separate 🔄 Llegada or 🔄 Salida line in Notes. Description follows the route unless manually customized. The copy icon beside the saved unit formats the bold route, scheduled date, marked values, unit and available condo map link for WhatsApp. Departures require a separate ⏰ Recogida time for copying and show the flight number and 🕐 flight time together at the end. Keep the markers before Status and separate them with semicolons or line breaks. Copy excludes Status and does not send a message. Existing jobs are not backfilled.
+
+The Service Jobs page and dashboard quick action share the Add Service Job form. Scheduled Date and Unit share the first row. Category and Assigned Provider share the next row above Bill To. Fields stack on narrow screens. Both Shuttle directions include an internal 💰 amount line before the direction in Notes. Copy excludes this amount. New Shuttle jobs default to Guest, with Pickup location beside Bill To. Switching away from Shuttle restores Client if Guest is still selected. Editing existing jobs preserves the saved billing choice.
+
+## Front desk notifications (feature/shortcuts)
+
+New Booking uses three lines. The calendar title comes first, then unit name, first and last guest names and pax, then stay dates. Copy and Archive align with the New Review actions alongside the two detail lines. Long guest names truncate with the full name on hover. WhatsApp retains the full guest name and the booking’s unit name. Copy on the homepage card and bell places a Spanish front desk message on the clipboard with DD/MM dates and a closing ¡Gracias! Missing names or guest counts appear as [nombre] or X for manual completion. Copy does not archive or send the message.

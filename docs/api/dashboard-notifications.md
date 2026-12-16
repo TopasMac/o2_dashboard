@@ -135,8 +135,9 @@ and use the authenticated user ID. No recipient/owner parameter is accepted.
 
 - `GET /api/notifications?view=active&page=1&limit=25`.
   `view` is `active` or `archived`, page is 1–999999, limit 1–100.
-  Returns `items`, `total` for that view, page/limit and `unread_count` across all
-  active notifications. Also returns recipient-scoped `latest_id`, the highest assigned
+  Returns `items`, `total` and `high_count` for that view, page/limit and `unread_count` across all
+  active notifications. `high_count` includes read and unread High items across all pages,
+  including older reviews displayed as High. Also returns recipient-scoped `latest_id`, the highest assigned
   notification ID including read/archived records, or 0 for an empty recipient.
   This arrival snapshot is captured before fetching rows; later inserts are picked
   up on the next fetch. Ordered by portal receipt descending, then internal ID
@@ -539,3 +540,19 @@ failures retry with increasing delays up to one hour. Workers also pick up exist
 in the matching Stripe mode, including archived alerts. They update the existing notification JSON
 under a short lease, preserving recipient state and notification ID. No additional webhook event,
 database migration, or scheduled job is required. Missing credentials leave ordinary alerts working.
+
+## Front desk booking alerts (feature/shortcuts)
+
+The internal Doctrine listener creates a High `owners2 / front_desk_booking` event
+for the configured dashboard Admin. The external import endpoint does not accept
+this type. The existing unique key uses the booking ID as external ID. A new
+reservation, first hold confirmation or completion of an Airbnb “Missing email”
+placeholder can trigger the event. Owner stays (case-insensitive), blocks,
+unconfirmed holds, cancellations and incomplete calendar placeholders are excluded.
+Eligibility uses the booking unit ID in `FrontDeskBookingListener::UNIT_IDS` with no name fallback. Verify the 13 local ID mappings in the target environment before release.
+
+The payload contains a creation-time snapshot of unit_id, unit_name, guest_name, guests,
+check_in and check_out (calendar dates). Receipt time is the internal event time.
+No historical backfill, edit refresh, cancellation withdrawal or WhatsApp delivery
+is performed. The listener uses the existing booking transaction and logs failures
+without guest details. There is no automatic retry for a missing recipient.

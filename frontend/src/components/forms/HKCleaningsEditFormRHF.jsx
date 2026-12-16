@@ -242,6 +242,8 @@ export default function EditHKCleaningsForm({ cleaning, onSuccess, onCancel }) {
         <RHFTextField
           name="notes"
           label="Notes"
+          multiline
+          minRows={2}
           size="small"
           sx={{ minWidth: 260 }}
           control={methods.control}

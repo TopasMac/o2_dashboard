@@ -38,7 +38,7 @@ beforeEach(() => {
   api.get.mockReset(); api.post.mockReset();
   api.get.mockImplementation(async (_url, { params }) => {
     const data = params.view === 'archived' ? archived : rows;
-    return { data: { items: data.slice((params.page - 1) * params.limit, params.page * params.limit), total: data.length, unread_count: rows.filter((r) => !r.read_at).length } };
+    return { data: { items: data.slice((params.page - 1) * params.limit, params.page * params.limit), total: data.length, high_count: data.filter(r => r.priority === 'high').length, unread_count: rows.filter((r) => !r.read_at).length } };
   });
   api.post.mockImplementation(async (_url, { action, ids }) => {
     if (action === 'read') [...rows, ...archived].forEach((r) => { if (ids.includes(r.id)) r.read_at = '2026-12-04T06:01:00Z'; });
@@ -268,4 +268,24 @@ test('Money Sent renders in homepage and bell through one controller and shares 
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'archive', ids: [81] });
   } finally { view.unmount(); target.remove(); }
+});
+
+test('High counts read messages beyond the first page and excludes archived messages', async () => {
+  rows = Array.from({ length: 26 }, (_, index) => example(index + 1, {
+    priority: index === 25 ? 'high' : 'normal', read_at: '2026-12-04T06:01:00Z',
+  }));
+  const target = document.createElement('div');
+  const header = document.createElement('div');
+  document.body.append(header, target);
+  const view = render(<ThemeProvider theme={theme}><NotificationBell inlineTarget={target} inlineHeaderTarget={header} /></ThemeProvider>);
+  try {
+    fireEvent.click(await within(header).findByRole('button', { name: 'High (1)' }));
+    await within(target).findByRole('article', { name: 'Synthetic Guest 26 wrote a review' });
+    expect(within(target).getAllByRole('article')).toHaveLength(1);
+    fireEvent.click(within(target).getByRole('button', { name: 'Archive notification 26' }));
+    await within(header).findByRole('button', { name: 'High (0)' });
+    await within(target).findByText('No high-priority notifications');
+    fireEvent.click(within(header).getByRole('button', { name: 'All' }));
+    await within(target).findByRole('article', { name: 'Synthetic Guest 1 wrote a review' });
+  } finally { view.unmount(); target.remove(); header.remove(); }
 });

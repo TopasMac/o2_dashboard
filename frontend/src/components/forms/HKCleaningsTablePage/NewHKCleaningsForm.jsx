@@ -225,6 +225,8 @@ export default function NewHKCleaningsForm({ onSuccess, onCancel }) {
 
         <TextField
           label="Notes"
+          multiline
+          minRows={2}
           size="small"
           value={form.notes}
           onChange={handleChange('notes')}

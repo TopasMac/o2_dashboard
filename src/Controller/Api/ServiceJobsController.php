@@ -38,9 +38,10 @@ final class ServiceJobsController extends AbstractController
     public function list(): JsonResponse
     {
         $jobs = $this->em->createQueryBuilder()
-            ->select('job', 'unit', 'category', 'provider', 'allocation', 'shuttle', 'posting', 'doc1', 'doc2')
+            ->select('job', 'unit', 'condo', 'category', 'provider', 'allocation', 'shuttle', 'posting', 'doc1', 'doc2')
             ->from(ServiceJob::class, 'job')
             ->join('job.unit', 'unit')
+            ->leftJoin('unit.condo', 'condo')
             ->join('job.category', 'category')
             ->leftJoin('job.provider', 'provider')
             ->leftJoin('job.allocations', 'allocation')
@@ -535,7 +536,8 @@ final class ServiceJobsController extends AbstractController
 
         return MobileServiceJobsController::completion($job) + [
             'id' => $job->getId(),
-            'unit' => ['id' => $unit->getId(), 'name' => $unit->getUnitName(), 'city' => $unit->getCity()],
+            'unit' => ['id' => $unit->getId(), 'name' => $unit->getUnitName(), 'city' => $unit->getCity(),
+                'googleMaps' => $category->getId() === self::SHUTTLE_CATEGORY_ID ? $unit->getCondoGoogleMaps() : null],
             'allocations' => array_values(array_merge(
                 $job->getAllocations()->map(self::allocationRow(...))->toArray(),
                 $job->getShuttleAllocations()->map(static fn (ShuttleAllocation $line) => $line->row())->toArray(),

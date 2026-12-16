@@ -58,6 +58,9 @@ final class ServiceJobProviderCityTest extends TestCase
     public function testCreateShuttle(?string $occupation, string $area, bool $active, int $expected): void
     {
         [$unit, $category, $provider] = $this->fixtures('Tulum', $area);
+        $condo = (new \App\Entity\Condo())->setGoogleMaps('https://example.org/map');
+        $unit->setCondoId(7);
+        (new \ReflectionProperty($unit, 'condo'))->setValue($unit, $condo);
         $category->setName('Shuttle');
         (new \ReflectionProperty($category, 'id'))->setValue($category, 23);
         $provider->setOccupation($occupation ?? '')->setIsActive($active);
@@ -75,6 +78,9 @@ final class ServiceJobProviderCityTest extends TestCase
             'scheduledDate' => '2026-12-04', 'description' => 'Synthetic shuttle trip',
         ])));
         self::assertSame($expected, $response->getStatusCode(), $response->getContent());
+        if ($expected === 201) {
+            self::assertSame('https://example.org/map', json_decode($response->getContent(), true)['job']['unit']['googleMaps']);
+        }
     }
 
     public static function shuttleEdits(): iterable
