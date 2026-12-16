@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-10
+Last updated: 2026-12-16
 
 ## Objective
 
@@ -102,15 +102,13 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Production server checkout last verified:** `1f95bc2` — Shuttle and front desk WhatsApp copy shortcuts, High notification filter and cleaning form updates (#180), deployed 2026-12-15.
-- **GitHub `main`:** `1f95bc2` at release verification.
-- **Mobile frontend:** Release #180 was server-only. Build `21a338a` was last published to S3 with supporting assets first and index.html last with no-cache. Bundles `main.839b14b3.js` and `main.79ca58dc.css`. CloudFront invalidation `I3P45QOIGWJ2L3N1RM8HUD6DLV` completed.
-- **Production server state after the latest deployment:** clean and synchronized with `origin/main`.
-- **Nginx:** active
-- **Doctrine migrations:** 258 executed, 258 available, 0 pending, 0 executed unavailable. Current version `Version20261210000600`. Release #180 required no migration.
-- **Smoke tests:** The owner confirmed production smoke tests passed for #180. All 13 configured front desk unit IDs matched active production units. Live notification creation awaits a qualifying reservation.
-- **Database backup for #180:** S3 listed `owners2_dashboard_2026-12-15-02-30.sql` (3,834,912 bytes).
-- **Rollback point:** Previous application revision `b72e5cf`. Prior mobile build for #162 `658def6`, S3 index.html version `RhoO4z0IhShoW8maBm77GEnh._5zaYnZ`.
+- On 2026-12-16, EC2 and GitHub main matched at `e010973bf6bf6bcb4d344bcccb29383079924c98` (#183). The checkout was clean and Nginx active. The owner confirmed desktop smoke tests after both #182 (`fa72052`) and #183.
+- Doctrine reported 258 executed and available, none pending or unavailable, through `Version20261210000600`. Neither release added migrations. The latest backup listed at preflight was `owners2_dashboard_2026-12-15-02-30.sql` (3,834,912 bytes).
+- Mobile **v2026.184** combined payments, notifications and worker note changes (#182) with automatic refresh and version display (#183). S3 received supporting files first and `index.html` last with `no-cache`. CloudFront invalidation `IARN65DRVS646DXJLTE8H0AUMV` completed.
+- The public root, index, cleanings, payments and notifications returned the EC2 version, commit and build timestamp `1797407569928`. Both `main.a8766e16.js` and `main.26787b80.css` returned HTTP 200. The owner confirmed iPhone smoke tests passed.
+- **Next mobile release** — verify automatic upgrade from this version on an existing Home Screen installation, including session and route preservation and deferral while editing a draft.
+- **Rollback** — EC2 was at `fa72052` before #183 and `1f95bc2` before #182. Previous mobile build `21a338a` used S3 index version `Wf_APfPyuhus.Id3WwI_yQIKfXI7IzWp`. Follow DEPLOYMENT.md and reload manually when reverting to a pre-versioned build.
+- **Earlier verification (#180)** — All 13 configured front desk unit IDs matched active production units. Live notification creation awaits a qualifying reservation.
 - **Release verification (#176):** The five-migration rehearsal matched historical Charged and normal-rate values on all 833 eligible cleanings. In production, category 21 was the sole qualifying Servicios Externos category.
 - **Stripe configuration:** The owner verified that a live alert’s paid and net amounts matched Stripe after release #173. The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
 - **Deferred findings (#166):** A failed unit-calendar save can reset draft edits. Historical Owners2 blocks stored by reason can count toward dashboard arrivals and occupancy. The December 2026 production check found zero such arrivals.
