@@ -52,7 +52,7 @@
     "ngrok": "ngrok http 3000 --log=stdout | tee /tmp/ngrok.log & sleep 2 && NGROK_URL=$(grep -o 'https://[^ ]*ngrok-free.dev' /tmp/ngrok.log | tail -n1) && echo \"$NGROK_URL\" > /tmp/o2_ngrok_url.txt && echo '' && echo '📱 MOBILE:' \"$NGROK_URL/m/dashboard\" && wait",
     "mobile:url": "bash -lc 'if [ -f /tmp/o2_ngrok_url.txt ] && [ -s /tmp/o2_ngrok_url.txt ]; then U=$(cat /tmp/o2_ngrok_url.txt); echo \"📱 MOBILE: ${U}/m/dashboard\"; else echo \"📱 MOBILE: (ngrok not running yet)\"; fi'",
     "dev:all": "concurrently -k -n API,WEB,NGROK \"npm run api:dev\" \"npm run start:mobile\" \"npm run ngrok\"",
-    "build": "react-scripts build",
+    "build": "node scripts/build.js",
     "build:dev": "react-scripts build --no-minify",
     "analyze": "npm run build:dev && source-map-explorer 'build/static/js/*.js'",
     "analyze-bundle": "npm run build:dev && npx webpack-bundle-analyzer 'build/static/js/*.js'",

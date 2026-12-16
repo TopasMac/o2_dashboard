@@ -86,6 +86,18 @@ The mobile app is served from S3 behind CloudFront, not from the server's `publi
 
    Wait for `Completed`.
 
+### Mobile build identification and update checks
+
+The existing EC2 `npm run build` command runs `frontend/scripts/build.js` inside the Git checkout. It prints the full SHA and a version such as `2026.001`. Use a full Git checkout. Verify `git rev-parse --is-shallow-repository` returns `false` before deployment. A shallow checkout cannot reliably calculate the number and the build will stop.
+
+The year is the commit year in Cancún. The number counts that year's first-parent commits through the built revision, padded to at least three digits. For production, build from `main` as usual. Documentation and server-only commits count too, so mobile releases may skip numbers. Feature branches can share an ordinal before merging. Record the label and full SHA for troubleshooting. Rebuilding a commit preserves its label. A separate millisecond build timestamp determines update order. Keep the build host clock accurate. No counter, additional upload, environment variable or manual version edit is needed.
+
+Use the same build directory for the server and mobile publication. The **last** upload, `index.html`, contains the build time in milliseconds, version, commit and hashed asset references. Uploading the supporting files alone cannot trigger an update. Keep the existing no-cache metadata, invalidation and old assets. After invalidation compare the `hausin-version` and `hausin-commit` meta tags in the published index with the build output.
+
+On the first rollout an already running older app has no update checker. A fresh document load after publication and invalidation installs the new behavior. A suspended old session may need to be fully closed and reopened once. On the following release verify both an authenticated cold launch and a background return on an existing Home Screen installation. Confirm the version changes once, the route and login survive, and an open draft remains intact until saved or discarded. Check the Admin home and Cleaner Mi agenda.
+
+Automatic refresh accepts newer timestamps only. For a rollback, rebuilding the approved prior version with the versioning code gives it a fresh timestamp. Restoring older archived HTML or a revision without this code requires a fresh page load for already open sessions. Follow the existing rollback and authorization rules.
+
 ### Mobile V2 clean URLs
 
 The mobile host serves the React entry document for `/`, `/calendar`,

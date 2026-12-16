@@ -387,6 +387,12 @@ Owner confirmed reservation-change production intake, same-ID duplicate retry,
 High priority, applicable date/guest comparisons and the correct Airbnb Review
 link. No reservations or financial records are modified by this intake.
 
+### Mobile build and automatic refresh — feature/appRefresh, pending review
+
+Home Screen sessions check the published entry page at successful sign-in, authenticated launch, foreground return, persisted page restoration and reconnect. The running JavaScript supplies the version shown on Admin home and Cleaner Mi agenda. Only a newer index with changed entry assets triggers replacement. The check bypasses the browser cache and retries an ordinary CloudFront hit once. The mobile host accepts a CloudFront miss, revalidated response or second cache hit. A cached index must have a valid build timestamp strictly newer than the running bundle and changed entry assets. Unavailable or inconclusive checks leave the session usable.
+
+Visible forms, dialogs, edited controls and pending app API writes defer replacement. After the editor closes or the submission ends, the app rechecks the current destination and published index. The same tab restores the relative destination including query and fragment before routing. A restored launch skips its first check and the tab limits automatic replacements to one per minute. See [mobile build identification](DEPLOYMENT.md#mobile-build-identification-and-update-checks).
+
 ### Mobile administrator homepage — local redesign
 
 The mobile Admin Agenda groups turnovers, arrivals, departures, and independent services by operational date and city. It reuses existing booking, cleaning and Service Job updates, reservation/hold creation, service alerts and notification counts. On feature/mobilealerts, Pagos opens a read-only Admin page at /payments (/m/v2/payments locally). It lists the same undismissed service payments as the counter, overdue first and then due within seven days. Notificaciones opens the active Admin inbox at /notifications (/m/v2/notifications on localhost). Visible desktop and mobile inboxes synchronize reads and archives for the same account on the 10-second poll. Inicio polls its unread badge independently of the agenda. Its count shows unread items. Opening the list does not mark items read.
