@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, Snackbar, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { ArchiveBoxIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, ClipboardDocumentIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import { buildReviewText } from '../../utils/airbnbReviewDraft';
 import StripePaymentDetails, { stripePaymentTitle } from './StripePaymentDetails';
 import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
 import { notificationStayLabel } from './notificationStayLabel';
+import FrontDeskBooking, { frontDeskText } from './FrontDeskBooking';
 import PublishedReviewDetails from './PublishedReviewDetails';
 import { notificationPresentation } from './notificationPresentation';
 
@@ -30,16 +31,19 @@ export function NotificationRefreshButton({ controller, inHeader = false }) {
   </IconButton></span></Tooltip>;
 }
 
-export default function NotificationList({ controller, inline = false, unreadOnly = false, active = true }) {
+export default function NotificationList({ controller, inline = false, highOnly = false, active = true }) {
   const colors = useTheme().hausin.colors;
   const [copyFeedback, setCopyFeedback] = useState({});
 
-  const copyReview = async (item) => {
+  const [bookingFeedback, setBookingFeedback] = useState('');
+  const copyText = async (item, booking = false) => {
     try {
-      await navigator.clipboard.writeText(buildReviewText(item.payload?.guest_name));
-      setCopyFeedback((previous) => ({ ...previous, [item.id]: 'Review text copied' }));
+      await navigator.clipboard.writeText(booking ? frontDeskText(item.payload) : buildReviewText(item.payload?.guest_name));
+      if (booking) setBookingFeedback('Copied');
+      else setCopyFeedback((previous) => ({ ...previous, [item.id]: 'Review text copied' }));
     } catch {
-      setCopyFeedback((previous) => ({ ...previous, [item.id]: 'Could not copy review text. Please copy it from Reseñas Airbnb.' }));
+      if (booking) setBookingFeedback('Could not copy. Check clipboard permissions.');
+      else setCopyFeedback((previous) => ({ ...previous, [item.id]: 'Could not copy review text. Please copy it from Reseñas Airbnb.' }));
     }
   };
   const [visibility, setVisibility] = useState(0);
@@ -70,15 +74,16 @@ export default function NotificationList({ controller, inline = false, unreadOnl
     loadMore, retry, markRead, changeArchive, retryReads } = controller;
 
   const visibleItems = items.filter((item) => inline
-    ? !unreadOnly || !item.read_at || item.id === selectedId
+    ? !highOnly || item.priority === 'high'
     : !item.read_at || displayedIds.includes(item.id));
 
+  const needsMore = inline ? highOnly && visibleItems.length < controller.highCount
+    : controller.unreadCount > 0 && !visibleItems.length;
   useEffect(() => {
-    if (active && (!inline || unreadOnly) && controller.unreadCount > 0
-      && !visibleItems.length && items.length < total && !loading && !error) {
+    if (active && needsMore && items.length < total && !loading && !error) {
       loadMore();
     }
-  }, [active, inline, unreadOnly, controller.unreadCount, visibleItems.length, items.length, total, loading, error, loadMore]);
+  }, [active, needsMore, items.length, total, loading, error, loadMore]);
 
   useEffect(() => {
     if (inline) return undefined;
@@ -129,20 +134,22 @@ export default function NotificationList({ controller, inline = false, unreadOnl
 
   const actionStyle = { color: colors.primaryTeal, fontSize: 12, minWidth: 0, px: 0.5, py: 0.25, gap: 0.5, lineHeight: 1.5 };
   return <>
+      <Snackbar open={Boolean(bookingFeedback)} message={bookingFeedback} autoHideDuration={2500} onClose={() => setBookingFeedback('')} />
       {(error || readError || actionError) && <Box role="alert" sx={{ px: 2, pb: 1, fontSize: 13, color: colors.danger }}>
         {error || readError || actionError}
         {(error || readError) && <Button size="small" onClick={error ? retry : retryReads}>Retry</Button>}
       </Box>}
       <Box ref={list} role="region" aria-label="Active notifications" aria-busy={loading}
-        onScroll={(event) => { const el = event.currentTarget; if (!error && !loading && items.length < total && el.scrollHeight - el.scrollTop - el.clientHeight < 100) loadMore(); }}
+        onScroll={(event) => { const el = event.currentTarget; if (!highOnly && !error && !loading && items.length < total && el.scrollHeight - el.scrollTop - el.clientHeight < 100) loadMore(); }}
         sx={{ maxHeight: inline ? undefined : 'min(576px, calc(100dvh - 240px))', minHeight: 96, flex: inline ? 1 : undefined, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: inline ? undefined : `1px solid ${colors.border}` }}>
-        {!loading && !error && !visibleItems.length && (items.length >= total || !controller.unreadCount) && <Typography sx={{ p: 3, color: colors.textSecondary }}>
-          {unreadOnly || !inline ? 'No unread notifications' : 'No active notifications'}
+        {!loading && !error && !visibleItems.length && (items.length >= total || !needsMore) && <Typography sx={{ p: 3, color: colors.textSecondary }}>
+          {!inline ? 'No unread notifications' : highOnly ? 'No high-priority notifications' : 'No active notifications'}
         </Typography>}
         <Box sx={inline ? { display: 'grid', gridAutoRows: '1fr' } : undefined}>
         {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey } = notificationPresentation(item);
-          const href = notificationActionUrl(item.action_url);
+          const booking = item.notification_type === 'front_desk_booking';
+          const href = booking ? null : notificationActionUrl(item.action_url);
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
@@ -150,7 +157,7 @@ export default function NotificationList({ controller, inline = false, unreadOnl
           const changeRequest = item.notification_type === 'reservation_change_requested';
           const changes = item.payload || {};
           const stripePayment = item.notification_type === 'payment_received';
-          const compactDetails = publishedReview || moneySent || stripePayment || (inline && changeRequest);
+          const compactDetails = booking || publishedReview || moneySent || stripePayment || (inline && changeRequest);
           const receivedReview = item.notification_type === 'review_received';
           const title = stripePayment ? stripePaymentTitle(item.payload) : moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
           const reviewContext = [item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
@@ -166,7 +173,7 @@ export default function NotificationList({ controller, inline = false, unreadOnl
             <Box sx={{ mt: 0.25, flexShrink: 0, width: 32, height: 32, display: 'grid', placeItems: 'center', bgcolor: colors.subtle, borderRadius: '8px', color: iconColor }}>
               <Icon width={20} height={20} data-testid={`notification-icon-${iconKey}`} aria-hidden="true" />
             </Box>
-            {inline && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
+            {(inline || booking) && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
             </Box>
             <Box sx={{ minWidth: 0, flex: 1, ...(compactDetails ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(compactDetails ? { gridColumn: '1 / -1' } : {}) }}>
@@ -181,32 +188,35 @@ export default function NotificationList({ controller, inline = false, unreadOnl
                 {changes.has_date_change && <div>Dates: {notificationStayLabel(changes.original_dates)} → {notificationStayLabel(changes.requested_dates)}</div>}
                 {changes.has_guest_change && <div>Guests: {changes.original_guests} → {changes.requested_guests}</div>}
               </Box>}
-              {stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
+              {booking ? <FrontDeskBooking payload={item.payload} /> : stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
                 : !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
-              {!inline && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
+              {!inline && !booking && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
+                {booking && <Button sx={actionStyle} onClick={() => copyText(item, true)}>
+                  Copy<ClipboardDocumentIcon width={15} height={15} aria-hidden="true" />
+                </Button>}
                 {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
-                  onClick={receivedReview ? () => { copyReview(item); } : undefined}
+                  onClick={receivedReview ? () => { copyText(item); } : undefined}
                   title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
                   {receivedReview || changeRequest ? 'Review' : compactDetails ? 'View' : item.action_label || 'Open'}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
                 </Button>}
-                {href && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
+                {(booking || href) && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
                 <Button disabled={busy.includes(item.id)} onClick={() => changeArchive(item.id, 'archive')}
                   aria-label={`Archive notification ${item.id}`}
                   title="Archive"
-                  sx={{ ...actionStyle, ml: href ? 0 : 'auto', color: colors.textSecondary, width: 28, height: 28, flexShrink: 0 }}>
+                  sx={{ ...actionStyle, ml: booking || href ? 0 : 'auto', color: colors.textSecondary, width: 28, height: 28, flexShrink: 0 }}>
                   <ArchiveBoxIcon width={15} height={15} aria-hidden="true" />
 
                 </Button>
               </Box>
-              {receivedReview && copyFeedback[item.id] && <Typography role="status" sx={{ fontSize: 12, color: colors.textSecondary }}>{copyFeedback[item.id]}</Typography>}
+              {receivedReview && copyFeedback[item.id] && <Typography role="status" sx={{ gridColumn: '1 / -1', fontSize: 12, color: colors.textSecondary }}>{copyFeedback[item.id]}</Typography>}
             </Box>
           </Box>;
         })}
         </Box>
         {loading && <Box role="status" aria-label="Loading notifications" sx={{ display: 'flex', justifyContent: 'center', p: 2 }}><CircularProgress size={20} /></Box>}
-        {!loading && !error && items.length < total && <Box sx={{ textAlign: 'center', p: 1 }}><Button size="small" onClick={loadMore}>Load more</Button></Box>}
+        {!loading && !error && !highOnly && items.length < total && <Box sx={{ textAlign: 'center', p: 1 }}><Button size="small" onClick={loadMore}>Load more</Button></Box>}
       </Box>
       {!inline && <Box sx={{ px: 2, py: 0, height: 40, boxSizing: 'border-box', flexShrink: 0, bgcolor: colors.subtle, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 }}>
         <NotificationRefreshButton controller={controller} />

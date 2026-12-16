@@ -329,7 +329,7 @@ export default function NewHKCleaningsFormRHF({ onSaved, onCancel }) {
               label="Note for cleaner"
               size="small"
               multiline
-              minRows={3}
+              minRows={2}
               fullWidth
               placeholder="Instructions for this cleaning"
             />

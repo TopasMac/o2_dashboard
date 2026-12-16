@@ -451,18 +451,47 @@ test('Shuttle filters assignments by occupation, activity and coverage and can b
   fireEvent.click(screen.getByRole('option', { name: 'Repair service' }));
   selectCategory('Shuttle');
   expect(provider).toHaveValue('');
+  const billTo = dialog.getByRole('combobox', { name: /Bill To/ });
+  expect(billTo).toHaveTextContent('Guest');
+  const pickup = () => dialog.queryByRole('combobox', { name: 'Pickup location' });
+  fireEvent.mouseDown(pickup());
+  fireEvent.click(screen.getByRole('option', { name: 'Synthetic unit (departure)' }));
+  const notes = dialog.getByRole('textbox', { name: 'Notes' });
+  expect(notes.value).toContain('💰:\n🔄 Salida');
+  expect(notes.value).toContain('👤 (X pax) ; 📱 ; ✈️ ; 🕐\n⏰ Recogida:');
+  const description = dialog.getByRole('textbox', { name: /Description/ });
+  expect(description).toHaveValue('Tulum -> Aeropuerto');
   fireEvent.mouseDown(provider);
   const providerOptions = within(document.getElementById(provider.getAttribute('aria-controls')));
   expect(providerOptions.getAllByRole('option').map(option => option.textContent)).toEqual(['Local driver', 'Regional driver']);
   fireEvent.click(screen.getByRole('option', { name: 'Local driver' }));
   selectCategory('Mantenimiento');
+  expect(pickup()).toBeNull();
+  expect(billTo).toHaveTextContent('Client');
+  expect(description).toHaveValue('');
+  expect(notes).toHaveValue('');
   selectCategory('Shuttle');
+  expect(pickup()).not.toHaveTextContent('Synthetic unit (departure)');
+  fireEvent.mouseDown(pickup());
+  fireEvent.click(screen.getByRole('option', { name: 'Airport (arrival)' }));
   expect(provider).toHaveValue('Local driver');
+  expect(billTo).toHaveTextContent('Guest');
+  fireEvent.mouseDown(billTo);
+  fireEvent.click(screen.getByRole('option', { name: 'Owners2' }));
+  expect(description).toHaveValue('Aeropuerto -> Tulum');
+  expect(notes.value).not.toContain('⏰');
+  fireEvent.change(notes, { target: { value: notes.value.replace('X pax', '3 pax') } });
   fireEvent.click(within(provider.closest('.MuiAutocomplete-root')).getByTitle('Clear'));
   fireEvent.change(dialog.getByLabelText(/Scheduled Date/), { target: { value: '2026-12-04' } });
   fireEvent.change(dialog.getByRole('textbox', { name: /Description/ }), { target: { value: 'Synthetic airport pickup' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 23, providerId: null })));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 23, providerId: null, bill_to: 'OWNERS2',
+    notes: expect.stringContaining('💰:\n🔄 Llegada'),
+  })));
+  const payload = api.post.mock.calls.at(-1)[1];
+  expect(payload).not.toHaveProperty('shuttlePickup');
+  expect(payload.notes).toContain('👤 (3 pax)');
+  expect(payload.notes).not.toContain('Aeropuerto');
 }, 15000);
 
 test('allocates a Shuttle with locked category and city centre and reopens a break-even line', async () => {
@@ -499,4 +528,36 @@ test('allocates a Shuttle with locked category and city centre and reopens a bre
   }));
   fireEvent.click(saved);
   expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Paid' })).toHaveValue('100');
+});
+
+test('copies only the WhatsApp details from a saved Shuttle row', async () => {
+  const job = {
+    id: 75, category: { id: 23, name: 'Shuttle' }, scheduledDate: '2026-12-04',
+    status: 'pending', description: 'Airport transfer', bill_to: 'GUEST',
+    unit: { id: 1, name: 'Unit A', city: 'Playa del Carmen', googleMaps: 'https://example.org/map' },
+    notes: '👤 Ana (3 pax) ; 📱 555 ; ✈️ AB123 ; 🕐 10:45\nStatus: internal only\n💰: 1500\n🔄 Llegada',
+  };
+  api.get.mockImplementation(async url => ({ data: {
+    '/api/service-jobs': { jobs: [job] },
+    '/api/service-jobs/options': { units: [], categories: [] },
+    '/api/service-providers': { providers: [] },
+  }[url] }));
+  const url = window.location.href;
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  window.history.replaceState(null, '', '/service-jobs?job=75');
+  try {
+    render(<ServiceJobs />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy WhatsApp message' }));
+    expect(writeText).toHaveBeenCalledWith([
+      '🚐 *Aeropuerto -> Playa*', '📅 04-12-2026', '✈️ AB123', '🕐 10:45',
+      '👤 Ana (3 pax)', '📱 555', '🚪 Unit A', '📍 https://example.org/map',
+    ].join('\n'));
+    await screen.findByText('WhatsApp message copied.');
+  } finally {
+    window.history.replaceState(null, '', url);
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else delete navigator.clipboard;
+  }
 });

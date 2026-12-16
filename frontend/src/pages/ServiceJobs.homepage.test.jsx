@@ -21,6 +21,15 @@ test('reuses service creation with provider coverage, failed-save retention, and
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
   expect(api.get).not.toHaveBeenCalledWith('/api/service-jobs');
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  const fields = screen.getAllByRole('combobox');
+  const dateRow = screen.getByLabelText(/Scheduled Date/).closest('.MuiFormControl-root').parentElement;
+  expect(within(dateRow).getByRole('combobox', { name: /Unit/ })).toBe(fields[0]);
+  expect(fields).toEqual([
+    screen.getByRole('combobox', { name: /Unit/ }),
+    screen.getByRole('combobox', { name: /Category/ }),
+    screen.getByRole('combobox', { name: 'Assigned Provider' }),
+    screen.getByRole('combobox', { name: /Bill To/ }),
+  ]);
   expect(screen.getByRole('combobox', { name: 'Assigned Provider' })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/Scheduled Date/), { target: { value: '2026-12-08' } });
   fireEvent.change(screen.getByRole('textbox', { name: /Description/ }), { target: { value: 'Synthetic repair' } });

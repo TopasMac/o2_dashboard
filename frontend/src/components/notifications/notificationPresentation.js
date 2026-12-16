@@ -1,6 +1,7 @@
 import { BanknotesIcon, BellIcon, CalendarDaysIcon, CurrencyDollarIcon, SparklesIcon, StarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
 const TYPES = {
+  front_desk_booking: { Icon: CalendarDaysIcon, title: 'New Booking' },
   payment_received: { Icon: CurrencyDollarIcon },
   money_sent: { Icon: BanknotesIcon, title: 'Airbnb — Money Sent' },
   review_received: { Icon: StarIcon, title: 'Guest wrote a review' },

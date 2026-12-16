@@ -6,6 +6,7 @@ const PAGE_SIZE = 25;
 export default function useNotifications(open, view) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [highCount, setHighCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -100,6 +101,7 @@ export default function useNotifications(open, view) {
         ? { ...item, read_at: confirmedReads.current.get(item.id) } : item);
       setItems((previous) => nextPage === 1 ? incoming : [...previous, ...incoming.filter((item) => !previous.some((old) => old.id === item.id))]);
       setTotal(data.total);
+      setHighCount(data.high_count ?? 0);
       page.current = nextPage;
       // Read mutations may have happened while the list request was in flight.
       refreshCount();
@@ -195,6 +197,6 @@ export default function useNotifications(open, view) {
 
   const dismissArrival = useCallback(() => setArrivals((queue) => queue.slice(1)), []);
 
-  return { items, total, unreadCount, loading, error, readError, actionError, busy, arrivals, dismissArrival,
+  return { items, total, highCount, unreadCount, loading, error, readError, actionError, busy, arrivals, dismissArrival,
     refresh, loadMore, retry, markRead, changeArchive, retryReads: () => setReadError(null) };
 }

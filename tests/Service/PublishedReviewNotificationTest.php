@@ -36,6 +36,7 @@ final class PublishedReviewNotificationTest extends TestCase
             $payload['received_at'] = '2026-11-29T06:38:35Z';
             self::assertEquals($payload, json_decode($saved['payload'], true));
         }
+        self::assertSame(3, $store->inbox(1, 'active', 1, 1)['high_count']);
         self::assertSame(5, $store->inbox(1, 'active', 1, 25)['unread_count']);
         self::assertSame($tables, $db->createSchemaManager()->listTableNames(), 'No review/business tables are introduced or required.');
         $payload = self::payload('9900000000000000708'); $payload['unit_id'] = null;
@@ -49,7 +50,11 @@ final class PublishedReviewNotificationTest extends TestCase
         $payload = array_replace(self::payload(), ['rating' => 3]);
         [, $result] = (new NotificationImporter($store, 1))->import($payload);
         $db->update('notification', ['priority' => 'normal'], ['id' => $result['id']]);
+        $store->mark(1, [$result['id']], 'read');
+        self::assertSame(1, $store->inbox(1, 'active', 1, 25)['high_count']);
+        self::assertSame(0, $store->inbox(2, 'active', 1, 25)['high_count']);
         $store->mark(1, [$result['id']], 'archive');
+        self::assertSame(0, $store->inbox(1, 'active', 1, 25)['high_count']);
         self::assertSame('high', $store->inbox(1, 'archived', 1, 25)['items'][0]['priority']);
     }
 

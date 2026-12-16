@@ -16,7 +16,7 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
   const theme = useTheme();
   const colors = theme.hausin.colors;
   const [anchor, setAnchor] = useState(null);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [highOnly, setHighOnly] = useState(false);
   const lastRefreshedArrival = useRef(null);
   const open = Boolean(anchor);
   const controller = useNotifications(open || Boolean(inlineTarget), 'active');
@@ -47,13 +47,13 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
   );
   return <>
     {inlineHeaderTarget && createPortal(<Box role="group" aria-label="Filter notifications" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-      {[false, true].map((filter) => <Button key={String(filter)} size="small" aria-pressed={unreadOnly === filter}
-        onClick={() => setUnreadOnly(filter)} sx={{ minWidth: 0, color: 'white', bgcolor: unreadOnly === filter ? 'rgba(255,255,255,0.2)' : undefined }}>
-        {filter ? 'Unread' : 'All'}
+      {[false, true].map((filter) => <Button key={String(filter)} size="small" aria-pressed={highOnly === filter}
+        onClick={() => setHighOnly(filter)} sx={{ minWidth: 0, color: 'white', bgcolor: highOnly === filter ? 'rgba(255,255,255,0.2)' : undefined }}>
+        {filter ? `High (${controller.highCount})` : 'All'}
       </Button>)}
       <NotificationRefreshButton controller={controller} inHeader />
     </Box>, inlineHeaderTarget)}
-    {inlineTarget && createPortal(<NotificationList controller={controller} inline unreadOnly={unreadOnly} active={!open} />, inlineTarget)}
+    {inlineTarget && createPortal(<NotificationList controller={controller} inline highOnly={highOnly} active={!open} />, inlineTarget)}
     {arrivals.length > 0 && <NotificationBanner key={arrivals[0].id} item={arrivals[0]} onDismiss={dismissArrival} suspended={open} />}
     {toolbarTarget ? createPortal(bellButton, toolbarTarget) : persistent ? <Box sx={{ position: 'fixed', top: 14, right: 20, zIndex: theme => theme.zIndex.appBar }}>{bellButton}</Box> : bellButton}
     <Popover open={open} anchorEl={anchor} onClose={close}
