@@ -18,7 +18,7 @@ Independent release checks passed with 155 backend tests, 8 guarded skips, and 1
 
 The existing `/m/v2/cleanings` URL is labeled Mi agenda. It displays arrivals, departures and cleanings under the existing city restrictions, including check-in-only entries. Each assigned Service Job has its own card under Servicios. Service counts remain separate from cleaning counts. The key opens unit details; the status badge opens Actualizar servicio.
 
-The drawer shows original Admin instructions, separate editable worker notes, and Marcar como completado. Selecting completion then Guardar records completion; Cancel discards changes. Completed work is read-only for workers. Admins alone may reopen it, clearing the current completion metadata while retaining notes. No event-history table is introduced. The notes label is fixed above the box; the completion button matches the existing cleaning control.
+The drawer shows original Admin instructions, separate editable worker notes, and Marcar como completado. Selecting completion then Guardar records completion. Closing with changes prompts before discarding them. On Done work, only the recorded completer with current access can revise worker notes. An allocation locks worker edits and displays Cerrado. Admins alone may reopen it, clearing the current completion metadata while retaining notes. No event-history table is introduced. The notes label is fixed above the box; the completion button matches the existing cleaning control.
 
 ## Access and API
 

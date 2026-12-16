@@ -194,8 +194,6 @@ class HKCleaningManager
         $city = $this->normalizeCity($cityRaw);
         $checkoutYmd = $checkoutDt->format('Y-m-d');
 
-        $notes = method_exists($booking, 'getNotes') ? (string)($booking->getNotes() ?? '') : '';
-
         if (!in_array($bookingStatus, ['upcoming', 'ongoing', 'past'], true)) {
             return ['created' => 0, 'skipped' => 1, 'ledgerCreated' => 0];
         }
@@ -230,7 +228,7 @@ class HKCleaningManager
             'bookingId'       => method_exists($booking, 'getId') ? $booking->getId() : null,
             'reservationCode' => $reservationCode,
             'status'          => $cleaningStatus,
-            'notes'           => $notes,
+            // Omit notes entirely: even null would clear existing cleaning instructions.
             'bill_to'         => $billTo,
             'cost_centre'     => $costCentre,
             // Booking synchronization may preserve an already-done row, but it

@@ -9,6 +9,7 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { getAccessibleMobileFeatures } from './mobileFeatures';
 
@@ -169,9 +170,21 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
           ...(cleanerOnly && { display: 'grid', gridTemplateColumns: '1fr auto 1fr' }),
         }}>
           <Box sx={{ width: 72, flexShrink: 0 }}>
-            <Typography noWrap sx={{ fontWeight: 800, fontSize: 14, lineHeight: 1.1 }}>
-              HausIn
-            </Typography>
+            {process.env.NODE_ENV !== 'production' ? (
+              <IconButton
+                color="inherit"
+                aria-label="Recargar aplicación"
+                onClick={() => navigate(0)}
+                sx={{ flexDirection: 'column', width: 68, minHeight: 48, p: 0.5, borderRadius: 2 }}
+              >
+                <RefreshRoundedIcon />
+                <Typography component="span" sx={{ fontSize: 11, fontWeight: 600 }}>Recargar</Typography>
+              </IconButton>
+            ) : (
+              <Typography noWrap sx={{ fontWeight: 800, fontSize: 14, lineHeight: 1.1 }}>
+                HausIn
+              </Typography>
+            )}
           </Box>
 
           <Box

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import Sync from '@mui/icons-material/Sync';
 import Login from '@mui/icons-material/Login';
@@ -8,9 +8,11 @@ import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWall
 import NotificationsNone from '@mui/icons-material/NotificationsNone';
 import { useTheme } from '@mui/material/styles';
 import api from '../api';
+import { NOTIFICATION_POLL_MS } from '../components/notifications/useNotifications';
 import DashboardQuickActions from '../components/cards/DashboardQuickActions';
-import useAlerts from '../hooks/useAlerts';
-import { buildMobileServiceAlerts } from './mobileAlertsModel';
+import { Link } from 'react-router-dom';
+import { mobilePath } from './mobileRoutes';
+import useMobilePayments from './useMobilePayments';
 import { activityCity, buildDailyActivity } from './activityModel';
 import { AgendaControls, cities } from './AgendaControls';
 import { fetchBookings, fetchJobs, useSnapshot, useResumeRefresh } from './agendaData';
@@ -45,27 +47,33 @@ async function fetchDay(date, signal) {
   return [...byCity.values()].sort((a, b) => order(a.city) - order(b.city));
 }
 
-async function fetchPayments(_, signal) {
-  return (await api.get('/api/dashboard/alerts', { signal })).data.serviceAlerts;
-}
 async function fetchUnread(_, signal) {
   return (await api.get('/api/notifications', { params: { view: 'active', page: 1, limit: 1 }, signal })).data.unread_count;
 }
 
-const emptyAlerts = [];
 export default function MobileV2Home() {
   const colors = useTheme().hausin.colors;
   const [date, setDate] = useState(() => getTodayYmd());
   const [city, setCity] = useState('Todos');
   const [expanded, setExpanded] = useState({});
   const [editor, setEditor] = useState(null);
-  const [shortcut, setShortcut] = useState(null);
   const [version, setVersion] = useState(0);
   const activity = useSnapshot(fetchDay, date, version);
-  const payments = useSnapshot(fetchPayments, 'payments', version);
-  const { alerts, retryStates, stateError } = useAlerts({ serverAlerts: payments.data || emptyAlerts, autoFetch: false });
-  const notifications = useSnapshot(fetchUnread, 'unread', version);
-  const loading = activity.loading || payments.loading || notifications.loading;
+  const { items, loading: paymentsLoading, error: paymentsError, retryStates } = useMobilePayments(version);
+  const [badgeVersion, setBadgeVersion] = useState(0);
+  useEffect(() => {
+    const updateBadge = () => {
+      if (!document.hidden) setBadgeVersion(v => v + 1);
+    };
+    const timer = setInterval(updateBadge, NOTIFICATION_POLL_MS);
+    document.addEventListener('visibilitychange', updateBadge);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', updateBadge);
+    };
+  }, []);
+  const notifications = useSnapshot(fetchUnread, 'unread', version + badgeVersion);
+  const loading = activity.loading || paymentsLoading || (notifications.loading && notifications.data == null);
   const refresh = useCallback(() => {
     setVersion(v => v + 1);
     retryStates();
@@ -93,12 +101,11 @@ export default function MobileV2Home() {
     </section>)}</div>
     <DashboardQuickActions mobile isAdmin onSaved={refresh} />
     <UnitLookup version={version} />
-    <div className="agenda-shortcuts agenda-card">{[
-      ['Pagos', payments.data && !stateError ? buildMobileServiceAlerts(alerts, getTodayYmd()).length : '–', AccountBalanceWalletOutlined],
-      ['Notificaciones', notifications.data ?? '–', NotificationsNone],
-    ].map(([label, value, Icon]) => <button key={label} aria-pressed={shortcut === label} onClick={() => setShortcut(label)}>
-      <Icon />{label}<b>{value}</b></button>)}</div>
-    {(payments.error || notifications.error || stateError) && <p role="alert">No se pudieron actualizar todos los contadores.</p>}
+    <div className="agenda-shortcuts agenda-card">
+      <Link to={mobilePath('/payments')}><AccountBalanceWalletOutlined />Pagos<b>{items?.length ?? '–'}</b></Link>
+      <Link to={mobilePath('/notifications')}><NotificationsNone />Notificaciones<b>{notifications.data ?? '–'}</b></Link>
+    </div>
+    {(paymentsError || notifications.error) && <p role="alert">No se pudieron actualizar todos los contadores.</p>}
     <AgendaEditor editor={editor} close={saved => { setEditor(null); if (saved) refresh(); }} />
   </div>;
 }

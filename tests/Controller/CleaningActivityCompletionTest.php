@@ -63,4 +63,31 @@ final class CleaningActivityCompletionTest extends TestCase
         $result = CheckActivityController::cleaningCompletion(['doneAt' => '2026-12-03 14:20:00', 'assignedToId' => 4]);
         self::assertNull($result['doneBy']);
     }
+
+    public function testCleanerOnlyReceivesAssignmentInstructionsAndSeparateOperationalNotes(): void
+    {
+        $cleaner = (new \App\Entity\Employee())->setArea('Cleaner');
+        $row = [
+            'guest' => 'Private guest', 'notes' => 'Reservation only',
+            'check_in_notes' => 'Early arrival', 'check_out_notes' => 'Late checkout',
+            'cleaning_notes' => 'Extra linen', 'cleaner_notes' => 'Checklist report',
+        ];
+        $visible = CheckActivityController::activityRowForViewer($row, $cleaner, false);
+        self::assertNull($visible['notes']);
+        self::assertSame('Extra linen', $visible['cleaning_notes']);
+        self::assertNull($visible['check_in_notes']);
+        self::assertNull($visible['check_out_notes']);
+        self::assertNull($visible['guest']);
+        self::assertSame('Checklist report', $visible['cleaner_notes']);
+        self::assertSame($row, CheckActivityController::activityRowForViewer($row, $cleaner, true));
+        self::assertSame($row, CheckActivityController::activityRowForViewer($row, null, false));
+
+        foreach ([null, '  Reservation only ', 'Created from iCal (missing Airbnb email import). Event #123. Please complete guest/payout fields.'] as $legacy) {
+            $row['cleaning_notes'] = $legacy;
+            self::assertNull(CheckActivityController::activityRowForViewer($row, $cleaner, false)['cleaning_notes']);
+        }
+        $row['notes'] = null;
+        $row['cleaning_notes'] = 'Linked reservation text';
+        self::assertNull(CheckActivityController::activityRowForViewer($row, $cleaner, false, 'Linked reservation text')['cleaning_notes']);
+    }
 }

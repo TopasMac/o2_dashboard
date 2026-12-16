@@ -84,3 +84,37 @@ test('a net update refreshes the same loaded payment without queuing an arrival'
   expect(result.current.items[0].payload.net_amount).toBe(0);
   expect(result.current.arrivals).toEqual([]);
 });
+
+test('two open sessions synchronize reads and archives in both directions, including older pages', async () => {
+  active = Array.from({ length: 27 }, (_, i) => item(27 - i));
+  api.post.mockImplementation(async (_, { action, ids }) => {
+    if (action === 'read') active = active.map(row => ids.includes(row.id) ? { ...row, read_at: '2026-12-16T00:00:00Z' } : row);
+    if (action === 'archive') {
+      archived.push(...active.filter(row => ids.includes(row.id)));
+      active = active.filter(row => !ids.includes(row.id));
+    }
+  });
+  const desktop = renderHook(() => useNotifications(true, 'active')).result;
+  const mobile = renderHook(() => useNotifications(true, 'active')).result;
+  await waitFor(() => expect(mobile.current.items).toHaveLength(25));
+  await act(async () => { await desktop.current.loadMore(); await mobile.current.loadMore(); });
+  const row = (session, id) => session.current.items.find(entry => entry.id === id);
+  await act(async () => { await mobile.current.markRead([1]); });
+  await poll();
+  expect(row(desktop, 1).read_at).toBeTruthy();
+  expect(desktop.current.unreadCount).toBe(26);
+  await act(async () => { await desktop.current.markRead([27]); });
+  await poll();
+  expect(row(mobile, 27).read_at).toBeTruthy();
+  await act(async () => { await mobile.current.changeArchive(1, 'archive'); });
+  await poll();
+  expect(row(desktop, 1)).toBeUndefined();
+  expect(desktop.current.items).toHaveLength(26);
+  expect(desktop.current.unreadCount).toBe(25);
+  await act(async () => { await desktop.current.changeArchive(27, 'archive'); });
+  await poll();
+  expect(row(mobile, 27)).toBeUndefined();
+  expect(mobile.current.total).toBe(25);
+  expect(mobile.current.arrivals).toEqual([]);
+  expect(api.post).toHaveBeenCalledTimes(4);
+});

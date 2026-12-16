@@ -33,13 +33,17 @@ test('saves a draft separately from admin instructions without completing', asyn
   expect(api.patch).toHaveBeenCalledWith('/api/mobile/service-jobs/12', { workerNotes: 'In progress', complete: false, reopen: false });
 });
 
-test('completion requires selecting the control and saving, Cancel discards changes', async () => {
+test('closing a changed form asks before discarding completion changes', async () => {
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   api.patch.mockResolvedValue({ data: { job } }); const saved = jest.fn(); const close = jest.fn();
   render(<MobileServiceJobPanel job={job} onClose={close} onSaved={saved} />);
   fireEvent.click(screen.getByRole('button', { name: 'Marcar como completado' }));
   expect(api.patch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
   expect(close).toHaveBeenCalled(); expect(api.patch).not.toHaveBeenCalled();
+  confirm.mockRestore();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   expect(api.patch).toHaveBeenCalledWith('/api/mobile/service-jobs/12', { workerNotes: '', complete: true, reopen: false });
@@ -75,4 +79,14 @@ test('only admin sees the reopening control', async () => {
 
 test('legacy completed jobs do not invent an actor or date', () => {
   expect(formatServiceJobCompletion({ status: 'done' })).toBe('Fecha y autor de finalización no registrados');
+});
+
+test('the completer revises only notes on a done job', async () => {
+  api.patch.mockResolvedValue({});
+  const saved = jest.fn();
+  render(<MobileServiceJobPanel job={{ ...job, status: 'done', canEditNotes: true }} onClose={jest.fn()} onSaved={saved} />);
+  fireEvent.change(screen.getByLabelText('Notas del servicio'), { target: { value: ' Revised ' } });
+  fireEvent.click(screen.getByText('Guardar'));
+  await waitFor(() => expect(saved).toHaveBeenCalled());
+  expect(api.patch).toHaveBeenCalledWith('/api/mobile/service-jobs/12', { workerNotes: 'Revised' });
 });

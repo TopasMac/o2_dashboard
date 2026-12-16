@@ -123,9 +123,35 @@ final class MobileServiceJobsTest extends TestCase
         $this->update($u, $job, ['complete' => true]);
     }
 
-    public function testCompletedWorkerNotesAreReadOnly(): void
+    public function testOwnCompletedNotesPreserveAttribution(): void
     {
         $u = $this->actor(); $job = $this->job($u); $job->complete($u);
+        $time = $job->getDoneAt();
+        $row = $this->update($u, $job, ['workerNotes' => ' Revised ']);
+        self::assertTrue($row['canEditNotes']);
+        self::assertSame('Revised', $job->getWorkerNotes());
+        self::assertSame($time, $job->getDoneAt());
+        self::assertSame($u, $job->getDoneBy());
+    }
+
+    public function testBothAllocationTypesLockNotes(): void
+    {
+        foreach (['getAllocations', 'getShuttleAllocations'] as $getter) {
+            $u = $this->actor(); $job = $this->job($u); $job->complete($u);
+            $job->$getter()->add(new \stdClass());
+            self::assertTrue(MobileServiceJobsController::row($job, $u)['closed']);
+            try {
+                $this->update($u, $job, ['workerNotes' => 'Overwrite']);
+                self::fail('Expected locked job');
+            } catch (ConflictHttpException) {
+                self::assertNull($job->getWorkerNotes());
+            }
+        }
+    }
+
+    public function testOtherWorkersCompletedNotesAreReadOnly(): void
+    {
+        $u = $this->actor(); $job = $this->job($u); $job->complete($this->actor(9));
         $this->expectException(ConflictHttpException::class);
         $this->update($u, $job, ['workerNotes' => 'Overwrite']);
     }

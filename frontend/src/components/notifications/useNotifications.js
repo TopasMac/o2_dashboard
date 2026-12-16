@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 
 const PAGE_SIZE = 25;
+export const NOTIFICATION_POLL_MS = 10000;
+
+function inboxVersion(data) {
+  return [data.latest_id, data.total, data.unread_count, data.high_count].join(':');
+}
 
 export default function useNotifications(open, view) {
   const [items, setItems] = useState([]);
@@ -29,32 +34,58 @@ export default function useNotifications(open, view) {
   const currentItems = useRef(items);
   currentItems.current = items;
 
-  const refreshCount = useCallback(async () => {
+  const loadedVersion = useRef(null);
+  const refreshCount = useCallback(async (syncList = false) => {
+    const listRequest = sequence.current;
     const request = ++countSequence.current;
     try {
       const { data } = await api.get('/api/notifications', { params: { view: 'active', page: 1, limit: PAGE_SIZE } });
       if (!alive.current || request !== countSequence.current) return;
       setUnreadCount(data.unread_count);
-      // Refresh Stripe details in place, including loaded pages beyond the first.
-      // Keep local read state, selection, scroll order and the arrival cursor intact.
-      const pendingPages = new Set();
-      currentItems.current.forEach((item, index) => {
-        if (item.notification_type === 'payment_received' && !item.payload?.stripe_complete) {
-          pendingPages.add(Math.floor(index / PAGE_SIZE) + 1);
+      // A read changes the unread count. Archiving an already-read row changes
+      // only the total. Reconcile the loaded window without clearing the list.
+      const canSync = () => syncList && context.current.open && context.current.view === 'active'
+        && listRequest === sequence.current && page.current > 0 && !fetching.current
+        && !reading.current.size && !acting.current.size;
+      const version = inboxVersion(data);
+      if (canSync() && version !== loadedVersion.current) {
+        const pages = Math.max(1, Math.min(page.current, Math.ceil(data.total / PAGE_SIZE)));
+        const snapshots = [data];
+        for (let n = 2; n <= pages; n++) {
+          const response = await api.get('/api/notifications', { params: { view: 'active', page: n, limit: PAGE_SIZE } });
+          if (!alive.current || request !== countSequence.current || !canSync()) return;
+          snapshots.push(response.data);
         }
-      });
-      const updates = new Map();
-      for (const pendingPage of pendingPages) {
-        const selectedView = context.current.view;
-        const snapshot = pendingPage === 1 && selectedView === 'active' ? data :
-          (await api.get('/api/notifications', { params: { view: selectedView, page: pendingPage, limit: PAGE_SIZE } })).data;
-        if (!alive.current || request !== countSequence.current) return;
-        for (const item of snapshot.items) {
-          if (item.notification_type === 'payment_received') updates.set(item.id, item.payload);
+        // A concurrent change can shift page boundaries. Retry on the next poll.
+        if (snapshots.every(snapshot => inboxVersion(snapshot) === version)) {
+          setItems(snapshots.flatMap(snapshot => snapshot.items));
+          setTotal(data.total);
+          setHighCount(data.high_count ?? 0);
+          confirmedReads.current.clear();
+          page.current = pages;
+          loadedVersion.current = version;
         }
+      } else {
+        // Stripe details can change independently of the inbox counts.
+        const pendingPages = new Set();
+        currentItems.current.forEach((item, index) => {
+          if (item.notification_type === 'payment_received' && !item.payload?.stripe_complete) {
+            pendingPages.add(Math.floor(index / PAGE_SIZE) + 1);
+          }
+        });
+        const updates = new Map();
+        for (const pendingPage of pendingPages) {
+          const selectedView = context.current.view;
+          const snapshot = pendingPage === 1 && selectedView === 'active' ? data :
+            (await api.get('/api/notifications', { params: { view: selectedView, page: pendingPage, limit: PAGE_SIZE } })).data;
+          if (!alive.current || request !== countSequence.current) return;
+          for (const item of snapshot.items) {
+            if (item.notification_type === 'payment_received') updates.set(item.id, item.payload);
+          }
+        }
+        if (updates.size) setItems(previous => previous.map(item =>
+          updates.has(item.id) ? { ...item, payload: updates.get(item.id) } : item));
       }
-      if (updates.size) setItems(previous => previous.map(item =>
-        updates.has(item.id) ? { ...item, payload: updates.get(item.id) } : item));
       const ceiling = data.latest_id;
       // First successful snapshot is a baseline, not a replay of the existing inbox.
       if (!Number.isInteger(ceiling)) return;
@@ -102,6 +133,7 @@ export default function useNotifications(open, view) {
       setItems((previous) => nextPage === 1 ? incoming : [...previous, ...incoming.filter((item) => !previous.some((old) => old.id === item.id))]);
       setTotal(data.total);
       setHighCount(data.high_count ?? 0);
+      if (nextPage === 1) loadedVersion.current = inboxVersion(data);
       page.current = nextPage;
       // Read mutations may have happened while the list request was in flight.
       refreshCount();
@@ -130,9 +162,8 @@ export default function useNotifications(open, view) {
       else refreshCount();
     };
     const poll = setInterval(() => {
-      // Detect arrivals without moving the user's open list or marking anything read.
-      if (document.visibilityState !== 'hidden') refreshCount();
-    }, 10000);
+      if (document.visibilityState !== 'hidden') refreshCount(true);
+    }, NOTIFICATION_POLL_MS);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => {

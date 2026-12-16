@@ -63,11 +63,49 @@ Table-page patterns are approved. General form layouts and other patterns still 
 When the user asks to start local, start the local server, or run the app, start both the React frontend and Symfony backend using the commands in `LOCAL_DEVELOPMENT.md`. A request specifying port 3000 still includes the backend unless the user explicitly requests only one component.
 
 - Run both servers from this worktree, using the Node version pinned in `.nvmrc` and the existing local environment configuration.
-- Serve the frontend at `http://localhost:3000` and the backend at `http://127.0.0.1:8001`. Set `PORT=3000` and `O2_API_TARGET=http://127.0.0.1:8001` for the frontend.
+- Serve the frontend at `http://localhost:3000` and the backend at `http://127.0.0.1:8001`. Set `HOST=localhost`, `PORT=3000` and `O2_API_TARGET=http://127.0.0.1:8001` for the frontend. Keep both servers on loopback.
 - Check both ports and identify the owning processes and their working directories before starting. Reuse a healthy server belonging to this worktree. If another worktree or application owns a required port, report the conflict and ask how to proceed. Do not stop that process or silently choose another port.
 - Check the required dependencies and local MySQL/Mailpit services using `LOCAL_DEVELOPMENT.md`. Preserve existing environment files, JWT keys, and database contents. Report any missing configuration needed to start safely without exposing secrets.
 - Keep both servers running in persistent sessions. Verify that each responds and that the frontend can reach the backend through its API proxy before reporting success.
-- Report both URLs and any startup errors or blockers. If the user explicitly requests only the frontend or only the backend, start and verify that component alone.
+- On every full local start or restart, including after a database refresh, also start or reuse the iPhone proxy below unless the user opts out. If the user explicitly requests only the frontend or only the backend, start and verify that component alone.
+- Report the desktop, backend and iPhone URLs, which services were verified, and any blockers. If the proxy is unavailable, keep the local servers running and report the iPhone issue separately.
+
+### iPhone development proxy
+
+The iPhone proxy uses Mobile V2 at `http://topass-imac.local:3000/` in development. The existing `/m/v2` bookmark redirects there. Keep `localhost` available for desktop testing. Use the Mac's current Wi-Fi IPv4 address for the listener so the bookmark survives changes to the Mac's address. The approved iPhone source IP is `192.168.100.17` on the owner's trusted Wi-Fi. An IP filter cannot verify device identity. If the network or phone address changes, confirm the new details with the owner before changing access. Never widen access to the subnet or bind to all interfaces.
+
+1. Verify `scutil --get LocalHostName` matches `Topass-iMac` case-insensitively. Identify the Wi-Fi interface with `networksetup -listallhardwareports` and get its address with `ipconfig getifaddr <interface>`. Check the Wi-Fi listener separately from loopback on port 3000. Reuse only a verified equivalent proxy from this worktree. Apply the port conflict rules above.
+2. From `frontend/` with the pinned Node version, set `WIFI_IP` to the verified Wi-Fi IPv4 address and run the following in a persistent session. Stop this proxy when stopping local. Keep Symfony, MySQL and Mailpit private. Use local test credentials over this HTTP connection.
+
+```sh
+node <<'NODE'
+const ip = process.env.WIFI_IP;
+const phone = '192.168.100.17';
+const host = 'topass-imac.local:3000';
+if (!require('net').isIPv4(ip) || !ip.startsWith('192.168.100.') || ip === phone) {
+  throw new Error('Check Wi-Fi and iPhone addresses before starting the proxy');
+}
+const allowed = req => req.socket.remoteAddress === phone &&
+  req.headers.host?.toLowerCase() === host &&
+  (!req.headers.origin || req.headers.origin.toLowerCase() === 'http://' + host);
+const proxy = require('http-proxy').createProxyServer({
+  target: 'http://127.0.0.1:3000', changeOrigin: true
+});
+proxy.on('error', (_err, _req, res) => res.destroy());
+const server = require('http').createServer((req, res) => {
+  if (!allowed(req)) return res.writeHead(403).end();
+  proxy.web(req, res);
+});
+server.on('upgrade', (req, socket, head) => {
+  if (!allowed(req) || req.url !== '/ws') return socket.destroy();
+  req.headers.origin = 'http://127.0.0.1:3000';
+  proxy.ws(req, socket, head);
+});
+server.listen(3000, ip, () => console.log('iPhone proxy listening on', ip));
+NODE
+```
+
+3. Verify the listener address and confirm the Mac receives HTTP 403 from the Wi-Fi listener with `curl --noproxy '*' --resolve "topass-imac.local:3000:$WIFI_IP" -sS -o /dev/null -w '%{http_code}' http://topass-imac.local:3000/m/v2`. Verify the mobile route on loopback separately. Only report physical iPhone connectivity as verified after a successful device check.
 
 ## Refreshing the local database
 

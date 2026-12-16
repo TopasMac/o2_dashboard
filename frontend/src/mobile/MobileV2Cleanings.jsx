@@ -11,6 +11,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import api from '../api';
+import useWorkerFormClose from './useWorkerFormClose';
 import MobileFormDrawer from '../components/common/mobile/MobileFormDrawer';
 import { WorkAgenda } from './AdminWorkAgenda';
 import { MobileServiceJobPanel } from './MobileServiceJob';
@@ -158,7 +159,7 @@ function AccessPanel({ card, open, onClose }) {
   );
 }
 
-function CleaningPanel({ card, open, onClose, onSaved }) {
+function CleaningPanel({ card, canEditNotes, open, onClose, onSaved }) {
   const [notes, setNotes] = React.useState('');
   const [markCompleted, setMarkCompleted] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -171,17 +172,24 @@ function CleaningPanel({ card, open, onClose, onSaved }) {
     setError('');
   }, [card, open]);
 
+  const readOnly = card?.cleaningDone && !canEditNotes;
+  const closeForm = useWorkerFormClose(onClose,
+    notes !== (card?.cleanerNotes || '') || markCompleted !== Boolean(card?.cleaningDone), saving);
   const save = async () => {
-    if (!card?.cleaningId || saving) return;
+    if (!card?.cleaningId || saving || readOnly) return;
     setSaving(true);
     setError('');
     try {
+      if (card.cleaningDone) {
+        await api.patch(`/api/hk-cleanings/${card.cleaningId}/worker-notes`, { notes: notes.trim() });
+        onSaved();
+        return;
+      }
       const formData = new FormData();
       formData.append('checklistData', JSON.stringify([]));
       formData.append('notes', notes.trim());
 
-      const shouldComplete = !card.cleaningDone && markCompleted;
-      const action = shouldComplete ? 'submit-checklist' : 'save-checklist-draft';
+      const action = markCompleted ? 'submit-checklist' : 'save-checklist-draft';
       await api.post(`/api/hk-cleanings/${card.cleaningId}/${action}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -196,10 +204,10 @@ function CleaningPanel({ card, open, onClose, onSaved }) {
   return (
     <MobileFormDrawer
       open={open}
-      onClose={saving ? () => {} : onClose}
+      onClose={closeForm}
       title="Actualizar limpieza"
       formId="mobile-v2-cleaning-update-form"
-      showActions
+      showActions={!readOnly}
       actions={{
         saveLabel: saving ? 'Guardando…' : 'Guardar',
         cancelLabel: 'Cancelar',
@@ -208,7 +216,7 @@ function CleaningPanel({ card, open, onClose, onSaved }) {
       }}
       mobileVariant="fullscreen"
       headerLink={(
-        <IconButton aria-label="Cerrar limpieza" onClick={onClose} disabled={saving} sx={{ color: '#fff' }}>
+        <IconButton aria-label="Cerrar limpieza" onClick={closeForm} disabled={saving} sx={{ color: '#fff' }}>
           <CloseRoundedIcon />
         </IconButton>
       )}
@@ -239,7 +247,8 @@ function CleaningPanel({ card, open, onClose, onSaved }) {
         multiline
         minRows={4}
         fullWidth
-        disabled={saving}
+        disabled={saving || readOnly}
+        inputProps={{ maxLength: 10000 }}
       />
 
       {card?.cleaningDone ? (
@@ -289,7 +298,7 @@ function CleanerDialogs({ editor, unit, date, closeUnit, close }) {
   const cleaning = React.useMemo(() => editor?.row && buildDailyCleaningCards([editor.row], date)[0], [editor, date]);
   return <>
     {unit && <AccessPanel card={accessCard} open onClose={closeUnit} />}
-    {cleaning && <CleaningPanel card={cleaning} open onClose={() => close(false)} onSaved={() => close(true)} />}
+    {cleaning && <CleaningPanel card={cleaning} canEditNotes={editor.row.can_edit_cleaner_notes} open onClose={() => close(false)} onSaved={() => close(true)} />}
     {editor?.job && <MobileServiceJobPanel job={editor.job} isAdmin={false} onClose={() => close(false)} onSaved={() => close(true)} />}
   </>;
 }
