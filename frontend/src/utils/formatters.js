@@ -111,3 +111,10 @@ export default {
 export function ownerStayBarLabel(guestName, nights) {
   return /^reserva\s+propietario$/i.test((guestName || '').trim()) ? `Propietario • ${nights}n` : null;
 }
+
+// Display only. Booking edits and API payloads keep the full commission rate.
+export const formatCommissionPercent = (value) => {
+  if (value == null || value === '') return '';
+  const rate = Number(value);
+  return Number.isFinite(rate) ? `${Number(rate.toFixed(2))}%` : '';
+};

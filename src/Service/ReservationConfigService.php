@@ -14,6 +14,16 @@ class ReservationConfigService
         $this->configRepo = $configRepo;
     }
 
+    public function forClientAirbnb(\DateTimeInterface $checkIn): BookingConfig
+    {
+        $current = $this->configRepo->findOneBy(['configCode' => 'client_1126']);
+        if ($current && $checkIn->format('Y-m-d') >= $current->getEffectiveDate()->format('Y-m-d')) {
+            return $current;
+        }
+
+        return $this->getConfigForType('client') ?? throw new \RuntimeException('Missing Client booking configuration');
+    }
+
     public function getConfigForType(string $type): ?BookingConfig
     {
         // Map reservation types to config codes

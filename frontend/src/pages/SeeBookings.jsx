@@ -1,3 +1,4 @@
+import { formatCommissionPercent } from '../utils/formatters';
 import api from '../api';
 import { bookingBusinessDates, getBookingDisplayStatus, bookingInScheduleWindow, sortBookingsForTable } from '../utils/bookingTableOrder';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -799,7 +800,8 @@ const SeeBookings = () => {
                   </div>
                 );
               }
-              if (originalKey === 'taxPercent' || originalKey === 'commissionPercent') {
+              if (originalKey === 'commissionPercent') return formatCommissionPercent(value);
+              if (originalKey === 'taxPercent') {
                 return value == null ? '' : `${value}%`;
               }
               if (originalKey === 'paymentMethod') {

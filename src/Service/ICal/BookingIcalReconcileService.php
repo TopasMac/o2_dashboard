@@ -1276,14 +1276,6 @@ class BookingIcalReconcileService
                 }
             }
 
-            // Choose tax/commission defaults based on unit payment_type (e.g., CLIENT uses client_* config)
-            // Fallbacks to the global defaults if no matching config is found.
-            [$taxPercent, $commissionPercent] = $this->getPercentsForUnitPaymentType(
-                is_string($unitPaymentType) ? $unitPaymentType : null,
-                $fallbackTax,
-                $fallbackCommission
-            );
-
             $ci = $ev->getDtstart();
             $co = $ev->getDtend();
             if (!$ci || !$co) {
@@ -1293,6 +1285,15 @@ class BookingIcalReconcileService
             // For Airbnb VALUE=DATE reservations, dtend typically equals checkout date.
             $checkIn = (new \DateTimeImmutable($ci->format('Y-m-d')))->setTime(0, 0, 0);
             $checkOut = (new \DateTimeImmutable($co->format('Y-m-d')))->setTime(0, 0, 0);
+
+            // Choose tax/commission defaults based on unit payment_type (e.g., CLIENT uses client_* config)
+            // Fallbacks to the global defaults if no matching config is found.
+            [$taxPercent, $commissionPercent] = $this->getPercentsForUnitPaymentType(
+                is_string($unitPaymentType) ? $unitPaymentType : null,
+                $fallbackTax,
+                $fallbackCommission,
+                $checkIn
+            );
 
             // days = number of nights (checkout - checkin)
             $days = (int) $checkOut->diff($checkIn)->days;
@@ -1403,10 +1404,10 @@ class BookingIcalReconcileService
             $row = $this->db->fetchAssociative(
                 'SELECT default_tax_percentage, default_commission_percentage
                  FROM booking_config
-                 WHERE effective_date <= :today
+                 WHERE effective_date <= :today AND config_code <> :clientRate
                  ORDER BY effective_date DESC, id DESC
                  LIMIT 1',
-                ['today' => (new \DateTimeImmutable('today'))->format('Y-m-d')]
+                ['today' => (new \DateTimeImmutable('today'))->format('Y-m-d'), 'clientRate' => 'client_1126']
             );
             if (is_array($row) && isset($row['default_tax_percentage'], $row['default_commission_percentage'])) {
                 return [
@@ -1424,19 +1425,19 @@ class BookingIcalReconcileService
      * Get default percentages from booking_config by config_code prefix.
      * Example prefixes: 'client_', 'o2_', 'privcash_', 'privcard_'
      */
-    private function getPercentsFromBookingConfigByPrefix(string $prefix): ?array
+    private function getPercentsFromBookingConfigByPrefix(string $prefix, \DateTimeInterface $asOf): ?array
     {
         try {
             $row = $this->db->fetchAssociative(
                 'SELECT default_tax_percentage, default_commission_percentage
                  FROM booking_config
                  WHERE config_code LIKE :prefix
-                   AND effective_date <= :today
+                   AND effective_date <= :asOf
                  ORDER BY effective_date DESC, id DESC
                  LIMIT 1',
                 [
                     'prefix' => $prefix . '%',
-                    'today' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
+                    'asOf' => $asOf->format('Y-m-d'),
                 ]
             );
             if (is_array($row) && isset($row['default_tax_percentage'], $row['default_commission_percentage'])) {
@@ -1458,7 +1459,7 @@ class BookingIcalReconcileService
      *  - otherwise => o2_* config (e.g., o2_0825)
      * Falls back to provided values if nothing matches.
      */
-    private function getPercentsForUnitPaymentType(?string $unitPaymentType, float $fallbackTax, float $fallbackCommission): array
+    private function getPercentsForUnitPaymentType(?string $unitPaymentType, float $fallbackTax, float $fallbackCommission, \DateTimeInterface $checkIn): array
     {
         $pt = $unitPaymentType ? strtoupper(trim($unitPaymentType)) : '';
 
@@ -1468,7 +1469,9 @@ class BookingIcalReconcileService
             $prefix = 'client_';
         }
 
-        $picked = $this->getPercentsFromBookingConfigByPrefix($prefix);
+        $picked = $this->getPercentsFromBookingConfigByPrefix(
+            $prefix, $pt === 'CLIENT' ? $checkIn : new \DateTimeImmutable('today')
+        );
         if (is_array($picked) && count($picked) === 2) {
             return [(float) $picked[0], (float) $picked[1]];
         }

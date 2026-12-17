@@ -1,3 +1,9 @@
+{% macro commissionPercent(rate) -%}
+  {%- if rate is not null -%}
+    {{ rate|number_format(2, ',', '.')|trim('0', 'right')|trim(',', 'right') }}%
+  {%- endif -%}
+{%- endmacro %}
+
 {% set lang = (client.language ?? meta.language ?? 'es')|lower %}
 {% set month_es = (meta.monthLabel|default(''))|replace({'January':'enero','February':'febrero','March':'marzo','April':'abril','May':'mayo','June':'junio','July':'julio','August':'agosto','September':'septiembre','October':'octubre','November':'noviembre','December':'diciembre'}) %}
 {% set month_label = lang == 'en' ? (meta.monthLabel|default('')) : month_es %}
@@ -801,7 +807,7 @@
                     </td>
                     <td class="num">${{ r.net|number_format(2, ',', '.') }}</td>
                     <td class="num">{% if r.taxPct is not null %}{{ r.taxPct|number_format(0, ',', '.') }}%{% endif %}</td>
-                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(0, ',', '.') }}%{% endif %}</td>
+                    <td class="num">{{ _self.commissionPercent(r.o2Pct) }}</td>
                     <td class="num">${{ r.comm|number_format(2, ',', '.') }}</td>
                     <td class="num">
                       ${{ r.clientp|number_format(2, ',', '.') }}
@@ -822,7 +828,7 @@
                     <td></td>
                     <td class="num">${{ r.net|number_format(2, ',', '.') }}</td>
                     <td class="num">{% if r.taxPct is not null %}{{ r.taxPct|number_format(0, ',', '.') }}%{% endif %}</td>
-                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(0, ',', '.') }}%{% endif %}</td>
+                    <td class="num">{{ _self.commissionPercent(r.o2Pct) }}</td>
                     <td class="num">${{ r.comm|number_format(2, ',', '.') }}</td>
                     <td class="num">${{ r.clientp|number_format(2, ',', '.') }}</td>
                   </tr>
@@ -898,7 +904,7 @@
                     </td>
                     <td class="num">${{ r.net|number_format(2, ',', '.') }}</td>
                     <td class="num">{% if r.taxPct is not null %}{{ r.taxPct|number_format(0, ',', '.') }}%{% endif %}</td>
-                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(0, ',', '.') }}%{% endif %}</td>
+                    <td class="num">{{ _self.commissionPercent(r.o2Pct) }}</td>
                     <td class="num">${{ r.comm|number_format(2, ',', '.') }}</td>
                     <td class="num">${{ r.clientp|number_format(2, ',', '.') }}</td>
                   </tr>
@@ -972,7 +978,7 @@
                     </td>
                     <td class="num">${{ r.net|number_format(2, ',', '.') }}</td>
                     <td class="num">{% if r.taxPct is not null %}{{ r.taxPct|number_format(0, ',', '.') }}%{% endif %}</td>
-                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(0, ',', '.') }}%{% endif %}</td>
+                    <td class="num">{{ _self.commissionPercent(r.o2Pct) }}</td>
                     <td class="num">${{ r.comm|number_format(2, ',', '.') }}</td>
                     <td class="num">${{ r.clientp|number_format(2, ',', '.') }}</td>
                   </tr>

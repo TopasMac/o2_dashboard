@@ -17,6 +17,27 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 class RefreshMonthSlicesCommand extends Command
 {
+    // Match MonthSliceRefresher for the new Client rate. Cleaning is billed once,
+    // but the booking's commission and owner share are spread across all nights.
+    private const CLIENT_COLUMNS = <<<'SQL'
+        CASE WHEN client.id IS NULL THEN t.commission_base_in_month
+             ELSE ROUND(client.commission_base * (t.nights_in_month / NULLIF(t.nights_total, 0)), 2) END,
+        t.cleaning_fee_in_month,
+        CASE WHEN client.id IS NULL THEN t.o2_commission_in_month
+             ELSE ROUND(client.commission_value * (t.nights_in_month / NULLIF(t.nights_total, 0)), 2) END,
+        CASE WHEN client.id IS NULL THEN t.owner_payout_in_month
+             ELSE ROUND(client.client_income * (t.nights_in_month / NULLIF(t.nights_total, 0)), 2) END
+        SQL;
+
+    private const CLIENT_JOIN = <<<'SQL'
+        LEFT JOIN all_bookings client ON client.id = t.booking_id
+          AND client.source = 'Airbnb' AND client.status NOT IN ('Cancelled', 'Canceled')
+          AND EXISTS (SELECT 1 FROM unit u WHERE u.id = client.unit_id AND u.payment_type = 'CLIENT')
+          AND EXISTS (SELECT 1 FROM booking_config cfg WHERE cfg.config_code = 'client_1126'
+                      AND client.check_in >= cfg.effective_date
+                      AND client.commission_percent = cfg.default_commission_percentage)
+        SQL;
+
     public function __construct(private readonly Connection $conn)
     {
         parent::__construct();
@@ -36,6 +57,8 @@ class RefreshMonthSlicesCommand extends Command
      */
     private function refreshSlicesForBookingMonths(int $bookingId, array $months): int
     {
+        $clientColumns = self::CLIENT_COLUMNS;
+        $clientJoin = self::CLIENT_JOIN;
         // Normalize & validate months
         $months = array_values(array_filter(array_map('trim', $months)));
         if (empty($months)) {
@@ -179,12 +202,7 @@ SELECT
   t.`payout_in_month`,
   t.`tax_in_month`,
   t.`net_payout_in_month`,
-  t.`commission_base_in_month`,
-  -- cleaning only in checkout month
-  t.`cleaning_fee_in_month`,
-  -- ratio-based commission & owner payout
-  t.`o2_commission_in_month`,
-  t.`owner_payout_in_month` AS `owner_payout_in_month`
+  $clientColumns
 FROM (
   SELECT
     ab.`id` AS `booking_id`,
@@ -409,6 +427,7 @@ FROM (
           )
         ) / NULLIF(DATEDIFF(ab.`check_out`, ab.`check_in`), 0)) > 0
 ) AS t
+$clientJoin
 SQL;
 
         return (int) $this->conn->executeStatement($insertSql, $params);
@@ -441,6 +460,8 @@ SQL;
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $clientColumns = self::CLIENT_COLUMNS;
+        $clientJoin = self::CLIENT_JOIN;
         $io = new SymfonyStyle($input, $output);
         $ym = (string) $input->getArgument('yearMonth');
 
@@ -503,10 +524,7 @@ SELECT
   t.`payout_in_month`,
   t.`tax_in_month`,
   t.`net_payout_in_month`,
-  t.`commission_base_in_month`,
-  t.`cleaning_fee_in_month`,
-  t.`o2_commission_in_month`,
-  t.`owner_payout_in_month` AS `owner_payout_in_month`
+  $clientColumns
 FROM (
   -- (A) Non-cancelled bookings → prorated rows for any overlap with :ym
   SELECT
@@ -754,6 +772,7 @@ FROM (
     AND COALESCE(ab.`payout`, 0) > 0
     AND DATE_FORMAT(ab.`check_in`, '%Y-%m') = :ym
 ) AS t
+$clientJoin
 SQL;
 
             foreach ($months as $m) {
@@ -825,10 +844,7 @@ SELECT
   t.`payout_in_month`,
   t.`tax_in_month`,
   t.`net_payout_in_month`,
-  t.`commission_base_in_month`,
-  t.`cleaning_fee_in_month`,
-  t.`o2_commission_in_month`,
-  t.`owner_payout_in_month` AS `owner_payout_in_month`
+  $clientColumns
 FROM (
   -- (A) Non-cancelled bookings → prorated rows for any overlap with :ym
   SELECT
@@ -1073,6 +1089,7 @@ FROM (
     AND COALESCE(ab.`payout`, 0) > 0
     AND DATE_FORMAT(ab.`check_in`, '%Y-%m') = :ym
 ) AS t
+$clientJoin
 SQL;
 
         $this->conn->executeStatement("DELETE FROM `booking_month_slice` WHERE `year_month` = :ym", ['ym' => $ym]);

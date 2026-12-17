@@ -11,7 +11,7 @@ import BookingNewFormRHF from '../components/forms/BookingNewFormRHF';
 import BlockCalFormRHF from '../components/forms/BlockCalFormRHF';
 import { bookingFormToApi, canEditCalendarBooking, getBookingColor, getBookingKind, softCalendarUpdate } from '../mobile/calendarModel';
 import { formatDateCancun, formatDateTimeCancun } from '../utils/dateTimeCancun';
-import { formatMoney } from '../utils/formatters';
+import { formatMoney, formatCommissionPercent } from '../utils/formatters';
 
 const missing = '—';
 const money = value => value == null || value === '' ? missing : '$' + formatMoney(value);
@@ -49,7 +49,7 @@ export function CalendarDetails({ booking: b, edit }) {
         <div className="uc-pair"><Field label="Payout" value={money(b.payout)} />
           {b.isHold ? <Field label="Payment method" value={b.paymentMethod} /> : <Field label="Cleaning fee" value={b.cleaningFeeWaived ? '0.00 · Waived' : money(b.cleaningFee)} />}</div>
         {!b.isHold && <><div className="uc-pair"><Field label="Payment method" value={b.paymentMethod} />
-          <Field label="Commission" value={b.commissionPercent == null || b.commissionPercent === '' ? missing : b.commissionPercent + '%'} /></div>
+          <Field label="Commission" value={b.commissionPercent == null || b.commissionPercent === '' ? missing : formatCommissionPercent(b.commissionPercent)} /></div>
           <Field label="Notes" value={b.notes} /><Field label="Check-in notes" value={b.checkInNotes} /><Field label="Check-out notes" value={b.checkOutNotes} /></>}
       </>}
     </dl></>;
