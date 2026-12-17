@@ -520,18 +520,13 @@ class BookingAggregatorService
         // Apply config based on unit's payment_type
         $paymentType = strtoupper($unit->getPaymentType());
         $configType = $paymentType === 'OWNERS2' ? 'o2' : 'client';
-        $config = $this->reservationConfigService->getConfigForType($configType);
+        $config = $paymentType === 'CLIENT'
+            ? $this->reservationConfigService->forClientAirbnb($booking->getCheckIn())
+            : $this->reservationConfigService->getConfigForType($configType);
 
-        // Use booking_config defaults when CLIENT + Airbnb (future configs adapt automatically)
-        if (strcasecmp($unit->getPaymentType() ?? '', 'CLIENT') === 0
-            && strcasecmp($booking->getSource() ?? '', 'Airbnb') === 0
-            && $config) {
-            if (method_exists($config, 'getDefaultCommissionPercentage') && $config->getDefaultCommissionPercentage() !== null) {
-                $booking->setCommissionPercent((float) $config->getDefaultCommissionPercentage());
-            }
-            if (method_exists($config, 'getDefaultTaxPercentage') && $config->getDefaultTaxPercentage() !== null) {
-                $booking->setTaxPercent((float) $config->getDefaultTaxPercentage());
-            }
+        if ($paymentType === 'CLIENT') {
+            $booking->setCommissionPercent($config->getDefaultCommissionPercentage());
+            $booking->setTaxPercent($config->getDefaultTaxPercentage());
         }
 
         $this->bookingCalculatorService->recalculate($booking, $unit, $config);
@@ -649,7 +644,10 @@ class BookingAggregatorService
             $configType = $paymentType === 'OWNERS2' ? 'o2' : 'client';
         }
 
-        $config = $this->reservationConfigService->getConfigForType($configType);
+        $clientAirbnb = $booking->getSource() === 'Airbnb' && $paymentType === 'CLIENT';
+        $config = $clientAirbnb
+            ? $this->reservationConfigService->forClientAirbnb($booking->getCheckIn())
+            : $this->reservationConfigService->getConfigForType($configType);
 
         // Override: for CLIENT units with Card method, use privcard_0825 (id=1)
         if ($booking->getSource() === 'Private') {
@@ -681,16 +679,11 @@ class BookingAggregatorService
             }
         }
 
-        // Use booking_config defaults when CLIENT + Airbnb (adapts to future configs)
-        if ($booking->getSource() === 'Airbnb'
-            && strcasecmp($unit->getPaymentType() ?? '', 'CLIENT') === 0
-            && $config) {
-            if (method_exists($config, 'getDefaultCommissionPercentage') && $config->getDefaultCommissionPercentage() !== null) {
-                $booking->setCommissionPercent((float) $config->getDefaultCommissionPercentage());
-            }
-            if (method_exists($config, 'getDefaultTaxPercentage') && $config->getDefaultTaxPercentage() !== null) {
-                $booking->setTaxPercent((float) $config->getDefaultTaxPercentage());
-            }
+        if ($clientAirbnb) {
+            $reportedRate = $booking->getId() === null ? null
+                : $this->bookingConfigRepository->reportedCommissionPercent($booking->getId());
+            $booking->setCommissionPercent($reportedRate ?? $config->getDefaultCommissionPercentage());
+            $booking->setTaxPercent($config->getDefaultTaxPercentage());
         }
 
         // Preserve tax if booking is being edited as Cancelled (skip for Blocks)

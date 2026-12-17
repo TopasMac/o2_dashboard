@@ -1,3 +1,4 @@
+import { formatCommissionPercent } from '../utils/formatters';
 import { LinkedAllocationDialog } from '../components/forms/AllocationDialog';
 // frontend/src/pages/UnitMonthlyReport.jsx
 import React, { useEffect, useMemo, useState } from 'react';
@@ -81,11 +82,12 @@ const formatStay = (checkIn, checkOut) => {
   }
 };
 
-const showPct = (v) => {
+const showPct = (v, commission = false) => {
   const x = Number(v);
   if (!Number.isFinite(x)) return '-';
   // If value looks like 0..1, treat as fraction; else assume already percent
   const val = x <= 1 ? x * 100 : x;
+  if (commission) return formatCommissionPercent(val);
   return `${val % 1 === 0 ? val.toFixed(0) : val.toFixed(1)}%`;
 };
 
@@ -2241,7 +2243,7 @@ export default function UnitMonthlyReport() {
                         <Typography variant="body2" sx={{ ...right, ...rowColor }}>{net === undefined ? '-' : money(net)}</Typography>
                         <Typography variant="body2" sx={{ ...right, ...rowColor }}>{cleaning === undefined ? '-' : money(cleaning)}</Typography>
                         <Typography variant="body2" sx={{ ...right, ...rowColor }}>{taxPct === null || taxPct === undefined || taxPct === '' ? '-' : showPct(taxPct)}</Typography>
-                        <Typography variant="body2" sx={{ ...right, ...rowColor }}>{o2Pct === null || o2Pct === undefined || o2Pct === '' ? '-' : showPct(o2Pct)}</Typography>
+                        <Typography variant="body2" sx={{ ...right, ...rowColor }}>{o2Pct === null || o2Pct === undefined || o2Pct === '' ? '-' : showPct(o2Pct, true)}</Typography>
                         <Typography variant="body2" sx={{ ...right, ...rowColor }}>{o2Pay === undefined ? '-' : money(o2Pay)}</Typography>
                         <Typography variant="body2" sx={{ ...right, ...rowColor }}>{clientPay === undefined ? '-' : money(clientPay)}</Typography>
                       </React.Fragment>

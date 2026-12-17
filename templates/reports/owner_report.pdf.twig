@@ -898,7 +898,7 @@
                     </td>
                     <td class="num">${{ r.net|number_format(2, ',', '.') }}</td>
                     <td class="num">{% if r.taxPct is not null %}{{ r.taxPct|number_format(0, ',', '.') }}%{% endif %}</td>
-                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(0, ',', '.') }}%{% endif %}</td>
+                    <td class="num">{% if r.o2Pct is not null %}{{ r.o2Pct|number_format(r.o2Pct == r.o2Pct|round(1) ? 0 : 2, ',', '.') }}%{% endif %}</td>
                     <td class="num">${{ r.comm|number_format(2, ',', '.') }}</td>
                     <td class="num">${{ r.clientp|number_format(2, ',', '.') }}</td>
                   </tr>
