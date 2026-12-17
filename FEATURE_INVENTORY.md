@@ -330,6 +330,8 @@ HK monthly-results headline totals are now built from canonical cleaning totals 
 
 HK monthly-results now supplies Playa/Tulum by-city financial totals for the Month result menu, using the same calculation as All and respecting allocation city. HR is deducted once in the existing city result presentation.
 
+Client Airbnb commission (#185) — For new or recalculated reservations, check-in from November 1, 2026 selects `client_1126` (15.488%, zero tax). Earlier arrivals use `client_0825` (18.5%). An issued report or qualifying ledger entry for any occupied month protects the stored rate for the whole stay. Desktop and owner PDF percentages display up to two decimals without changing calculation precision.
+
 Expired Hold policy: unconfirmed Holds whose expiry deadline is reached are marked Expired and have payout, cleaning fee, tax amount, net payout, commission base/value, client income, O2 total and room fee set to zero. Status refresh (including app:update-booking-status), calculator/aggregator recalculation, and app:holds:auto-cancel use the same policy; expiry metadata is retained. Expired Holds cannot contribute booking-month slices, including legacy Private-source Holds. Unexpired, confirmed, cancelled and non-Hold reservations are unaffected. No cron changes or historical data operation is bundled with this change.
 
 The Hold expiry command supports --month=YYYY-MM to scope processing to stays overlapping that month (checkout exclusive), including a dry-run preview. A local November 2026 run found no eligible pending expiry: the two already-Expired Holds were already zero; Cancelled Holds were left unchanged.

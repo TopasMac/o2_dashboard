@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Objective
 
@@ -102,12 +102,13 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- On 2026-12-16, EC2 and GitHub main matched at `e010973bf6bf6bcb4d344bcccb29383079924c98` (#183). The checkout was clean and Nginx active. The owner confirmed desktop smoke tests after both #182 (`fa72052`) and #183.
-- Doctrine reported 258 executed and available, none pending or unavailable, through `Version20261210000600`. Neither release added migrations. The latest backup listed at preflight was `owners2_dashboard_2026-12-15-02-30.sql` (3,834,912 bytes).
+- **Server release #185** — On 2026-12-17, EC2 ran `646beae` on a clean main synchronized with origin. Nginx was active and the owner confirmed desktop smoke tests passed. Server rollback point `e010973`. No mobile publication.
+- Doctrine reported 259 executed and available, none pending or unavailable, through `Version20261217000100`. The pre-deployment S3 backup `owners2_dashboard_2026-12-17-00-53.sql` was verified by timestamp and size (3,850,953 bytes).
+- Production showed both Client rates, 18.5% and 15.488%, with zero tax. The migration only added configuration. Retrospective changes to unreported stays require separate review and authorization.
 - Mobile **v2026.184** combined payments, notifications and worker note changes (#182) with automatic refresh and version display (#183). S3 received supporting files first and `index.html` last with `no-cache`. CloudFront invalidation `IARN65DRVS646DXJLTE8H0AUMV` completed.
-- The public root, index, cleanings, payments and notifications returned the EC2 version, commit and build timestamp `1797407569928`. Both `main.a8766e16.js` and `main.26787b80.css` returned HTTP 200. The owner confirmed iPhone smoke tests passed.
+- At release #183, the public root, index, cleanings, payments and notifications returned the EC2 version, commit and build timestamp `1797407569928`. Both `main.a8766e16.js` and `main.26787b80.css` returned HTTP 200. The owner confirmed iPhone smoke tests passed.
 - **Next mobile release** — verify automatic upgrade from this version on an existing Home Screen installation, including session and route preservation and deferral while editing a draft.
-- **Rollback** — EC2 was at `fa72052` before #183 and `1f95bc2` before #182. Previous mobile build `21a338a` used S3 index version `Wf_APfPyuhus.Id3WwI_yQIKfXI7IzWp`. Follow DEPLOYMENT.md and reload manually when reverting to a pre-versioned build.
+- **Earlier rollback points** — EC2 was at `fa72052` before #183 and `1f95bc2` before #182. Previous mobile build `21a338a` used S3 index version `Wf_APfPyuhus.Id3WwI_yQIKfXI7IzWp`. Follow DEPLOYMENT.md and reload manually when reverting to a pre-versioned build.
 - **Earlier verification (#180)** — All 13 configured front desk unit IDs matched active production units. Live notification creation awaits a qualifying reservation.
 - **Release verification (#176):** The five-migration rehearsal matched historical Charged and normal-rate values on all 833 eligible cleanings. In production, category 21 was the sole qualifying Servicios Externos category.
 - **Stripe configuration:** The owner verified that a live alert’s paid and net amounts matched Stripe after release #173. The owner created the live destination. PHP-FPM accepted a correctly signed ignored event and rejected an invalid signature. The recipient is enabled Admin 1. PHP-FPM can read the restricted API key. The deployment account has read-only access to the protected production override.
