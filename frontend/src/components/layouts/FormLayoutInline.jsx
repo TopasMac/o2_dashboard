@@ -47,6 +47,8 @@ const extractId = (result) => {
  * - deleteDisabled (boolean): disables the Delete button when true
  */
 const FormLayout = ({
+  formId,
+  dashboard = false,
   title,
   description,
   children,
@@ -221,11 +223,12 @@ const FormLayout = ({
   };
 
   return (
-    <div className="form-layout form-layout-inline">
+    <div className={dashboard ? undefined : "form-layout form-layout-inline"}>
       <form
+        id={formId}
         key={formKey}
         ref={formRef}
-        className="form-inline notched-form"
+        className={dashboard ? undefined : "form-inline notched-form"}
         onSubmit={handleSubmit}
       >
         {title && <h2 className="form-layout-title">{title}</h2>}

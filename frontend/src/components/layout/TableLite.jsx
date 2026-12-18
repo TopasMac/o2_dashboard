@@ -157,6 +157,7 @@ const getColumnFilterKey = (col) =>
  *  - showHeaderFilters: boolean (default true) — render configured filter controls in column headers
  *  - visualVariant: 'legacy' | 'hausin' (default 'legacy') — opt-in table presentation
  *  - clientPagination: opt into fixed 25-row pages and an external HausIn footer
+ *  - serverPagination: use the same footer with a caller-supplied page slice, zero-based page and total
  *  - paginationResetKey: change with caller-owned sort state to return to page one
  *  - optionsSourceRows: array — optional master dataset to derive filter option lists from
  */
@@ -181,6 +182,7 @@ const TableLite = forwardRef(function TableLite(
     showHeaderFilters = true,
     visualVariant = 'legacy',
     clientPagination = false,
+    serverPagination = false,
     paginationResetKey = '',
     optionsSourceRows = null,
     defaultStringTransform = 'capitalizeFirst',
@@ -571,11 +573,13 @@ const TableLite = forwardRef(function TableLite(
     pageSize: 25,
     resetKey: clientPagination ? `${JSON.stringify(effectiveFilterValues)}:${paginationResetKey}` : '',
   });
+  const externalFooter = clientPagination || serverPagination;
+  const visiblePage = clientPagination ? pagination.page : page;
   const displayRows = clientPagination ? pagination.rows : filteredRows;
 
   useLayoutEffect(() => {
-    if (clientPagination && scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [clientPagination, pagination.page]);
+    if (externalFooter && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [externalFooter, visiblePage]);
 
   // Keep deep-link and post-save highlights reachable beyond the first page.
   useEffect(() => {
@@ -673,8 +677,8 @@ const TableLite = forwardRef(function TableLite(
           borderRadius: 0,
           // reserve space under the table so the sticky footer never overlaps last row
           '--table-footer-offset': '2px', // visual overlap toward the card border
-          paddingBottom: clientPagination ? 0 : `calc(var(--page-content-padding-bottom, 0px) + ${reservePad}px)`,
-          scrollPaddingBottom: clientPagination ? 0 : `calc(var(--page-content-padding-bottom, 0px) + ${reservePad}px)`,
+          paddingBottom: externalFooter ? 0 : `calc(var(--page-content-padding-bottom, 0px) + ${reservePad}px)`,
+          scrollPaddingBottom: externalFooter ? 0 : `calc(var(--page-content-padding-bottom, 0px) + ${reservePad}px)`,
         }}
       >
         <Table
@@ -1264,7 +1268,7 @@ const TableLite = forwardRef(function TableLite(
         </Table>
 
         {/* Legacy footer remains inside the scroll area for unmigrated pages. */}
-        {!clientPagination && <Box
+        {!externalFooter && <Box
           ref={footerRef}
           sx={{
             position: 'sticky',
@@ -1317,7 +1321,9 @@ const TableLite = forwardRef(function TableLite(
           )}
         </Box>}
       </Box>
-      {clientPagination && <TablePaginationFooter {...pagination} />}
+      {externalFooter && (
+        <TablePaginationFooter {...(clientPagination ? pagination : { page, pageSize, total, onPageChange })} />
+      )}
     </Box>
     <Dialog
       open={previewState.open}
@@ -1396,6 +1402,7 @@ TableLite.propTypes = {
   autoFilter: PropTypes.bool,
   showHeaderFilters: PropTypes.bool,
   clientPagination: PropTypes.bool,
+  serverPagination: PropTypes.bool,
   paginationResetKey: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   visualVariant: PropTypes.oneOf(['legacy', 'hausin']),
   // Optional master dataset used to derive filter option lists globally (so options don't shrink after filtering)

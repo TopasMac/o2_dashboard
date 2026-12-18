@@ -1,11 +1,12 @@
 import React from 'react';
+import DeadlinePill, { deadlineLabel } from './DeadlinePill';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import { IconButton, Tooltip } from '@mui/material';
 import { CANCUN_TZ } from '../../utils/dateTimeCancun';
-import { SERVICE_ALERT_STYLES, DEADLINE_PILL_STYLES } from './serviceAlertStyles';
+import { SERVICE_ALERT_STYLES } from './serviceAlertStyles';
 
-function serviceAlertPriority(alert) {
+export function serviceAlertPriority(alert) {
   if (alert.type === 'service-payment-mismatch') return 4;
   if (alert.type === 'service-payment-overdue') return 0;
   if (alert.type !== 'service-payment-due-soon' || !alert.yearMonth || alert.deadline == null) return 4;
@@ -21,7 +22,7 @@ function serviceAlertPriority(alert) {
   return 3;
 }
 
-export default function AlertCenter({ alerts, dismissAlert, onPayService, embedded = false, homepagePayments = false }) {
+export default function AlertCenter({ alerts, dismissAlert, onPayService, embedded = false, homepagePayments = false, inlineList = false }) {
   const handleServiceDismiss = async (alert) => {
     if (
       alert.type !== 'service-payment-overdue' &&
@@ -781,14 +782,10 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                 : daysUntil === 1
                 ? 'tomorrow'
                 : 'later';
-              const deadlinePillStyle = DEADLINE_PILL_STYLES[deadlineState];
               const deadlinePillLabel = deadlineState === 'today'
                 ? 'Hoy'
                 : periodMonth && periodYear && deadlineDay
-                ? new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: CANCUN_TZ })
-                    .format(new Date(Number(periodYear), Number(periodMonth) - 1, Number(deadlineDay)))
-                    .replace('.', '')
-                    .toLowerCase()
+                ? deadlineLabel(Date.UTC(Number(periodYear), Number(periodMonth) - 1, Number(deadlineDay)))
                 : 'Sin fecha';
 
               const formatMoney = (value) => {
@@ -845,6 +842,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                         <ServiceIcon sx={{ fontSize: '0.85rem' }} />
                       </span>
                       <span
+                        title={inlineList ? displayServiceLabel + ' · ' + unitLabel : undefined}
                         style={{
                           fontWeight: 600,
                           color: '#000',
@@ -855,24 +853,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                       >
                         {displayServiceLabel} · {unitLabel}
                       </span>
-                      {deadlineDay && (
-                        <span
-                          style={{
-                            color: deadlinePillStyle.color,
-                            background: deadlinePillStyle.background,
-                            border: `1px solid ${deadlinePillStyle.border}`,
-                            borderRadius: 999,
-                            padding: '2px 8px',
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            whiteSpace: 'nowrap',
-                            marginLeft: 'auto',
-                            flex: '0 0 auto',
-                          }}
-                        >
-                          {deadlinePillLabel}
-                        </span>
-                      )}
+                      {deadlineDay && <DeadlinePill state={deadlineState}>{deadlinePillLabel}</DeadlinePill>}
                       {onPayService && a.unitId && SERVICE_ALERT_STYLES[serviceLabel] && (
                         <Tooltip title={`Register ${displayServiceLabel} payment`}>
                           <IconButton
@@ -926,7 +907,8 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                         gap: 2,
                         fontSize: '0.8rem',
                         color: '#4B4F56',
-                        paddingLeft: 40,
+                        paddingLeft: inlineList ? 28 : 40,
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       {a.type === 'service-payment-mismatch' ? (
@@ -1067,6 +1049,7 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
     );
   };
 
+  if (inlineList) return renderContent();
   if (embedded) {
     return (
       <div

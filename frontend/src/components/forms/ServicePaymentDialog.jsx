@@ -1,3 +1,4 @@
+import { dashboardFormSx, DashboardFormActions } from '../layout/DashboardForm';
 import React, { useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material';
 import api from '../../api';
@@ -7,7 +8,8 @@ import { CANCUN_TZ } from '../../utils/dateTimeCancun';
 const CATEGORY_ID = 1;
 const DESCRIPTIONS = { HOA: 'HOA', Internet: 'Internet', CFE: 'CFE', Water: 'Aguakan' };
 
-export default function ServicePaymentDialog({ alert, onClose, onSaved }) {
+export default function ServicePaymentDialog({ dashboard = false, alert, onClose, onSaved }) {
+  const dashboardFormId = React.useId();
   const description = DESCRIPTIONS[alert.service];
   const serviceLabel = alert.service === 'Water' ? 'Agua' : alert.service;
   const [date, setDate] = useState(() => new Date().toLocaleString('sv-SE', { timeZone: CANCUN_TZ }).slice(0, 10));
@@ -84,14 +86,13 @@ export default function ServicePaymentDialog({ alert, onClose, onSaved }) {
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="service-payment-title"
-      sx={{ '& .MuiButton-root': { color: (theme) => theme.hausin?.colors?.primaryTeal || '#1E6F68' },
+      sx={dashboard ? dashboardFormSx : { '& .MuiButton-root': { color: (theme) => theme.hausin?.colors?.primaryTeal || '#1E6F68' },
         '& .MuiButton-contained': {
           color: '#fff', backgroundColor: (theme) => theme.hausin?.colors?.primaryTeal || '#1E6F68',
           '&:hover': { backgroundColor: (theme) => theme.hausin?.colors?.primaryTeal || '#1E6F68' },
         } }}>
       <DialogTitle id="service-payment-title">Register {serviceLabel} Payment</DialogTitle>
-      <Box component="form" aria-label="Register service payment" onSubmit={submit}>
-        <DialogContent sx={{ display: 'grid', gap: 2, pt: 1 }}>
+      <DialogContent><Box component="form" id={dashboardFormId} aria-label="Register service payment" onSubmit={submit} sx={{ display: 'grid', gap: 2, pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField size="small" label="Unit" value={alert.unitName || `#${alert.unitId}`} disabled fullWidth />
           <TextField size="small" label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)}
@@ -111,14 +112,13 @@ export default function ServicePaymentDialog({ alert, onClose, onSaved }) {
             </Button>
             {file && <Box component="span" sx={{ fontSize: 13, overflowWrap: 'anywhere' }}>{file.name}</Box>}
           </Box>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        </Box></DialogContent>
+        {dashboard ? <DashboardFormActions formId={dashboardFormId} saving={saving} onCancel={close} saveLabel={saving ? 'Saving…' : created ? 'Retry upload' : 'Save'} /> : <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={close} disabled={saving}>{created ? 'Close' : 'Cancel'}</Button>
-          <Button type="submit" variant="contained" disabled={saving}>
+          <Button type="submit" form={dashboardFormId} variant="contained" disabled={saving}>
             {saving ? 'Saving…' : created ? 'Retry upload' : 'Save'}
           </Button>
-        </DialogActions>
-      </Box>
+        </DialogActions>}
     </Dialog>
   );
 }

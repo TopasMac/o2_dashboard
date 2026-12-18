@@ -49,3 +49,30 @@ test('failed requests show placeholders and offer retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('$12,000')).toBeInTheDocument();
 });
+
+test('compact dashboard shows icon totals and city values with accessible metric names', async () => {
+  render(<ThemeProvider theme={theme}><MonthSummaryCard compact /></ThemeProvider>);
+  await screen.findByText('$12,000');
+  for (const { label } of summaryMetrics(period, 'all')) {
+    expect(screen.getByRole('group', { name: label })).toHaveAttribute('title', label);
+    expect(screen.queryByText(label)).toBeNull();
+  }
+  expect(screen.getByText('Playa (60%)')).toBeVisible();
+  expect(screen.getByText('$800')).toBeVisible();
+});
+
+test('calendar resets to the current Cancún month without opening the picker', async () => {
+  mount();
+  await screen.findByText('$12,000');
+  const reset = screen.getByRole('button', { name: 'Go to current month' });
+  expect(reset).toBeDisabled();
+  fireEvent.click(reset);
+  expect(screen.queryByRole('menu')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  expect(reset).toBeEnabled();
+  fireEvent.click(reset);
+  expect(reset).toBeDisabled();
+  expect(screen.queryByRole('menu')).toBeNull();
+  await screen.findByText('$12,000');
+  expect(api.get).toHaveBeenLastCalledWith('/api/month-summary?yearMonth=' + currentMonth());
+});

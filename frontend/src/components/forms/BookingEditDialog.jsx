@@ -1,9 +1,10 @@
+import { dashboardFormSx, DashboardFormActions } from '../layout/DashboardForm';
 import React, { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import api from '../../api';
 import BookingEditFormRHF from './BookingEditFormRHF';
 
-export default function BookingEditDialog({ item, onClose, onSaved }) {
+export default function BookingEditDialog({ dashboard = false, item, onClose, onSaved }) {
   const formId = 'booking-edit-edit-form';
   const [editor, setEditor] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -45,7 +46,7 @@ export default function BookingEditDialog({ item, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose} aria-labelledby="booking-edit-title">
+    <Dialog sx={dashboard ? dashboardFormSx : undefined} open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose} aria-labelledby="booking-edit-title">
       <DialogTitle id="booking-edit-title">Editar reserva · {item.unitName}</DialogTitle>
       <DialogContent dividers>
         {loadError && <p role="alert">No se pudo cargar la reserva.</p>}
@@ -60,12 +61,12 @@ export default function BookingEditDialog({ item, onClose, onSaved }) {
           />
         )}
       </DialogContent>
-      <DialogActions>
+      {dashboard ? <DashboardFormActions formId={formId} saving={saving} onCancel={onClose} disabled={!editor} /> : <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancelar</Button>
         <Button type="submit" form={formId} variant="contained" disabled={!editor || saving}>
           {saving ? 'Guardando…' : 'Guardar'}
         </Button>
-      </DialogActions>
+      </DialogActions>}
     </Dialog>
   );
 }

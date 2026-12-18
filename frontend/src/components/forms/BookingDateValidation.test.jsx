@@ -26,12 +26,12 @@ const values = {
   checkIn: '2026-11-21', checkOut: '2026-11-22', paymentMethod: 'no_pay',
 };
 
-for (const mode of ['edit', 'new']) {
+for (const mode of ['edit', 'new', 'dashboard']) {
   test(`${mode}: limits checkout, rejects typed reversal and revalidates after check-in changes`, async () => {
     const save = jest.fn();
     render(<>{mode === 'edit'
       ? <BookingEditFormRHF initialValues={values} unitOptions={[{ id: 7, label: 'Test unit' }]} onSubmit={save} formId="date-test" />
-      : <BookingNewFormRHF initialUnit={{ id: 7, label: 'Test unit' }} initialCheckIn={values.checkIn} initialCheckOut={values.checkOut} onSubmit={save} formId="date-test" />}<button type="submit" form="date-test">Submit booking</button></>);
+      : <BookingNewFormRHF layout={mode === 'dashboard' ? mode : 'desktop'} initialUnit={{ id: 7, label: 'Test unit' }} initialCheckIn={values.checkIn} initialCheckOut={values.checkOut} onSubmit={save} formId="date-test" />}<button type="submit" form="date-test">Submit booking</button></>);
     const checkout = screen.getByLabelText('Check Out');
     expect(checkout).toHaveAttribute('min', '2026-11-22');
     fireEvent.change(checkout, { target: { value: '2026-11-01' } });

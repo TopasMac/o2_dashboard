@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { HomeIcon, CalendarDaysIcon, ChartBarIcon, CurrencyDollarIcon, WalletIcon, ArrowTrendingUpIcon, UsersIcon } from '@heroicons/react/24/outline';
 import api from '../../api';
@@ -71,6 +71,11 @@ export default function MonthSummaryCard({
     }
   } = useTheme();
   const [month, setMonth] = useState(currentMonth);
+  const [current, setCurrent] = useState(currentMonth);
+  useEffect(() => {
+    const timer = setInterval(() => setCurrent(currentMonth()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,7 +110,9 @@ export default function MonthSummaryCard({
     bgcolor: 'white',
     border: `1px solid ${colors.border}`,
     borderRadius: '16px',
-    p: compact ? 1.5 : 2,
+    ...(compact && { display: 'flex', flexDirection: 'column' }),
+    px: compact ? 1 : 2,
+    py: compact ? 1.75 : 2,
     minWidth: 0
   }}>
       <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap" sx={{
@@ -115,41 +122,60 @@ export default function MonthSummaryCard({
         <Typography component="h2" sx={{
         fontSize: compact ? 16 : 20,
         fontWeight: 700,
-        flexGrow: 1
       }}>Month Summary</Typography>
-        <Box sx={{ ml: 'auto' }}>
-          <YearMonthPicker value={month} onChange={value => {
-            if (value) setMonth(value);
-          }} allowClear={false} />
-        </Box>
+        <YearMonthPicker value={month} onChange={value => {
+          if (value) setMonth(value);
+        }} allowClear={false} label="" inputAriaLabel="Month"
+          leadingIcon={
+            <Box component="span" sx={{ display: 'inline-flex' }} onClick={event => event.stopPropagation()}>
+              <IconButton size="small" aria-label="Go to current month" title="Go to current month"
+                disabled={month === current} onMouseDown={event => event.preventDefault()}
+                onClick={() => setMonth(currentMonth())}>
+                <CalendarDaysIcon width={18} aria-hidden="true" />
+              </IconButton>
+            </Box>
+          }
+          sx={{
+            minWidth: 0, width: 212, maxWidth: '100%',
+            '& .MuiInputBase-root': {
+              height: 24, px: 0.25, borderRadius: '8px', color: colors.primaryTeal,
+              bgcolor: alpha(colors.primaryTeal, 0.07),
+            },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: alpha(colors.primaryTeal, 0.18) },
+            '& .MuiInputBase-input': { py: 0, px: 0, fontSize: 13, fontWeight: 600, textAlign: 'center' },
+            '& .MuiIconButton-root': { p: 0.25, m: 0, color: colors.primaryTeal },
+            '& .MuiIconButton-root.Mui-disabled': { opacity: 0.4 },
+            '& .MuiInputBase-root > .MuiBox-root': { gap: 0.25, mr: 0 },
+          }} />
       </Stack>
       {error && <Alert severity="error" action={<Button onClick={() => setRetry(n => n + 1)}>Retry</Button>} sx={{
       mb: 1
     }}>{error}</Alert>}
       <Box aria-busy={loading} sx={{
       display: 'grid',
+      flex: compact ? 1 : undefined,
       gridTemplateColumns: {
         xs: 'repeat(2, minmax(0, 1fr))',
         sm: 'repeat(3, minmax(0, 1fr))',
-        lg: 'minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr)'
+        lg: compact ? '0.82fr 1.26fr 0.82fr 1.15fr 1.22fr 1fr' : 'minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr)'
       },
-      gap: 1.25
+      gap: compact ? 0.75 : 1.25
     }}>
         {metrics.map(({
         label,
         value,
         icon: Icon,
         companyWide
-      }, index) => <Box key={label} sx={{
+      }, index) => <Box key={label} role="group" aria-label={label} title={compact ? label : undefined} sx={{
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
         alignItems: 'center',
-        gap: 0.75,
+        gap: compact ? 0.5 : 0.75,
         textAlign: 'center',
         minWidth: 0,
-        minHeight: compact ? 110 : 142,
-        p: 1,
+        minHeight: compact ? 72 : 142,
+        px: compact ? 0.5 : 1, py: compact ? 0.5 : 1,
         border: `1px solid ${companyWide ? alpha(colors.primaryTeal, 0.3) : colors.border}`,
         borderRadius: '12px',
         bgcolor: alpha(colors.primaryTeal, companyWide ? 0.06 : 0.025),
@@ -157,30 +183,31 @@ export default function MonthSummaryCard({
           outline: `2px solid ${colors.primaryTeal}`
         }
       }}>
-            <Icon width={23} height={23} color={colors.primaryTeal} />
-            <Typography sx={{
-          fontSize: compact ? 12 : 13,
-          fontWeight: 500
-        }}>{label}</Typography>
-            <Stack direction="row" alignItems="center" gap={0.5}><Typography sx={{
-            fontSize: {
-              xs: compact ? 20 : 23,
-              xl: compact ? 22 : 27
-            },
+            {!compact && <>
+              <Icon width={23} height={23} color={colors.primaryTeal} />
+              <Typography sx={{ fontSize: 13, fontWeight: 500 }}>{label}</Typography>
+            </>}
+            <Stack direction="row" alignItems="center" gap={0.75}>
+              {compact && Icon !== CalendarDaysIcon && <Icon width={19} height={19} color={colors.primaryTeal} />}
+              <Typography sx={{
+            fontSize: compact ? { xs: 16, xl: 19 } : { xs: 23, xl: 27 },
+            ...(compact && { '& svg': { color: colors.primaryTeal } }),
             lineHeight: 1.2,
             fontWeight: 700,
             overflowWrap: 'anywhere'
           }}>{value}</Typography></Stack>
             {!companyWide ? <Box sx={{
               display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              width: '100%', borderTop: `1px solid ${colors.border}`, mt: 0.75, pt: 1
+              width: '100%', borderTop: `1px solid ${colors.border}`, mt: compact ? 0 : 0.75, pt: compact ? 0.5 : 1
             }}>
               {['Playa', 'Tulum'].map((name, i) => <Box key={name} sx={{
                 px: 0.25, borderLeft: i ? `1px solid ${colors.border}` : undefined
               }}>
-                <Typography sx={{ fontSize: 11, color: colors.textSecondary }}>{name}{cityMetrics[i][index].share && ` (${cityMetrics[i][index].share})`}</Typography>
-                <Typography sx={{ fontSize: compact ? 12 : 13, fontWeight: 600, whiteSpace: label === 'Commissions' ? 'nowrap' : 'normal' }}>
-                  {cityMetrics[i][index].value}
+                <Typography sx={{ fontSize: compact ? { xs: 10, xl: 11 } : 11, color: colors.textSecondary }}>{name}{cityMetrics[i][index].share && ` (${cityMetrics[i][index].share})`}</Typography>
+                <Typography sx={{ fontSize: compact ? { xs: 11, xl: 12 } : 13, fontWeight: 600, whiteSpace: label === 'Commissions' ? 'nowrap' : 'normal' }}>
+                  {compact && Icon === CalendarDaysIcon
+                    ? number(period?.['reservations' + name]) + ' / ' + number(period?.['guests' + name])
+                    : cityMetrics[i][index].value}
                 </Typography>
               </Box>)}
             </Box> : <Typography sx={{

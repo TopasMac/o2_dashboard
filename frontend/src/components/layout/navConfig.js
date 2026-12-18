@@ -38,6 +38,7 @@ import {
       icon: FolderIcon,
       roles: ['ROLE_ADMIN','ROLE_MANAGER'],
       submenu: [
+        { label: 'My Tasks', icon: ClipboardDocumentListIcon, to: '/my-tasks', roles: ['ROLE_ADMIN'] },
         { label: 'Clients', icon: UserGroupIcon, to: '/clients' },
         { label: 'Units', icon: BuildingOfficeIcon, to: '/units' },
         { label: 'Condos', icon: BuildingOffice2Icon, to: '/condos' },

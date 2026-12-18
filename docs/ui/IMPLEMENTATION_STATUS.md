@@ -2,6 +2,18 @@
 
 ## Purpose
 
+My Tasks at `/my-tasks` is available locally under Management for administrators. It uses the Service Jobs two-line pattern, aligned status controls and a fixed 25-row server-paged footer. The MT code opens the editor. The Status selector handles completion and reopening, with Cancelled in Service Jobs red (#C62828). The page defaults to All open. Status sits between Created and Task. View offers All open, Completed and Cancelled. The All open shortcut (without a count) and the Overdue, Today and No due date counters select open tasks and reset pagination while keeping the other filters. Counts cover all personal Pending and In progress tasks, including those without a due date. Title and Description share one column, Unit / Company and Notes share another. The same compact dialog is shared with the desktop New Task shortcut.
+
+### Desktop My Day redesign — local progress
+
+- Desktop dashboard forms opened from Quick Actions, Agenda and Payments use `dashboardFormSx` and `DashboardFormActions`. Cap dialog width at 600 px. Use a single white title on a teal bar and scroll only the fields. Keep red outlined Cancel and teal Save in a separate footer, with Save linked to the native form by ID. Omit Close and duplicate inline actions. Preserve upload retry labels after partial saves. This standard is scoped to dashboard forms and excludes confirmation prompts.
+- Compact upper row under review. Month Summary pairs icons with totals and keeps the city breakdown below. Metric names are available on hover and to screen readers. Desktop admin Quick Actions uses a two-by-two grid of single-line split buttons in order of New Reservation, New Transaction, New Task and New Service Job. Reservation and Transaction share the anchored menu style. Left icons navigate to Service Jobs, Calendar and My Tasks. Labels and chevrons open creation workflows, including the existing Reservation / Block / Hold choice. The wallet and New Transaction button open separate anchored navigation and creation menus for HausIn, Unit and Housekeepers. Unit choices load on opening the dialog. Saving a task leaves Month Summary and other operational cards alone. Mobile shortcuts are unchanged.
+- Payments sits above My Tasks in the left column of My Day. Agenda spans the right column. All three scroll independently. The desktop admin dashboard shares a Cancún date across Agenda and My Tasks from five days before through seven days after today. Agenda loads five days at a time. The two city panels retain their expandable groups. The lists scroll inside My Day and Notifications.
+- Payments stays on the actual current month, independent of the selected date. Preserve existing rules and actions. Show Overdue first, then Today & Upcoming in order of today, upcoming and payment mismatches. Reservation conflicts and reviews belong under Other alerts in Notifications.
+- The task card refreshes after creation or editing and supports completion, undo and an independent Undated view. A past selection shows its tasks once under that date. No reminder scheduling in this phase.
+
+On the My Tasks branch, the Manager Dashboard shows Alerts across the top row, with Activity and Airbnb Reviews below. The legacy Employee Tasks route, task card and pre-V2 task screens have been removed. The current mobile home is unchanged.
+
 Release #106 (`0d87b65`) deployed the HausIn desktop table foundations and Unit Transactions reference page on 2026-11-21 (America/Cancun). Other table pages can adopt the approved patterns in focused, independently verified PRs from current `main`.
 
 ## Authoritative Documentation

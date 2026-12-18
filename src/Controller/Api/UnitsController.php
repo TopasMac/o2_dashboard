@@ -4,7 +4,6 @@ namespace App\Controller\Api;
 
 use App\Service\UnitListService;
 use App\Service\UnitDetailsService;
-use App\Service\UnitMaintenanceSchedulerService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use App\Entity\Unit;
@@ -76,8 +75,7 @@ class UnitsController extends AbstractController
     #[Route('/api/units', name: 'api_units_create', methods: ['POST'])]
     public function createUnit(
         Request $request,
-        EntityManagerInterface $em,
-        UnitMaintenanceSchedulerService $maintenanceSchedulerService
+        EntityManagerInterface $em
     ): JsonResponse
     {
         $data = json_decode($request->getContent() ?: '[]', true);
@@ -211,11 +209,6 @@ class UnitsController extends AbstractController
         $em->persist($unit);
         $em->flush();
 
-        // Auto-create default maintenance schedules for Active Playa units
-        $activeAt = $unit->getDateStarted();
-        $activeAtImmutable = $activeAt instanceof \DateTimeImmutable ? $activeAt : null;
-        $maintenanceSchedulerService->ensureDefaultSchedulesForUnit($unit, $activeAtImmutable);
-
         return $this->json(['id' => $unit->getId()], Response::HTTP_CREATED);
     }
 
@@ -223,8 +216,7 @@ class UnitsController extends AbstractController
     public function updateUnit(
         int $id,
         Request $request,
-        EntityManagerInterface $em,
-        UnitMaintenanceSchedulerService $maintenanceSchedulerService
+        EntityManagerInterface $em
     ): JsonResponse
     {
         $unit = $em->getRepository(Unit::class)->find($id);
@@ -349,11 +341,6 @@ class UnitsController extends AbstractController
         }
 
         $em->flush();
-
-        // Ensure default maintenance schedules exist when unit is Active in Playa del Carmen
-        $activeAt = $unit->getDateStarted();
-        $activeAtImmutable = $activeAt instanceof \DateTimeImmutable ? $activeAt : null;
-        $maintenanceSchedulerService->ensureDefaultSchedulesForUnit($unit, $activeAtImmutable);
 
         return $this->json(['id' => $unit->getId()], Response::HTTP_OK);
     }

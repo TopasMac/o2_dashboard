@@ -56,7 +56,7 @@ test('failed payment stays open and cancel writes nothing', async () => {
 
 test('attachment retry uses the saved transaction without creating a second payment', async () => {
   const onSaved = jest.fn();
-  render(<ServicePaymentDialog alert={{ ...alert, service: 'Water' }} onClose={jest.fn()} onSaved={onSaved} />);
+  render(<ServicePaymentDialog dashboard alert={{ ...alert, service: 'Water' }} onClose={jest.fn()} onSaved={onSaved} />);
   expect(screen.getByLabelText('Description')).toHaveValue('Aguakan');
   const file = new File(['synthetic'], 'receipt.pdf', { type: 'application/pdf' });
   fireEvent.change(screen.getByLabelText('Attachment'), { target: { files: [file] } });
@@ -66,7 +66,10 @@ test('attachment retry uses the saved transaction without creating a second paym
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByLabelText(/Amount/)).toBeDisabled();
   api.post.mockResolvedValueOnce({ data: {} });
-  fireEvent.click(screen.getByRole('button', { name: 'Retry upload' }));
+  const retry = screen.getByRole('button', { name: 'Retry upload' });
+  expect(retry.closest('form')).toBeNull();
+  expect(retry.form).toBe(screen.getByRole('form'));
+  fireEvent.click(retry);
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   expect(api.post.mock.calls.filter(([url]) => url === '/api/unit_transactions')).toHaveLength(1);
   const [url, body] = api.post.mock.calls[2];
@@ -84,4 +87,39 @@ test.each(['', '0', '-10', 'invalid', '0.004', '1e3'])('invalid amount %s cannot
   fireEvent.submit(screen.getByRole('form', { name: 'Register service payment' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('amount greater than zero');
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('My Day splits payment deadlines and keeps payment actions available', async () => {
+  api.get.mockImplementation(async url => ({ data: url === '/api/dashboard/alerts'
+    ? { serviceAlerts: [alert, { ...alert, id: 'mismatch', occurrenceKey: 'test-mismatch', type: 'service-payment-mismatch' }] }
+    : { states: {} } }));
+  render(<DashboardAlertCenterCard homepage myDay />);
+  const overdue = await screen.findByRole('button', { name: 'Overdue (1)' });
+  expect(overdue).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(1);
+  fireEvent.click(overdue);
+  expect(overdue).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(overdue);
+  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(1);
+  fireEvent.click(overdue);
+  expect(screen.getByText('Today & Upcoming (1)')).toBeVisible();
+  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Register HOA payment for Synthetic Unit' })[0]);
+  expect(screen.getByRole('dialog')).toBeVisible();
+});
+
+test('the Notifications footer opens conflicts and review reminders without refetching payments', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  try {
+    const { unmount } = render(<DashboardAlertCenterCard homepage myDay showAirbnbReviews alertHost={host} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Other alerts/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Alerts' }));
+    expect(dialog.getByRole('button', { name: /^Conflicts/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(dialog.getByRole('button', { name: /^Reviews/ }));
+    expect(dialog.getByRole('button', { name: /^Reviews/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(api.get.mock.calls.filter(([url]) => url === '/api/dashboard/alerts')).toHaveLength(1);
+    unmount();
+  } finally { host.remove(); }
 });

@@ -561,3 +561,12 @@ test('copies only the WhatsApp details from a saved Shuttle row', async () => {
     else delete navigator.clipboard;
   }
 });
+
+test('dashboard opens New Service Job with Category and Bill To', async () => {
+  api.get.mockResolvedValue({ data: { units: [], categories: [], providers: [] } });
+  render(<ServiceJobs dashboard createOnly />);
+  const dialog = within(screen.getByRole('dialog', { name: 'New Service Job' }));
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled());
+  expect(dialog.getByRole('combobox', { name: /Category/ })).toBeVisible();
+  expect(dialog.getByRole('combobox', { name: /Bill To/ })).toBeVisible();
+});
