@@ -108,7 +108,7 @@ test('My Day splits payment deadlines and keeps payment actions available', asyn
   expect(screen.getByRole('dialog')).toBeVisible();
 });
 
-test('the Notifications footer opens conflicts and review reminders without refetching payments', async () => {
+test('the My Day footer opens conflicts and review reminders without refetching payments', async () => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   try {

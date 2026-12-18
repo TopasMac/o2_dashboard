@@ -140,12 +140,13 @@ export default function MyDay({ refreshKey, revision, edit, showAirbnbReviews })
       <DayHeader {...{ today, day, start, select }} />
       <div className="day-panels">
         <DashboardAlertCenterCard homepage myDay alertHost={alertHost} showAirbnbReviews={showAirbnbReviews} refreshKey={refreshKey} />
+        <TaskList {...{ today, day, revision, edit }} />
+        <div ref={setAlertHost} />
         <section className="day-panel day-agenda">
           <ActivityCard homepage showServiceJobs refreshKey={refreshKey} selectedDate={day} startDate={start} />
         </section>
-        <TaskList {...{ today, day, revision, edit }} />
       </div>
     </section>
-    <DashboardNotificationsCard footerRef={setAlertHost} />
+    <DashboardNotificationsCard fillHeight />
   </div>;
 }
