@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Objective
 
@@ -102,7 +102,10 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #185** — On 2026-12-17, EC2 ran `646beae` on a clean main synchronized with origin. Nginx was active and the owner confirmed desktop smoke tests passed. Server rollback point `e010973`. No mobile publication.
+- **Server release #187** — On 2026-12-18, EC2 deployed My Tasks and the desktop dashboard redesign at `64fedbb`. The checkout was clean and matched `origin/main`. Nginx was active, the dashboard returned HTTP 200 and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- Doctrine applied `Version20261218000100` and reported 260 of 260 migrations executed with none unavailable. All three foreign keys on `my_task` were present. The pre-deployment S3 backup `owners2_dashboard_2026-12-18-01-21.sql` passed timestamp and size checks (3,866,279 bytes).
+- For application rollback, rebuild and publish `646beae` following DEPLOYMENT.md. Keep `my_task` and its history. The migration deliberately blocks reversal.
+- **Previous server release #185** — On 2026-12-17, EC2 ran `646beae` on a clean main synchronized with origin. Nginx was active and the owner confirmed desktop smoke tests passed. Server rollback point `e010973`. No mobile publication.
 - Doctrine reported 259 executed and available, none pending or unavailable, through `Version20261217000100`. The pre-deployment S3 backup `owners2_dashboard_2026-12-17-00-53.sql` was verified by timestamp and size (3,850,953 bytes).
 - Production showed both Client rates, 18.5% and 15.488%, with zero tax. The migration only added configuration. Retrospective changes to unreported stays require separate review and authorization.
 - Mobile **v2026.184** combined payments, notifications and worker note changes (#182) with automatic refresh and version display (#183). S3 received supporting files first and `index.html` last with `no-cache`. CloudFront invalidation `IARN65DRVS646DXJLTE8H0AUMV` completed.
