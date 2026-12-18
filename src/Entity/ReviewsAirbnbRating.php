@@ -35,17 +35,15 @@ class ReviewsAirbnbRating
     #[ORM\JoinColumn(name: 'unit_id', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
     private ?Unit $unit = null;
 
-    #[ORM\Column(name: 'guest_name', type: 'string', length: 255)]
-    #[Assert\NotBlank(normalizer: 'trim')]
+    #[ORM\Column(name: 'guest_name', type: 'string', length: 255, nullable: true)]
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     private ?string $guestName = null;
 
-    #[ORM\Column(name: 'check_in', type: 'date_immutable')]
-    #[Assert\NotNull]
+    #[ORM\Column(name: 'check_in', type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $checkIn = null;
 
-    #[ORM\Column(name: 'check_out', type: 'date_immutable')]
-    #[Assert\NotNull]
+    #[ORM\Column(name: 'check_out', type: 'date_immutable', nullable: true)]
     #[Assert\GreaterThan(propertyPath: 'checkIn', message: 'Check-out must be after check-in.')]
     private ?\DateTimeImmutable $checkOut = null;
 
@@ -73,7 +71,7 @@ class ReviewsAirbnbRating
     public function getUnit(): ?Unit { return $this->unit; }
     public function setUnit(?Unit $unit): self { $this->unit = $unit; return $this; }
     public function getGuestName(): ?string { return $this->guestName; }
-    public function setGuestName(string $name): self { $this->guestName = $name; return $this; }
+    public function setGuestName(?string $name): self { $this->guestName = $name; return $this; }
     public function getCheckIn(): ?\DateTimeImmutable { return $this->checkIn; }
     public function setCheckIn(\DateTimeImmutable $date): self { $this->checkIn = $date->setTime(0, 0); return $this; }
     public function getCheckOut(): ?\DateTimeImmutable { return $this->checkOut; }

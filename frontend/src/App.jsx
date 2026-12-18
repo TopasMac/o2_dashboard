@@ -14,6 +14,7 @@ import ServicesPaymentsV2 from './pages/ServicesPaymentsV2';
 import UnitMonthlyReport from './pages/UnitMonthlyReport';
 import AirbnbPayoutsRecon from './pages/AirbnbPayoutsRecon';
 import Dashboard from './pages/Dashboard';
+import AirbnbReviews from './pages/AirbnbReviews';
 import SeeBookings from './pages/SeeBookings';
 import Units from './pages/Units';
 import UnitDetails from './pages/UnitDetails';
@@ -249,6 +250,9 @@ function AppRoutes({ mobileHost }) {
             path="/see-bookings-basic"
             element={<Navigate to="/bookings?view=basic" replace />}
           />
+          <Route path="/bookings-reviews" element={
+            <RoleRoute roles={['ROLE_ADMIN']}><AirbnbReviews /></RoleRoute>
+          } />
           <Route path="/bookings/search" element={<Navigate to="/bookings" replace />} />
           <Route path="/clients" element={<Clients />} />
           <Route

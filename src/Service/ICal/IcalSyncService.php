@@ -27,6 +27,10 @@ class IcalSyncService
      */
     public function syncUnit(Unit $unit): array
     {
+        if (IcalUnitPolicy::isInactive($unit)) {
+            return ['ok' => true, 'unchanged' => true, 'reason' => 'inactive', 'count' => 0];
+        }
+
         $runStartedAt = new \DateTimeImmutable(); // mark start to detect stale events
         $url = method_exists($unit, 'getAirbnbIcal') ? $unit->getAirbnbIcal() : null;
         if (!$url) {

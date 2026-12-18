@@ -216,7 +216,8 @@ export default function ConsolidatedResults({ month }) {
       cities(...['Playa del Carmen', 'Tulum'].map(city => formatWholePesos(c?.commissions ? c.commissions.byCity[city] ?? 0 : null)))],
     ['Gross Earnings', PaymentsOutlined, c?.gross.total, formatWholePesos, cities(formatWholePesos(c?.gross.playa),formatWholePesos(c?.gross.tulum))],
     ['Average Daily Rate', BedOutlined, null, cash, cities(dash,dash), true],
-    ['Airbnb Rating', StarOutline, null, number, [['Reviews',dash],['Review rate',dash]]],
+    ['Airbnb Rating', StarOutline, c?.airbnbRatings?.average, n => n == null ? dash : n.toFixed(2),
+      [['Reviews', number(c?.airbnbRatings?.count)]]],
   ];
   return <Box className="cr" sx={{ '--teal': t => t.hausin.colors.primaryTeal, '--negative-result': t => t.palette.error.main }}>
     {month >= current && <Alert severity="info">{month === current ? 'Month in progress. Figures include scheduled activity and may change.' : 'Future reporting month. History ends in the current, incomplete month.'}</Alert>}
@@ -226,7 +227,7 @@ export default function ConsolidatedResults({ month }) {
       supportingMetrics={[{ label: 'HausIn', value: net(row?.hausin), marginIncome: row?.hausin?.income }, { label: 'Housekeepers', value: net(row?.housekeepers), marginIncome: row?.housekeepers?.income }]} />
     <section className="cr-performance"><header><h2><ShowChart /> Portfolio &amp; Commercial Performance</h2></header>
     <div className="cr-cards">{cards.map(([name, Icon, value, format, lines, expandable]) => {
-      return <Paper key={name} variant="outlined" className="cr-kpi">
+      return <Paper key={name} role="group" aria-label={name} variant="outlined" className="cr-kpi">
         <Icon className="cr-kpi-icon" />
         <div className="cr-kpi-heading">{name === 'Average Daily Rate' ? 'ADR' : name}
         </div>

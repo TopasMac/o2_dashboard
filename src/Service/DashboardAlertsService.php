@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\AllBookings;
+use App\Service\ICal\IcalUnitPolicy;
 use App\Entity\IcalEvent;
 use App\Entity\Unit;
 use App\Service\ICal\BookingIcalReconcileService;
@@ -453,6 +454,8 @@ class DashboardAlertsService
         $qb
             ->andWhere('b.checkOut >= :fromDate')
             ->setParameter('fromDate', $fromDate);
+
+        IcalUnitPolicy::filterBookings($qb);
 
         // Only bookings with relevant iCal conflict status/flags
         $qb

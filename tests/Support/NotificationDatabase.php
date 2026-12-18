@@ -21,6 +21,18 @@ final class NotificationDatabase
         return $db;
     }
 
+    public static function withRatings(): Connection
+    {
+        $db = self::create();
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT UNIQUE)');
+        $db->executeStatement('CREATE TABLE reviews_airbnb_rating (
+            id INTEGER PRIMARY KEY, airbnb_review_id TEXT UNIQUE NOT NULL, unit_name TEXT NOT NULL,
+            unit_id INTEGER REFERENCES unit(id), guest_name TEXT, rating INTEGER NOT NULL,
+            date TEXT NOT NULL, url TEXT NOT NULL, check_in TEXT, check_out TEXT, CHECK(check_out > check_in)
+        )');
+        return $db;
+    }
+
     public static function payload(string $id = '9900000000000000001'): array
     {
         return ['source' => 'airbnb', 'notification_type' => 'review_received', 'external_id' => $id,

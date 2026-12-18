@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import api from '../api';
 import useAlertStates, { usesSharedAlertState } from './useAlertStates';
 
@@ -114,9 +114,10 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
   const markAlertState = alertStates.mark;
   dbg('init', { hasServer, usingServerAlerts: !!alertsFromServer });
 
-  // Fetch bookings only when not provided and autoFetch enabled
+  const requestSequence = useRef(0);
   const refresh = useCallback(async () => {
     if (Array.isArray(serverAlerts) || bookings || !autoFetch) return;
+    const request = ++requestSequence.current;
     dbg('refresh:start', { hasBookingsProp: !!bookings, autoFetch });
     setLoading(true);
     setError(null);
@@ -132,17 +133,39 @@ export default function useAlerts({ bookings, autoFetch = true, serverAlerts } =
         total: flat.length,
       });
 
-      setInternalServerAlerts(flat);
+      if (request === requestSequence.current) setInternalServerAlerts(flat);
     } catch (e) {
       dbg('refresh:error', e?.message || e);
-      setError(e);
+      if (request === requestSequence.current) setError(e);
     } finally {
       dbg('refresh:done');
-      setLoading(false);
+      if (request === requestSequence.current) setLoading(false);
     }
   }, [serverAlerts, bookings, autoFetch]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    refresh();
+    // Back can restore the entire dashboard without remounting React.
+    // Skip the visibility event during restoration, since pageshow handles it.
+    let suspended = false;
+    const onHide = () => { suspended = true; };
+    const onShow = event => {
+      suspended = false;
+      if (event.persisted) refresh();
+    };
+    const onVisible = () => {
+      if (!suspended && document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      requestSequence.current += 1;
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refresh]);
 
 
   const source = useMemo(() => bookings ?? internalBookings ?? [], [bookings, internalBookings]);

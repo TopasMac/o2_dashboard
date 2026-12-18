@@ -109,8 +109,11 @@ final class AirbnbReviewRatingImportTest extends KernelTestCase
             $preview = $request($admin, $payload + ['dryRun' => true], 200);
             self::assertSame($unitId, $preview['unit_id']);
             self::assertSame([], $preview['warnings']);
+            unset($payload['guest_name']);
             $matched = $request($admin, $payload + ['dryRun' => false], 201);
             self::assertSame($unitId, $matched['unit_id']);
+            self::assertNull($db->fetchOne('SELECT guest_name FROM reviews_airbnb_rating WHERE id = ?', [$matched['id']]));
+            self::assertSame('duplicate', $request($admin, $payload + ['guest_name' => ' '], 200)['status']);
             $db->update('user', ['is_enabled' => 0], ['email' => $integrationUser->getEmail()]);
             $em->clear();
             $request($integration, $payload + ['dryRun' => true], 401);

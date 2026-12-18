@@ -10,14 +10,22 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 /** DBAL writes keep event creation and recipient assignment atomic, with no business listeners. */
 final class NotificationStore
 {
-    public function __construct(private readonly Connection $db, private readonly NotificationClock $clock) {}
+    private readonly PublishedReviewRatings $ratings;
+
+    public function __construct(private readonly Connection $db, private readonly NotificationClock $clock)
+    {
+        $this->ratings = new PublishedReviewRatings($db);
+    }
 
     public function import(array $payload, int $recipientId): array
     {
         try {
             return $this->db->transactional(function () use ($payload, $recipientId): array {
                 $existing = $this->existing($payload);
-                if ($existing) return $this->duplicate($existing, $payload);
+                if ($existing) {
+                    $result = $this->duplicate($existing, $payload);
+                    return $this->withPublishedRating($payload, $result);
+                }
                 // Do not guess which administrator should receive incoming events.
                 $recipient = $this->db->fetchAssociative('SELECT roles, is_enabled FROM user WHERE id = ?', [$recipientId]);
                 $roles = $recipient ? json_decode($recipient['roles'], true, flags: JSON_THROW_ON_ERROR) : [];
@@ -45,7 +53,7 @@ final class NotificationStore
                         $stripePayment => $payload['description'] ?: 'Stripe payment',
                         $change => $payload['guest_name'].' requested a reservation change.',
                         $moneySent => 'Money sent to '.$payload['guest_name'].'.',
-                        $published => $payload['guest_name'].' left a '.$payload['rating'].'-star review.',
+                        $published => ($payload['guest_name'] ?? 'A guest').' left a '.$payload['rating'].'-star review.',
                         default => $payload['guest_name'].' has written you a review.',
                     },
                     'priority' => $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
@@ -65,7 +73,7 @@ final class NotificationStore
                 $id = (int) $this->db->lastInsertId();
                 $this->db->insert('notification_user_state', ['notification_id' => $id, 'user_id' => $recipientId,
                     'read_at' => null, 'archived_at' => null, 'auto_archive_at' => $now->modify('+30 days')->format('Y-m-d H:i:s')]);
-                return [201, ['status' => 'created', 'persisted' => true, 'id' => $id]];
+                return $this->withPublishedRating($payload, [201, ['status' => 'created', 'persisted' => true, 'id' => $id]]);
             });
         } catch (UniqueConstraintViolationException) {
             // The transaction has rolled back. A competing intake must not reset personal state.
@@ -73,6 +81,17 @@ final class NotificationStore
             return $existing ? $this->duplicate($existing, $payload)
                 : [409, ['status' => 'conflict', 'persisted' => false, 'message' => 'Concurrent import; retry the same payload.']];
         }
+    }
+
+    private function withPublishedRating(array $payload, array $result): array
+    {
+        // A matching retry can repair a pre-migration notification without touching its inbox state.
+        if ($result[0] < 300 && $payload['source'] === 'airbnb' && $payload['notification_type'] === 'review_published') {
+            if ($this->ratings->record($payload) === 'conflicts') {
+                $result[1]['rating_conflict'] = true;
+            }
+        }
+        return $result;
     }
 
     private static function isLowRatedReview(array $payload): bool

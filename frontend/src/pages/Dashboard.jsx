@@ -52,7 +52,7 @@ export default function Dashboard({
         <Stack gap={2} sx={{ height: '100%' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: showServiceJobs ? 'clamp(370px, 28vw, 416px) minmax(0, 1fr)' : '250px minmax(0, 1fr)' }, gap: 2, alignItems: 'stretch' }}>
           <DashboardQuickActions compact isAdmin={showServiceJobs} onNewTask={() => setEditor({})} onSaved={() => setRefreshKey(n => n + 1)} />
-          <MonthSummaryCard compact refreshKey={refreshKey} />
+          <MonthSummaryCard canOpenReviews={showAirbnbReviews} compact refreshKey={refreshKey} />
           </Box>
           {showServiceJobs ? (
             <MyDay refreshKey={refreshKey} showAirbnbReviews={showAirbnbReviews} revision={revision} edit={setEditor} />

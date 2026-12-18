@@ -116,6 +116,8 @@ class BookingIcalReconcileService
         if (!empty($unitIdsForIcal)) {
             try {
                 $eqb = $this->icalRepo->createQueryBuilder('e')
+                    ->innerJoin('e.unit', 'icalUnit')
+                    ->andWhere(IcalUnitPolicy::ELIGIBLE)
                     ->andWhere('IDENTITY(e.unit) IN (:us)')
                     ->setParameter('us', $unitIdsForIcal);
 
@@ -1061,6 +1063,7 @@ class BookingIcalReconcileService
             $qb = $this->em->createQueryBuilder()
                 ->select('b')
                 ->from(AllBookings::class, 'b');
+            IcalUnitPolicy::filterBookings($qb);
 
             if ($unitId !== null) {
                 $qb->andWhere('b.unitId = :u')->setParameter('u', $unitId);
@@ -1099,6 +1102,7 @@ class BookingIcalReconcileService
             $qb = $this->em->createQueryBuilder()
                 ->select('b')
                 ->from(AllBookings::class, 'b');
+            IcalUnitPolicy::filterBookings($qb);
 
             if ($unitId !== null) {
                 $qb->andWhere('b.unitId = :u')->setParameter('u', $unitId);
@@ -1167,6 +1171,8 @@ class BookingIcalReconcileService
     private function getEarliestIcsStart(?int $unitId): ?\DateTimeImmutable
     {
         $qb = $this->icalRepo->createQueryBuilder('e')
+            ->innerJoin('e.unit', 'icalUnit')
+            ->andWhere(IcalUnitPolicy::ELIGIBLE)
             ->select('MIN(e.dtstart) as mindt');
         if ($unitId !== null) {
             $qb->andWhere('IDENTITY(e.unit) = :u')->setParameter('u', $unitId);
@@ -1199,6 +1205,8 @@ class BookingIcalReconcileService
         [$fallbackTax, $fallbackCommission] = $this->getDefaultPercentsFromBookingConfig();
 
         $qb = $this->icalRepo->createQueryBuilder('e')
+            ->innerJoin('e.unit', 'icalUnit')
+            ->andWhere(IcalUnitPolicy::ELIGIBLE)
             ->andWhere('LOWER(e.eventType) = :et')->setParameter('et', 'reservation')
             ->andWhere('e.reservationCode IS NOT NULL')
             ->andWhere('e.reservationCode <> \'\'');

@@ -3,9 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import api from '../../api';
+import ConsolidatedResults from './ConsolidatedResults';
 import O2Results from './O2Results';
 
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
 jest.mock('../forms/AllocationDialog', () => ({ LinkedAllocationDialog: () => null }));
 jest.mock('../../api', () => ({ get: jest.fn() }));
 jest.mock('../layout/PageScaffold', () => ({ children }) => <main>{children}</main>);
@@ -39,4 +40,14 @@ test('both transaction form save callbacks reload the selected month and retain 
   await waitFor(() => expect(group).toHaveTextContent('$30.00'));
   expect(group).toHaveAttribute('aria-expanded', 'true');
   expect(ownersCalls()).toEqual([params, params, params]);
+});
+
+test('Consolidated displays the booking month average above the review count', async () => {
+  api.get.mockResolvedValue({ data: { commercial: {
+    airbnbRatings: { average: 4.8, count: 15 }, occupancy: {}, gross: {}, arrivals: {},
+  } } });
+  render(<ThemeProvider theme={theme}><ConsolidatedResults month="2025-01" /></ThemeProvider>);
+  const card = screen.getByRole('group', { name: 'Airbnb Rating' });
+  await waitFor(() => expect(card).toHaveTextContent('Airbnb Rating4.80Reviews15'));
+  expect(card).not.toHaveTextContent('Review rate');
 });

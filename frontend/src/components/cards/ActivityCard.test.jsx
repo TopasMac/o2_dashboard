@@ -335,6 +335,17 @@ test('shows the vacancy badge beside the arrival unit only for seven or more day
   expect(screen.queryByText('10 días')).toBeNull();
 });
 
+test('My Day opens arrivals and departures in both cities even on empty days', async () => {
+  api.get.mockResolvedValue({ data: [] });
+  render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-18" />);
+  for (const name of ['Playa del Carmen', 'Tulum']) {
+    const city = within((await screen.findByText(name)).parentElement);
+    expect(city.getByText('No hay entradas hoy')).toBeVisible();
+    expect(city.getByText('No hay salidas hoy')).toBeVisible();
+    expect(city.getByText('Servicios').closest('details')).not.toHaveAttribute('open');
+  }
+});
+
 test('My Day reuses the five-day Agenda window until its bounds change', async () => {
   api.get.mockImplementation(async url => ({ data: url.includes('service-jobs') ? { jobs: [] } : [] }));
   const agenda = (startDate, selectedDate) => <ThemeProvider theme={theme}>
@@ -359,7 +370,7 @@ test('My Day uses a compact cleaning control and identifies both checkout notes'
   render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-18" />);
   const city = (await screen.findByText('Tulum')).parentElement;
   const checkout = within(city).getByText('CheckOut').closest('details');
-  checkout.open = true;
+  expect(checkout).toHaveAttribute('open');
   const status = within(checkout).getByRole('button', { name: /Actualizar limpieza.*Pendiente/ });
   expect(status).toHaveAttribute('title', 'Pendiente');
   expect(status).not.toHaveTextContent('Pendiente');
@@ -375,7 +386,7 @@ test('My Day check-in pairs first and last name with compact checkout details', 
   render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-17" />);
   const city = (await screen.findByText('Tulum')).parentElement;
   const arrivals = within(city).getByText('CheckIn').closest('details');
-  arrivals.open = true;
+  expect(arrivals).toHaveAttribute('open');
   const card = within(arrivals).getByRole('button', { name: /Rita Reyes/ });
   expect(card).toHaveTextContent('Rita Reyes · 20/Dec (3n)');
   expect(within(card).getByTitle('Check-out')).toBeVisible();

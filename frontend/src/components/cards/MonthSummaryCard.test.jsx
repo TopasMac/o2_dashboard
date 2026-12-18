@@ -1,9 +1,15 @@
+import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import api from '../../api';
 import MonthSummaryCard, { currentMonth, summaryMetrics } from './MonthSummaryCard';
+jest.mock('react-router-dom', () => {
+  const { TextEncoder, TextDecoder } = require('util');
+  Object.assign(globalThis, { TextEncoder, TextDecoder });
+  return jest.requireActual('../../../node_modules/react-router');
+}, { virtual: true });
 jest.mock('../../api', () => ({ get: jest.fn() }));
 const period = { label: currentMonth(), reservations: 8, guests: 19, grossEarnings: 12000, commissions: 2000, commissionsPlaya: 1200, commissionsTulum: 800, netResult: 1500, occupancy: { overall: 0.8, playa: 0.9, tulum: 0.7 }, status: { past: 3, ongoing: 2, upcoming: 3 } };
 const mount = () => render(<ThemeProvider theme={theme}><MonthSummaryCard /></ThemeProvider>);
@@ -75,4 +81,52 @@ test('calendar resets to the current Cancún month without opening the picker', 
   expect(screen.queryByRole('menu')).toBeNull();
   await screen.findByText('$12,000');
   expect(api.get).toHaveBeenLastCalledWith('/api/month-summary?yearMonth=' + currentMonth());
+});
+
+test('shows received ratings without a heading or city split and clears them on month change', async () => {
+  const airbnbRatings = { average: 4.8, count: 50, byStar: { 5: 44, 4: 4, 3: 1, 2: 0, 1: 1 } };
+  api.get.mockResolvedValueOnce({ data: { periods: { selected: { ...period, airbnbRatings } } } });
+  render(<ThemeProvider theme={theme}><MonthSummaryCard compact /></ThemeProvider>);
+  const average = await screen.findByText('4.80');
+  const card = screen.getByRole('group', { name: 'Airbnb Reviews' });
+  expect(card).not.toHaveTextContent(/Month avg|Reviews|Playa|Tulum/);
+  expect(card.previousElementSibling).toHaveAccessibleName('Reservations / Guests');
+  expect(card.nextElementSibling).toHaveAccessibleName('Occupancy');
+  expect(average.previousElementSibling.tagName).toBe('svg');
+  expect(card).toHaveTextContent('50');
+  expect(card.querySelector('a')).toBeNull();
+  for (const [stars, count] of Object.entries(airbnbRatings.byStar)) {
+    expect(screen.getByLabelText(stars + (stars === '1' ? ' star' : ' stars'))).toHaveTextContent(String(count));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  expect(card).not.toHaveTextContent('4.80');
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+});
+
+test('no received reviews displays zero counts and no average', async () => {
+  const airbnbRatings = { average: null, count: 0, byStar: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } };
+  api.get.mockResolvedValueOnce({ data: { periods: { selected: { ...period, airbnbRatings } } } });
+  mount();
+  await screen.findByText('$12,000');
+  const card = screen.getByRole('group', { name: 'Airbnb Reviews' });
+  expect(card).toHaveTextContent('—');
+  expect(card).not.toHaveTextContent('0.00');
+  expect(screen.getByLabelText('Review count')).toHaveTextContent('0');
+});
+
+test('each star field links to Reviews for the selected publication month with access', async () => {
+  const airbnbRatings = { average: 3, count: 1, byStar: { 5: 0, 4: 0, 3: 1, 2: 0, 1: 0 } };
+  api.get.mockImplementation(async url => ({
+    data: { periods: { selected: { ...period, label: url.split('yearMonth=')[1], airbnbRatings } } },
+  }));
+  render(<ThemeProvider theme={theme}><MemoryRouter><MonthSummaryCard compact canOpenReviews /></MemoryRouter></ThemeProvider>);
+  await screen.findByRole('link', { name: '3 stars' });
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  await screen.findByRole('link', { name: '3 stars' });
+  const month = api.get.mock.calls[1][0].split('yearMonth=')[1];
+  expect(month).not.toBe(currentMonth());
+  for (const stars of [5, 4, 3, 2, 1]) {
+    expect(screen.getByRole('link', { name: stars === 1 ? '1 star' : stars + ' stars' }))
+      .toHaveAttribute('href', `/bookings-reviews?rating=${stars}&period=${month}`);
+  }
 });

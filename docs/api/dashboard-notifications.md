@@ -312,12 +312,12 @@ rules or changing existing Telegram delivery.
 
 `POST /api/notifications/import` also accepts `airbnb / review_published`. This is
 an informational dashboard notification for **every integer rating from 1 to 5**.
-Priority is normal regardless of rating. It requires no business action or
+Ratings of 1–3 have high priority. Ratings of 4–5 have normal priority. It requires no business action or
 resolution; “View review” is an optional user action to open the supplied external
 link, not a completion signal. Existing read/archive/restore, banner and 30-day
 portal-receipt archival behavior are reused unchanged. No Telegram is sent.
 
-Expected JSON contract (all keys required; `unit_id`, `check_in` and `check_out` may be null):
+For published reviews, `guest_name` and `unit_id` are optional. Both stay-date keys must be present and may be null.
 
 ```json
 {
@@ -338,9 +338,8 @@ Expected JSON contract (all keys required; `unit_id`, `check_in` and `check_out`
 
 - `external_id`: digits-only string, maximum 64 characters; never a JSON number.
 - `rating`: JSON integer 1–5, including both endpoints. No filtering by score.
-- `unit_id`: positive JSON integer up to 2147483647 or null for unknown. Retained
-  as submitted metadata only: no Unit lookup, foreign key, creation or reassignment.
-- `unit_name`, `guest_name`: non-empty strings, maximum 255 characters.
+- `unit_id` is optional. A supplied value must be null or a positive JSON integer up to 2147483647. The notification retains it as metadata. Symfony resolves the rating’s unit by name.
+- `unit_name` is required. Both names allow up to 255 characters. An omitted, null or blank `guest_name` becomes null. The message uses “A guest” in that case.
 - `review_date`: required valid exact `YYYY-MM-DD` publication date.
 - `check_in`, `check_out`: each is a valid exact `YYYY-MM-DD` date or JSON null.
   If either date is unavailable or cannot be reliably extracted, send null for
@@ -370,10 +369,31 @@ message, stay range, publication date and View review. The temporary banner uses
 the same rating, unit and message in compact form. Calendar dates do not shift
 with browser timezone. Existing `review_received` presentation remains unchanged.
 
-No new entity, schema migration, permanent review/rating record, analytical data,
-property metric, owner report or Telegram integration is created or changed.
-This type is not routed into `/api/airbnb-review-ratings/import` or its entities.
-Testing uses synthetic data only; production and live flows are unchanged.
+### Permanent ratings on feature/conflicts
+
+The notification request is unchanged. The backend saves a published rating in
+the same transaction as its notification and recipient state. It uses the
+Airbnb external ID as a string, the publication date as the rating date and the
+action URL as the review link. The unique unit name resolves the optional unit
+reference. Unmatched names are retained with a null reference. Missing stay dates
+remain null. Unpublished `review_received` events never create ratings.
+
+An identical retry can insert a missing historical rating without resetting
+inbox state. The response fields `id` and `persisted` describe the notification.
+An existing rating is never overwritten. If its submitted fields differ, the
+notification response adds `rating_conflict: true` for investigation. A changed
+retry of an existing notification still returns 409 without writing either record.
+
+Apply `Version20261218000200` for unknown stay dates and `Version20261218000300` for unknown guest names before enabling these writes. The latter refuses rollback while unnamed reviews exist. The rollback refuses to require dates while any are
+missing. Reverting application code can leave the relaxed columns in place.
+
+For local history, preview with `php bin/console app:reviews:backfill-published`.
+After checking the target and counts, `php bin/console app:reviews:backfill-published --apply-to=owners2_dev`
+inserts missing ratings only. Invalid or conflicting inputs roll back the batch.
+Run the preview again to confirm zero missing, invalid and conflicting rows.
+It includes archived notifications and never sends or creates notifications.
+Production migration and backfill require separate authorization. Follow the
+[production backfill procedure](../../DEPLOYMENT.md#airbnb-ratings-backfill-before-the-first-ratings-only-release) before enabling the new reports. Notifications supply alerts and backfill input. Only permanent ratings appear in reports.
 
 
 Published-review validation (2026-12-04): all 255 frontend tests passed across
