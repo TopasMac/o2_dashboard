@@ -3,9 +3,13 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
 import Dashboard from './Dashboard';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import api from '../api';
+jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), patch: jest.fn() }));
 jest.mock('../components/cards/DashboardNotificationsCard', () => () => <div>Notifications</div>);
 jest.mock('../components/layout/AppShell', () => ({ children }) => <main>{children}</main>);
-jest.mock('../components/cards/DashboardQuickActions', () => ({ onSaved }) => <button onClick={onSaved}>Synthetic save</button>);
+jest.mock('../components/cards/DashboardQuickActions', () => ({ onSaved, onNewTask }) => <><button onClick={onSaved}>Synthetic save</button><button onClick={onNewTask}>New Task</button></>);
 jest.mock('../components/cards/MonthSummaryCard', () => ({ refreshKey }) => <div>Summary refresh {refreshKey}</div>);
 jest.mock('../components/cards/DashboardAlertCenterCard', () => ({ refreshKey }) => <div>Alerts refresh {refreshKey}</div>);
 jest.mock('../components/cards/ActivityCard', () => ({ refreshKey }) => {
@@ -21,4 +25,102 @@ test('starts with quick actions and refreshes cards without remounting activity'
   expect(screen.getByText('Alerts refresh 1')).toBeInTheDocument();
   expect(screen.getByText('Activity refresh 1 different day')).toBeInTheDocument();
   localStorage.clear();
+});
+
+test('New Task loads units on demand and saves without reloading operational cards', async () => {
+  api.get.mockResolvedValue({ data: [] });
+  api.post.mockResolvedValue({ data: { code: 'MT00012' } });
+  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}>
+    <Dashboard showServiceJobs />
+  </LocalizationProvider></ThemeProvider>);
+  expect(api.get).not.toHaveBeenCalledWith('/api/unit-list', expect.anything());
+  fireEvent.click(screen.getByText('New Task'));
+  expect(api.get).toHaveBeenCalledWith('/api/unit-list', expect.anything());
+  fireEvent.change(screen.getByRole('textbox', { name: /Title/ }), { target: { value: 'Check quote' } });
+  const save = screen.getByRole('button', { name: 'Save' });
+  expect(save.closest('form')).toBeNull();
+  expect(save.form).toContainElement(screen.getByRole('textbox', { name: /Title/ }));
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('MuiButton-outlined');
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  fireEvent.click(save);
+  await screen.findByText('MT00012 created');
+  expect(api.post).toHaveBeenCalledWith('/api/admin/my-tasks', expect.objectContaining({ title: 'Check quote' }));
+  expect(screen.getByText('Summary refresh 0')).toBeInTheDocument();
+  expect(screen.getByText('Activity refresh 0 selected day')).toBeInTheDocument();
+});
+
+test('My Day bounds dates, avoids duplicate overdue rows and supports completion and undo', async () => {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
+  const date = n => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10);
+  const task = { id: 4, code: 'MT00004', title: 'Call plumber', due_date: date(-1), status: 'in_progress' };
+  api.get.mockResolvedValue({ data: { items: [task, { ...task, title: 'Closed', status: 'cancelled' }], total: 2 } });
+  api.patch.mockResolvedValue({});
+  render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
+  const overdue = await screen.findByRole('button', { name: 'Overdue (1)' });
+  expect(overdue).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Call plumber')).toBeNull();
+  fireEvent.click(overdue);
+  expect(screen.getByText('Call plumber')).toBeVisible();
+  expect(screen.queryByText('Closed')).toBeNull();
+  const reset = screen.getByRole('button', { name: 'Go to today' });
+  expect(reset).toBeDisabled();
+  expect(screen.queryByLabelText('Select date')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Previous day'));
+  expect(screen.getByText('Overdue (0)')).toBeVisible();
+  expect(screen.getAllByText('Call plumber')).toHaveLength(1);
+  fireEvent.click(screen.getByLabelText('Complete Call plumber'));
+  fireEvent.click(await screen.findByText('Undo'));
+  expect(api.patch).toHaveBeenCalledWith('/api/admin/my-tasks/4', { status: 'completed' });
+  expect(api.patch).toHaveBeenCalledWith('/api/admin/my-tasks/4', { status: 'in_progress' });
+  await screen.findByText('Call plumber');
+  expect(reset).toBeEnabled();
+  fireEvent.click(reset);
+  expect(screen.getByLabelText(today)).toHaveAttribute('aria-pressed', 'true');
+  expect(reset).toBeDisabled();
+  for (let i = 0; i < 5; i++) fireEvent.click(screen.getByLabelText('Previous day'));
+  expect(screen.getByLabelText('Previous day')).toBeDisabled();
+  expect(screen.getByLabelText(date(-5))).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(reset);
+  for (let i = 0; i < 7; i++) fireEvent.click(screen.getByLabelText('Next day'));
+  expect(screen.getByLabelText(date(7))).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('Next day')).toBeDisabled();
+  expect(screen.getByText('Overdue (1)')).toBeVisible();
+  fireEvent.click(screen.getByText('Undated'));
+  expect(await screen.findByText('No undated tasks.')).toBeVisible();
+});
+
+test('My Day puts high priority first in both groups and shows task context', async () => {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
+  const items = ['Late', 'Urgent late', 'Today normal', 'Urgent today'].map((title, id) => ({
+    id: id + 1, title, status: 'pending', priority: id % 2 ? 'high' : 'normal',
+    due_date: id < 2 ? '2020-01-01' : today,
+    association: id === 1 ? { type: 'hausin' } : null, description: 'Details ' + id,
+  }));
+  api.get.mockResolvedValue({ data: { items, total: items.length } });
+  render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Overdue (2)' }));
+  const buttons = await screen.findAllByRole('button', { name: /^Complete / });
+  expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    'Complete Urgent late', 'Complete Late', 'Complete Urgent today', 'Complete Today normal',
+  ]);
+  expect(screen.getAllByText('1 ene')).toHaveLength(2);
+  expect(screen.getAllByLabelText('High priority')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: /Urgent late · HausIn Details 1/ })).toBeVisible();
+});
+
+test('My Day month and year follow navigation across New Year and reset', async () => {
+  jest.useFakeTimers('modern');
+  try {
+    jest.setSystemTime(new Date('2026-12-31T16:00:00Z'));
+    api.get.mockResolvedValue({ data: { items: [], total: 0 } });
+    render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
+    await screen.findByText('Today (0)');
+    expect(screen.getByText('December 2026')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Next day'));
+    expect(screen.getByText('January 2027')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Go to today'));
+    expect(screen.getByText('December 2026')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
 });

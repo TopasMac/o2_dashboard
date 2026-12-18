@@ -94,7 +94,7 @@ function normalizeNumberString(s) {
 }
 
 export default function BookingNewFormRHF({
-  layout = 'desktop', // 'desktop' | 'mobile'
+  layout = 'desktop', // 'desktop' | 'dashboard' | 'mobile'
   initialUnit = null, // { id, label, city, cleaningFee? }
   initialCheckIn = '',
   initialCheckOut = '',
@@ -102,6 +102,8 @@ export default function BookingNewFormRHF({
   onCancel,
   onSubmit: onSubmitProp, // optional external submit handler
   formId,
+  hideTitle = false,
+  onSubmittingChange,
   hideActions = true,    // hide internal Save/Cancel by default for AppDrawer usage
 }) {
   const [unitOptions, setUnitOptions] = useState([]);
@@ -459,78 +461,90 @@ export default function BookingNewFormRHF({
     [wide],
   );
 
+  useEffect(() => { onSubmittingChange?.(isSubmitting); }, [isSubmitting, onSubmittingChange]);
+
   const isMobileLayout = layout === 'mobile';
+  const isDashboard = layout === 'dashboard';
+  const Details = isDashboard ? Box : React.Fragment;
+  const detailsProps = isDashboard ? {
+    sx: {
+      display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2,
+      '& .MuiFormControl-root': { my: 0 },
+    },
+  } : {};
   const isPrivateSource = String(source).toLowerCase() === 'private';
 
   return (
     <Box component="form" id={formId || 'booking-new-form'} onSubmit={handleSubmit(onSubmit)} noValidate>
-      {!isMobileLayout && (
+      {!isMobileLayout && !hideTitle && (
         <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
           New Booking
         </Typography>
       )}
 
       <Stack spacing={2}>
-        {/* Unit */}
-        <Controller
-          name="unitId"
-          control={control}
-          render={({ field, fieldState }) => (
-            <Autocomplete
-              disablePortal
-              loading={loadingUnits}
-              options={selectableUnitOptions}
-              getOptionLabel={(opt) => opt?.label || ''}
-              isOptionEqualToValue={(a, b) => Number(a?.id) === Number(b?.id)}
-              value={selectableUnitOptions.find((u) => Number(u.id) === Number(field.value)) || null}
-              onChange={(e, val) => field.onChange(val ? Number(val.id) : undefined)}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Unit"
-                  size="small"
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                  fullWidth={isMobileLayout}
-                />
-              )}
-              sx={isMobileLayout ? { width: '100%' } : { minWidth: 260, maxWidth: 420, flex: '0 0 auto' }}
-            />
-          )}
-        />
+        <Details {...detailsProps}>
+          {/* Unit */}
+          <Controller
+            name="unitId"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Autocomplete
+                disablePortal
+                loading={loadingUnits}
+                options={selectableUnitOptions}
+                getOptionLabel={(opt) => opt?.label || ''}
+                isOptionEqualToValue={(a, b) => Number(a?.id) === Number(b?.id)}
+                value={selectableUnitOptions.find((u) => Number(u.id) === Number(field.value)) || null}
+                onChange={(e, val) => field.onChange(val ? Number(val.id) : undefined)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Unit"
+                    size="small"
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                    fullWidth={isMobileLayout || isDashboard}
+                  />
+                )}
+                sx={isMobileLayout || isDashboard ? { width: '100%' } : { minWidth: 260, maxWidth: 420, flex: '0 0 auto' }}
+              />
+            )}
+          />
 
-        {/* City (auto after Unit, read-only) */}
-        <RHFTextField
-          name="city"
-          control={control}
-          label="City"
-          size="small"
-          InputProps={{ readOnly: true }}
-          fullWidth={isMobileLayout}
-          sx={isMobileLayout ? { width: '100%' } : { maxWidth: 280 }}
-        />
+          {/* City (auto after Unit, read-only) */}
+          <RHFTextField
+            name="city"
+            control={control}
+            label="City"
+            size="small"
+            InputProps={{ readOnly: true }}
+            fullWidth={isMobileLayout || isDashboard}
+            sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 280 }}
+          />
 
-        {/* Guest Type */}
-        <RHFSelect
-          name="guestType"
-          control={control}
-          label="Guest Type"
-          options={GUEST_TYPE_OPTIONS}
-          size="small"
-          fullWidth={isMobileLayout}
-          sx={isMobileLayout ? { width: '100%' } : { maxWidth: 260 }}
-        />
+          {/* Guest Type */}
+          <RHFSelect
+            name="guestType"
+            control={control}
+            label="Guest Type"
+            options={GUEST_TYPE_OPTIONS}
+            size="small"
+            fullWidth={isMobileLayout || isDashboard}
+            sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 260 }}
+          />
 
-        {/* Status (auto from dates, read-only) */}
-        <RHFTextField
-          name="status"
-          control={control}
-          label="Status"
-          size="small"
-          InputProps={{ readOnly: true }}
-          fullWidth={isMobileLayout}
-          sx={isMobileLayout ? { width: '100%' } : { maxWidth: 260 }}
-        />
+          {/* Status (auto from dates, read-only) */}
+          <RHFTextField
+            name="status"
+            control={control}
+            label="Status"
+            size="small"
+            InputProps={{ readOnly: true }}
+            fullWidth={isMobileLayout || isDashboard}
+            sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 260 }}
+          />
+        </Details>
 
         {/* Guest Name / Guests */}
         <Box

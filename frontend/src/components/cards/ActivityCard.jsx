@@ -1,3 +1,4 @@
+import { dashboardFormSx, DashboardFormActions } from '../layout/DashboardForm';
 import { isCancelledCleaning } from '../../mobile/activityModel';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
@@ -9,6 +10,8 @@ import {
   CalendarDaysIcon,
   CheckCircleIcon,
   ClipboardDocumentListIcon,
+  ClipboardDocumentIcon,
+  MinusCircleIcon,
   ClockIcon,
   XCircleIcon,
 } from '@heroicons/react/24/solid';
@@ -118,12 +121,15 @@ function CleaningStatusIcon({ status }) {
   return <ClockIcon title="Pending" style={{ width: 24, height: 24, color: '#e99b00' }} />;
 }
 
+const CompactAgenda = React.createContext(false);
+
 function ActivitySection({ icon, iconColor, title, items, emptyMessage, children }) {
+  const compact = React.useContext(CompactAgenda);
   return (
     <details>
       <summary style={{ cursor: 'pointer', color: '#061825' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginInlineStart: 6, verticalAlign: 'middle' }}>
-          <span style={{ width: 24, height: 24, color: iconColor }} aria-hidden="true">{icon}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 3 : 6, marginInlineStart: compact ? 0 : 6, verticalAlign: 'middle' }}>
+          <span style={{ width: compact ? 17 : 24, height: compact ? 17 : 24, color: iconColor }} aria-hidden="true">{compact ? React.cloneElement(icon, { style: { width: 17, height: 17 } }) : icon}</span>
           <strong style={{ fontSize: 15 }}>{title}</strong>
           <span style={{ color: '#65717b', fontSize: 14 }}>({items.length})</span>
         </span>
@@ -139,7 +145,19 @@ function ActivitySection({ icon, iconColor, title, items, emptyMessage, children
   );
 }
 
+function NoteLabel({ kind = '' }) {
+  const compact = React.useContext(CompactAgenda);
+  return compact ? (
+    <strong style={{ display: 'inline-flex', gap: 3, alignItems: 'center', verticalAlign: 'middle' }}>
+      <ClipboardDocumentIcon width={15} height={15} aria-label="Notas" />{kind && kind + ':'}
+    </strong>
+  ) : <strong>Notas{kind && ' ' + kind}:</strong>;
+}
+
 function ReservationRow({ item, type, onEdit, turnover = false }) {
+  const compact = React.useContext(CompactAgenda);
+  const statusLabel = item.cleaningId > 0 ? CLEANING_STATUS_LABELS[item.status] : 'Sin limpieza';
+  const StatusIcon = !item.cleaningId ? MinusCircleIcon : item.status === 'done' ? CheckCircleIcon : ClockIcon;
   const editable = Boolean(type === 'checkIn' && onEdit && item.id > 0);
   const Row = editable ? Button : 'div';
   const buttonProps = editable ? {
@@ -159,15 +177,16 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
   } : {};
 
   return (
-    <Row {...buttonProps} style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: 8 }}>
+    <Row {...buttonProps} style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: compact ? '3px 6px' : 8, textAlign: 'left' }}>
       <span style={{ display: 'block', paddingTop: 2 }}><ReservationSourceIcon source={item.source} /></span>
-      <span style={{ display: 'block', minWidth: 0 }}>
-        <span style={{ display: type === 'checkOut' ? 'flex' : 'flow-root', alignItems: 'center', flexWrap: 'wrap', gap: '2px 8px', color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
+      <span style={{ display: compact ? 'contents' : 'block', minWidth: 0 }}>
+        <span style={{ display: type === 'checkOut' ? 'flex' : 'flow-root', alignItems: 'center', flexWrap: compact ? 'nowrap' : 'wrap', minWidth: 0, gap: '2px 8px', color: '#071825', fontSize: compact ? 15 : 14, lineHeight: 1.25 }}>
           {type === 'checkIn' && !turnover && <VacancyBadge days={item.vacantDays} />}
           <strong>{item.unitName}</strong>
           {type === 'checkOut' && item.status !== 'cancelled' && (
             <Button
-              size="small" variant="outlined"
+              size="small" variant={compact ? 'text' : 'outlined'}
+              title={compact ? statusLabel : undefined}
               disabled={!(item.cleaningId > 0)}
               onClick={() => onEdit({ item, type })}
               aria-label={`Actualizar limpieza de ${item.unitName}: ${CLEANING_STATUS_LABELS[item.status] || 'Sin limpieza'}`}
@@ -177,25 +196,34 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
                 color: item.status === 'done' ? theme.hausin.colors.success
                   : item.status === 'cancelled' ? theme.hausin.colors.danger : '#c98b0a',
                 borderColor: 'currentColor',
+                ...(compact && { flexShrink: 0, width: 24, height: 24, p: 0 }),
               })}
             >
-              {item.cleaningId > 0 ? CLEANING_STATUS_LABELS[item.status] : 'Sin limpieza'}
+              {compact ? <StatusIcon width={19} height={19} /> : statusLabel}
             </Button>
           )}
         </span>
-        <span style={{ display: 'block', color: '#4c5964', fontSize: 13, marginTop: 2 }}>{formatGuestName(item.guestName) || '-'}</span>
+        <span style={{ display: 'block', gridColumn: '1 / -1', color: '#4c5964', fontSize: compact && type === 'checkIn' ? 12.5 : compact ? 14 : 13, marginTop: 2 }}>
+          {formatGuestName(item.guestName) || '-'}
+          {compact && type === 'checkIn' && (
+            <span title="Check-out" style={{ whiteSpace: 'nowrap' }}>
+              {' · '}<ArrowLeftIcon width={14} height={14} color="#ef5565" style={{ verticalAlign: 'middle' }} />{' '}
+              {formatCheckoutDate(item.checkOut)}{item.nights != null ? ` (${item.nights}n)` : ''}
+            </span>
+          )}
+        </span>
         {type === 'checkIn' ? (
           <>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}>
+            {!compact && <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}>
               Check-out: {formatCheckoutDate(item.checkOut)}{item.nights != null ? ` (${item.nights} noches)` : ''}
-            </span>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}><strong>Notas:</strong> {item.notes || '-'}</span>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas CheckIn:</strong> {item.checkInNotes || '-'}</span>
+            </span>}
+            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 4 }}><NoteLabel /> {item.notes || '-'}</span>
+            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 2 }}><NoteLabel kind="CheckIn" /> {item.checkInNotes || '-'}</span>
           </>
         ) : (
           <>
-            <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}><strong>Notas CheckOut:</strong> {item.checkOutNotes || '-'}</span>
-            {item.status !== 'cancelled' && <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas Limpieza:</strong> {item.cleaningNotes || '-'}</span>}
+            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 4 }}><NoteLabel kind="CheckOut" /> {item.checkOutNotes || '-'}</span>
+            {item.status !== 'cancelled' && <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 2 }}><NoteLabel kind="Limpieza" /> {item.cleaningNotes || '-'}</span>}
           </>
         )}
       </span>
@@ -212,23 +240,26 @@ function CleaningRow({ item }) {
           <strong>{item.unitName}</strong>{item.cleaningType ? <span style={{ color: '#4c5964', marginLeft: 8 }}>{item.cleaningType}</span> : null}
         </div>
         <div style={{ color: '#65717b', fontSize: 12, marginTop: 4 }}>{item.notes || '-'}</div>
-        <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}><strong>Notas:</strong> {item.cleanerNotes || '-'}</div>
+        <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}><NoteLabel /> {item.cleanerNotes || '-'}</div>
       </div>
     </div>
   );
 }
 
 function ServiceJobRow({ item }) {
+  const compact = React.useContext(CompactAgenda);
   const isDone = item.status === 'done';
+  const status = isDone ? 'Done' : 'Pending';
+  const StatusIcon = isDone ? CheckCircleIcon : ClockIcon;
   const category = item.categoryName?.replace(/_extra$/i, ' Extra').replace(/_/g, ' ').trim();
   const serviceDetails = [category, item.providerName?.trim()].filter(Boolean).join(' · ');
   return (
-    <div style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: 8 }}>
+    <div style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: compact ? '2px 6px' : 8, textAlign: 'left', fontSize: 14 }}>
       <ServiceJobIcon job={item} />
-      <div style={{ color: '#071825', fontSize: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+      <div style={{ display: compact ? 'contents' : 'block', color: '#071825', fontSize: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: compact ? 'center' : 'baseline', gap: 8 }}>
           <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{item.unitName}</strong>
-          <Link href={`/service-jobs?job=${item.id}`} aria-label={`${isDone ? 'Done' : 'Pending'} — ver servicio de ${item.unitName}`} underline="none" sx={{
+          <Link href={`/service-jobs?job=${item.id}`} title={compact ? status : undefined} aria-label={`${status} — ver servicio de ${item.unitName}`} underline="none" sx={{
             flexShrink: 0,
             borderRadius: '10px',
             padding: '1px 6px',
@@ -236,18 +267,22 @@ function ServiceJobRow({ item }) {
             fontWeight: 600,
             color: isDone ? '#236047' : '#754b00',
             background: isDone ? '#e4f3e9' : '#fff2cf',
+            ...(compact && {
+              display: 'grid', placeItems: 'center', width: 24, height: 24, p: 0,
+              background: 'transparent', color: isDone ? 'success.main' : '#c98b0a',
+            }),
             '&:hover': { color: '#087f80' },
           }}>
-            {isDone ? 'Done' : 'Pending'}
+            {compact ? <StatusIcon width={19} height={19} /> : status}
           </Link>
         </div>
         {serviceDetails && (
-          <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}>
+          <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 2 }}>
             {serviceDetails}
           </div>
         )}
-        <div style={{ color: '#4c5964', marginTop: 2 }}>{item.description}</div>
-        {item.notes && <div style={{ color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><strong>Notas:</strong> {item.notes}</div>}
+        <div style={{ gridColumn: '1 / -1', color: '#4c5964', marginTop: 2 }}>{item.description}</div>
+        {item.notes && <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><NoteLabel /> {item.notes}</div>}
       </div>
     </div>
   );
@@ -272,9 +307,10 @@ function ServicesSection({ services }) {
 }
 
 function CityActivityPanel({ cityName, activity, onEditBooking }) {
+  const compact = React.useContext(CompactAgenda);
   const departingUnits = new Set(activity.checkOuts.map(item => item.unitKey));
   return (
-    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: compact ? 12 : 18 }}>
       <h3 style={{ margin: 0, color: '#087f80', fontSize: 17 }}>{cityName}</h3>
       <ActivitySection
         icon={<ArrowRightIcon style={{ width: 24, height: 24 }} />}
@@ -303,7 +339,7 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
   );
 }
 
-export function ActivityCheckoutDialog({ item, onClose }) {
+export function ActivityCheckoutDialog({ dashboard = false, item, onClose }) {
   const formId = 'activity-checkout-edit-form';
   const [checkOutNotes, setCheckOutNotes] = useState(item.checkOutNotes);
   const [cleaningNotes, setCleaningNotes] = useState(item.cleaningNotes);
@@ -359,7 +395,7 @@ export function ActivityCheckoutDialog({ item, onClose }) {
 
   return (
     <>
-      <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : cancel} aria-labelledby="activity-checkout-title">
+      <Dialog sx={dashboard ? dashboardFormSx : undefined} open fullWidth maxWidth="sm" onClose={saving ? undefined : cancel} aria-labelledby="activity-checkout-title">
         <DialogTitle id="activity-checkout-title">Actualizar limpieza</DialogTitle>
         <DialogContent dividers>
           <Stack component="form" id={formId} onSubmit={save} spacing={2} sx={{ pt: 1 }}>
@@ -391,12 +427,12 @@ export function ActivityCheckoutDialog({ item, onClose }) {
             {error && <p role="alert">{error}</p>}
           </Stack>
         </DialogContent>
-        <DialogActions>
+        {dashboard ? <DashboardFormActions formId={formId} saving={saving} onCancel={cancel} disabled={!checkoutChanged && !cleaningChanged} /> : <DialogActions>
           <Button onClick={cancel} disabled={saving}>Cancelar</Button>
           <Button type="submit" form={formId} variant="contained" disabled={saving || (!checkoutChanged && !cleaningChanged)}>
             {saving ? 'Guardando…' : 'Guardar'}
           </Button>
-        </DialogActions>
+        </DialogActions>}
       </Dialog>
       <Dialog open={confirmCancellation} onClose={() => setConfirmCancellation(false)} aria-labelledby="activity-cancel-title">
         <DialogTitle id="activity-cancel-title">¿Cancelar limpieza de {item.unitName}?</DialogTitle>
@@ -410,12 +446,16 @@ export function ActivityCheckoutDialog({ item, onClose }) {
   );
 }
 
-export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, homepage = false }) {
+export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, homepage = false, selectedDate, startDate }) {
   const today = useMemo(() => toDateOnly(new Date()), []);
   const windowFrom = useMemo(() => addDays(today, -1), [today]);
   const windowTo = useMemo(() => addDays(today, 3), [today]);
   const dateOptions = useMemo(() => Array.from({ length: 5 }, (_, index) => addDays(windowFrom, index)), [windowFrom]);
-  const [day, setDay] = useState(today);
+  const [localDay, setDay] = useState(today);
+  const day = selectedDate ? parseYmd(selectedDate) : localDay;
+  const activityKeys = useMemo(() => startDate
+    ? Array.from({ length: 5 }, (_, i) => new Date(Date.parse(startDate) + i * 86400000).toISOString().slice(0, 10))
+    : dateOptions.map(formatYmdInCancun), [dateOptions, startDate]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [serviceJobsError, setServiceJobsError] = useState(false);
@@ -427,7 +467,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
     if (refresh) setRefreshCount((count) => count + 1);
   };
 
-  const currentKey = formatYmdInCancun(day);
+  const currentKey = selectedDate || formatYmdInCancun(day);
   const isToday = formatYmdInCancun(day) === formatYmdInCancun(today);
   const canGoPrevious = day.getTime() > windowFrom.getTime();
   const canGoNext = day.getTime() < windowTo.getTime();
@@ -440,7 +480,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
       setError(null);
       setServiceJobsError(false);
       try {
-        const params = { start: formatYmdInCancun(windowFrom), end: formatYmdInCancun(windowTo) };
+        const params = { start: activityKeys[0], end: activityKeys[4] };
         const [{ data }, jobs] = await Promise.all([
           api.get('/api/bookings/check-activity', { params }),
           showServiceJobs
@@ -453,8 +493,8 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
         setServiceJobsError(jobs === null);
 
         const days = {};
-        dateOptions.forEach((date) => {
-          days[formatYmdInCancun(date)] = {
+        activityKeys.forEach(key => {
+          days[key] = {
             playa: { checkIns: [], checkOuts: [], services: [] },
             tulum: { checkIns: [], checkOuts: [], services: [] },
             other: { services: [] },
@@ -547,7 +587,7 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
 
     loadActivity();
     return () => { cancelled = true; };
-  }, [dateOptions, windowFrom, windowTo, showServiceJobs, refreshCount, refreshKey]);
+  }, [activityKeys, showServiceJobs, refreshCount, refreshKey]);
 
   const emptyActivity = { checkIns: [], checkOuts: [], services: [] };
   const current = groupedDays[currentKey] || { playa: emptyActivity, tulum: emptyActivity, other: emptyActivity };
@@ -594,9 +634,20 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
     </>
   );
 
+  const totals = <>
+    <ActivityTotal compact={Boolean(selectedDate)} icon={<ArrowPathIcon />} color="#087f80" value={turnoverUnits} label="Cambios" />
+    <ActivityTotal compact={Boolean(selectedDate)} icon={<ArrowRightIcon />} color="#087f80" value={totalCheckIns} label="Entradas" />
+    <ActivityTotal compact={Boolean(selectedDate)} icon={<ArrowLeftIcon />} color="#ef5565" value={totalCheckOuts} label="Salidas" />
+    <ActivityTotal compact={Boolean(selectedDate)} icon={<ClipboardDocumentListIcon />} color="#e99b00" value={totalServices} label="Servicios" />
+  </>;
   return (
-    <div style={{ width: '100%', minHeight: homepage ? 420 : undefined, ...(homepage ? { display: 'flex', flexDirection: 'column' } : {}), border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
-      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', height: 'auto', flexWrap: 'wrap', py: 0.5, borderRadius: '15px 15px 0 0' }}>
+    <>
+    {selectedDate && <h3>
+      <CalendarDaysIcon width={19} />Agenda
+      {(!loading || groupedDays[currentKey]) && !error && <span className="day-agenda-totals">{totals}</span>}
+    </h3>}
+    <div className={selectedDate ? 'day-list' : undefined} style={selectedDate ? { padding: 8 } : { width: '100%', minHeight: homepage ? 420 : undefined, ...(homepage ? { display: 'flex', flexDirection: 'column' } : {}), border: '1px solid #dce6e7', borderRadius: 16, background: '#fff', boxShadow: '0 2px 8px rgba(6, 24, 37, 0.06)', padding: 14, boxSizing: 'border-box' }}>
+      {selectedDate ? null : homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', mb: '14px', height: 'auto', flexWrap: 'wrap', py: 0.5, borderRadius: '15px 15px 0 0' }}>
         Agenda{dayControls}
       </DashboardCardHeader> :
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -611,17 +662,15 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
 
       {(!loading || groupedDays[currentKey]) && !error && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(80px, 1fr))', border: '1px solid #dce6e7', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
-            <ActivityTotal icon={<ArrowPathIcon />} color="#087f80" value={turnoverUnits} label="Cambios" />
-            <ActivityTotal icon={<ArrowRightIcon />} color="#087f80" value={totalCheckIns} label="Entradas" />
-            <ActivityTotal icon={<ArrowLeftIcon />} color="#ef5565" value={totalCheckOuts} label="Salidas" />
-            <ActivityTotal icon={<ClipboardDocumentListIcon />} color="#e99b00" value={totalServices} label="Servicios" />
-          </div>
+          {!selectedDate && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(80px, 1fr))', border: '1px solid #dce6e7', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
+            {totals}
+          </div>}
           {serviceJobsError && <p role="status" style={{ color: '#a33d21', fontSize: 13 }}>No se pudieron cargar los trabajos programados.</p>}
-          <div style={{ flexGrow: homepage ? 1 : undefined, border: '1px solid #dce6e7', borderRadius: 12, padding: 14, overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 20 }}>
+          <CompactAgenda.Provider value={Boolean(selectedDate)}>
+          <div style={{ flexGrow: homepage ? 1 : undefined, border: '1px solid #dce6e7', borderRadius: 12, padding: selectedDate ? 8 : 14, overflow: 'hidden' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: selectedDate ? 8 : 20 }}>
               <CityActivityPanel cityName="Playa del Carmen" activity={current.playa} onEditBooking={setEditingBooking} />
-              <div style={{ minWidth: 0, borderLeft: '2px solid #8bcacb', paddingLeft: 20 }}>
+              <div style={{ minWidth: 0, borderLeft: '2px solid #8bcacb', paddingLeft: selectedDate ? 8 : 20 }}>
                 <CityActivityPanel cityName="Tulum" activity={current.tulum} onEditBooking={setEditingBooking} />
               </div>
             </div>
@@ -632,23 +681,29 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
               </div>
             )}
           </div>
+          </CompactAgenda.Provider>
         </>
       )}
       {editingBooking?.type === 'checkIn' && (
-        <BookingEditDialog
+        <BookingEditDialog dashboard={homepage}
           item={editingBooking.item}
           onClose={() => closeEditor()}
           onSaved={() => closeEditor(true)}
         />
       )}
       {editingBooking?.type === 'checkOut' && (
-        <ActivityCheckoutDialog item={editingBooking.item} onClose={closeEditor} />
+        <ActivityCheckoutDialog dashboard={homepage} item={editingBooking.item} onClose={closeEditor} />
       )}
     </div>
+    </>
   );
 }
 
-function ActivityTotal({ icon, color, value, label }) {
+function ActivityTotal({ icon, color, value, label, compact }) {
+  if (compact) return <span className="agenda-total">
+    <span>{React.cloneElement(icon, { width: 16, color })}<strong>{value}</strong></span>
+    <small>{label}</small>
+  </span>;
   return (
     <div style={{ minWidth: 0, padding: '10px 8px', textAlign: 'center', borderRight: '1px solid #dce6e7' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color }}>

@@ -30,6 +30,8 @@ function toISODateInput(d = new Date()) {
 }
 
 export default function UnitTransactionNewFormRHF({
+  dashboard = false,
+  onSubmittingChange,
   onSave,
   onClose,
   onSubmit: onSubmitProp,
@@ -61,6 +63,8 @@ export default function UnitTransactionNewFormRHF({
     }
   });
 
+  const submitting = methods.formState.isSubmitting;
+  React.useEffect(() => { onSubmittingChange?.(submitting); }, [submitting, onSubmittingChange]);
   const { handleSubmit, watch, setValue } = methods;
 
   // Stable field watchers
@@ -427,26 +431,31 @@ export default function UnitTransactionNewFormRHF({
     if (typeof onClose === 'function') onClose();
   };
 
+  const rowStyle = dashboard ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 12 };
+  const fieldSx = dashboard ? { width: '100%', minWidth: 0, my: 0 } : undefined;
   return (
     <RHFForm
+      gridStyle={dashboard ? {
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 224px), 1fr))', gap: 16,
+      } : undefined}
       formId={formId}
       methods={methods}
       onSubmit={onSubmitProp || handleSubmitInternal}
       style={{ display: 'grid', gap: 12 }}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-        <RHFDatePicker name="date" label="Date" widthVariant="half" />
+      <div style={rowStyle}>
+        <RHFDatePicker name="date" label="Date" widthVariant="half" sx={fieldSx} />
         {noDropdowns ? (
           <>
             <input type="hidden" name="unit" value={unitWatch ?? ''} />
             <RHFTextField name="unitName" label="Unit" widthVariant="full" disabled />
           </>
         ) : (
-          <RHFAutocomplete name="unit" label="Unit" options={unitOptions} placeholder="Search unit..." widthVariant="full" />
+          <RHFAutocomplete name="unit" label="Unit" options={unitOptions} placeholder="Search unit..." textFieldProps={dashboard ? { margin: 'none', sx: fieldSx } : undefined} />
         )}
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+      <div style={rowStyle}>
         {noDropdowns ? (
           <>
             <input type="hidden" name="category" value={categoryWatch ?? ''} />
@@ -455,8 +464,8 @@ export default function UnitTransactionNewFormRHF({
           </>
         ) : (
           <>
-            <RHFSelect name="category" label="Category" options={categoryOptions} widthVariant="half" />
-            <RHFSelect name="type" label="Type" options={['Ingreso', 'Gasto']} widthVariant="half" />
+            <RHFSelect name="category" label="Category" options={categoryOptions} sx={fieldSx} />
+            <RHFSelect name="type" label="Type" options={['Ingreso', 'Gasto']} sx={fieldSx} />
           </>
         )}
       </div>
@@ -466,30 +475,31 @@ export default function UnitTransactionNewFormRHF({
           name="description"
           label="Description"
           options={['Aguakan', 'CFE', 'HOA', 'Internet']}
-          widthVariant="full"
+          sx={fieldSx}
         />
       ) : (
-        <RHFTextField name="description" label="Description" placeholder="" widthVariant="full" />
+        <RHFTextField name="description" label="Description" placeholder="" widthVariant="full" sx={fieldSx} />
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-        <RHFTextField name="amount" label="Amount" isMoney widthVariant="half" />
-        <RHFTextField name="comments" label="Comments" multiline rows={3} widthVariant="full" />
+      <div style={rowStyle}>
+        <RHFTextField name="amount" label="Amount" isMoney widthVariant="half" sx={fieldSx} />
+        <RHFTextField name="comments" label={dashboard ? 'Notes' : 'Comments'} multiline rows={3} widthVariant="full"
+          sx={dashboard ? { ...fieldSx, gridColumn: '1 / -1' } : undefined} />
       </div>
 
       {showAttachment && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, gridColumn: '1 / -1', minWidth: 0 }}>
           <RHFFile
             name="doc1"
             label="Document 1"
             accept=".pdf,.jpg,.jpeg,.png"
-            widthVariant="half"
+            widthVariant={dashboard ? 'full' : 'half'}
           />
         </div>
       )}
 
       {showO2Mirror && isReimbursementCategory && (
-        <div style={{ marginTop: 4 }}>
+        <div style={{ marginTop: 4, gridColumn: '1 / -1' }}>
           <RHFCheckbox name="addToO2" label="Mirror to O2 (reimbursement)" />
         </div>
       )}
@@ -519,6 +529,8 @@ export default function UnitTransactionNewFormRHF({
 }
 
 UnitTransactionNewFormRHF.propTypes = {
+  dashboard: PropTypes.bool,
+  onSubmittingChange: PropTypes.func,
   onSave: PropTypes.func,
   onClose: PropTypes.func,
   onSubmit: PropTypes.func,

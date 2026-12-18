@@ -36,7 +36,6 @@ const resources = {
       'common.copied': 'Copiado ✓',
       // Mobile titles
       'mobile.dashboard': 'Dashboard',
-      'mobile.editTask': 'Editar tarea',
       'mobile.unitDetails': 'Detalles de unidad',
       'mobile.bookingsCalendar': 'Calendario',
       'mobile.searchBookings': 'Buscar reservas',
@@ -47,12 +46,6 @@ const resources = {
       'mobile.onboardingUnits': 'Alta de unidades',
       'mobile.unitInventory': 'Inventario',
       'mobile.reviewSubmit': 'Revisar y enviar',
-      // Tasks
-      'tasks.title': 'Tareas',
-      'tasks.views.notifications': 'Notificaciones',
-      'tasks.views.my': 'Mis tareas',
-      'tasks.views.assigned_by_me': 'Asignadas por mi',
-      'tasks.views.maintenance': 'Mantenimiento',
     },
   },
   en: {
@@ -66,7 +59,6 @@ const resources = {
       'common.copied': 'Copied ✓',
       // Mobile titles
       'mobile.dashboard': 'Dashboard',
-      'mobile.editTask': 'Edit Task',
       'mobile.unitDetails': 'Unit Details',
       'mobile.bookingsCalendar': 'Bookings Calendar',
       'mobile.searchBookings': 'Search Bookings',
@@ -77,12 +69,6 @@ const resources = {
       'mobile.onboardingUnits': 'Onboarding Units',
       'mobile.unitInventory': 'Unit Inventory',
       'mobile.reviewSubmit': 'Review & Submit',
-      // Tasks
-      'tasks.title': 'Tasks',
-      'tasks.views.notifications': 'Notifications',
-      'tasks.views.my': 'My tasks',
-      'tasks.views.assigned_by_me': 'Assigned by me',
-      'tasks.views.maintenance': 'Maintenance',
     },
   },
 };

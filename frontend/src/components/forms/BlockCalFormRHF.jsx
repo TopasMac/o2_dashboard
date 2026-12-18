@@ -52,6 +52,8 @@ const buildAuthHeaders = () => {
 };
 
 export default function BlockCalFormRHF({
+  dashboard = false,
+  onSubmittingChange,
   onSuccess,
   defaultUnitId = null,
   defaultUnitName = '',
@@ -73,6 +75,8 @@ export default function BlockCalFormRHF({
     },
     mode: 'onChange',
   });
+  const submitting = methods.formState.isSubmitting;
+  React.useEffect(() => { onSubmittingChange?.(submitting); }, [submitting, onSubmittingChange]);
   const { handleSubmit, setValue, control } = methods;
 
   const eachDate = (startStr, endStr) => {
@@ -387,59 +391,84 @@ export default function BlockCalFormRHF({
     if (typeof onSuccess === 'function') onSuccess(data);
   }, [onSuccess, selectedUnit, defaultUnitId, methods]);
 
+  const widths = dashboard ? {} : widthMap;
+  const rowSx = dashboard
+    ? { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }
+    : { display: 'flex', flexWrap: 'wrap', gap: '1rem', mt: '1rem' };
+  const typeField = (
+    <RHFSelect
+      name="type"
+      label="Type"
+      options={[
+        { label: 'Hold (Provisional)', value: 'Hold' },
+        { label: 'Block (Maintenance/Cleaning)', value: 'Block' },
+      ]}
+    />
+  );
+  const unitField = defaultUnitId && defaultUnitName ? (
+      <div style={widths.full}>
+        <TextField
+          label="Unit"
+          value={defaultUnitName}
+          fullWidth
+          disabled
+          InputProps={{ readOnly: true }}
+        />
+        <RHFTextField name="unitId" label="Unit" fullWidth style={{ display: 'none' }} />
+      </div>
+    ) : (
+      <div style={widths.full}>
+        <RHFAutocomplete
+          name="unitId"
+          label="Unit"
+          options={unitOptions.length ? unitOptions : units}
+          placeholder="Search unit by name"
+          rules={{ required: 'Unit is required' }}
+          onChange={(value, option) => {
+            if (option && option.raw) setSelectedUnit(option);
+            else setSelectedUnit({ id: value, raw: null });
+          }}
+          getOptionValue={(opt) => opt.value ?? opt.id}
+          getOptionLabel={(opt) => opt.label ?? opt.name ?? String(opt.value ?? opt.id)}
+        />
+      </div>
+    );
+  const paymentField = (
+    <RHFSelect name="paymentMethod" label="Payment Method" options={PAYMENT_METHODS} fullWidth style={{ width: '100%' }} />
+  );
+  const cleaningField = (
+    <RHFTextField
+      name="cleaningFee"
+      label="Cleaning Fee"
+      type="number"
+      inputProps={{ min: 0, step: 1 }}
+      disabled
+      fullWidth
+      style={{ width: '100%' }}
+    />
+  );
+
   return (
     <FormProvider {...methods}>
-      <form id={formId} onSubmit={handleSubmit(onSubmit)}>
-        {/* Booking Date - visible formatted */}
-        <RHFTextField
-          name="bookingDate"
-          label="Date"
-          value={dayjs(methods.getValues('bookingDate')).format('DD-MM-YYYY')}
-          disabled
-        />
-
-        <RHFSelect
-          name="type"
-          label="Type"
-          options={[
-            { label: 'Hold (Provisional)', value: 'Hold' },
-            { label: 'Block (Maintenance/Cleaning)', value: 'Block' },
-          ]}
-        />
-
-        {defaultUnitId && defaultUnitName ? (
-          <div style={widthMap.full}>
-            <TextField
-              label="Unit"
-              value={defaultUnitName}
-              fullWidth
-              disabled
-              InputProps={{ readOnly: true }}
-            />
-            <RHFTextField name="unitId" label="Unit" fullWidth style={{ display: 'none' }} />
-          </div>
+      <Box component="form" id={formId} onSubmit={handleSubmit(onSubmit)} sx={dashboard ? {
+        display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0, 1fr)',
+        '& .MuiFormControl-root': { my: 0 },
+      } : undefined}>
+        {dashboard ? (
+          <Box sx={rowSx}>{unitField}{typeField}</Box>
         ) : (
-          <div style={widthMap.full}>
-            <RHFAutocomplete
-              name="unitId"
-              label="Unit"
-              options={unitOptions.length ? unitOptions : units}
-              placeholder="Search unit by name"
-              rules={{ required: 'Unit is required' }}
-              onChange={(value, option) => {
-                if (option && option.raw) setSelectedUnit(option);
-                else setSelectedUnit({ id: value, raw: null });
-              }}
-              getOptionValue={(opt) => opt.value ?? opt.id}
-              getOptionLabel={(opt) => opt.label ?? opt.name ?? String(opt.value ?? opt.id)}
-            />
-          </div>
+          <>
+            <RHFTextField name="bookingDate" label="Date"
+              value={dayjs(methods.getValues('bookingDate')).format('DD-MM-YYYY')} disabled />
+            {typeField}
+            {unitField}
+          </>
         )}
 
       {watchType === 'Hold' && (
         <>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-            <div style={widthMap.oneThird}>
+          <Box sx={rowSx}>
+            <div style={widths.oneThird}>
               <RHFSelect
                 name="holdPolicy"
                 label="Auto-Expire"
@@ -448,12 +477,12 @@ export default function BlockCalFormRHF({
                 style={{ width: '100%' }}
               />
             </div>
-            <div style={widthMap.twoThirds}>
+            <div style={widths.twoThirds}>
               <RHFTextField name="holdExpiresAt" label="Expires At" value={expirePreview} disabled fullWidth style={{ width: '100%' }} />
             </div>
-          </div>
+          </Box>
 
-          <div style={{ marginTop: '1rem', ...widthMap.full }}>
+          <div style={dashboard ? undefined : { marginTop: '1rem', ...widths.full }}>
             <RHFDateRange
               nameStart="checkIn"
               nameEnd="checkOut"
@@ -473,37 +502,29 @@ export default function BlockCalFormRHF({
             </Box>
           )}
 
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-            <div style={widthMap.twoThirds}>
+          <Box sx={rowSx}>
+            <div style={widths.twoThirds}>
               <RHFTextField name="guestName" label="Guest Name" fullWidth style={{ width: '100%' }} />
             </div>
-            <div style={widthMap.oneThird}>
+            <div style={widths.oneThird}>
               <RHFTextField name="guests" label="Guests" type="number" inputProps={{ min: 1, step: 1 }} fullWidth style={{ width: '100%' }} />
             </div>
-          </div>
+          </Box>
 
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-            <div style={widthMap.twoThirds}>
+          <Box sx={rowSx} data-row="charges">
+            <div style={widths.twoThirds}>
               <RHFTextField name="payout" label="Payout" type="number" inputProps={{ min: 0, step: 1 }} fullWidth style={{ width: '100%' }} />
             </div>
-            <div style={widthMap.oneThird}>
-              <RHFSelect name="paymentMethod" label="Payment Method" options={PAYMENT_METHODS} fullWidth style={{ width: '100%' }} />
+            <div style={widths.oneThird}>
+              {dashboard ? cleaningField : paymentField}
             </div>
-          </div>
+          </Box>
 
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-            <div style={widthMap.twoThirds}>
-              <RHFTextField
-                name="cleaningFee"
-                label="Cleaning Fee"
-                type="number"
-                inputProps={{ min: 0, step: 1 }}
-                disabled
-                fullWidth
-                style={{ width: '100%' }}
-              />
+          <Box sx={rowSx} data-row="payment">
+            <div style={widths.twoThirds}>
+              {dashboard ? paymentField : cleaningField}
             </div>
-            <div style={widthMap.oneThird}>
+            <div style={widths.oneThird}>
               <RHFTextField
                 name="commissionPercent"
                 label="Commission %"
@@ -514,7 +535,7 @@ export default function BlockCalFormRHF({
                 style={{ width: '100%' }}
               />
             </div>
-          </div>
+          </Box>
 
           <RHFTextField name="notes" label="Notes" multiline rows={3} />
         </>
@@ -522,7 +543,7 @@ export default function BlockCalFormRHF({
 
       {watchType === 'Block' && (
         <>
-          <div style={{ marginTop: '1rem', ...widthMap.full }}>
+          <div style={dashboard ? undefined : { marginTop: '1rem', ...widths.full }}>
             <RHFDateRange
               nameStart="blockCheckIn"
               nameEnd="blockCheckOut"
@@ -544,14 +565,14 @@ export default function BlockCalFormRHF({
             </Box>
           )}
 
-          <div style={{ marginTop: '1rem' }}>
+          <div style={dashboard ? undefined : { marginTop: '1rem' }}>
             <RHFSelect name="blockReason" label="Reason" options={BLOCK_REASONS} />
           </div>
           <RHFTextField name="blockNotes" label="Notes" multiline rows={3} />
         </>
       )}
 
-      </form>
+      </Box>
     </FormProvider>
   );
 }

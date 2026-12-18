@@ -8,6 +8,26 @@ export const RHFFileClipIcon = (props) => (
   <PaperClipIcon style={{ width: 22, height: 22, color: '#1E6F68', ...(props?.style || {}) }} {...props} />
 );
 
+export function FilePicker({ name, inputRef, accept, multiple, onChange, label = 'Attach file', error, text }) {
+  const id = 'file-input-' + name;
+  return (
+    <>
+      <input id={id} ref={inputRef} name={name} type="file" aria-label={label}
+        accept={accept} multiple={multiple} hidden onChange={onChange} />
+      <label htmlFor={id}>
+        <Tooltip title={label || 'Attach file'}>
+          <IconButton component="span" color={error ? 'error' : 'default'} size="small">
+            <RHFFileClipIcon />
+          </IconButton>
+        </Tooltip>
+      </label>
+      <Box sx={{ fontSize: '0.875rem', color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {text || 'No file chosen'}
+      </Box>
+    </>
+  );
+}
+
 /**
  * RHFFile
  * -----------------------------------------------------------------------------
@@ -89,26 +109,8 @@ export default function RHFFile({
             sx={{ ...(widthSx || {}), ...(sx || {}), ...(other.sx || {}) }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.05, mb: 0.05 }}>
-              <input
-                id={`file-input-${name}`}
-                ref={inputRef}
-                name={name}
-                type="file"
-                accept={accept}
-                multiple={multiple}
-                hidden
-                onChange={handleChange}
-              />
-              <label htmlFor={`file-input-${name}`}>
-                <Tooltip title={label || 'Attach file'}>
-                  <IconButton component="span" color={error ? 'error' : 'default'} size="small">
-                    <PaperClipIcon style={{ width: 22, height: 22, color: '#1E6F68' }} />
-                  </IconButton>
-                </Tooltip>
-              </label>
-              <Box sx={{ fontSize: '0.875rem', color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {getNames(field.value) || helperText || 'No file chosen'}
-              </Box>
+              <FilePicker name={name} inputRef={inputRef} accept={accept} multiple={multiple}
+                onChange={handleChange} label={label} error={error} text={getNames(field.value) || helperText} />
               {file && mime && (
                 <Tooltip title="Preview attachment">
                   <IconButton type="button" size="small" aria-label={`Preview ${file.name}`} onClick={() => setPreview({ file, mime })}>

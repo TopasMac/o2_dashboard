@@ -94,3 +94,18 @@ test('footer accepts server metadata without receiving the dataset', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
   expect(onPageChange).toHaveBeenCalledWith(28);
 });
+
+test('server pages render the supplied slice and reset scroll with the external footer', () => {
+  const onPageChange = jest.fn();
+  const props = { clientPagination: false, serverPagination: true, pageSize: 25, total: 27, onPageChange };
+  const { rerender } = render(view({ ...props, rows: rows.slice(0, 25) }));
+  const scroll = screen.getByTestId('table-scroll-container');
+  scroll.scrollTop = 400;
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(onPageChange).toHaveBeenCalledWith(1);
+  rerender(view({ ...props, page: 1, rows: rows.slice(25, 27) }));
+  expect(scroll.scrollTop).toBe(0);
+  expect(bodyRows()).toHaveLength(2);
+  expect(scroll).not.toContainElement(screen.getByText('Showing 26–27 of 27'));
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+});

@@ -334,3 +334,71 @@ test('shows the vacancy badge beside the arrival unit only for seven or more day
   expect(screen.queryByText('6 días')).toBeNull();
   expect(screen.queryByText('10 días')).toBeNull();
 });
+
+test('My Day reuses the five-day Agenda window until its bounds change', async () => {
+  api.get.mockImplementation(async url => ({ data: url.includes('service-jobs') ? { jobs: [] } : [] }));
+  const agenda = (startDate, selectedDate) => <ThemeProvider theme={theme}>
+    <ActivityCard homepage showServiceJobs startDate={startDate} selectedDate={selectedDate} />
+  </ThemeProvider>;
+  const { rerender } = rtlRender(agenda('2026-12-30', '2026-12-31'));
+  const header = await screen.findByRole('heading', { name: /Agenda.*Cambios/ });
+  for (const label of ['Cambios', 'Entradas', 'Salidas', 'Servicios']) {
+    expect(within(header).getByText(label)).toBeVisible();
+  }
+  expect(api.get).toHaveBeenCalledWith('/api/bookings/check-activity', { params: { start: '2026-12-30', end: '2027-01-03' } });
+  rerender(agenda('2026-12-30', '2027-01-03'));
+  expect(api.get).toHaveBeenCalledTimes(2);
+  rerender(agenda('2027-01-03', '2027-01-04'));
+  await screen.findByText('Cambios');
+  expect(api.get).toHaveBeenCalledTimes(4);
+});
+
+test('My Day uses a compact cleaning control and identifies both checkout notes', async () => {
+  api.get.mockResolvedValue({ data: [{ id: 1, city: 'Tulum', unit_name: 'Test_101',
+    event_check_out: true, check_out: '2026-12-18', hk_cleaning_id: 2, hk_status: 'pending' }] });
+  render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-18" />);
+  const city = (await screen.findByText('Tulum')).parentElement;
+  const checkout = within(city).getByText('CheckOut').closest('details');
+  checkout.open = true;
+  const status = within(checkout).getByRole('button', { name: /Actualizar limpieza.*Pendiente/ });
+  expect(status).toHaveAttribute('title', 'Pendiente');
+  expect(status).not.toHaveTextContent('Pendiente');
+  expect(within(checkout).getByText('CheckOut:')).toBeVisible();
+  expect(within(checkout).getByText('Limpieza:')).toBeVisible();
+  fireEvent.click(status);
+  expect(await screen.findByRole('dialog', { name: 'Actualizar limpieza' })).toBeVisible();
+});
+
+test('My Day check-in pairs first and last name with compact checkout details', async () => {
+  api.get.mockResolvedValue({ data: [{ id: 1, city: 'Tulum', unit_name: 'Test_101',
+    event_check_in: true, check_in: '2026-12-17', check_out: '2026-12-20', guest: 'Rita Maria Reyes' }] });
+  render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-17" />);
+  const city = (await screen.findByText('Tulum')).parentElement;
+  const arrivals = within(city).getByText('CheckIn').closest('details');
+  arrivals.open = true;
+  const card = within(arrivals).getByRole('button', { name: /Rita Reyes/ });
+  expect(card).toHaveTextContent('Rita Reyes · 20/Dec (3n)');
+  expect(within(card).getByTitle('Check-out')).toBeVisible();
+});
+
+test('My Day service status icons link to their jobs and retain accessible labels', async () => {
+  api.get.mockImplementation(async url => ({ data: url.includes('service-jobs') ? {
+    jobs: ['pending', 'done'].map((status, id) => ({
+      id: id + 1, city: 'Tulum', scheduledDate: '2026-12-18', unitName: 'Test_101', status,
+      categoryName: 'Blancos_extra', providerName: 'Provider', description: 'Extra linen', notes: 'Bring towels',
+    })),
+  } : [] }));
+  render(<ActivityCard homepage showServiceJobs startDate="2026-12-17" selectedDate="2026-12-18" />);
+  const city = (await screen.findByText('Tulum')).parentElement;
+  const services = within(city).getByText('Servicios').closest('details');
+  services.open = true;
+  expect(within(services).getAllByLabelText('Notas')).toHaveLength(2);
+  expect(within(services).queryByText('Notas:')).toBeNull();
+  expect(within(services).getAllByText('Bring towels')).toHaveLength(2);
+  ['Pending', 'Done'].forEach((label, index) => {
+    const link = within(services).getByRole('link', { name: label + ' — ver servicio de Test_101' });
+    expect(link).toHaveAttribute('href', '/service-jobs?job=' + (index + 1));
+    expect(link).toHaveAttribute('title', label);
+    expect(link).not.toHaveTextContent(label);
+  });
+});

@@ -7,6 +7,12 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import theme from '../../theme';
 import api from '../../api';
 import DashboardQuickActions from './DashboardQuickActions';
+import { MemoryRouter } from 'react-router-dom';
+
+jest.mock('react-router-dom', () => {
+  Object.assign(globalThis, { TextEncoder: require('util').TextEncoder });
+  return jest.requireActual('../../../node_modules/react-router');
+}, { virtual: true });
 
 jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
 // Only unrelated routes/forms are replaced. HKTransactionNewFormRHF and all its
@@ -25,17 +31,25 @@ beforeEach(() => {
 });
 async function openForm() {
   const onSaved = jest.fn();
-  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}><DashboardQuickActions isAdmin onSaved={onSaved} /></LocalizationProvider></ThemeProvider>);
+  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}><MemoryRouter><DashboardQuickActions isAdmin onSaved={onSaved} /></MemoryRouter></LocalizationProvider></ThemeProvider>);
   fireEvent.click(screen.getByText('New Transaction'));
-  fireEvent.click(screen.getByRole('button', { name: 'Housekeepers Transaction' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Housekeepers Transaction' }));
   const dialog = await screen.findByRole('dialog', { name: 'New Housekeepers Transaction' });
   const fields = within(dialog);
+  expect(fields.queryByRole('button', { name: 'Close' })).toBeNull();
+  const save = fields.getByRole('button', { name: 'Save' });
+  expect(save.closest('form')).toBeNull();
+  expect(save.closest('.MuiDialogActions-root')).toBeInTheDocument();
   fireEvent.change(await fields.findByRole('combobox', { name: 'Unit' }), { target: { value: 'Synthetic' } });
   fireEvent.click(await screen.findByRole('option', { name: 'Synthetic unit' }));
+  expect(fields.queryByRole('combobox', { name: 'City' })).toBeNull();
+  expect(fields.getByRole('combobox', { name: 'Cost Centre' })).toHaveTextContent('HK_Tulum');
+  fireEvent.change(fields.getByRole('textbox', { name: 'Notes' }), { target: { value: 'Test notes' } });
   fireEvent.mouseDown(fields.getByRole('combobox', { name: 'Category' }));
   fireEvent.click(screen.getByRole('option', { name: 'Mantenimiento' }));
   fireEvent.change(fields.getByRole('textbox', { name: 'Description' }), { target: { value: 'Synthetic repair' } });
   fireEvent.change(fields.getByRole('textbox', { name: 'Paid' }), { target: { value: '100' } });
+  expect(save.form).toBe(dialog.querySelector('form'));
   return { dialog, fields, onSaved };
 }
 function attach(dialog, field, name) {
@@ -56,6 +70,7 @@ test('retries only the failed attachment with the original ID, then completes on
   expect(await screen.findByRole('alert')).toHaveTextContent(/transaction.*701.*created/i);
   expect(screen.getByRole('alert')).toHaveTextContent(/attachment.*failed/i);
   expect(creates()).toHaveLength(1);
+  expect(creates()[0][1]).toMatchObject({ city: 'Tulum', costCentre: 'HK_Tulum', notes: 'Test notes' });
   expect(uploads()).toHaveLength(2);
   expect(onSaved).not.toHaveBeenCalled();
   fireEvent.click(fields.getByRole('button', { name: 'Retry attachments' }));
@@ -131,7 +146,7 @@ test('a pending upload blocks duplicate submissions, closing and file changes un
   await waitFor(() => expect(uploads()).toHaveLength(1));
   expect(onSaved).not.toHaveBeenCalled();
   expect(fields.getByRole('button', { name: 'Retry attachments' })).toBeDisabled();
-  expect(fields.getByRole('button', { name: 'Close' })).toBeDisabled();
+  expect(fields.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   expect(dialog.querySelector('input[name="doc1"]').closest('fieldset')).toBeDisabled();
   fireEvent.submit(dialog.querySelector('form'));
   await act(async () => { await Promise.resolve(); });

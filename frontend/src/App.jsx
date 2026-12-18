@@ -28,6 +28,7 @@ import O2Results from './components/reports/O2Results';
 import Condos from './pages/Condos';
 import Clients from './pages/Clients';
 import ServiceProviders from './pages/ServiceProviders';
+import MyTasks from './pages/MyTasks';
 import ServiceJobs from './pages/ServiceJobs';
 import ClientForm from './components/forms/ClientForm';
 import NewCondoForm from './components/forms/NewCondoForm';
@@ -63,7 +64,6 @@ import SocialPosts from './pages/SocialPosts';
 import SocialCalendar from './pages/SocialCalendar';
 import ShareLinkHandler from './pages/ShareLinkHandler';
 import UnitInventoryPage from './pages/UnitInventory';
-import EmployeeTasks from './pages/EmployeeTasks';
 import AppBranding from './components/AppBranding';
 import MobileV2AccessGate from './mobile/MobileV2AccessGate';
 import MobileV2Shell from './mobile/MobileV2Shell';
@@ -364,15 +364,12 @@ function AppRoutes({ mobileHost }) {
           <Route path="/unit-balance-ledger/edit/:id" element={<EditUnitLedgerForm />} />
           <Route path="/dev/icons" element={<IconGallery />} />
           <Route path="/unit-contract" element={<UnitContract />} />
+          <Route path="/my-tasks" element={
+            <RoleRoute roles={['ROLE_ADMIN']} fallback="/">
+              <MyTasks />
+            </RoleRoute>
+          } />
           <Route path="/employees" element={<Employees />} />
-          <Route
-            path="/employee-tasks"
-            element={
-              <RoleRoute roles={['ROLE_ADMIN', 'ROLE_MANAGER']}>
-                <EmployeeTasks />
-              </RoleRoute>
-            }
-          />
           <Route path="/social-posts" element={<SocialPosts />} />
           <Route path="/social-calendar" element={<SocialCalendar />} />
           <Route

@@ -1,14 +1,18 @@
+import DayList from './DayList';
 import React, { useEffect, useState } from 'react';
-import { Card, CardContent, Box, Button } from '@mui/material';
+import { Card, CardContent, Box, Button, Dialog, IconButton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import defaultTheme from '../../theme';
 import DashboardCardHeader from './DashboardCardHeader';
-import AlertCenter from './AlertCenter';
+import AlertCenter, { serviceAlertPriority } from './AlertCenter';
+import { createPortal } from 'react-dom';
+import CloseIcon from '@mui/icons-material/Close';
+import { WalletIcon } from '@heroicons/react/24/outline';
 import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
 import ServicePaymentDialog from '../forms/ServicePaymentDialog';
 
-const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false, refreshKey = 0 }) => {
+const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false, myDay = false, alertHost, refreshKey = 0 }) => {
   const colors = useTheme().hausin?.colors || defaultTheme.hausin.colors;
   const { alerts, dismissAlert, refresh, loading, error, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
   useEffect(() => { if (refreshKey) refresh(); }, [refreshKey, refresh]);
@@ -39,7 +43,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
   const filters = (
     <Box component="span" role="group" aria-label="Filtrar alertas" sx={{ display: 'flex', flexWrap: 'wrap', gap: homepage ? 0.5 : 0.75, ml: homepage ? 'auto' : 0 }}>
       {[
-        { value: 'alerts', label: `${homepage ? 'Payments' : 'Pagos de Servicios'} (${serviceAlerts.length})` },
+        ...(myDay ? [] : [{ value: 'alerts', label: `${homepage ? 'Payments' : 'Pagos de Servicios'} (${serviceAlerts.length})` }]),
         { value: 'notifications', label: `${homepage ? 'Conflicts' : 'Conflictos de Reservas'} (${reservationAlerts.length})` },
         ...(showAirbnbReviews ? [{ value: 'reviews', label: pendingReviews === null ? (homepage ? 'Reviews' : 'Reseñas Airbnb') : `${homepage ? 'Reviews' : 'Reseñas Airbnb'} (${pendingReviews})` }] : []),
       ].map((t) => {
@@ -74,26 +78,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
     </Box>
   );
 
-  return (
-    <Card
-      elevation={0}
-      sx={{
-        height: 420,
-        maxWidth: homepage ? undefined : 720,
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        border: `1px solid ${homepage ? colors.border : '#dce6e7'}`,
-        borderRadius: '16px',
-        backgroundColor: '#fff',
-        boxShadow: homepage ? 'none' : '0 2px 8px rgba(6, 24, 37, 0.06)',
-        p: '14px',
-      }}
-    >
-      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', flexWrap: 'wrap', height: 'auto', py: 0.5, borderRadius: '15px 15px 0 0' }}>Alerts{filters}</DashboardCardHeader> : <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
-        Alerts
-      </Box>}
-
+  const feedback = (<>
       {stateError && (
         <Box role="alert" sx={{ color: 'error.main', fontSize: 13, mt: 1 }}>
           {stateError} <Button size="small" onClick={retryStates}>Reintentar</Button>
@@ -110,6 +95,72 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
         </Button>
       )}
 
+  </>);
+  const paymentDialog = (<>
+      {paymentAlert && (
+        <ServicePaymentDialog dashboard={homepage}
+          alert={paymentAlert}
+          onClose={() => setPaymentAlert(null)}
+          onSaved={() => { setPaymentAlert(null); refresh(); }}
+        />
+      )}
+  </>);
+  if (myDay) {
+    const payments = (late) => {
+      const list = serviceAlerts.filter(alert => (serviceAlertPriority(alert) === 0) === late);
+      return <DayList title={late ? 'Overdue' : 'Today & Upcoming'} count={list.length} overdue={late}>
+          {list.length ? <AlertCenter homepagePayments inlineList alerts={list} dismissAlert={dismissAlert}
+            onPayService={setPaymentAlert} /> : !late && <p>No upcoming payments.</p>}
+        </DayList>;
+    };
+    return <section className="day-panel day-payments">
+      <h3><WalletIcon width={19} />Payments <span style={{ marginLeft: 'auto' }}>{serviceAlerts.length}</span></h3>
+      {feedback}
+      {loading ? <p>Loading payments…</p> : <>{payments(true)}{payments(false)}</>}
+      {paymentDialog}
+      {alertHost && createPortal(
+        <button className="day-other" onClick={() => setTab('notifications')}>
+          <strong>Other alerts</strong> Conflicts ({reservationAlerts.length}){showAirbnbReviews && ' · Reviews (' + (pendingReviews ?? '…') + ')'} ›
+        </button>, alertHost)}
+      <Dialog open={tab !== 'alerts'} keepMounted onClose={() => setTab('alerts')} aria-labelledby="other-alerts-title"
+        slotProps={{ paper: { sx: { width: 490, height: 420, borderRadius: '16px', overflow: 'hidden' } } }}>
+        <DashboardCardHeader sx={{ height: 'auto', flexWrap: 'wrap', py: 0.75 }}>
+          <span id="other-alerts-title">Alerts</span>
+          {filters}
+          <IconButton size="small" color="inherit" aria-label="Close" onClick={() => setTab('alerts')}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DashboardCardHeader>
+        <Box sx={{ m: '14px', flex: 1, minHeight: 0, overflowY: 'auto', border: '1px solid ' + colors.border, borderRadius: '12px' }}>
+          <Box hidden={tab !== 'notifications'} sx={{ p: 1.5, height: '100%', boxSizing: 'border-box' }}>
+            <AlertCenter alerts={reservationAlerts} dismissAlert={dismissAlert} inlineList />
+          </Box>
+          {showAirbnbReviews && <Box hidden={tab !== 'reviews'}><AirbnbReviewsCard embedded onPendingCountChange={setPendingReviews} /></Box>}
+        </Box>
+      </Dialog>
+    </section>;
+  }
+
+  return (
+    <Card
+      elevation={0}
+      sx={{
+        height: 420,
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        border: `1px solid ${homepage ? colors.border : '#dce6e7'}`,
+        borderRadius: '16px',
+        backgroundColor: '#fff',
+        boxShadow: homepage ? 'none' : '0 2px 8px rgba(6, 24, 37, 0.06)',
+        p: '14px',
+      }}
+    >
+      {homepage ? <DashboardCardHeader sx={{ mt: '-14px', mx: '-14px', flexWrap: 'wrap', height: 'auto', py: 0.5, borderRadius: '15px 15px 0 0' }}>Alerts{filters}</DashboardCardHeader> : <Box component="h2" sx={{ m: 0, mb: 1.5, color: '#061825', fontSize: 21, lineHeight: 1.1 }}>
+        Alerts
+      </Box>}
+
+      {feedback}
       {!homepage && filters}
 
       <CardContent
@@ -171,13 +222,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
           </Box>
         )}
       </CardContent>
-      {paymentAlert && (
-        <ServicePaymentDialog
-          alert={paymentAlert}
-          onClose={() => setPaymentAlert(null)}
-          onSaved={() => { setPaymentAlert(null); refresh(); }}
-        />
-      )}
+      {paymentDialog}
     </Card>
   );
 };

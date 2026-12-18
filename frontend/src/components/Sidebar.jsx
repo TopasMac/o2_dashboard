@@ -128,6 +128,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     location.pathname.startsWith('/unit-transactions')
   );
   const managementActive = (
+    location.pathname === '/my-tasks' ||
     location.pathname.startsWith('/clients') ||
     location.pathname.startsWith('/units') ||
     location.pathname.startsWith('/condos') ||
@@ -299,6 +300,11 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                     {/* Management */}
                     {expandedGroup === 'management' && (
                       <>
+                        {isAdmin && (
+                          <li style={{ marginBottom: '8px' }}>
+                            <PanelLink to="/my-tasks" label="My Tasks" icon={ClipboardDocumentListIcon} active={location.pathname === '/my-tasks'} onClick={() => {}} />
+                          </li>
+                        )}
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/clients" label="Clients" icon={UserGroupIcon} active={location.pathname === '/clients'} onClick={() => {}} />
                         </li>

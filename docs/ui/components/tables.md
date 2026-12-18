@@ -93,7 +93,7 @@ independently on each table page.
 - The deployed Unit Transactions reference uses fixed 25-row client-side pages after filtering and newest-first ordering.
 - Keep the results count, page indicator, and Previous/Next controls outside the vertical scroll container. Preserve internal scrolling and sticky headers within each page.
 - Filters reset to the first page, page changes reset vertical scrolling, and dataset changes clamp the current page.
-- Reuse `TablePaginationFooter` and `useClientTablePagination` for comparable client-side tables. Server-side filtering, sorting, and pagination remain a separate future task.
+- Reuse `TablePaginationFooter` and `useClientTablePagination` for comparable client-side tables. For server-paged lists such as My Tasks, opt into `TableLite serverPagination` with one page of rows, a zero-based page, pageSize, total and onPageChange. The caller owns filtering, ordering and page clamping.
 - Do not introduce visible numbered pagination as the default table experience.
 
 ## States

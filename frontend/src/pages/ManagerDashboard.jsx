@@ -1,8 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React from 'react';
 import api from '../api';
 import ActivityCard from '../components/cards/ActivityCard';
-import TaskNotificationsCard from '../components/cards/TaskNotificationsCard';
 import PageScaffold from '../components/layout/PageScaffold';
 import DashboardAlertCenterCard from '../components/cards/DashboardAlertCenterCard';
 import AirbnbReviewsCard from '../components/cards/AirbnbReviewsCard';
@@ -180,103 +178,10 @@ function Chip({ label, intent }) {
 
 
 const ManagerDashboard = () => {
-  const navigate = useNavigate();
-
-  // Task notifications state (for manager view)
-  const [taskItems, setTaskItems] = useState([]);
-  const [taskLoading, setTaskLoading] = useState(false);
-  const [taskReloadKey, setTaskReloadKey] = useState(0);
-  // Load task notifications for managers on mount
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchTaskNotifications = async () => {
-      setTaskLoading(true);
-      try {
-        const res = await api.get('/api/employee-tasks/notifications?scope=manager');
-        if (!cancelled) {
-          const data = res?.data || {};
-          setTaskItems(Array.isArray(data.items) ? data.items : []);
-        }
-      } catch (e) {
-        console.warn('Failed to load task notifications for manager dashboard', e);
-        if (!cancelled) {
-          setTaskItems([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setTaskLoading(false);
-        }
-      }
-    };
-
-    fetchTaskNotifications();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [taskReloadKey]);
-
-  const handleOpenTaskFromCard = async (item) => {
-    if (!item || !item.id) return;
-
-    const isMaintenance = item.isMaintenance === true;
-    const isCompleted = (item.status || '') === 'completed';
-    const notes = (typeof item.notes === 'string') ? item.notes.trim() : '';
-
-    // Only apply these special rules to completed maintenance tasks
-    if (isMaintenance && isCompleted) {
-      if (notes.length === 0) {
-        try {
-          await api.patch(`/api/employee-tasks/${item.id}/status`, { status: 'archived' });
-          setTaskReloadKey((k) => k + 1);
-        } catch (e) {
-          console.error('Failed to archive task from manager dashboard card:', e);
-        }
-        return;
-      }
-
-      // notes present -> open drawer in EmployeeTasks page
-      navigate('/employee-tasks', {
-        state: {
-          openTaskId: item.id,
-          openTaskSource: 'manager-dashboard-notifications',
-        },
-      });
-      return;
-    }
-
-    // Otherwise: no-op on manager dashboard
-  };
-
   return (
     <PageScaffold title="Manager Dashboard" currentPath="/manager-dashboard" hideCardTitle>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Top row: Inbox (Alertas + Notificaciones) + Tasks */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'stretch',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ flex: '1 1 0', minWidth: 360, minHeight: 260 }}>
-            <div style={{ height: '100%' }}>
-              <DashboardAlertCenterCard />
-            </div>
-          </div>
-          <div style={{ flex: '1 1 0', minWidth: 320, minHeight: 260 }}>
-            <div style={{ height: '100%' }}>
-              <TaskNotificationsCard
-                mode="manager"
-                items={taskItems}
-                loading={taskLoading}
-                onOpenTask={handleOpenTaskFromCard}
-              />
-            </div>
-          </div>
-        </div>
+        <DashboardAlertCenterCard />
 
         {/* Second row: Actividad Hoy + Reseñas Airbnb */}
         <div

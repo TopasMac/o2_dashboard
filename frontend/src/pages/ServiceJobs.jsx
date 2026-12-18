@@ -1,3 +1,4 @@
+import { dashboardFormSx, DashboardFormActions } from '../components/layout/DashboardForm';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -100,7 +101,8 @@ function jobForm(job) {
   } : EMPTY_FORM;
 }
 
-export default function ServiceJobs({ createOnly = false, initialJob, onClose, onSaved }) {
+export default function ServiceJobs({ dashboard = false, createOnly = false, initialJob, onClose, onSaved }) {
+  const dashboardFormId = React.useId();
   const theme = useTheme();
   const tokens = theme.hausin;
   const controlSx = {
@@ -442,16 +444,16 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
 
   const jobDialog = (
       <Dialog open={Boolean(form)} onClose={saving ? undefined : closeForm} fullWidth maxWidth="sm"
-        sx={createOnly ? { '& .MuiButton-contained': { bgcolor: tokens.colors.primaryTeal }, '& .MuiButton-text': { color: tokens.colors.primaryTeal } } : undefined}
+        sx={dashboard ? dashboardFormSx : createOnly ? { '& .MuiButton-contained': { bgcolor: tokens.colors.primaryTeal }, '& .MuiButton-text': { color: tokens.colors.primaryTeal } } : undefined}
         disableAutoFocus={createOnly ? false : undefined} disableEnforceFocus={createOnly ? false : undefined} disableRestoreFocus={createOnly ? false : undefined}>
         {form && (
-          <form onSubmit={save}>
+          <>
             <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
               {selectedJob
                 ? `Edit Service Job . ${selectedJob.unit.name} * ${selectedJob.description}`
-                : 'Add Service Job'}
+                : dashboard ? 'New Service Job' : 'Add Service Job'}
             </DialogTitle>
-            <DialogContent>
+            <DialogContent><form id={dashboardFormId} onSubmit={save}>
               <Stack spacing={2} sx={{ pt: 1 }}>
                 {loadError && <Alert severity="error">{loadError} <Button onClick={() => { setLoadError(''); setLoadAttempt((n) => n + 1); }}>Retry</Button></Alert>}
                 {!data && !loadError && <p>Loading form options…</p>}
@@ -519,7 +521,7 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                   />
                 </Box>
                 {(!form.id || Number(form.categoryId) === SHUTTLE_CATEGORY_ID) && (
-                  <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: !form.id && Number(form.categoryId) === SHUTTLE_CATEGORY_ID ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
+                  <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: !form.id && (dashboard || Number(form.categoryId) === SHUTTLE_CATEGORY_ID) ? 'repeat(2, minmax(0, 1fr))' : '1fr' } }}>
                     {!form.id && billToField}
                     {Number(form.categoryId) === SHUTTLE_CATEGORY_ID && (
                       <TextField select label="Pickup location" value={direction(form.notes)}
@@ -548,12 +550,12 @@ export default function ServiceJobs({ createOnly = false, initialJob, onClose, o
                 <TextField label="Notes" multiline minRows={2} {...field('notes')} />
                 {initialJob?.workerNotes && <TextField label="Notas del proveedor" multiline value={initialJob.workerNotes} slotProps={{ input: { readOnly: true } }} />}
               </Stack>
-            </DialogContent>
-            <DialogActions>
+            </form></DialogContent>
+            {dashboard ? <DashboardFormActions formId={dashboardFormId} saving={saving} onCancel={closeForm} disabled={!data} /> : <DialogActions>
               <Button disabled={saving} onClick={closeForm}>Close</Button>
-              <Button type="submit" variant="contained" disabled={saving || !data}>Save</Button>
-            </DialogActions>
-          </form>
+              <Button type="submit" form={dashboardFormId} variant="contained" disabled={saving || !data}>Save</Button>
+            </DialogActions>}
+          </>
         )}
       </Dialog>
   );

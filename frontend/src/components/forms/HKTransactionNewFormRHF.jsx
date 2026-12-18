@@ -25,6 +25,7 @@ import { widthMap } from './rhf/widthMap';
  *  - typeOptions?: array (for Type select; default ['Ingreso', 'Gasto'])
  */
 export default function HKTransactionNewFormRHF({
+  dashboard = false,
   formId = 'hk-tx-form',
   initialValues = {},
   defaultValues = undefined,
@@ -456,7 +457,11 @@ export default function HKTransactionNewFormRHF({
             disabled={serviceJobAllocation}
             options={units}
             value={selectedOption}
-            onChange={(_, option) => field.onChange(option?.id ?? '')}
+            onChange={(_, option) => {
+              field.onChange(option?.id ?? '');
+              // The dashboard has no manual city selector. Never carry a previous unit's city over.
+              if (dashboard) setValue('city', norm(option?.unitName) === 'housekeepers' ? 'General' : option?.city || '');
+            }}
             onBlur={field.onBlur}
             getOptionLabel={(option) => option?.unitName ?? option?.label ?? ''}
             isOptionEqualToValue={(option, value) => String(option?.id) === String(value?.id)}
@@ -509,11 +514,22 @@ export default function HKTransactionNewFormRHF({
       widthVariant="full"
     />
   );
+  const typeField = (
+    <RHFSelect
+      name="type"
+      label="Type"
+      options={categoryType === 'Both' ? ['Gasto', 'Ingreso'] : [watch('type') || 'Gasto']}
+      widthVariant="full"
+      SelectProps={{ native: false }}
+      disabled={categoryType !== 'Both'}
+    />
+  );
   const allocationRow = {
     display: 'grid',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
-    gap: 1.5,
+    gap: dashboard ? 2 : 1.5,
     alignItems: 'start',
+    ...(dashboard && { '& .MuiFormControl-root': { my: 0 } }),
   };
 
   const submitWithRecovery = async (values) => {
@@ -546,12 +562,18 @@ export default function HKTransactionNewFormRHF({
       <TransactionFields {...(resumeAttachmentRetries ? {
         disabled: Boolean(createdTransaction) || submissionPending,
         inert: Boolean(createdTransaction) || submissionPending,
-        style: { display: 'grid', gap: 12, border: 0, padding: 0, margin: 0, minWidth: 0 },
+        style: { display: 'grid', gap: dashboard ? 16 : 12, border: 0, padding: 0, margin: 0, minWidth: 0 },
       } : {})}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-        <RHFDatePicker name="date" label="Date" widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
+      <Box sx={dashboard ? allocationRow : { display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
+        <RHFDatePicker name="date" label="Date" widthVariant="full" sx={dashboard || serviceJobAllocation ? { width: '100%' } : undefined} />
+        {dashboard && unitField}
       </Box>
-      {serviceJobAllocation ? (
+      {dashboard ? (
+        <>
+          <Box sx={allocationRow}>{categoryField}{costCentreField}</Box>
+          <Box sx={allocationRow}>{chargeToField}{typeField}</Box>
+        </>
+      ) : serviceJobAllocation ? (
         <>
           <Box sx={allocationRow}>{unitField}{costCentreField}</Box>
           <Box sx={allocationRow}>{categoryField}{chargeToField}</Box>
@@ -579,14 +601,7 @@ export default function HKTransactionNewFormRHF({
               {categoryField}
             </div>
             <div style={widthMap.oneThird}>
-              <RHFSelect
-                name="type"
-                label="Type"
-                options={categoryType === 'Both' ? ['Gasto', 'Ingreso'] : [watch('type') || 'Gasto']}
-                widthVariant="full"
-                SelectProps={{ native: false }}
-                disabled={categoryType !== 'Both'}
-              />
+              {typeField}
             </div>
           </div>
           <div style={widthMap.full}>
@@ -603,16 +618,17 @@ export default function HKTransactionNewFormRHF({
           name="description"
           label="Description"
           options={hkEmployeeOptions}
+          sx={dashboard ? { my: 0 } : undefined}
           getOptionLabel={(o) => o?.label ?? ''}
           getOptionValue={(o) => o?.value ?? ''}
           widthVariant="full"
         />
       ) : (
-        <RHFTextField name="description" label="Description" widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
+        <RHFTextField name="description" label="Description" widthVariant="full" sx={dashboard ? { width: '100%', my: 0 } : serviceJobAllocation ? { width: '100%' } : undefined} />
       )}
 
-      <Box sx={serviceJobAllocation ? allocationRow : { display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-        <div style={{ ...(serviceJobAllocation ? {} : widthMap.half), minWidth: 0 }}>
+      <Box sx={dashboard || serviceJobAllocation ? allocationRow : { display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+        <div style={{ ...(dashboard || serviceJobAllocation ? {} : widthMap.half), minWidth: 0 }}>
           <RHFTextField
             name="paid"
             label="Paid"
@@ -624,7 +640,7 @@ export default function HKTransactionNewFormRHF({
             InputProps={{ sx: { width: '100%' } }}
           />
         </div>
-        <div style={{ ...(serviceJobAllocation ? {} : widthMap.half), minWidth: 0 }}>
+        <div style={{ ...(dashboard || serviceJobAllocation ? {} : widthMap.half), minWidth: 0 }}>
           <RHFTextField
             name="charged"
             required={Boolean(shuttleJobId)}
@@ -638,7 +654,7 @@ export default function HKTransactionNewFormRHF({
           />
         </div>
       </Box>
-      <RHFTextField name="comments" label="Comments" multiline rows={3} widthVariant="full" sx={serviceJobAllocation ? { width: '100%' } : undefined} />
+      <RHFTextField name="comments" label={dashboard ? "Notes" : "Comments"} multiline rows={3} widthVariant="full" sx={dashboard ? { width: '100%', my: 0 } : serviceJobAllocation ? { width: '100%' } : undefined} />
 
       </TransactionFields>
       {!hideFileInputs && attachmentSlots > 0 && (
@@ -692,6 +708,7 @@ export default function HKTransactionNewFormRHF({
 HKTransactionNewFormRHF.propTypes = {
   resumeAttachmentRetries: PropTypes.bool,
   onSubmittingChange: PropTypes.func,
+  dashboard: PropTypes.bool,
   formId: PropTypes.string,
   initialValues: PropTypes.object,
   defaultValues: PropTypes.object,

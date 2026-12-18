@@ -1,3 +1,5 @@
+import { FilePicker } from './rhf/RHFFile';
+import { Box, TextField } from '@mui/material';
 import React, { useEffect, useMemo, useState } from 'react';
 import FormLayoutInline from '../layouts/FormLayoutInline';
 import '../layouts/FormLayoutInline.css';
@@ -6,7 +8,7 @@ import api from '../../api';
 import { getSoftwareDescriptionOptions, softwareDescriptionServices, SOFTWARE_CATEGORY_ID } from '../../utils/recurringSoftware';
 import { useNavigate } from 'react-router-dom';
 
-export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated, onCancel, hideFileUpload = false, expenseOnly = false }) {
+export default function NewO2TransactionForm({ formId, onSubmittingChange, defaultValues, onSaved, onCreated, onCancel, hideFileUpload = false, expenseOnly = false }) {
   const navigate = useNavigate();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -322,6 +324,7 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
       throw new Error(v);
     }
     setLoading(true);
+    onSubmittingChange?.(true);
     try {
       // Normalize date to YYYY-MM-DD explicitly
       const rawDate = (formData.date || '').toString().trim();
@@ -457,9 +460,63 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
       throw new Error(apiMessage);
     } finally {
       setLoading(false);
+      onSubmittingChange?.(false);
     }
   };
 
+  const changeCentre = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => {
+      // If selecting Housekeepers, auto-assign Cash Advance (id 22) and type Gasto
+      if (val === 'Housekeepers') {
+        return { ...prev, costCentre: val, category: '22', type: 'Gasto' };
+      }
+      return { ...prev, costCentre: val };
+    });
+  };
+  const changeCategory = (e) => {
+    const id = e.target.value;
+    setSoftwareCustom(false);
+    setFormData((p) => ({ ...p, category: id }));
+  };
+  const changeExternal = (e) => {
+    const opt = e.target.value;
+    setExtDescOption(opt);
+    if (opt === 'Otro') {
+      // keep or initialize custom text
+      setFormData((p) => ({ ...p, description: extCustomDesc || '' }));
+    } else {
+      setFormData((p) => ({ ...p, description: opt }));
+      if (extCustomDesc) setExtCustomDesc('');
+    }
+  };
+  const changeCustom = (e) => {
+    const val = e.target.value;
+    setExtCustomDesc(val);
+    setFormData((p) => ({ ...p, description: val }));
+  };
+  const changeSoftware = (option) => {
+    setSoftwareCustom(option === 'Otro');
+    setFormData((prev) => ({ ...prev, description: option === 'Otro' ? '' : option }));
+  };
+  const centreOptions = (<>
+    <option value="Owners2">Owners2 (General)</option>
+    <option value="Owners2_Playa">Owners2_Playa (Playa del Carmen)</option>
+    <option value="Owners2_Tulum">Owners2_Tulum (Tulum)</option>
+    <option value="Housekeepers">Housekeepers</option>
+  </>);
+  const categoryOptions = (<>
+    {categories.filter((c) => !expenseOnly || c.type !== 'Ingreso').map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.name}
+      </option>
+    ))}
+  </>);
+
+  const splitAmount = selectedCategory?.type === 'Both';
+  const external = Number(selectedCategory?.id) === 21;
+  const selectProps = { select: true, slotProps: { select: { native: true }, inputLabel: { shrink: true } } };
+  const fullRow = { gridColumn: '1 / -1' };
   const renderTypeControl = () => {
     // Tipo is derived from category rules and/or Paid/Charged, never manually edited
     return (
@@ -478,199 +535,215 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
 
   return (
     <FormLayoutInline
-      title="New O2 Transaction"
+      dashboard={Boolean(formId)}
+      formId={formId}
+      title={formId ? undefined : 'New O2 Transaction'}
       onSubmit={handleSubmit}
       mode="new"
       style={{ width: '100%', maxWidth: '100%', overflowX: 'hidden', marginLeft: 0 }}
     >
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12, width: '100%', maxWidth: '640px', minWidth: 0 }}>
-      {/* Cost Centre */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Centre</label>
-        <select
-          name="costCentre"
-          value={formData.costCentre}
-          onChange={(e) => {
-            const val = e.target.value;
-            setFormData((prev) => {
-              // If selecting Housekeepers, auto-assign Cash Advance (id 22) and type Gasto
-              if (val === 'Housekeepers') {
-                return { ...prev, costCentre: val, category: '22', type: 'Gasto' };
-              }
-              return { ...prev, costCentre: val };
-            });
-          }}
-          style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-        >
-          <option value="Owners2">Owners2 (General)</option>
-          <option value="Owners2_Playa">Owners2_Playa (Playa del Carmen)</option>
-          <option value="Owners2_Tulum">Owners2_Tulum (Tulum)</option>
-          <option value="Housekeepers">Housekeepers</option>
-        </select>
-      </div>
-
-      {/* Fecha */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Fecha</label>
-        <input
-  type="date"
-  name="date"
-  value={formData.date || ''}
-  onChange={(e) => setFormData((p) => ({ ...p, date: e.target.value }))}
-  style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-/>
-      </div>
-
-      {/* Categoría */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Categoría</label>
-        <select
-          name="category"
-          value={formData.category}
-          onChange={(e) => {
-            const id = e.target.value;
-            setSoftwareCustom(false);
-            setFormData((p) => ({ ...p, category: id }));
-          }}
-          style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-        >
-          <option value="">Seleccione…</option>
-          {categories.filter((c) => !expenseOnly || c.type !== 'Ingreso').map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Tipo */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Tipo</label>
-        {renderTypeControl()}
-      </div>
-
-      {/* Descripción */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Descripción</label>
-        {isSoftware ? (
-          <SoftwareDescriptionFields
-            selection={softwareSelection}
-            options={softwareOptions}
-            showCustom={showSoftwareCustom}
-            description={formData.description}
-            onSelectionChange={(option) => {
-              setSoftwareCustom(option === 'Otro');
-              setFormData((prev) => ({ ...prev, description: option === 'Otro' ? '' : option }));
-            }}
-            onDescriptionChange={(description) => setFormData((prev) => ({ ...prev, description }))}
-          />
-        ) : (Number(selectedCategory?.id) === 21) ? (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
+      {formId ? (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+          <TextField label="Date" name="date" type="date" value={formData.date || ''} onChange={handleChange}
+            slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField {...selectProps} label="Centre" name="costCentre" value={formData.costCentre} onChange={changeCentre}>
+            {centreOptions}
+          </TextField>
+          <TextField {...selectProps} label="Category" name="category" value={formData.category} onChange={changeCategory}>
+            <option value="">Select…</option>
+            {categoryOptions}
+          </TextField>
+          <TextField {...selectProps} label="Type" name="type" value={formData.type} disabled>
+            <option value="Ingreso">Income</option>
+            <option value="Gasto">Expense</option>
+          </TextField>
+          <Box sx={{ display: 'grid', gap: 2, minWidth: 0, ...(splitAmount && fullRow) }}>
+            {isSoftware || external ? (
+              <>
+                <TextField {...selectProps} label="Description" value={isSoftware ? softwareSelection : extDescOption}
+                  onChange={isSoftware ? e => changeSoftware(e.target.value) : changeExternal}>
+                  <option value="">Select…</option>
+                  {(isSoftware ? [...softwareOptions, 'Otro'] : EXTERNAL_SERVICE_OPTIONS).map(option => (
+                    <option key={option} value={option}>{option === 'Otro' ? 'Other' : option}</option>
+                  ))}
+                </TextField>
+                {(isSoftware ? showSoftwareCustom : extDescOption === 'Otro') && (
+                  <TextField label="Custom description" name="description" value={isSoftware ? formData.description : extCustomDesc}
+                    onChange={isSoftware ? handleChange : changeCustom} />
+                )}
+              </>
+            ) : (
+              <TextField label="Description" name="description" value={formData.description} onChange={handleChange} />
+            )}
+          </Box>
+          {(splitAmount ? ['Paid', 'Charged'] : ['Amount']).map(label => {
+            const name = label.toLowerCase();
+            return <TextField key={name} label={label} name={name} type="number" value={formData[name]}
+              onChange={handleChange} placeholder="0.00" slotProps={{ htmlInput: { min: splitAmount ? 0 : 0.01, step: 0.01 } }} />;
+          })}
+          <TextField sx={fullRow} label="Notes" name="comments" value={formData.comments} onChange={handleChange} multiline rows={3} />
+        </Box>
+      ) : (
+        <>
+          {/* Cost Centre */}
+          <div className="form-row" style={{ minWidth: 0 }}>
+            <label>Centre</label>
             <select
-              value={extDescOption || ''}
-              onChange={(e) => {
-                const opt = e.target.value;
-                setExtDescOption(opt);
-                if (opt === 'Otro') {
-                  // keep or initialize custom text
-                  setFormData((p) => ({ ...p, description: extCustomDesc || '' }));
-                } else {
-                  setFormData((p) => ({ ...p, description: opt }));
-                  if (extCustomDesc) setExtCustomDesc('');
-                }
-              }}
+              name="costCentre"
+              value={formData.costCentre}
+              onChange={changeCentre}
+              style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+            >
+              {centreOptions}
+            </select>
+          </div>
+
+          {/* Fecha */}
+          <div className="form-row" style={{ minWidth: 0 }}>
+            <label>Fecha</label>
+            <input
+      type="date"
+      name="date"
+      value={formData.date || ''}
+      onChange={(e) => setFormData((p) => ({ ...p, date: e.target.value }))}
+      style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+    />
+          </div>
+
+          {/* Categoría */}
+          <div className="form-row" style={{ minWidth: 0 }}>
+            <label>Categoría</label>
+            <select
+              name="category"
+              value={formData.category}
+              onChange={changeCategory}
               style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
             >
               <option value="">Seleccione…</option>
-              {EXTERNAL_SERVICE_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
-              ))}
+              {categoryOptions}
             </select>
-            {extDescOption === 'Otro' && (
+          </div>
+
+          {/* Tipo */}
+          <div className="form-row" style={{ minWidth: 0 }}>
+            <label>Tipo</label>
+            {renderTypeControl()}
+          </div>
+
+          {/* Descripción */}
+          <div className="form-row" style={{ minWidth: 0 }}>
+            <label>Descripción</label>
+            {isSoftware ? (
+              <SoftwareDescriptionFields
+                selection={softwareSelection}
+                options={softwareOptions}
+                showCustom={showSoftwareCustom}
+                description={formData.description}
+                onSelectionChange={changeSoftware}
+                onDescriptionChange={(description) => setFormData((prev) => ({ ...prev, description }))}
+              />
+            ) : (Number(selectedCategory?.id) === 21) ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
+                <select
+                  value={extDescOption || ''}
+                  onChange={changeExternal}
+                  style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+                >
+                  <option value="">Seleccione…</option>
+                  {EXTERNAL_SERVICE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+                {extDescOption === 'Otro' && (
+                  <input
+                    type="text"
+                    value={extCustomDesc}
+                    onChange={changeCustom}
+                    placeholder="Especifique…"
+                    style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+                  />
+                )}
+              </div>
+            ) : (
               <input
                 type="text"
-                value={extCustomDesc}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setExtCustomDesc(val);
-                  setFormData((p) => ({ ...p, description: val }));
-                }}
-                placeholder="Especifique…"
+                name="description"
+                value={formData.description}
+                onChange={handleChange}
+                placeholder="Descripción de la transacción"
                 style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
               />
             )}
           </div>
-        ) : (
-          <input
-            type="text"
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            placeholder="Descripción de la transacción"
-            style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-          />
-        )}
-      </div>
 
-      {/* Monto / Paid / Charged */}
-      {selectedCategory?.type === 'Both' ? (
-        <>
+          {/* Monto / Paid / Charged */}
+          {selectedCategory?.type === 'Both' ? (
+            <>
+              <div className="form-row" style={{ minWidth: 0 }}>
+                <label>Paid</label>
+                <input
+                  type="number"
+                  name="paid"
+                  min="0"
+                  step="0.01"
+                  value={formData.paid}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+                />
+              </div>
+              <div className="form-row" style={{ minWidth: 0 }}>
+                <label>Charged</label>
+                <input
+                  type="number"
+                  name="charged"
+                  min="0"
+                  step="0.01"
+                  value={formData.charged}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="form-row" style={{ minWidth: 0 }}>
+              <label>Monto</label>
+              <input
+                type="number"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                value={formData.amount}
+                onChange={handleChange}
+                placeholder="0.00"
+                style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+              />
+            </div>
+          )}
+
+          {/* Comentarios */}
           <div className="form-row" style={{ minWidth: 0 }}>
-            <label>Paid</label>
-            <input
-              type="number"
-              name="paid"
-              min="0"
-              step="0.01"
-              value={formData.paid}
+            <label>Comentarios</label>
+            <textarea
+              name="comments"
+              value={formData.comments}
               onChange={handleChange}
-              placeholder="0.00"
+              rows={3}
               style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
             />
           </div>
-          <div className="form-row" style={{ minWidth: 0 }}>
-            <label>Charged</label>
-            <input
-              type="number"
-              name="charged"
-              min="0"
-              step="0.01"
-              value={formData.charged}
-              onChange={handleChange}
-              placeholder="0.00"
-              style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-            />
-          </div>
+
         </>
-      ) : (
-        <div className="form-row" style={{ minWidth: 0 }}>
-          <label>Monto</label>
-          <input
-            type="number"
-            name="amount"
-            min="0.01"
-            step="0.01"
-            value={formData.amount}
-            onChange={handleChange}
-            placeholder="0.00"
-            style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-          />
-        </div>
       )}
 
-      {/* Comentarios */}
-      <div className="form-row" style={{ minWidth: 0 }}>
-        <label>Comentarios</label>
-        <textarea
-          name="comments"
-          value={formData.comments}
-          onChange={handleChange}
-          rows={3}
-          style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
-        />
-      </div>
-
-      {!hideFileUpload && (
+      {!hideFileUpload && (formId ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+          <FilePicker name="hausin-document" accept="application/pdf,image/*"
+            onChange={handleFileChange} text={uploadFile?.name} />
+        </Box>
+      ) : (
         <div style={{ marginTop: 4 }}>
           <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>Adjuntar documento (opcional)</label>
           <input
@@ -685,7 +758,7 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
             </div>
           )}
         </div>
-      )}
+      ))}
 
       {isAdmin && !hideFileUpload && (
         <div style={{ marginTop: '4px' }}>
@@ -707,7 +780,7 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
       )}
 
       {/* Actions */}
-      <div className="form-actions">
+      {!formId && <div className="form-actions">
         <button type="submit" className="btn-primary" disabled={loading}>
           {loading ? 'Guardando…' : 'Guardar'}
         </button>
@@ -716,7 +789,7 @@ export default function NewO2TransactionForm({ defaultValues, onSaved, onCreated
             Cancelar
           </button>
         )}
-      </div>
+      </div>}
 
       {message && (
         <div style={{ color: 'green', fontWeight: 'bold', marginTop: 10 }}>{message}</div>
