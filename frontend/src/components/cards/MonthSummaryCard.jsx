@@ -1,7 +1,9 @@
+import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, IconButton, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { HomeIcon, CalendarDaysIcon, ChartBarIcon, CurrencyDollarIcon, WalletIcon, ArrowTrendingUpIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { StarIcon, HomeIcon, CalendarDaysIcon, ChartBarIcon, CurrencyDollarIcon, WalletIcon, ArrowTrendingUpIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { StarIcon as FilledStar } from '@heroicons/react/24/solid';
 import api from '../../api';
 import YearMonthPicker from '../layout/components/YearMonthPicker';
 import { CANCUN_TZ } from '../../utils/dateTimeCancun';
@@ -61,8 +63,55 @@ export function summaryMetrics(period, city) {
     companyWide: true
   }];
 }
+const compactDetailLabel = 'clamp(10px, 1cqw, 11px)';
+const compactDetailValue = 'clamp(11px, 1.1cqw, 12px)';
+function AirbnbRatings({ ratings, compact, reviewMonth }) {
+  const linked = Boolean(reviewMonth && ratings?.byStar);
+  const { hausin: { colors } } = useTheme();
+  const average = available(ratings?.average) ? Number(ratings.average).toFixed(2) : '—';
+  const divider = `1px solid ${colors.border}`;
+  return (
+    <Box role="group" aria-label="Airbnb Reviews" title="Airbnb Reviews" sx={{
+      gridColumn: 'span 2',
+      '@container (min-width: 900px)': { gridColumn: 'auto' },
+      display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.5,
+      border: divider, borderRadius: '12px', bgcolor: alpha(colors.primaryTeal, 0.025),
+      textAlign: 'center', minWidth: 0, px: 0.5, py: 0.5
+    }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', fontWeight: 700,
+        fontSize: compact ? 'clamp(16px, 1.7cqw, 19px)' : 23, lineHeight: 1.2 }}>
+        <Stack direction="row" alignItems="center" justifyContent="center" gap={0.4}
+          role="group" aria-label="Monthly average" title="Monthly average">
+          <StarIcon aria-hidden="true" width="1em" color={colors.primaryTeal} />
+          <span>{average}</span>
+        </Stack>
+        <Box role="group" aria-label="Review count" title="Review count" sx={{ borderLeft: divider }}>
+          {number(ratings?.count)}
+        </Box>
+      </Box>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', borderTop: divider, pt: 0.5 }}>
+        {[5, 4, 3, 2, 1].map(stars => (
+          <Box key={stars} {...(linked
+            ? { component: Link, to: `/bookings-reviews?rating=${stars}&period=${reviewMonth}` }
+            : { role: 'group' })} aria-label={stars + (stars === 1 ? ' star' : ' stars')}
+            sx={{ color: 'inherit', textDecoration: 'none',
+              ...(linked && { '&:hover, &:focus-visible': { bgcolor: alpha(colors.primaryTeal, 0.12) } }),
+              borderLeft: stars < 5 ? divider : undefined, fontSize: compact ? compactDetailValue : 12, fontWeight: 600, lineHeight: 1.5 }}>
+            <Stack aria-hidden="true" direction="row" justifyContent="center" alignItems="center"
+              sx={{ fontSize: compact ? compactDetailLabel : 10, color: colors.primaryTeal, gap: '1px' }}>
+              {stars}<FilledStar width={10} />
+            </Stack>
+            {number(ratings?.byStar?.[stars])}
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
 export default function MonthSummaryCard({
   refreshKey = 0,
+  canOpenReviews = false,
   compact = false
 }) {
   const {
@@ -107,6 +156,7 @@ export default function MonthSummaryCard({
   const metrics = summaryMetrics(period, 'all');
   const cityMetrics = ['playa', 'tulum'].map(key => summaryMetrics(period, key));
   return <Box component="section" aria-label="Month Summary" sx={{
+    containerType: 'inline-size',
     bgcolor: 'white',
     border: `1px solid ${colors.border}`,
     borderRadius: '16px',
@@ -154,10 +204,10 @@ export default function MonthSummaryCard({
       <Box aria-busy={loading} sx={{
       display: 'grid',
       flex: compact ? 1 : undefined,
-      gridTemplateColumns: {
-        xs: 'repeat(2, minmax(0, 1fr))',
-        sm: 'repeat(3, minmax(0, 1fr))',
-        lg: compact ? '0.82fr 1.26fr 0.82fr 1.15fr 1.22fr 1fr' : 'minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr)'
+      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+      '@container (min-width: 680px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
+      '@container (min-width: 900px)': {
+        gridTemplateColumns: '0.69fr 1.06fr 1.32fr 0.82fr 1.15fr 1.22fr 1fr'
       },
       gap: compact ? 0.75 : 1.25
     }}>
@@ -166,7 +216,9 @@ export default function MonthSummaryCard({
         value,
         icon: Icon,
         companyWide
-      }, index) => <Box key={label} role="group" aria-label={label} title={compact ? label : undefined} sx={{
+      }, index) => <React.Fragment key={label}>
+          {Icon === ChartBarIcon && <AirbnbRatings reviewMonth={canOpenReviews ? month : null} ratings={period?.airbnbRatings} compact={compact} />}
+          <Box role="group" aria-label={label} title={compact ? label : undefined} sx={{
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
@@ -190,7 +242,7 @@ export default function MonthSummaryCard({
             <Stack direction="row" alignItems="center" gap={0.75}>
               {compact && Icon !== CalendarDaysIcon && <Icon width={19} height={19} color={colors.primaryTeal} />}
               <Typography sx={{
-            fontSize: compact ? { xs: 16, xl: 19 } : { xs: 23, xl: 27 },
+            fontSize: compact ? 'clamp(16px, 1.7cqw, 19px)' : { xs: 23, xl: 27 },
             ...(compact && { '& svg': { color: colors.primaryTeal } }),
             lineHeight: 1.2,
             fontWeight: 700,
@@ -203,8 +255,8 @@ export default function MonthSummaryCard({
               {['Playa', 'Tulum'].map((name, i) => <Box key={name} sx={{
                 px: 0.25, borderLeft: i ? `1px solid ${colors.border}` : undefined
               }}>
-                <Typography sx={{ fontSize: compact ? { xs: 10, xl: 11 } : 11, color: colors.textSecondary }}>{name}{cityMetrics[i][index].share && ` (${cityMetrics[i][index].share})`}</Typography>
-                <Typography sx={{ fontSize: compact ? { xs: 11, xl: 12 } : 13, fontWeight: 600, whiteSpace: label === 'Commissions' ? 'nowrap' : 'normal' }}>
+                <Typography sx={{ fontSize: compact ? compactDetailLabel : 11, color: colors.textSecondary }}>{name}{cityMetrics[i][index].share && ` (${cityMetrics[i][index].share})`}</Typography>
+                <Typography sx={{ fontSize: compact ? compactDetailValue : 13, fontWeight: 600, whiteSpace: label === 'Commissions' ? 'nowrap' : 'normal' }}>
                   {compact && Icon === CalendarDaysIcon
                     ? number(period?.['reservations' + name]) + ' / ' + number(period?.['guests' + name])
                     : cityMetrics[i][index].value}
@@ -215,7 +267,8 @@ export default function MonthSummaryCard({
           color: colors.textSecondary,
           minHeight: 17
         }}>{companyWide ? 'Company-wide' : '\u00a0'}</Typography>}
-          </Box>)}
+          </Box>
+        </React.Fragment>)}
       </Box>
       {loading && <Typography role="status" sx={{
       fontSize: 12,

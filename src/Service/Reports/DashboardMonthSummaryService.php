@@ -27,6 +27,41 @@ class DashboardMonthSummaryService
     ) {}
 
     /**
+     * @return array<string, array<int, int>> Month => stars => count
+     */
+    private function ratingsByMonth(string $start, string $end, bool $byCheckout = false): array
+    {
+        $column = $byCheckout ? 'COALESCE(check_out, `date`)' : '`date`';
+        $rows = $this->db->fetchAllAssociative(<<<SQL
+            SELECT SUBSTR({$column}, 1, 7) AS ym, rating, COUNT(*) AS total
+            FROM reviews_airbnb_rating
+            WHERE {$column} >= :start AND {$column} < :end AND rating BETWEEN 1 AND 5
+            GROUP BY SUBSTR({$column}, 1, 7), rating
+            SQL, ['start' => $start, 'end' => $end]);
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[$row['ym']][(int) $row['rating']] = (int) $row['total'];
+        }
+        return $counts;
+    }
+
+    private static function ratingSummary(array $counts): array
+    {
+        $byStar = array_replace(array_fill(1, 5, 0), $counts);
+        $count = array_sum($byStar);
+        $sum = 0;
+        foreach ($byStar as $stars => $quantity) {
+            $sum += $stars * $quantity;
+        }
+        return [
+            'average' => $count ? round($sum / $count, 2) : null,
+            'count' => $count,
+            'byStar' => $byStar,
+        ];
+    }
+
+    /**
      * Build a compact payload for the dashboard:
      *  - For year 2025: September, October, November, December
      *  - For years &gt; 2025: January through December
@@ -47,6 +82,7 @@ class DashboardMonthSummaryService
         // For later years we show the full year (Jan–Dec).
         $startMonth = ($y === 2025) ? 9 : 1;
 
+        $counts = $this->ratingsByMonth($y . '-01-01', ($y + 1) . '-01-01');
         $periods = [];
         for ($monthNum = $startMonth; $monthNum <= 12; $monthNum++) {
             $monthDate = new DateTimeImmutable(sprintf('%04d-%02d-01', $y, $monthNum));
@@ -54,6 +90,7 @@ class DashboardMonthSummaryService
             // consumers typically just care about the ordered values.
             $key = strtolower($monthDate->format('M'));
             $periods[$key] = $this->buildMonth($monthDate);
+            $periods[$key]['airbnbRatings'] = self::ratingSummary($counts[$monthDate->format('Y-m')] ?? []);
         }
 
         // Always append a YTD aggregate up to the requested base month.
@@ -205,6 +242,9 @@ class DashboardMonthSummaryService
             );
         }
         return [
+            'airbnbRatings' => self::ratingSummary($this->ratingsByMonth(
+                $start->format('Y-m-d'), $end->format('Y-m-d'), byCheckout: true
+            )[$ym] ?? []),
             'arrivals' => array_map('intval', $arrivals),
             'gross' => array_map('floatval', $this->grossEarnings($ym, financialResults: true)),
             'active' => $active,

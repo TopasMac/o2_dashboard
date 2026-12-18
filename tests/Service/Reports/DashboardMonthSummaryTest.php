@@ -18,6 +18,7 @@ final class DashboardMonthSummaryTest extends TestCase
             'booking_month_slice (booking_id INTEGER, unit_id INTEGER, year_month TEXT, nights_in_month INTEGER, payout_in_month REAL, city TEXT, o2_commission_in_month REAL)',
             'o2transactions (type TEXT, amount REAL, date TEXT)',
             'employee_financial_ledger (amount REAL, type TEXT, division TEXT, period_start TEXT, period_end TEXT)',
+            'reviews_airbnb_rating (date TEXT, rating INTEGER, unit_id INTEGER, airbnb_review_id TEXT UNIQUE, check_out TEXT)',
             'review_action (reservation_id INTEGER, status TEXT)',
         ] as $schema) {
             $db->executeStatement('CREATE TABLE ' . $schema);
@@ -39,8 +40,17 @@ final class DashboardMonthSummaryTest extends TestCase
         $db->executeStatement("UPDATE unit SET payment_type = 'Owners2' WHERE id = 1");
         $db->executeStatement("UPDATE booking_month_slice SET payout_in_month = 300 WHERE booking_id = 2");
         $metrics = $this->createStub(BookingMonthSliceMetricsService::class);
+        $db->executeStatement("INSERT INTO reviews_airbnb_rating (date, rating, unit_id, airbnb_review_id) VALUES
+            ('2026-11-30', 2, 1, '1'), ('2026-12-01', 5, NULL, '9900000000000000701'),
+            ('2026-12-10', 5, 1, '3'), ('2026-12-31', 4, 1, '4'), ('2027-01-01', 1, 1, '5')");
+        $db->executeStatement("UPDATE reviews_airbnb_rating SET check_out = '2026-12-31' WHERE airbnb_review_id = '5'");
+        $db->executeStatement("UPDATE reviews_airbnb_rating SET check_out = '2026-11-30' WHERE rating = 5");
         $periods = (new DashboardMonthSummaryService($db, $metrics))->getDashboardMonthSummary('2026-12')['periods'];
         $dec = $periods['dec'];
+        self::assertSame(['average' => 4.67, 'count' => 3, 'byStar' => [1 => 0, 2 => 0, 3 => 0, 4 => 1, 5 => 2]], $dec['airbnbRatings']);
+        self::assertSame(1, $periods['nov']['airbnbRatings']['byStar'][2]);
+        self::assertNull($periods['oct']['airbnbRatings']['average']);
+        self::assertSame(0, $periods['oct']['airbnbRatings']['count']);
         self::assertSame(2, $dec['reservationsTulum']);
         self::assertSame(6, $dec['guestsTulum']);
         self::assertSame(0, $dec['guestsPlaya']);
@@ -64,6 +74,12 @@ final class DashboardMonthSummaryTest extends TestCase
         $overview = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2026-12');
         $db->insert('unit', ['unit_name'=>'Started', 'date_started'=>'2025-11-01', 'date_ended'=>'2025-12-01']);
         $db->insert('unit', ['unit_name'=>'Both', 'date_started'=>'2025-11-03', 'date_ended'=>'2025-11-30']);
+        // December checkout published in January plus one December publication without checkout.
+        self::assertSame(2, $overview['airbnbRatings']['count']);
+        self::assertSame(2.5, $overview['airbnbRatings']['average']);
+        $empty = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2025-11')['airbnbRatings'];
+        self::assertSame(0, $empty['count']);
+        self::assertNull($empty['average']);
         $changes = (new DashboardMonthSummaryService($db, $metrics))->commercialOverview('2025-11')['recordedChanges'];
         self::assertCount(2, array_filter(array_column($changes, 'date_started')));
         self::assertSame(['2025-11-30'], array_values(array_filter(array_column($changes, 'date_ended'))));

@@ -36,3 +36,13 @@ test.each([[null, null], ['2026-11-11', null], [null, '2026-11-15']])('omits inc
   expect(screen.getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
   expect(reviewStayLabel(checkIn, checkOut)).toBe('');
 });
+
+test('a published rating without a guest name still shows its score, unit and stay', () => {
+  const item = publishedReview(2);
+  item.payload.guest_name = null;
+  item.message = '';
+  render(<ThemeProvider theme={theme}><PublishedReviewDetails item={item} /></ThemeProvider>);
+  expect(screen.getByText('A guest left a 2-star review.')).toBeInTheDocument();
+  expect(screen.getByText('Synthetic_Review_Unit')).toBeInTheDocument();
+  expect(screen.getByText('Stay: 11–15 Nov 2026')).toBeInTheDocument();
+});

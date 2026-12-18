@@ -22,10 +22,16 @@ class AirbnbReviewRatingImporter
         if (array_key_exists('dryRun', $data) && !is_bool($data['dryRun'])) {
             $errors['dryRun'] = 'Must be a JSON boolean.';
         }
-        foreach (['airbnb_review_id', 'unit_name', 'guest_name', 'link', 'date', 'check_in', 'check_out'] as $field) {
+        foreach (['airbnb_review_id', 'unit_name', 'link', 'date', 'check_in', 'check_out'] as $field) {
             if (!isset($data[$field]) || !is_string($data[$field]) || trim($data[$field]) === '') {
                 $errors[$field] = 'A non-empty string is required.';
             }
+        }
+        $guest = $data['guest_name'] ?? null;
+        if ($guest !== null && !is_string($guest)) {
+            $errors['guest_name'] = 'A string or null is required.';
+        } elseif ($guest !== null) {
+            $guest = trim($guest);
         }
         if (!isset($data['rating']) || !is_int($data['rating'])) {
             $errors['rating'] = 'An integer from 1 to 5 is required.';
@@ -49,7 +55,7 @@ class AirbnbReviewRatingImporter
         $candidate = (new ReviewsAirbnbRating())
             ->setAirbnbReviewId(trim($data['airbnb_review_id']))
             ->setUnitName(trim($data['unit_name']))
-            ->setGuestName(trim($data['guest_name']))
+            ->setGuestName($guest === '' ? null : $guest)
             ->setRating($data['rating'])
             ->setDate($dates['date'])
             ->setCheckIn($dates['check_in'])
@@ -72,7 +78,9 @@ class AirbnbReviewRatingImporter
             ]];
         }
 
-        $unit = $this->em->getRepository(Unit::class)->findOneBy(['unitName' => $candidate->getUnitName()]);
+        $unit = $this->em->getRepository(Unit::class)->findOneBy([
+            'unitName' => AirbnbReviewUnitName::forLookup($candidate->getUnitName()),
+        ]);
         $candidate->setUnit($unit);
         $body = [
             'status' => $dryRun ? 'preview' : 'created',

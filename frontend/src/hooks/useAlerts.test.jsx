@@ -112,3 +112,50 @@ test('conflict database dismissal survives a browser-storage reset; changed evid
   rerender({ serverAlerts: [] });
   expect(result.current.alerts).toEqual([]);
 });
+
+test.each(['history', 'tab'])('rechecks unpaid reservations on return via %s without dismissing other alerts', async mode => {
+  const unpaid = { id: 'booking-unpaid-10', type: 'booking-unpaid' };
+  let paid = false;
+  const dashboard = '/api/dashboard/alerts';
+  api.get.mockImplementation(async url => ({ data: url === dashboard
+    ? { reservationAlerts: paid ? [conflict] : [unpaid, conflict], serviceAlerts: [service] }
+    : { states: {} } }));
+  const { result, unmount } = renderHook(() => useAlerts());
+  await waitFor(() => expect(result.current.alerts).toEqual([service, unpaid, conflict]));
+  paid = true;
+  const resume = () => mode === 'history'
+    ? window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    : document.dispatchEvent(new Event('visibilitychange'));
+  await act(async () => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    resume();
+  });
+  expect(result.current.alerts).toEqual([service, conflict]);
+  expect(api.post).not.toHaveBeenCalled();
+  unmount();
+  resume();
+  expect(api.get.mock.calls.filter(([url]) => url === dashboard)).toHaveLength(2);
+});
+
+test('a pre-navigation response cannot restore a resolved unpaid alert', async () => {
+  let finishOld;
+  const oldResponse = new Promise(resolve => { finishOld = resolve; });
+  let requests = 0;
+  api.get.mockImplementation(async url => {
+    if (url !== '/api/dashboard/alerts') return { data: { states: {} } };
+    if (++requests === 1) return oldResponse;
+    return { data: { reservationAlerts: [conflict] } };
+  });
+  const { result } = renderHook(() => useAlerts());
+  await act(async () => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  expect(requests).toBe(2);
+  expect(result.current.alerts).toEqual([conflict]);
+  await act(async () => {
+    finishOld({ data: { reservationAlerts: [{ id: 'booking-unpaid-10', type: 'booking-unpaid' }] } });
+  });
+  expect(result.current.alerts).toEqual([conflict]);
+});

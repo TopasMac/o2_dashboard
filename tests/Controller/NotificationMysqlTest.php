@@ -32,6 +32,14 @@ final class NotificationMysqlTest extends KernelTestCase
         self::assertSame([], $db->createSchemaManager()->listTableNames(), 'Refuse a non-empty database, including any snapshot.');
         $db->executeStatement('CREATE TABLE user (id INT NOT NULL PRIMARY KEY, email VARCHAR(180) NOT NULL UNIQUE, roles JSON NOT NULL, is_enabled TINYINT(1) NOT NULL, password VARCHAR(255) NOT NULL, name VARCHAR(100) DEFAULT NULL, plain_password VARCHAR(120) DEFAULT NULL, employee_id INT DEFAULT NULL) ENGINE=InnoDB');
         $db->executeStatement('CREATE TABLE employee (id INT NOT NULL PRIMARY KEY) ENGINE=InnoDB');
+        $db->executeStatement('CREATE TABLE unit (id INT NOT NULL PRIMARY KEY, unit_name VARCHAR(255) UNIQUE) ENGINE=InnoDB');
+        foreach (['20261129000000', '20261129000100', '20261218000200', '20261218000300'] as $version) {
+            require_once dirname(__DIR__, 2).'/migrations/Version'.$version.'.php';
+            $class = 'DoctrineMigrations\\Version'.$version;
+            $migration = new $class($db, new NullLogger());
+            $migration->up(new Schema());
+            foreach ($migration->getSql() as $sql) $db->executeStatement($sql->getStatement());
+        }
         require_once dirname(__DIR__, 2).'/migrations/Version20261204000100.php';
         $migration = new \DoctrineMigrations\Version20261204000100($db, new NullLogger());
         $migration->up(new Schema());
@@ -100,9 +108,11 @@ final class NotificationMysqlTest extends KernelTestCase
             // ORM mappings hydrate against the migration SQL; neither entity has a generic API resource.
             self::assertInstanceOf(Notification::class, $em->find(Notification::class, $id));
             self::assertInstanceOf(NotificationUserState::class, $em->getRepository(NotificationUserState::class)->findOneBy(['notification' => $id, 'user' => 1]));
-            // Published reviews use the same restricted endpoint and only the notification tables.
+            // Published reviews use the same restricted endpoint and create a permanent rating even with unknown dates.
             $published = \App\Tests\Service\PublishedReviewNotificationTest::payload($p['external_id']);
-            $published['unit_id'] = null;
+            $db->insert('unit', ['id' => 777, 'unit_name' => 'Amira_A211C']);
+            $published['unit_name'] = 'Amira_C211A';
+            unset($published['guest_name'], $published['unit_id']);
             $published['check_in'] = null;
             $published['check_out'] = null;
             $tablesBefore = $db->createSchemaManager()->listTableNames();
@@ -111,8 +121,20 @@ final class NotificationMysqlTest extends KernelTestCase
             self::assertSame('duplicate', $request('/api/notifications/import', 'POST', $published, $tokens[4], 200)['status']);
             $request('/api/notifications/import', 'POST', array_replace($published, ['rating' => 1]), $tokens[4], 409);
             $request('/api/notifications/import', 'POST', array_replace($published, ['rating' => 6]), $tokens[4], 422);
+            $request('/api/airbnb-reviews', 'GET', [], null, 401);
+            $request('/api/airbnb-reviews', 'GET', [], $tokens[3], 403);
+            $request('/api/airbnb-reviews', 'GET', [], $tokens[4], 401);
+            $reviews = $request('/api/airbnb-reviews', 'GET', [], $tokens[1], 200)['items'];
+            self::assertCount(1, $reviews);
+            self::assertSame('Amira_A211C', $reviews[0]['unit']);
+            self::assertSame('2026-11-29', $reviews[0]['published']);
+            self::assertNull($reviews[0]['checkout']);
+            self::assertNull($reviews[0]['guest']);
+            self::assertSame(4, $reviews[0]['rating']);
+            self::assertSame($p['external_id'], $reviews[0]['id']);
             $publishedRows = $request('/api/notifications', 'GET', [], $tokens[1], 200)['items'];
             self::assertSame('View review', $publishedRows[0]['action_label']);
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM reviews_airbnb_rating WHERE airbnb_review_id = ? AND rating = 4 AND unit_id = 777 AND guest_name IS NULL AND check_in IS NULL AND check_out IS NULL', [$published['external_id']]));
             self::assertSame(4, $publishedRows[0]['payload']['rating']);
             self::assertNull($publishedRows[0]['payload']['unit_id']);
             self::assertNull($publishedRows[0]['payload']['check_in']);

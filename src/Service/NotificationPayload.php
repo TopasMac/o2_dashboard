@@ -43,6 +43,10 @@ final class NotificationPayload
         }
         foreach ($limits as $key => $limit) {
             $value = $input[$key] ?? null;
+            if ($published && $key === 'guest_name' && ($value === null || (is_string($value) && trim($value) === ''))) {
+                $data[$key] = null;
+                continue;
+            }
             if ((($published && in_array($key, ['check_in', 'check_out'], true)) || ($moneySent && $key === 'booking_dates') || in_array($key, $nullable, true)) && array_key_exists($key, $input) && $value === null) {
                 $data[$key] = null;
                 continue;
@@ -71,9 +75,10 @@ final class NotificationPayload
             if (!is_int($input['rating'] ?? null) || $input['rating'] < 1 || $input['rating'] > 5) {
                 $errors['rating'] = 'An integer from 1 to 5 is required.';
             } else $data['rating'] = $input['rating'];
-            if (!array_key_exists('unit_id', $input) || ($input['unit_id'] !== null && (!is_int($input['unit_id']) || $input['unit_id'] < 1 || $input['unit_id'] > 2147483647))) {
+            $unitId = $input['unit_id'] ?? null;
+            if ($unitId !== null && (!is_int($unitId) || $unitId < 1 || $unitId > 2147483647)) {
                 $errors['unit_id'] = 'A positive integer or null is required.';
-            } else $data['unit_id'] = $input['unit_id']; // Metadata only: no lookup or Unit relationship.
+            } else $data['unit_id'] = $unitId; // Submitted ID is metadata only. Ratings resolve the unit by name.
             foreach (['review_date', 'check_in', 'check_out'] as $field) {
                 if (!isset($data[$field])) continue;
                 $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $data[$field], new \DateTimeZone('UTC'));

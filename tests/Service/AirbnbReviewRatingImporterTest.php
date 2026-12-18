@@ -27,13 +27,13 @@ final class AirbnbReviewRatingImporterTest extends TestCase
         return new AirbnbReviewRatingImporter($em, Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator());
     }
 
-    private function repositories(EntityManagerInterface $em, ?Unit $unit = null, ?ReviewsAirbnbRating $existing = null): void
+    private function repositories(EntityManagerInterface $em, ?Unit $unit = null, ?ReviewsAirbnbRating $existing = null, string $unitName = 'Synthetic_Rating_Unit'): void
     {
         $ratings = $this->createMock(EntityRepository::class);
         $ratings->expects(self::once())->method('findOneBy')->with(['airbnbReviewId' => '1605931977857118089'])->willReturn($existing);
         $units = $this->createMock(EntityRepository::class);
         if ($existing === null) {
-            $units->expects(self::once())->method('findOneBy')->with(['unitName' => 'Synthetic_Rating_Unit'])->willReturn($unit);
+            $units->expects(self::once())->method('findOneBy')->with(['unitName' => $unitName])->willReturn($unit);
         } else {
             $units->expects(self::never())->method('findOneBy');
         }
@@ -76,12 +76,39 @@ final class AirbnbReviewRatingImporterTest extends TestCase
         }
     }
 
+    public function testDirectImportResolvesConfirmedUnitNameAndPreservesSubmittedName(): void
+    {
+        $em = $this->createMock(EntityManagerInterface::class);
+        $unit = new Unit();
+        (new \ReflectionProperty(Unit::class, 'id'))->setValue($unit, 777);
+        $this->repositories($em, $unit, unitName: 'Amira_A211C');
+        [$code, $body] = $this->importer($em)->import(array_replace(self::payload(), [
+            'unit_name' => 'Amira_C211A', 'dryRun' => true,
+        ]));
+        self::assertSame(200, $code);
+        self::assertSame([], $body['warnings']);
+        self::assertSame('Amira_C211A', $body['review']['unit_name']);
+    }
+
+    public function testAnonymousReviewPreview(): void
+    {
+        foreach ([[], ['guest_name' => null], ['guest_name' => ''], ['guest_name' => '  ']] as $fields) {
+            $payload = self::payload();
+            unset($payload['guest_name']);
+            $em = $this->createMock(EntityManagerInterface::class);
+            $this->repositories($em);
+            [$code, $result] = $this->importer($em)->import($payload + $fields + ['dryRun' => true]);
+            self::assertSame(200, $code);
+            self::assertNull($result['review']['guest_name']);
+        }
+    }
+
     public function testInvalidPayloadsNeverQueryOrWrite(): void
     {
         $cases = [[], ['rating' => '2'], ['rating' => 6], ['rating' => 2.5], ['airbnb_review_id' => 1605931977857118089],
             ['airbnb_review_id' => 'abc'], ['date' => '2026-02-30'], ['check_in' => "2026-01-21\0"],
             ['check_out' => '2026-01-21'], ['check_out' => '2026-01-20'], ['date' => '2026-1-1'],
-            ['guest_name' => ' '], ['link' => 'javascript:alert(1)'], ['link' => []],
+            ['guest_name' => []], ['guest_name' => 42], ['guest_name' => str_repeat('x', 256)], ['link' => 'javascript:alert(1)'], ['link' => []],
             ['dryRun' => 'true'], ['dryRun' => null], ['dryRun' => 1]];
         foreach ($cases as $i => $overrides) {
             $em = $this->createMock(EntityManagerInterface::class);

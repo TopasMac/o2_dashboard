@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api\ICal;
 
+use App\Service\ICal\IcalUnitPolicy;
 use App\Entity\Unit;
 use App\Service\ICal\O2PrivateIcalExportService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,7 +32,7 @@ class IcalExportController extends AbstractController
             return new Response('Invalid or missing token', Response::HTTP_FORBIDDEN);
         }
 
-        if (method_exists($unit, 'isPrivateIcalEnabled') && !$unit->isPrivateIcalEnabled()) {
+        if (IcalUnitPolicy::isInactive($unit) || !$unit->isPrivateIcalEnabled()) {
             return new Response('Private iCal not enabled for this unit', Response::HTTP_FORBIDDEN);
         }
 

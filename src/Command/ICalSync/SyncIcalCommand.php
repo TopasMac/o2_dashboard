@@ -2,6 +2,7 @@
 
 namespace App\Command\ICalSync;
 
+use App\Service\ICal\IcalUnitPolicy;
 use App\Repository\UnitRepository;
 use App\Service\ICal\IcalSyncService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -9,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'app:sync-ical', description: 'Sync iCal feeds for all units with an Airbnb iCal URL')]
+#[AsCommand(name: 'app:sync-ical', description: 'Sync iCal feeds for units with an Airbnb iCal URL, excluding inactive units')]
 class SyncIcalCommand extends Command
 {
     public function __construct(
@@ -21,8 +22,9 @@ class SyncIcalCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $units = $this->unitRepo->createQueryBuilder('u')
-            ->andWhere('u.airbnbIcal IS NOT NULL AND u.airbnbIcal <> :empty')
+        $units = $this->unitRepo->createQueryBuilder('icalUnit')
+            ->andWhere(IcalUnitPolicy::ELIGIBLE)
+            ->andWhere('icalUnit.airbnbIcal IS NOT NULL AND icalUnit.airbnbIcal <> :empty')
             ->setParameter('empty', '')
             ->getQuery()
             ->getResult();
@@ -31,7 +33,7 @@ class SyncIcalCommand extends Command
         $errorTotal   = 0;
 
         if (!$units) {
-            $output->writeln('<comment>No units found with an Airbnb iCal URL.</comment>');
+            $output->writeln('<comment>No eligible units found with an Airbnb iCal URL.</comment>');
             return Command::SUCCESS;
         }
 

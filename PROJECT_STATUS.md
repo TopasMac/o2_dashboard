@@ -99,6 +99,8 @@ On 2026-11-28, `dashboard.myhausin.com` was enabled alongside `dashboard.owners2
 
 PRs #119 and #120 deployed the ratings entity, import endpoint, preview and duplicate handling, optional Unit matching, and restricted Power Automate authentication on 2026-11-29 (America/Cancun). Both migrations are applied in production. The API hostname is active with valid TLS. The restricted production account passed login, preview, and access-denial checks. One real review was created and its identical retry returned the same ID without saving again. The owner confirmed the sole review-import flow is On and targets production with dryRun false. General application smoke tests passed. See [the import contract](docs/api/airbnb-review-ratings-import.md) and [activation record and rollback](docs/operations/review-ratings-release-plan.md).
 
+On `feature/conflicts`, the current Power Automate notification request also writes permanent ratings. Local migrations `Version20261218000200` (optional stay dates) and `Version20261218000300` (optional guest name) and the [historical backfill](docs/api/dashboard-notifications.md#permanent-ratings-on-featureconflicts) were verified against `owners2_dev`. Production migration and backfill remain pending. All review reports read only `reviews_airbnb_rating`. Complete the [production backfill checks](DEPLOYMENT.md#airbnb-ratings-backfill-before-the-first-ratings-only-release) before switching readers.
+
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`

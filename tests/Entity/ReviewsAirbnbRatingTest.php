@@ -69,7 +69,7 @@ final class ReviewsAirbnbRatingTest extends TestCase
             $fields[] = $violation->getPropertyPath();
         }
         sort($fields);
-        self::assertSame(['airbnbReviewId', 'checkIn', 'checkOut', 'date', 'guestName', 'rating', 'unitName', 'url'], $fields);
+        self::assertSame(['airbnbReviewId', 'date', 'rating', 'unitName', 'url'], $fields);
     }
 
     public function testMappingPreservesRatingsWhenUnitsAreDeleted(): void
@@ -83,7 +83,9 @@ final class ReviewsAirbnbRatingTest extends TestCase
         foreach (['checkIn' => 'check_in', 'checkOut' => 'check_out'] as $field => $column) {
             self::assertSame('date_immutable', $metadata->getTypeOfField($field));
             self::assertSame($column, $metadata->getColumnName($field));
+            self::assertTrue($metadata->isNullable($field));
         }
+        self::assertTrue($metadata->isNullable('guestName'));
         self::assertSame('guest_name', $metadata->getColumnName('guestName'));
         self::assertSame(['airbnb_review_id'], $metadata->table['uniqueConstraints']['UNIQ_REVIEW_RATING_AIRBNB']['columns']);
         $unit = $metadata->getAssociationMapping('unit');

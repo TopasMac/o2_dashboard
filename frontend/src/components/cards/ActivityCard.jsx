@@ -123,10 +123,10 @@ function CleaningStatusIcon({ status }) {
 
 const CompactAgenda = React.createContext(false);
 
-function ActivitySection({ icon, iconColor, title, items, emptyMessage, children }) {
+function ActivitySection({ icon, iconColor, title, items, emptyMessage, children, initiallyOpen = false }) {
   const compact = React.useContext(CompactAgenda);
   return (
-    <details>
+    <details open={initiallyOpen}>
       <summary style={{ cursor: 'pointer', color: '#061825' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 3 : 6, marginInlineStart: compact ? 0 : 6, verticalAlign: 'middle' }}>
           <span style={{ width: compact ? 17 : 24, height: compact ? 17 : 24, color: iconColor }} aria-hidden="true">{compact ? React.cloneElement(icon, { style: { width: 17, height: 17 } }) : icon}</span>
@@ -315,6 +315,7 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
       <ActivitySection
         icon={<ArrowRightIcon style={{ width: 24, height: 24 }} />}
         iconColor="#087f80"
+        initiallyOpen={compact}
         title="CheckIn"
         items={activity.checkIns}
         emptyMessage="No hay entradas hoy"
@@ -326,6 +327,7 @@ function CityActivityPanel({ cityName, activity, onEditBooking }) {
       <ActivitySection
         icon={<ArrowLeftIcon style={{ width: 24, height: 24 }} />}
         iconColor="#ef5565"
+        initiallyOpen={compact}
         title="CheckOut"
         items={activity.checkOuts}
         emptyMessage="No hay salidas hoy"

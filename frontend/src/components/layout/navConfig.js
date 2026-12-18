@@ -1,6 +1,7 @@
 // heroicons (solid) for stronger rail readability
 import {
     HomeIcon,
+    StarIcon,
     FolderIcon,
     CalendarDaysIcon,
     BanknotesIcon,
@@ -57,6 +58,7 @@ import {
       submenu: [
         { label: 'Table', icon: DocumentTextIcon, to: '/bookings' },
         { label: 'Calendar', icon: CalendarDaysIcon, to: '/bookings-timeline' },
+        { label: 'Reviews', icon: StarIcon, to: '/bookings-reviews', roles: ['ROLE_ADMIN'] },
         { label: 'iCal Table', icon: ExclamationTriangleIcon, to: '/bookings-ical' },
       ],
     },

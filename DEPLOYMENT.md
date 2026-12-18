@@ -35,6 +35,27 @@ These values were verified during the 2026-11-02 release (`9a39e7a`). Re-check t
 5. If a manual backup used `umask 077`, run it in a subshell or restore `umask 022` before deploying; otherwise new files can become unreadable by PHP-FPM or Nginx.
 6. Obtain explicit deployment authorization.
 
+### Airbnb ratings backfill before the first ratings-only release
+
+Month Summary, Bookings → Reviews and Consolidated Results read only `reviews_airbnb_rating`. The deployment script does not backfill it. Before deploying these readers, arrange an explicitly authorized migration and backfill using the reviewed target revision in a separate, non-serving release directory with the approved production configuration. Keep the existing release serving traffic. If the command or migrations are unavailable, stage the importer and command first. Do not switch reporting until coverage is verified.
+
+1. Confirm the target server and database, backup, rollback point, migration SQL and authorization for the production writes. Verify the ratings table and apply the reviewed migrations for nullable stay dates (`Version20261218000200`) and guest names (`Version20261218000300`) in order. Check migration status.
+2. From the staged release, preview all published notifications, including archived ones. Check the printed database name against the independently verified target. Record counts. Stop on any invalid payload, conflict or nonzero exit. Investigate discrepancies without overwriting existing reviews.
+
+   ```bash
+   php bin/console app:reviews:backfill-published --env=prod --no-debug
+   ```
+
+3. If rows are missing, set `VERIFIED_DB_NAME` to the authorized database name and run the following commands. The apply step inserts missing IDs only. It rolls back the batch on invalid or conflicting records. Repeat the preview even if no inserts were needed.
+
+   ```bash
+   php bin/console app:reviews:backfill-published --env=prod --no-debug --apply-to="${VERIFIED_DB_NAME:?Confirm the target database first}"
+   php bin/console app:reviews:backfill-published --env=prod --no-debug
+   ```
+
+4. Require a successful preview with zero `missing`, `invalid` and `conflicts` before switching readers. Existing ratings from direct imports can make the table larger than the notification count. Repeat the preview after the new notification writer is live and old requests finish. Reconcile late arrivals with the same approved procedure before sign-off.
+5. Compare a sample month's count and average on Reviews with Month Summary by publication month and Consolidated Results by checkout month (publication date if checkout is absent). On failure, stop the rollout or follow section 5 if already live. Preserve backfilled rows and nullable columns when reverting code. Do not tighten nullability while missing values exist.
+
 ## 2. Server deployment
 
 ```bash
