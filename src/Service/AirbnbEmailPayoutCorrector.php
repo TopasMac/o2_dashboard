@@ -4,9 +4,6 @@ namespace App\Service;
 
 final class AirbnbEmailPayoutCorrector
 {
-    private const INCOME_TAX_RATE = 0.025;
-    private const VAT_WITHHOLDING_RATE = 0.08;
-
     /**
      * @return array{payout: float, cleaningFee: float, roomFee: float}
      */
@@ -47,10 +44,15 @@ final class AirbnbEmailPayoutCorrector
             '/Nightly rate adjustment\s+([+-]?)\$([0-9][0-9,.]*)/i',
         );
 
-        $taxableBase = $hostRoomFeeTotal + $cleaningFee + $nightlyRateAdjustment;
-        $incomeTaxWithheld = round($taxableBase * self::INCOME_TAX_RATE, 2, PHP_ROUND_HALF_UP);
-        $vatWithheld = round($taxableBase * self::VAT_WITHHOLDING_RATE, 2, PHP_ROUND_HALF_UP);
-        $correctedPayout = round($emailPayout - $incomeTaxWithheld - $vatWithheld, 2, PHP_ROUND_HALF_UP);
+        // Preserve the legacy email and replay calculation.
+        $correctedPayout = AirbnbPayoutCalculator::correctMxnPayout(
+            $emailPayout,
+            $hostRoomFeeTotal,
+            $cleaningFee,
+            $nightlyRateAdjustment,
+            monthlyDiscount: 0,
+            weeklyDiscount: 0,
+        );
 
         return [
             'payout' => $correctedPayout,

@@ -31,6 +31,8 @@ external sender (believed to be Power Automate)
 
 The external sender and its authentication are not implemented in this repository. Test changes locally with synthetic or sanitized imports before production rollout.
 
+The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) is implemented locally. Keep it in preview during legacy operation. Both writers share the staging code constraint. Production listing IDs need verification before cutover. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+
 ### Airbnb calendar synchronization
 
 ```text

@@ -49,6 +49,10 @@ Do not change this pipeline until we have:
 3. Added parser, deduplication, date-boundary, and downstream side-effect tests.
 4. Documented how failures are detected and replayed.
 
+### Structured Airbnb reservations — Local verification
+
+[POST /api/airbnb-reservations/import](docs/api/airbnb-reservations-import.md) resolves unit.airbnb_id, validates MXN components, includes signed weekly and monthly discounts in withholding, and creates or enriches one booking. It shares booking calculations and downstream listeners with legacy intake. Preview is read-only. Production activation is pending. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+
 ### Airbnb iCal synchronization — Protect
 
 Observed application flow:
