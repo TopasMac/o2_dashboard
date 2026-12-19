@@ -17,7 +17,7 @@ final class MyTaskInput
 
     public static function create(array $input): array
     {
-        if (!isset($input['title']) || array_key_exists('status', $input)) {
+        if (isset($input['cancel_repeat']) || !isset($input['title']) || array_key_exists('status', $input)) {
             throw new \InvalidArgumentException('A title is required and status is set automatically.');
         }
 
@@ -38,7 +38,9 @@ final class MyTaskInput
                 'association' => self::validAssociation($value),
                 'due_date' => $value === null || self::validDate($value),
                 'priority' => in_array($value, ['normal', 'high'], true),
-                'status' => in_array($value, ['pending', 'in_progress', 'completed', 'cancelled'], true),
+                'repeat_rule' => in_array($value, MyTaskRecurrence::RULES, true),
+                'cancel_repeat' => in_array($value, ['skip','stop'], true),
+                'status' => in_array($value, ['pending', 'in_progress', 'waiting', 'completed', 'cancelled'], true),
                 default => false,
             };
             if (!$valid) {

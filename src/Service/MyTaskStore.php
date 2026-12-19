@@ -12,7 +12,10 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class MyTaskStore
 {
-    private const OPEN = "t.status IN ('pending','in_progress')";
+    private const ONGOING = "t.status IN ('in_progress','waiting')";
+    private const BACKLOG = "t.status = 'pending' AND t.due_date IS NULL";
+    private const VISIBLE = "(t.generation_state IS NULL OR t.generation_state <> 'held')";
+    private const OPEN = "t.status IN ('pending','in_progress','waiting')";
 
     public function __construct(private Connection $db, private ClockInterface $clock) {}
 
@@ -38,14 +41,20 @@ final class MyTaskStore
     public function create(User $user, array $input): array
     {
         $owner = $this->owner($user);
-        $fields = $this->columns(MyTaskInput::create($input));
-        $now = $this->timestamp();
-        $this->db->insert('my_task', $fields + [
-            'created_by_id' => $owner, 'assigned_to_id' => $owner,
-            'created_at' => $now, 'updated_at' => $now,
-        ]);
+        $fields = MyTaskRecurrence::configure($this->columns(MyTaskInput::create($input)));
+        return $this->db->transactional(function () use ($user, $owner, $fields) {
+            $now = $this->timestamp();
+            $this->db->insert('my_task', $fields + [
+                'created_by_id' => $owner, 'assigned_to_id' => $owner,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $id = (int) $this->db->lastInsertId();
+            if ($fields['notes'] !== null && trim($fields['notes']) !== '') {
+                $this->record($id, 'updated', $now, $fields['notes'], []);
+            }
 
-        return $this->find($user, (int) $this->db->lastInsertId());
+            return $this->find($user, $id);
+        });
     }
 
     public function update(User $user, int $id, array $input): ?array
@@ -55,7 +64,7 @@ final class MyTaskStore
             // Serialize concurrent desktop and mobile status changes.
             $lock = $this->db->getDatabasePlatform() instanceof AbstractMySQLPlatform ? ' FOR UPDATE' : '';
             $row = $this->db->fetchAssociative(
-                'SELECT unit_id, status FROM my_task WHERE id = ? AND assigned_to_id = ?'.$lock,
+                'SELECT t.* FROM my_task t WHERE t.id = ? AND t.assigned_to_id = ? AND '.self::VISIBLE.$lock,
                 [$id, $owner]
             );
             if (!$row) {
@@ -63,11 +72,123 @@ final class MyTaskStore
             }
 
             $fields = $this->columns(MyTaskInput::update($input), (int) $row['unit_id']);
+            $fields = MyTaskRecurrence::configure($fields, $row);
             $fields['updated_at'] = $this->timestamp();
+            if ($row['generation_state'] === 'fresh') {
+                $fields['generation_state'] = null;
+            }
+            $changes = [];
             if (isset($fields['status']) && $fields['status'] !== $row['status']) {
                 $fields['completed_at'] = $fields['status'] === 'completed' ? $fields['updated_at'] : null;
+                $changes['status'] = [$row['status'], $fields['status']];
+            }
+            $note = $fields['notes'] ?? null;
+            // Snapshot an undated legacy note before the first tracked edit or explicit clearing.
+            if ($row['notes'] !== null && ($changes || array_key_exists('notes', $fields))
+                && !$this->db->fetchOne('SELECT 1 FROM my_task_activity WHERE task_id = ? LIMIT 1', [$id])) {
+                $this->record($id, 'legacy', null, $row['notes'], []);
+            }
+            if ($changes || $note !== null) {
+                $this->record($id, 'updated', $fields['updated_at'], $note, $changes);
+            }
+            if ($changes && $row['repeat_rule']) {
+                $this->transitionSeries($fields + $row, $row['status'], $lock);
             }
             $this->db->update('my_task', $fields, ['id' => $id, 'assigned_to_id' => $owner]);
+
+            return $this->find($user, $id);
+        });
+    }
+
+    // Called inside the owner-scoped update transaction, with the predecessor locked.
+    private function transitionSeries(array $task, string $before, string $lock): void
+    {
+        $closed = ['completed', 'cancelled'];
+        $wasClosed = in_array($before, $closed, true);
+        if ($wasClosed === in_array($task['status'], $closed, true)) {
+            return;
+        }
+        $owner = $task['assigned_to_id'];
+        $child = $this->db->fetchAssociative(
+            'SELECT id, generation_state FROM my_task WHERE previous_task_id = ? AND assigned_to_id = ?'.$lock,
+            [$task['id'], $owner]
+        );
+        if ($wasClosed) {
+            if (!$child) {
+                return;
+            }
+            if ($child['generation_state'] !== 'fresh') {
+                throw new \DomainException('The next occurrence already has changes. Reopening would duplicate work.');
+            }
+            // Undo reserves the unused ID for re-completion. Never delete or overwrite user work.
+            $this->db->update('my_task', ['generation_state'=>'held', 'status'=>'cancelled'],
+                ['id'=>$child['id'], 'assigned_to_id'=>$owner]);
+            return;
+        }
+        if (!$task['repeat_rule']) {
+            return;
+        }
+        $date = MyTaskRecurrence::next($task);
+        $copy = array_intersect_key($task, array_flip([
+            'title','description','priority','association_type','unit_id','repeat_rule','repeat_anchor',
+        ]));
+        $values = $copy + [
+            'assigned_to_id'=>$owner, 'created_by_id'=>$owner, 'previous_task_id'=>$task['id'],
+            'due_date'=>$date, 'scheduled_date'=>$date, 'status'=>'pending', 'generation_state'=>'fresh',
+            'created_at'=>$task['updated_at'], 'updated_at'=>$task['updated_at'],
+        ];
+        if (!$child) {
+            $this->db->insert('my_task', $values);
+        } elseif ($child['generation_state'] === 'held') {
+            $this->db->update('my_task', $values, ['id'=>$child['id'], 'assigned_to_id'=>$owner]);
+        } else {
+            throw new \DomainException('This task already has a next occurrence.');
+        }
+    }
+
+    public function reviseNote(User $user, int $id, int $entry, int $revision, ?string $note): ?array
+    {
+        $owner = $this->owner($user);
+        return $this->db->transactional(function () use ($user, $owner, $id, $entry, $revision, $note) {
+            $lock = $this->db->getDatabasePlatform() instanceof AbstractMySQLPlatform ? ' FOR UPDATE' : '';
+            $task = $this->db->fetchAssociative(
+                'SELECT t.notes FROM my_task t WHERE t.id = ? AND t.assigned_to_id = ? AND '.self::VISIBLE.$lock, [$id, $owner]
+            );
+            if (!$task) {
+                return null;
+            }
+
+            // Virtual legacy entries acquire an ID only on the first write.
+            if ($entry === 0) {
+                if ($task['notes'] === null || $this->db->fetchOne('SELECT 1 FROM my_task_activity WHERE task_id = ? LIMIT 1', [$id])) {
+                    return null;
+                }
+                $this->record($id, 'legacy', null, $task['notes'], []);
+                $entry = (int) $this->db->lastInsertId();
+            }
+            $original = $this->db->fetchOne(
+                'SELECT note FROM my_task_activity WHERE task_id = ? AND id = ? AND note IS NOT NULL', [$id, $entry]
+            );
+            if ($original === false) {
+                return null;
+            }
+            $current = $this->db->fetchOne('SELECT MAX(id) FROM my_task_note_revision WHERE activity_id = ?', [$entry]);
+            if ((int) $current !== $revision) {
+                throw new \DomainException('This note changed. Reopen the task to review the latest version.');
+            }
+            $text = $note === null ? null : trim($note);
+            if ($original !== $text) {
+                $now = $this->timestamp();
+                $this->db->insert('my_task_note_revision', [
+                    'activity_id'=>$entry, 'previous_note'=>$original, 'changed_at'=>$now,
+                ]);
+                $this->db->update('my_task_activity', ['note'=>$text], ['id'=>$entry, 'task_id'=>$id]);
+                $latest = $this->db->fetchOne(
+                    'SELECT note FROM my_task_activity WHERE task_id = ? AND note IS NOT NULL ORDER BY id DESC LIMIT 1', [$id]
+                );
+                $this->db->update('my_task', ['notes'=>$latest === false ? null : $latest, 'updated_at'=>$now],
+                    ['id'=>$id, 'assigned_to_id'=>$owner]);
+            }
 
             return $this->find($user, $id);
         });
@@ -97,10 +218,55 @@ final class MyTaskStore
     {
         $row = $this->db->fetchAssociative(
             'SELECT t.*, u.unit_name FROM my_task t LEFT JOIN unit u ON u.id = t.unit_id
-             WHERE t.assigned_to_id = ? AND t.id = ?', [$this->owner($user), $id]
+             WHERE t.assigned_to_id = ? AND t.id = ? AND '.self::VISIBLE, [$this->owner($user), $id]
         );
 
-        return $row ? $this->present($row, $this->today()) : null;
+        if (!$row) {
+            return null;
+        }
+
+        $task = $this->present($row, $this->today());
+        $events = $this->db->fetchAllAssociative(
+            'SELECT a.id, a.kind, a.recorded_at, a.note, a.changes,
+                (SELECT MAX(r.id) FROM my_task_note_revision r WHERE r.activity_id = a.id) AS revision
+             FROM my_task_activity a
+             JOIN my_task t ON t.id = a.task_id WHERE t.assigned_to_id = ? AND a.task_id = ? ORDER BY a.id DESC',
+            [$this->owner($user), $id]
+        );
+        $activity = [];
+        $seconds = [];
+        $end = $this->clock->now()->getTimestamp();
+        foreach ($events as $event) {
+            $changes = json_decode($event['changes'], true, flags: JSON_THROW_ON_ERROR);
+            $at = $event['recorded_at'] ? str_replace(' ', 'T', $event['recorded_at']).'Z' : null;
+            // Older entries may include creation defaults and rescheduling metadata.
+            $changes = isset($changes['status'][0]) ? ['status'=>$changes['status']] : [];
+            if ($event['note'] === null && !$changes) {
+                continue;
+            }
+            $activity[] = ['id'=>(int) $event['id'], 'revision'=>(int) $event['revision'],
+                'kind'=>$event['kind'], 'at'=>$at, 'note'=>$event['note'], 'changes'=>$changes];
+            if (isset($changes['status'])) {
+                $status = $changes['status'][1];
+                $start = (new \DateTimeImmutable($at))->getTimestamp();
+                $seconds[$status] = ($seconds[$status] ?? 0) + max(0, $end - $start);
+                $end = $start;
+            }
+        }
+
+        // Legacy notes have no reliable timestamp.
+        if (!$events && $task['notes'] !== null) {
+            $activity[] = ['id'=>0, 'revision'=>0, 'kind'=>'legacy', 'at'=>null, 'note'=>$task['notes'], 'changes'=>[]];
+        }
+        return $task + ['activity'=>$activity, 'status_seconds'=>$seconds];
+    }
+
+    private function record(int $id, string $kind, ?string $at, ?string $note, array $changes): void
+    {
+        $this->db->insert('my_task_activity', [
+            'task_id'=>$id, 'kind'=>$kind, 'recorded_at'=>$at, 'note'=>$note,
+            'changes'=>json_encode($changes, JSON_THROW_ON_ERROR),
+        ]);
     }
 
     public function listing(User $user, array $filters): array
@@ -121,10 +287,12 @@ final class MyTaskStore
         }
 
         $query = $this->db->createQueryBuilder()->from('my_task', 't')
-            ->where('t.assigned_to_id = :owner')->setParameter('owner', $owner);
+            ->where('t.assigned_to_id = :owner')->andWhere(self::VISIBLE)->setParameter('owner', $owner);
         $open = self::OPEN;
         $counts = (clone $query)->select(
             'COUNT(*) AS open_count',
+            'COUNT(CASE WHEN '.self::ONGOING.' THEN 1 END) AS ongoing',
+            'COUNT(CASE WHEN '.self::BACKLOG.' THEN 1 END) AS backlog',
             'COUNT(*) - COUNT(t.due_date) AS no_due_date',
             'COUNT(CASE WHEN t.due_date < :past THEN 1 END) AS overdue',
             'COUNT(CASE WHEN t.due_date = :present THEN 1 END) AS today',
@@ -135,6 +303,8 @@ final class MyTaskStore
         $query->andWhere(match ($view) {
             'all' => '1 = 1',
             'open' => $open,
+            'ongoing' => self::ONGOING,
+            'backlog' => self::BACKLOG,
             'overdue' => $open.' AND t.due_date < :today',
             'today' => $open.' AND t.due_date = :today',
             'upcoming' => $open.' AND t.due_date > :today',
@@ -171,6 +341,8 @@ final class MyTaskStore
                 $conditions[] = "LOWER(t.$field) LIKE LOWER(:$field) ESCAPE '!'";
                 $query->setParameter($field, $like);
             }
+            $conditions[] = "EXISTS (SELECT 1 FROM my_task_activity a WHERE a.task_id = t.id AND LOWER(a.note) LIKE :history ESCAPE '!')";
+            $query->setParameter('history', $like);
             if (preg_match('/^MT([0-9]{1,10})$/iD', $q, $match)) {
                 $conditions[] = 't.id = :taskId';
                 $query->setParameter('taskId', (int) $match[1]);
@@ -193,6 +365,7 @@ final class MyTaskStore
             'counts' => [
                 'open' => (int) $counts['open_count'], 'overdue' => (int) $counts['overdue'],
                 'today' => (int) $counts['today'], 'upcoming' => (int) $counts['upcoming'],
+                'ongoing' => (int) $counts['ongoing'], 'backlog' => (int) $counts['backlog'],
                 'no_due_date' => (int) $counts['no_due_date'],
             ],
         ];
@@ -210,8 +383,10 @@ final class MyTaskStore
             'title' => $row['title'], 'description' => $row['description'], 'notes' => $row['notes'],
             'association' => $association, 'unit_name' => $row['unit_name'],
             'status' => $row['status'], 'priority' => $row['priority'], 'due_date' => $row['due_date'],
+            'repeat_rule'=>$row['repeat_rule'], 'repeat_anchor'=>$row['repeat_anchor'],
+            'scheduled_date'=>$row['scheduled_date'], 'next_date'=>MyTaskRecurrence::next($row),
             'overdue' => $row['due_date'] !== null && $row['due_date'] < $today
-                && in_array($row['status'], ['pending','in_progress'], true),
+                && in_array($row['status'], ['pending','in_progress','waiting'], true),
         ];
         foreach (['created_at','updated_at','completed_at'] as $key) {
             $result[$key] = $row[$key] === null ? null : str_replace(' ', 'T', $row[$key]).'Z';

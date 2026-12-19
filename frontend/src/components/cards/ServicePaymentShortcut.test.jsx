@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import api from '../../api';
 import DashboardAlertCenterCard from './DashboardAlertCenterCard';
+import AlertCenter from './AlertCenter';
 import ServicePaymentDialog from '../forms/ServicePaymentDialog';
 
 jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
@@ -91,15 +92,19 @@ test.each(['', '0', '-10', 'invalid', '0.004', '1e3'])('invalid amount %s cannot
 
 test('My Day defaults to Overdue and keeps payment actions available when switching filters', async () => {
   api.get.mockImplementation(async url => ({ data: url === '/api/dashboard/alerts'
-    ? { serviceAlerts: [alert, { ...alert, id: 'mismatch', occurrenceKey: 'test-mismatch', type: 'service-payment-mismatch' }] }
+    ? { serviceAlerts: [alert,
+      { ...alert, id: 'next', occurrenceKey: 'test-next', type: 'service-payment-due-soon', yearMonth: '2099-11' },
+      { ...alert, id: 'mismatch', occurrenceKey: 'test-mismatch', type: 'service-payment-mismatch', unitName: 'Mismatch Unit' }] }
     : { states: {} } }));
   render(<DashboardAlertCenterCard homepage myDay />);
   const overdue = await screen.findByRole('button', { name: 'Overdue (1)' });
   const upcoming = screen.getByRole('button', { name: 'Today & Upcoming (1)' });
   expect(overdue).toHaveAttribute('aria-pressed', 'true');
   expect(upcoming).toHaveAttribute('aria-pressed', 'false');
+  expect(upcoming.closest('h2')).toHaveTextContent('Payments (2)');
   expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
   fireEvent.click(upcoming);
+  expect(screen.queryByText(/Mismatch Unit/)).toBeNull();
   expect(upcoming).toHaveAttribute('aria-pressed', 'true');
   expect(overdue).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
@@ -115,9 +120,10 @@ test('My Day defaults to Today & Upcoming without overdue payments and respects 
     ? { serviceAlerts: [{ ...alert, type: 'service-payment-mismatch' }] }
     : { states: {} } }));
   render(<DashboardAlertCenterCard homepage myDay />);
-  const upcoming = await screen.findByRole('button', { name: 'Today & Upcoming (1)' });
+  const upcoming = await screen.findByRole('button', { name: 'Today & Upcoming (0)' });
   expect(upcoming).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
+  expect(upcoming.closest('h2')).toHaveTextContent('Payments (0)');
+  expect(await screen.findByText('No upcoming payments.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Overdue (0)' }));
   expect(screen.getByText('No overdue payments.')).toBeVisible();
 });
@@ -140,4 +146,14 @@ test('the My Day header opens conflicts and review reminders without refetching 
     expect(api.get.mock.calls.filter(([url]) => url === '/api/dashboard/alerts')).toHaveLength(1);
     unmount();
   } finally { host.remove(); }
+});
+
+test('only inline dashboard payments use the compact task date', () => {
+  const alerts = [{ ...alert, yearMonth: '2020-11' }];
+  const { rerender } = render(<AlertCenter alerts={alerts} homepagePayments inlineList />);
+  const date = screen.getByText('8 nov');
+  expect(date).toHaveClass('day-due-date');
+  expect(date).toHaveAttribute('data-overdue', 'true');
+  rerender(<AlertCenter alerts={alerts} />);
+  expect(screen.getByText('8 nov')).not.toHaveClass('day-due-date');
 });

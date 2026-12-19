@@ -57,7 +57,9 @@ test('My Day bounds dates, avoids duplicate overdue rows and supports completion
   api.patch.mockResolvedValue({});
   render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
   const overdue = await screen.findByRole('button', { name: 'Overdue (1)' });
-  expect(overdue).toHaveAttribute('aria-expanded', 'false');
+  expect(overdue).toHaveAttribute('aria-pressed', 'false');
+  expect(overdue).not.toHaveAttribute('aria-expanded');
+  expect(screen.getByRole('button', { name: 'Today (0)' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByText('Call plumber')).toBeNull();
   fireEvent.click(overdue);
   expect(screen.getByText('Call plumber')).toBeVisible();
@@ -66,7 +68,7 @@ test('My Day bounds dates, avoids duplicate overdue rows and supports completion
   expect(reset).toBeDisabled();
   expect(screen.queryByLabelText('Select date')).toBeNull();
   fireEvent.click(screen.getByLabelText('Previous day'));
-  expect(screen.getByText('Overdue (0)')).toBeVisible();
+  expect(overdue).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getAllByText('Call plumber')).toHaveLength(1);
   fireEvent.click(screen.getByLabelText('Complete Call plumber'));
   fireEvent.click(await screen.findByText('Undo'));
@@ -85,8 +87,8 @@ test('My Day bounds dates, avoids duplicate overdue rows and supports completion
   expect(screen.getByLabelText(date(7))).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByLabelText('Next day')).toBeDisabled();
   expect(screen.getByText('Overdue (1)')).toBeVisible();
-  fireEvent.click(screen.getByText('Undated'));
-  expect(await screen.findByText('No undated tasks.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Backlog (0)' }));
+  expect(await screen.findByText('No tasks in backlog.')).toBeVisible();
 });
 
 test('My Day puts high priority first in both groups and shows task context', async () => {
@@ -98,14 +100,20 @@ test('My Day puts high priority first in both groups and shows task context', as
   }));
   api.get.mockResolvedValue({ data: { items, total: items.length } });
   render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: 'Overdue (2)' }));
+  const todayFilter = await screen.findByRole('button', { name: 'Today (2)' });
+  fireEvent.click(todayFilter);
+  expect(todayFilter.closest('h2')).toHaveTextContent('My Tasks (4)');
+  expect(screen.getAllByLabelText(/^Complete /).map(b => b.getAttribute('aria-label')))
+    .toEqual(['Complete Urgent today', 'Complete Today normal']);
+  fireEvent.click(screen.getByRole('button', { name: 'Overdue (2)' }));
   const buttons = await screen.findAllByRole('button', { name: /^Complete / });
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
-    'Complete Urgent late', 'Complete Late', 'Complete Urgent today', 'Complete Today normal',
+    'Complete Urgent late', 'Complete Late',
   ]);
   expect(screen.getAllByText('1 ene')).toHaveLength(2);
-  expect(screen.getAllByLabelText('High priority')).toHaveLength(2);
-  expect(screen.getByRole('button', { name: /Urgent late · HausIn Details 1/ })).toBeVisible();
+  expect(screen.getAllByText('1 ene')[0]).toHaveAttribute('data-overdue', 'true');
+  expect(screen.getAllByLabelText('High priority')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: /Urgent late · HausIn.*Details 1/ })).toBeVisible();
 });
 
 test('My Day month and year follow navigation across New Year and reset', async () => {
@@ -123,4 +131,84 @@ test('My Day month and year follow navigation across New Year and reset', async 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('task rows open the editor without starting work and preview the last note on ongoing tasks', async () => {
+  const first = { id: 1, title: 'Review contracts', status: 'pending', due_date: null };
+  const second = { id: 2, title: 'Ask owner', status: 'waiting', due_date: '2099-01-01', description: 'Confirm dates', notes: 'Sent message' };
+  api.get.mockImplementation(async (url, { params } = {}) => {
+    if (url === '/api/unit-list') return { data: [] };
+    if (url.endsWith('/2')) return { data: { activity: [] } };
+    return { data: { items: [params.page === 1 ? second : first], total: 2 } };
+  });
+  api.patch.mockClear();
+  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}>
+    <Dashboard showServiceJobs />
+  </LocalizationProvider></ThemeProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Backlog (1)' }));
+  expect(screen.queryByLabelText('Start Review contracts')).toBeNull();
+  expect(screen.getByText('Review contracts').closest('button').querySelector('time')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Ongoing (1)' }));
+  const row = screen.getByText('Ask owner').closest('button');
+  expect(screen.getByRole('img', { name: 'Waiting' })).toBeVisible();
+  expect(row).toHaveTextContent('Confirm dates');
+  expect(row).toHaveTextContent('Sent message');
+  expect(row.querySelector('time')).toHaveAttribute('datetime', '2099-01-01');
+  expect(screen.queryByRole('button', { name: 'All (2)' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /My Tasks/ })).toBeNull();
+  fireEvent.click(row);
+  expect(await screen.findByText('Edit Task')).toBeVisible();
+  expect(await screen.findByText('Activity (0)')).toBeVisible();
+  expect(api.patch).not.toHaveBeenCalled();
+});
+
+test('dashboard counts distinct tasks across four filters without an upcoming view', async () => {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
+  const items = [
+    ['Late high', '2021-01-01', 'waiting', 'high'],
+    ['Late old', '2020-01-01'],
+    ['Today newer', today, 'pending', 'normal', '2021-01-01'],
+    ['Today older', today, 'in_progress'],
+    ['Undated', null, 'waiting'],
+    ['Later ongoing', '2099-02-01', 'in_progress'],
+    ['Important', '2099-03-01', 'waiting', 'high'],
+    ['Future high', '2099-02-01', 'pending', 'high'],
+    ['Future soon', '2099-01-01'],
+    ['Future normal', '2099-02-01'],
+    ['Idea', null],
+    ['Urgent idea', null, 'pending', 'high'],
+  ].map(([title, due_date, status = 'pending', priority = 'normal', created_at = '2020-01-01'], id) =>
+    ({ id, title, due_date, status, priority, created_at }));
+  api.get.mockResolvedValue({ data: { items, total: items.length } });
+  render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
+  const titles = () => screen.getAllByLabelText(/^Complete /).map(b => b.getAttribute('aria-label').slice(9));
+  const todayFilter = await screen.findByRole('button', { name: 'Today (2)' });
+  expect(todayFilter.closest('h2')).toHaveTextContent('My Tasks (9)');
+  expect(screen.queryByRole('link', { name: /My Tasks/ })).toBeNull();
+  expect(screen.queryByText(/Upcoming/)).toBeNull();
+  expect(titles()).toEqual(['Today older', 'Today newer']);
+  fireEvent.click(screen.getByRole('button', { name: 'Overdue (2)' }));
+  expect(titles()).toEqual(['Late old', 'Late high']);
+  fireEvent.click(screen.getByRole('button', { name: 'Ongoing (5)' }));
+  expect(titles()).toEqual(['Late high', 'Important', 'Today older', 'Later ongoing', 'Undated']);
+  expect(screen.getByText('Undated').closest('button').querySelector('[aria-label="Waiting"]')).toBeVisible();
+  expect(screen.getByText('Later ongoing').closest('button').querySelector('[aria-label="Waiting"]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Backlog (2)' }));
+  expect(titles()).toEqual(['Urgent idea', 'Idea']);
+});
+
+test('recurring completion refreshes overdue tasks and undo restores the original', async () => {
+  const feb = { id: 1, code: 'MT00001', title: 'Pay bill', due_date: '2020-02-10', status: 'pending', repeat_rule: 'monthly' };
+  const mar = { ...feb, id: 2, code: 'MT00002', due_date: '2020-03-03' };
+  let current = feb;
+  api.get.mockImplementation(async () => ({ data: { items: [current], total: 1 } }));
+  api.patch.mockImplementation(async (_, { status }) => { current = status === 'completed' ? mar : feb; });
+  render(<ThemeProvider theme={theme}><Dashboard showServiceJobs /></ThemeProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Overdue (1)' }));
+  expect(screen.getByLabelText('Recurring task')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Complete Pay bill'));
+  expect(await screen.findByText('3 mar')).toBeVisible();
+  fireEvent.click(screen.getByText('Undo'));
+  expect(await screen.findByText('10 feb')).toBeVisible();
+  expect(screen.queryByText('3 mar')).toBeNull();
 });

@@ -1,5 +1,5 @@
 export const statuses = {
-  pending: 'Pending', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
+  pending: 'Not started', in_progress: 'In progress', waiting: 'Waiting', completed: 'Completed', cancelled: 'Cancelled',
 };
 export const priorities = { normal: 'Normal', high: 'High' };
 export const companies = { hausin: 'HausIn', housekeepers: 'Housekeepers' };

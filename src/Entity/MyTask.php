@@ -48,6 +48,22 @@ class MyTask
     #[ORM\Column(length: 16, options: ['default' => 'pending'])]
     private string $status = 'pending';
 
+    #[ORM\Column(name: 'repeat_rule', length: 8, nullable: true)]
+    private ?string $repeatRule = null;
+
+    #[ORM\Column(name: 'repeat_anchor', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $repeatAnchor = null;
+
+    #[ORM\Column(name: 'scheduled_date', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $scheduledDate = null;
+
+    #[ORM\OneToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(name: 'previous_task_id', unique: true, nullable: true, onDelete: 'RESTRICT')]
+    private ?self $previousTask = null;
+
+    #[ORM\Column(name: 'generation_state', length: 8, nullable: true)]
+    private ?string $generationState = null;
+
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 

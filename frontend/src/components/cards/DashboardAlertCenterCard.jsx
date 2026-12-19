@@ -30,7 +30,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
       // New unified service-payment alert types
       'service-payment-overdue',
       'service-payment-due-soon',
-      'service-payment-mismatch',
+      ...(!myDay ? ['service-payment-mismatch'] : []),
     ].includes(a.type)
   );
 
