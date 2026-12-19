@@ -112,10 +112,12 @@ Open <http://localhost:3000>.
 
 ## Git workflow
 
+See [Feature chat shortcuts](AGENTS.md#feature-chat-shortcuts) for `Start feature/<name>`, `Finish` and `Cleanup`. Finish supplies a PR summary. The owner opens the PR. Cleanup leaves shared Docker services running and retains the linked directory for archival.
+
 Use short-lived feature branches and promote changes in this order:
 
 ```text
-feature branch -> develop -> main -> explicit production deployment
+feature branch -> pull request into main (squash merge) -> local verification -> explicit production deployment
 ```
 
 Merging into `main` does not deploy automatically. Database changes require a focused, reviewed Doctrine migration and a production backup before deployment.
