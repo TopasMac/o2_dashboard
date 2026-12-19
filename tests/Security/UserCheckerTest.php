@@ -28,7 +28,7 @@ final class UserCheckerTest extends TestCase
     public function testIntegrationCanOnlyAuthenticateForLoginAndApprovedImports(): void
     {
         $user = (new User())->setRoles(['ROLE_POWER_AUTOMATE']);
-        foreach ([['/api/login_check', 'api_login_check'], ['/api/airbnb-review-ratings/import', 'api_airbnb_review_ratings_import'], ['/api/notifications/import', 'api_notifications_import']] as [$path, $route]) {
+        foreach ([['/api/login_check', 'api_login_check'], ['/api/airbnb-reservations/import', 'api_airbnb_reservations_import'], ['/api/airbnb-review-ratings/import', 'api_airbnb_review_ratings_import'], ['/api/notifications/import', 'api_notifications_import']] as [$path, $route]) {
             $this->checker($path, route: $route)->checkPreAuth($user);
         }
         self::assertNotContains('ROLE_ADMIN', $user->getRoles());
@@ -38,7 +38,7 @@ final class UserCheckerTest extends TestCase
     public function testIntegrationIsDeniedOtherRoutesEvenWithAccidentalAdminRole(): void
     {
         $user = (new User())->setRoles(['ROLE_POWER_AUTOMATE', 'ROLE_ADMIN']);
-        foreach ([['/api/bookings', 'GET', 'bookings'], ['/api/airbnb-import', 'POST', 'airbnb_import'], ['/api/units', 'GET', 'units'], ['/api/airbnb-review-ratings/import', 'GET', 'api_airbnb_review_ratings_import'], ['/api/login_check/extra', 'POST', 'other'], ['/api/login_check', 'POST', 'other'], [null, 'POST', null]] as [$path, $method, $route]) {
+        foreach ([['/api/airbnb-reservations/import', 'GET', 'api_airbnb_reservations_import'], ['/api/airbnb-reservations/import', 'POST', 'other'], ['/api/bookings', 'GET', 'bookings'], ['/api/airbnb-import', 'POST', 'airbnb_import'], ['/api/units', 'GET', 'units'], ['/api/airbnb-review-ratings/import', 'GET', 'api_airbnb_review_ratings_import'], ['/api/login_check/extra', 'POST', 'other'], ['/api/login_check', 'POST', 'other'], [null, 'POST', null]] as [$path, $method, $route]) {
             try {
                 $this->checker($path, $method, $route)->checkPreAuth($user);
                 self::fail('Integration access should be denied.');

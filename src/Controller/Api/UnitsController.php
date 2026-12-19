@@ -158,6 +158,7 @@ class UnitsController extends AbstractController
         $unit->setAirbnbEmail($ns($data['airbnb_email'] ?? null));
         $unit->setAirbnbPass($ns($data['airbnb_pass'] ?? null));
         $unit->setAirbnbId($ns($data['airbnb_id'] ?? null));
+        $unit->setAirbnbIcal($ns($data['airbnb_ical'] ?? null));
         $unit->setAirbnbPayRoute($ns($data['airbnb_pay_route'] ?? null));
         $unit->setCfeReference($ns($data['cfe_reference'] ?? null));
         $unit->setCfeName($ns($data['cfe_name'] ?? null));

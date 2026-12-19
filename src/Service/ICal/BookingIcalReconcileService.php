@@ -3,6 +3,7 @@
 namespace App\Service\ICal;
 
 use App\Entity\AllBookings;
+use App\Service\AirbnbReservationLock;
 use App\Entity\IcalEvent;
 use App\Repository\IcalEventRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -1316,8 +1317,7 @@ class BookingIcalReconcileService
 
             // Insert minimal placeholder row that satisfies NOT NULL columns.
             // We intentionally set money/derived fields to 0; the booking edit endpoint will recalculate totals.
-            $this->db->executeStatement(
-                'INSERT INTO all_bookings (
+            $sql = 'INSERT INTO all_bookings (
                     unit_name, confirmation_code, booking_date, source, guest_name, city, guests,
                     check_in, check_out, days,
                     payout, tax_percent, tax_amount, net_payout,
@@ -1339,54 +1339,57 @@ class BookingIcalReconcileService
                     :unit_id, :overlap_warning, :commission_base, :is_paid,
                     :ical_event_id, :reservation_code, :date_sync_status, :last_ical_sync_at,
                     :last_updated_at, :last_updated_via
-                )',
-                [
-                    'unit_name' => $unitName ?: 'Unknown unit',
-                    'confirmation_code' => $rc,
-                    'booking_date' => $checkIn->format('Y-m-d'),
-                    'source' => 'Airbnb',
-                    'guest_name' => 'Missing email',
-                    'city' => $city ?: 'Unknown',
-                    'guests' => 1,
-                    'check_in' => $checkIn->format('Y-m-d'),
-                    'check_out' => $checkOut->format('Y-m-d'),
-                    'days' => $days,
+                )';
+            $params = [
+                'unit_name' => $unitName ?: 'Unknown unit',
+                'confirmation_code' => $rc,
+                'booking_date' => $checkIn->format('Y-m-d'),
+                'source' => 'Airbnb',
+                'guest_name' => 'Missing email',
+                'city' => $city ?: 'Unknown',
+                'guests' => 1,
+                'check_in' => $checkIn->format('Y-m-d'),
+                'check_out' => $checkOut->format('Y-m-d'),
+                'days' => $days,
 
-                    'payout' => 0,
-                    'tax_percent' => $taxPercent,
-                    'tax_amount' => 0,
-                    'net_payout' => 0,
-                    'cleaning_fee' => $unitCleaningFee,
-                    'notes' => $notes,
-                    'check_in_notes' => null,
-                    'check_out_notes' => null,
-                    'room_fee' => null,
-                    'client_income' => 0,
-                    'o2_total' => 0,
+                'payout' => 0,
+                'tax_percent' => $taxPercent,
+                'tax_amount' => 0,
+                'net_payout' => 0,
+                'cleaning_fee' => $unitCleaningFee,
+                'notes' => $notes,
+                'check_in_notes' => null,
+                'check_out_notes' => null,
+                'room_fee' => null,
+                'client_income' => 0,
+                'o2_total' => 0,
 
-                    'status' => 'needs_details',
-                    'commission_percent' => $commissionPercent,
-                    'commission_value' => 0,
+                'status' => 'needs_details',
+                'commission_percent' => $commissionPercent,
+                'commission_value' => 0,
 
-                    'payment_method' => null,
-                    'guest_type' => null,
-                    'payment_type' => (is_string($unitPaymentType) && $unitPaymentType !== '') ? $unitPaymentType : null,
+                'payment_method' => null,
+                'guest_type' => null,
+                'payment_type' => (is_string($unitPaymentType) && $unitPaymentType !== '') ? $unitPaymentType : null,
 
-                    'unit_id' => $unitIdVal,
-                    'overlap_warning' => 0,
-                    'commission_base' => null,
-                    'is_paid' => 0,
+                'unit_id' => $unitIdVal,
+                'overlap_warning' => 0,
+                'commission_base' => null,
+                'is_paid' => 0,
 
-                    'ical_event_id' => $ev->getId(),
-                    'reservation_code' => $rc,
-                    'date_sync_status' => 'missing_booking',
-                    'last_ical_sync_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
-                    'last_updated_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
-                    'last_updated_via' => 'ical-create',
-                ]
-            );
-
-            $created++;
+                'ical_event_id' => $ev->getId(),
+                'reservation_code' => $rc,
+                'date_sync_status' => 'missing_booking',
+                'last_ical_sync_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+                'last_updated_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+                'last_updated_via' => 'ical-create',
+            ];
+            $created += AirbnbReservationLock::run($this->db, $rc, function () use ($rc, $sql, $params): int {
+                if ($this->bookingExistsByCode($rc)) {
+                    return 0;
+                }
+                return (int) $this->db->executeStatement($sql, $params);
+            });
         }
 
         return $created;

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Service\ICal\AirbnbListingId;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Common\Collections\Collection;
@@ -547,7 +548,13 @@ class Unit
 
     public function setAirbnbIcal(?string $airbnbIcal): self
     {
+        $previous = AirbnbListingId::fromCalendar($this->airbnbIcal);
         $this->airbnbIcal = $airbnbIcal;
+        $listingId = AirbnbListingId::fromCalendar($airbnbIcal);
+        if ($listingId !== null || ($previous !== null && $previous === $this->airbnbId)) {
+            $this->airbnbId = $listingId;
+        }
+
         return $this;
     }
 
@@ -949,7 +956,7 @@ class Unit
 
     public function setAirbnbId(?string $airbnbId): self
     {
-        $this->airbnbId = $airbnbId;
+        $this->airbnbId = AirbnbListingId::fromCalendar($this->airbnbIcal) ?? $airbnbId;
         return $this;
     }
 

@@ -32,6 +32,7 @@ class UserChecker implements UserCheckerInterface
             $allowedRoutes = [
                 'api_login_check' => '/api/login_check',
                 'api_airbnb_review_ratings_import' => '/api/airbnb-review-ratings/import',
+                'api_airbnb_reservations_import' => '/api/airbnb-reservations/import',
                 'api_notifications_import' => '/api/notifications/import',
             ];
             $route = $request?->attributes->get('_route');

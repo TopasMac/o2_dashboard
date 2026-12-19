@@ -51,6 +51,134 @@ class AirbnbEmailImport
     #[ORM\Column(name: "unit_id", type: "string", nullable: true)]
     private ?string $unitId = null;
 
+    #[ORM\Column(name: 'listing_id', length: 64, nullable: true)]
+    private ?string $listingId = null;
+
+    #[ORM\Column(name: 'adults', type: Types::INTEGER, nullable: true)]
+    private ?int $adults = null;
+
+    #[ORM\Column(name: 'children', type: Types::INTEGER, nullable: true)]
+    private ?int $children = null;
+
+    #[ORM\Column(name: 'currency', length: 3, options: ['fixed' => true], nullable: true)]
+    private ?string $currency = null;
+
+    #[ORM\Column(name: 'room_fee_total', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $roomFeeTotal = null;
+
+    #[ORM\Column(name: 'host_taxes', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $hostTaxes = null;
+
+    #[ORM\Column(name: 'nightly_rate_adjustment', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $nightlyRateAdjustment = null;
+
+    #[ORM\Column(name: 'monthly_discount', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $monthlyDiscount = null;
+
+    #[ORM\Column(name: 'weekly_discount', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $weeklyDiscount = null;
+
+    #[ORM\Column(name: 'host_service_fee', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $hostServiceFee = null;
+
+    #[ORM\Column(name: 'airbnb_payout', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $airbnbPayout = null;
+
+    #[ORM\Column(name: 'withholding_base', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $withholdingBase = null;
+
+    #[ORM\Column(name: 'income_tax_withheld', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $incomeTaxWithheld = null;
+
+    #[ORM\Column(name: 'vat_withheld', type: Types::DECIMAL, precision: 12, scale: 2, nullable: true)]
+    private ?string $vatWithheld = null;
+
+    #[ORM\Column(name: 'import_method', length: 30, nullable: true)]
+    private ?string $importMethod = null;
+
+    #[ORM\Column(name: 'imported_at', type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTime $importedAt = null;
+
+    public function getListingId(): ?string
+    {
+        return $this->listingId;
+    }
+
+    public function getAdults(): ?int
+    {
+        return $this->adults;
+    }
+
+    public function getChildren(): ?int
+    {
+        return $this->children;
+    }
+
+    public function getCurrency(): ?string
+    {
+        return $this->currency;
+    }
+
+    public function getRoomFeeTotal(): ?string
+    {
+        return $this->roomFeeTotal;
+    }
+
+    public function getHostTaxes(): ?string
+    {
+        return $this->hostTaxes;
+    }
+
+    public function getNightlyRateAdjustment(): ?string
+    {
+        return $this->nightlyRateAdjustment;
+    }
+
+    public function getMonthlyDiscount(): ?string
+    {
+        return $this->monthlyDiscount;
+    }
+
+    public function getWeeklyDiscount(): ?string
+    {
+        return $this->weeklyDiscount;
+    }
+
+    public function getHostServiceFee(): ?string
+    {
+        return $this->hostServiceFee;
+    }
+
+    public function getAirbnbPayout(): ?string
+    {
+        return $this->airbnbPayout;
+    }
+
+    public function getWithholdingBase(): ?string
+    {
+        return $this->withholdingBase;
+    }
+
+    public function getIncomeTaxWithheld(): ?string
+    {
+        return $this->incomeTaxWithheld;
+    }
+
+    public function getVatWithheld(): ?string
+    {
+        return $this->vatWithheld;
+    }
+
+    public function getImportMethod(): ?string
+    {
+        return $this->importMethod;
+    }
+
+    public function getImportedAt(): ?\DateTime
+    {
+        return $this->importedAt;
+    }
+
     public function getId(): ?int
     {
         return $this->id;
