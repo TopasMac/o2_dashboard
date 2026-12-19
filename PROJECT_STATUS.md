@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## Objective
 
@@ -104,7 +104,10 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #189** — On 2026-12-18, EC2 deployed `3d23356` for dashboard conflicts, inactive-unit iCal filtering and Airbnb review reporting. The checkout matched `origin/main` and was clean. Nginx was active, the dashboard and Reviews returned HTTP 200, and the anonymous Reviews API request returned 401. The owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- **Server release #194 and #196** — On 2026-12-19, EC2 deployed the desktop dashboard and My Tasks updates at `c8e8b2d`. The checkout matched `origin/main` and was clean. Nginx was active, Dashboard and My Tasks returned HTTP 200, the anonymous tasks API returned 401 and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- Doctrine applied `Version20261219000100` through `Version20261219000400` (266/266, none unavailable). All four original tasks retained their prior field values. Before reverting to `3d23356`, pause task changes and review Waiting tasks, active series, reserved occurrences and pending completions per [My Tasks](docs/api/my-tasks.md). Retain the schema and history.
+- Verified pre-release backup `owners2_dashboard_2026-12-19-00-31.sql` (3,886,541 bytes). After smoke tests, verified `owners2_dashboard_2026-12-19-00-36.sql` (3,889,875 bytes) by size and SHA-256 and refreshed idle local `owners2_dev`. All 266 migrations and task counts matched production.
+- **Earlier release #189** — On 2026-12-18, EC2 deployed `3d23356` for dashboard conflicts, inactive-unit iCal filtering and Airbnb review reporting. The checkout matched `origin/main` and was clean. Nginx was active, the dashboard and Reviews returned HTTP 200, and the anonymous Reviews API request returned 401. The owner confirmed smoke tests passed. Mobile stayed on v2026.184.
 - The S3 backup `owners2_dashboard_2026-12-18-03-11.sql` passed timestamp and size checks (3,869,316 bytes). Before switching reports, the staged release applied `Version20261218000200` and `Version20261218000300` for optional stay dates and guest names. Doctrine reported 262 of 262 migrations executed, none unavailable.
 - The [backfill](DEPLOYMENT.md#airbnb-ratings-backfill-before-the-first-ratings-only-release) added 15 ratings and preserved the original row (16 unique IDs total). The post-deployment preview matched all 15 published notifications with zero missing, invalid or conflicting records.
 - To roll back #189, rebuild and publish `64fedbb` following DEPLOYMENT.md. Preserve the ratings and nullable columns.
