@@ -1,4 +1,3 @@
-import DayList from './DayList';
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, Box, Button, Dialog, IconButton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -7,7 +6,7 @@ import DashboardCardHeader from './DashboardCardHeader';
 import AlertCenter, { serviceAlertPriority } from './AlertCenter';
 import { createPortal } from 'react-dom';
 import CloseIcon from '@mui/icons-material/Close';
-import { WalletIcon } from '@heroicons/react/24/outline';
+import { ExclamationTriangleIcon, StarIcon, WalletIcon } from '@heroicons/react/24/outline';
 import AirbnbReviewsCard from './AirbnbReviewsCard';
 import useAlerts from '../../hooks/useAlerts';
 import ServicePaymentDialog from '../forms/ServicePaymentDialog';
@@ -16,6 +15,7 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
   const colors = useTheme().hausin?.colors || defaultTheme.hausin.colors;
   const { alerts, dismissAlert, refresh, loading, error, stateError, retryStates, legacyDismissalCount, importLegacyDismissals } = useAlerts();
   useEffect(() => { if (refreshKey) refresh(); }, [refreshKey, refresh]);
+  const [overdueSelection, setOverdueSelection] = useState(null);
   const [paymentAlert, setPaymentAlert] = useState(null);
   const [tab, setTab] = useState('alerts');
   const [pendingReviews, setPendingReviews] = useState(null);
@@ -106,22 +106,44 @@ const DashboardAlertCenterCard = ({ showAirbnbReviews = false, homepage = false,
       )}
   </>);
   if (myDay) {
-    const payments = (late) => {
-      const list = serviceAlerts.filter(alert => (serviceAlertPriority(alert) === 0) === late);
-      return <DayList title={late ? 'Overdue' : 'Today & Upcoming'} count={list.length} overdue={late}>
-          {list.length ? <AlertCenter homepagePayments inlineList alerts={list} dismissAlert={dismissAlert}
-            onPayService={setPaymentAlert} /> : !late && <p>No upcoming payments.</p>}
-        </DayList>;
-    };
+    const overdue = serviceAlerts.filter(alert => serviceAlertPriority(alert) === 0);
+    const upcoming = serviceAlerts.filter(alert => serviceAlertPriority(alert) !== 0);
+    const showOverdue = overdueSelection ?? (overdue.length > 0);
+    const payments = showOverdue ? overdue : upcoming;
     return <section className="day-panel day-payments">
-      <h3><WalletIcon width={19} />Payments <span style={{ marginLeft: 'auto' }}>{serviceAlerts.length}</span></h3>
-      {feedback}
-      {loading ? <p>Loading payments…</p> : <>{payments(true)}{payments(false)}</>}
+      <DashboardCardHeader sx={{
+        height: 'auto', minHeight: 42, px: 1, py: 0.5, fontSize: 15, flexWrap: 'wrap',
+        '& svg': { flexShrink: 0 }
+      }}>
+        <WalletIcon width={17} />Payments ({serviceAlerts.length})
+        <Box component="span" role="group" aria-label="Filter payments" sx={{ display: 'flex', gap: 0.5, ml: 'auto' }}>
+          {[true, false].map(late => (
+            <Button key={String(late)} size="small" aria-pressed={showOverdue === late}
+              onClick={() => setOverdueSelection(late)}
+              sx={{ minWidth: 0, px: 0.5, fontSize: 12, whiteSpace: 'nowrap', color: 'white',
+                bgcolor: showOverdue === late ? 'rgba(255,255,255,0.2)' : undefined }}>
+              {late ? `Overdue (${overdue.length})` : `Today & Upcoming (${upcoming.length})`}
+            </Button>
+          ))}
+        </Box>
+      </DashboardCardHeader>
+      <div className="day-list" key={String(showOverdue)}>
+        {feedback}
+        {loading ? <p>Loading payments…</p> : payments.length ? (
+          <AlertCenter homepagePayments inlineList alerts={payments} dismissAlert={dismissAlert}
+            onPayService={setPaymentAlert} />
+        ) : <p>{showOverdue ? 'No overdue payments.' : 'No upcoming payments.'}</p>}
+      </div>
       {paymentDialog}
       {alertHost && createPortal(
-        <button className="day-other" onClick={() => setTab('notifications')}>
-          <strong>Other alerts</strong> Conflicts ({reservationAlerts.length}){showAirbnbReviews && ' · Reviews (' + (pendingReviews ?? '…') + ')'} ›
-        </button>, alertHost)}
+        <>
+          <button className="day-alert" style={{ '--warning': colors.warningAccent }} data-warning={reservationAlerts.length > 0} onClick={() => setTab('notifications')}>
+            <ExclamationTriangleIcon width={16} />Conflicts ({reservationAlerts.length})
+          </button>
+          {showAirbnbReviews && <button className="day-alert" onClick={() => setTab('reviews')}>
+            <StarIcon width={16} />Reviews ({pendingReviews ?? '…'})
+          </button>}
+        </>, alertHost)}
       <Dialog open={tab !== 'alerts'} keepMounted onClose={() => setTab('alerts')} aria-labelledby="other-alerts-title"
         slotProps={{ paper: { sx: { width: 490, height: 420, borderRadius: '16px', overflow: 'hidden' } } }}>
         <DashboardCardHeader sx={{ height: 'auto', flexWrap: 'wrap', py: 0.75 }}>

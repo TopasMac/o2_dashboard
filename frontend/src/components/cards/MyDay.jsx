@@ -18,9 +18,9 @@ const shift = (key, n) => new Date(Date.parse(key) + n * 86400000).toISOString()
 const short = key => new Date(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('Sept', 'Sep');
 const weekdays = ['DOM', 'LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'];
 
-function DayHeader({ today, day, start, select }) {
+function DayHeader({ today, day, start, select, setAlertHost }) {
   const min = shift(today, -5), max = shift(today, 7);
-  return <DashboardCardHeader sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '1fr auto 1fr' }, gap: 1, height: 'auto', py: 0.5 }}>
+  return <DashboardCardHeader sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', lg: 'auto auto 1fr' }, columnGap: { xs: 1, lg: 3 }, rowGap: 1, height: 'auto', py: 0.5 }}>
     <span className="day-title"><CalendarDaysIcon width={22} />My Day</span>
     <span className="day-nav">
       <button aria-label="Previous day" disabled={day === min} onClick={() => select(shift(day, -1))}><ChevronLeftIcon width={17} /></button>
@@ -34,10 +34,11 @@ function DayHeader({ today, day, start, select }) {
       <button aria-label="Go to today" title="Go to today" disabled={day === today} onClick={() => select(today)}>
         <CalendarDaysIcon width={20} />
       </button>
+      <span className="day-month">
+        {new Date(day).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
+      </span>
     </span>
-    <span className="day-month">
-      {new Date(day).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
-    </span>
+    <span className="day-alerts" ref={setAlertHost} />
   </DashboardCardHeader>;
 }
 
@@ -137,16 +138,17 @@ export default function MyDay({ refreshKey, revision, edit, showAirbnbReviews })
   }
   return <div className="day-layout">
     <section className="day-workspace">
-      <DayHeader {...{ today, day, start, select }} />
+      <DayHeader {...{ today, day, start, select, setAlertHost }} />
       <div className="day-panels">
-        <DashboardAlertCenterCard homepage myDay alertHost={alertHost} showAirbnbReviews={showAirbnbReviews} refreshKey={refreshKey} />
-        <TaskList {...{ today, day, revision, edit }} />
-        <div ref={setAlertHost} />
         <section className="day-panel day-agenda">
           <ActivityCard homepage showServiceJobs refreshKey={refreshKey} selectedDate={day} startDate={start} />
         </section>
+        <TaskList {...{ today, day, revision, edit }} />
+        <div className="day-sidebar">
+          <DashboardAlertCenterCard homepage myDay alertHost={alertHost} showAirbnbReviews={showAirbnbReviews} refreshKey={refreshKey} />
+          <DashboardNotificationsCard threeRows />
+        </div>
       </div>
     </section>
-    <DashboardNotificationsCard fillHeight />
   </div>;
 }

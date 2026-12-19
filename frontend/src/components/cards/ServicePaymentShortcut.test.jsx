@@ -89,31 +89,49 @@ test.each(['', '0', '-10', 'invalid', '0.004', '1e3'])('invalid amount %s cannot
   expect(api.post).not.toHaveBeenCalled();
 });
 
-test('My Day splits payment deadlines and keeps payment actions available', async () => {
+test('My Day defaults to Overdue and keeps payment actions available when switching filters', async () => {
   api.get.mockImplementation(async url => ({ data: url === '/api/dashboard/alerts'
     ? { serviceAlerts: [alert, { ...alert, id: 'mismatch', occurrenceKey: 'test-mismatch', type: 'service-payment-mismatch' }] }
     : { states: {} } }));
   render(<DashboardAlertCenterCard homepage myDay />);
   const overdue = await screen.findByRole('button', { name: 'Overdue (1)' });
-  expect(overdue).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(1);
+  const upcoming = screen.getByRole('button', { name: 'Today & Upcoming (1)' });
+  expect(overdue).toHaveAttribute('aria-pressed', 'true');
+  expect(upcoming).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
+  fireEvent.click(upcoming);
+  expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+  expect(overdue).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
   fireEvent.click(overdue);
-  expect(overdue).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(overdue);
-  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(1);
-  fireEvent.click(overdue);
-  expect(screen.getByText('Today & Upcoming (1)')).toBeVisible();
-  expect(screen.getAllByText('HOA · Synthetic Unit')).toHaveLength(2);
+  expect(overdue).toHaveAttribute('aria-pressed', 'true');
+  expect(api.get.mock.calls.filter(([url]) => url === '/api/dashboard/alerts')).toHaveLength(1);
   fireEvent.click(screen.getAllByRole('button', { name: 'Register HOA payment for Synthetic Unit' })[0]);
   expect(screen.getByRole('dialog')).toBeVisible();
 });
 
-test('the My Day footer opens conflicts and review reminders without refetching payments', async () => {
+test('My Day defaults to Today & Upcoming without overdue payments and respects manual selection', async () => {
+  api.get.mockImplementation(async url => ({ data: url === '/api/dashboard/alerts'
+    ? { serviceAlerts: [{ ...alert, type: 'service-payment-mismatch' }] }
+    : { states: {} } }));
+  render(<DashboardAlertCenterCard homepage myDay />);
+  const upcoming = await screen.findByRole('button', { name: 'Today & Upcoming (1)' });
+  expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('HOA · Synthetic Unit')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Overdue (0)' }));
+  expect(screen.getByText('No overdue payments.')).toBeVisible();
+});
+
+test('the My Day header opens conflicts and review reminders without refetching payments', async () => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   try {
     const { unmount } = render(<DashboardAlertCenterCard homepage myDay showAirbnbReviews alertHost={host} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Other alerts/ }));
+    expect(screen.queryByText('Other alerts')).toBeNull();
+    fireEvent.click(await within(host).findByRole('button', { name: /^Reviews/ }));
+    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Reviews/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await within(host).findByRole('button', { name: /^Conflicts/ }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Alerts' }));
     expect(dialog.getByRole('button', { name: /^Conflicts/ })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(dialog.getByRole('button', { name: /^Reviews/ }));

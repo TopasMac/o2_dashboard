@@ -72,12 +72,13 @@ function AirbnbRatings({ ratings, compact, reviewMonth }) {
   const divider = `1px solid ${colors.border}`;
   return (
     <Box role="group" aria-label="Airbnb Reviews" title="Airbnb Reviews" sx={{
-      gridColumn: 'span 2',
+      gridColumn: compact ? 'auto' : 'span 2',
       '@container (min-width: 900px)': { gridColumn: 'auto' },
       display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.5,
       border: divider, borderRadius: '12px', bgcolor: alpha(colors.primaryTeal, 0.025),
       textAlign: 'center', minWidth: 0, px: 0.5, py: 0.5
     }}>
+      {compact && <Typography sx={{ fontSize: 12, fontWeight: 600 }}>Reviews</Typography>}
       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', fontWeight: 700,
         fontSize: compact ? 'clamp(16px, 1.7cqw, 19px)' : 23, lineHeight: 1.2 }}>
         <Stack direction="row" alignItems="center" justifyContent="center" gap={0.4}
@@ -153,8 +154,11 @@ export default function MonthSummaryCard({
   }, [month, refreshKey, retry]);
   // Do not display a previous month's figures while the new request is pending.
   const period = loading || result?.month !== month ? null : result?.period;
-  const metrics = summaryMetrics(period, 'all');
-  const cityMetrics = ['playa', 'tulum'].map(key => summaryMetrics(period, key));
+  const visibleMetrics = city => summaryMetrics(period, city).filter(({ label }) =>
+    !compact || ['Reservations / Guests', 'Occupancy', 'Commissions'].includes(label)
+  );
+  const metrics = visibleMetrics('all');
+  const cityMetrics = ['playa', 'tulum'].map(visibleMetrics);
   return <Box component="section" aria-label="Month Summary" sx={{
     containerType: 'inline-size',
     bgcolor: 'white',
@@ -162,7 +166,7 @@ export default function MonthSummaryCard({
     borderRadius: '16px',
     ...(compact && { display: 'flex', flexDirection: 'column' }),
     px: compact ? 1 : 2,
-    py: compact ? 1.75 : 2,
+    py: compact ? 1 : 2,
     minWidth: 0
   }}>
       <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap" sx={{
@@ -205,9 +209,9 @@ export default function MonthSummaryCard({
       display: 'grid',
       flex: compact ? 1 : undefined,
       gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-      '@container (min-width: 680px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
+      [compact ? '@container (min-width: 600px)' : '@container (min-width: 680px)']: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
       '@container (min-width: 900px)': {
-        gridTemplateColumns: '0.69fr 1.06fr 1.32fr 0.82fr 1.15fr 1.22fr 1fr'
+        gridTemplateColumns: compact ? 'repeat(4, minmax(0, 1fr))' : '0.69fr 1.06fr 1.32fr 0.82fr 1.15fr 1.22fr 1fr'
       },
       gap: compact ? 0.75 : 1.25
     }}>
@@ -235,6 +239,7 @@ export default function MonthSummaryCard({
           outline: `2px solid ${colors.primaryTeal}`
         }
       }}>
+            {compact && <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{label}</Typography>}
             {!compact && <>
               <Icon width={23} height={23} color={colors.primaryTeal} />
               <Typography sx={{ fontSize: 13, fontWeight: 500 }}>{label}</Typography>

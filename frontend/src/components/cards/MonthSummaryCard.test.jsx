@@ -58,10 +58,13 @@ test('failed requests show placeholders and offer retry', async () => {
 
 test('compact dashboard shows icon totals and city values with accessible metric names', async () => {
   render(<ThemeProvider theme={theme}><MonthSummaryCard compact /></ThemeProvider>);
-  await screen.findByText('$12,000');
-  for (const { label } of summaryMetrics(period, 'all')) {
+  await screen.findByText('$1,200');
+  for (const label of ['Active Units', 'Gross Income', 'Net Result']) {
+    expect(screen.queryByRole('group', { name: label })).toBeNull();
+  }
+  for (const label of ['Reservations / Guests', 'Occupancy', 'Commissions']) {
     expect(screen.getByRole('group', { name: label })).toHaveAttribute('title', label);
-    expect(screen.queryByText(label)).toBeNull();
+    expect(screen.getByText(label)).toBeVisible();
   }
   expect(screen.getByText('Playa (60%)')).toBeVisible();
   expect(screen.getByText('$800')).toBeVisible();
@@ -83,13 +86,14 @@ test('calendar resets to the current Cancún month without opening the picker', 
   expect(api.get).toHaveBeenLastCalledWith('/api/month-summary?yearMonth=' + currentMonth());
 });
 
-test('shows received ratings without a heading or city split and clears them on month change', async () => {
+test('shows received ratings with a heading and no city split and clears them on month change', async () => {
   const airbnbRatings = { average: 4.8, count: 50, byStar: { 5: 44, 4: 4, 3: 1, 2: 0, 1: 1 } };
   api.get.mockResolvedValueOnce({ data: { periods: { selected: { ...period, airbnbRatings } } } });
   render(<ThemeProvider theme={theme}><MonthSummaryCard compact /></ThemeProvider>);
   const average = await screen.findByText('4.80');
   const card = screen.getByRole('group', { name: 'Airbnb Reviews' });
-  expect(card).not.toHaveTextContent(/Month avg|Reviews|Playa|Tulum/);
+  expect(card).toHaveTextContent('Reviews');
+  expect(card).not.toHaveTextContent(/Month avg|Playa|Tulum/);
   expect(card.previousElementSibling).toHaveAccessibleName('Reservations / Guests');
   expect(card.nextElementSibling).toHaveAccessibleName('Occupancy');
   expect(average.previousElementSibling.tagName).toBe('svg');
