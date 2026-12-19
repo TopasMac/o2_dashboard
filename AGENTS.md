@@ -142,12 +142,12 @@ Also accept `Finish feature`. This authorizes review, tests, commit and normal p
 
 ### Cleanup
 
-Also accept `Cleanup feature`. Clean up only the current linked worktree after release. Preserve its directory for chat archival. Never run `git worktree remove` from the active chat, change the main checkout or branch, stop shared Docker services, commit or push.
+Also accept `Cleanup feature`. Once you verify that the feature PR merged into `main`, clean up only the current linked worktree. Production deployment and smoke tests are not prerequisites. Preserve its directory for chat archival. Never run `git worktree remove` from the active chat, change the main checkout or branch, stop shared Docker services, commit or push.
 
 1. Report `pwd`, `git worktree list` and `git branch --show-current`. Capture the current branch and HEAD SHA. Stop unless this is a linked worktree with an attached branch other than `main` and empty `git status --short`.
-2. Identify every listener on 8001 and 3000, including the Wi-Fi proxy. Verify process identity and working directory before stopping only this worktree's development servers and proxy. Leave other or uncertain processes running. Recheck and report both ports and any remaining listeners.
-3. Run `git fetch origin --prune`. Verify a merged PR in this repository from the exact captured branch into `main`, with PR head equal to the captured SHA and merge commit reachable from `origin/main`. Stop if unverified or if the branch, HEAD or clean status changed. A matching branch name alone is insufficient.
-4. Run `git switch --detach origin/main`. Verify the captured local branch still points at the reviewed SHA and is not checked out elsewhere. Only then delete it with `git branch -D -- "<captured-branch>"` to handle squash merges.
+2. Run `git fetch origin --prune`. Verify a merged PR in this repository from the exact captured branch into `main`, with PR head equal to the captured SHA and merge commit reachable from `origin/main`. Stop if unverified or if the branch, HEAD or clean status changed. A matching branch name alone is insufficient.
+3. Identify every listener on 8001 and 3000, including the Wi-Fi proxy. Verify process identity and working directory before stopping only this worktree's development servers and proxy. Leave other or uncertain processes running. Recheck and report both ports and any remaining listeners.
+4. Recheck the captured branch, HEAD and clean status. Stop if any changed. Run `git switch --detach origin/main`. Verify the captured local branch still points at the reviewed SHA and is not checked out elsewhere. Only then delete it with `git branch -D -- "<captured-branch>"` to handle squash merges.
 5. Check the exact remote ref with `git ls-remote --exit-code origin "refs/heads/<captured-branch>"`. Exit 2 means absent. Report any lookup failure as unknown. If present, report it and leave it alone pending separate owner approval.
 6. Confirm detached HEAD equals `origin/main`, `git status --short` is empty and the local branch is gone. Report SHA, cleanliness, local and remote branch status, both ports and the retained directory.
 
