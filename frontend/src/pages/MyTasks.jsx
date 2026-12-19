@@ -87,6 +87,11 @@ export default function MyTasks() {
 
   async function changeStatus(task, next) {
     if (saving || next === task.status) return;
+    if (task.repeat_rule && next === 'cancelled' && task.status !== 'completed') {
+      setNotice(null);
+      setEditor({ ...task, initialStatus: next });
+      return;
+    }
     setSaving(true);
     setNotice(null);
     try {
@@ -95,8 +100,8 @@ export default function MyTasks() {
       if (next === 'completed') {
         setNotice({ message: task.code + ' completed', undo: { ...task, status: next }, previous: task.status });
       }
-    } catch {
-      setNotice({ error: true, message: 'Could not update ' + task.code + '. Please try again.' });
+    } catch (e) {
+      setNotice({ error: true, message: e.response?.data?.error || 'Could not update ' + task.code + '. Please try again.' });
     } finally {
       setSaving(false);
     }
@@ -116,7 +121,7 @@ export default function MyTasks() {
           loading={loading} error={loadError} defaultStringTransform={null}
           emptyText="No tasks match this view." />
       </Box>
-      {editor && <TaskDialog task={editor} options={options} unitError={unitError}
+      {editor && <TaskDialog onNoteChanged={() => setRevision(n => n + 1)} task={editor} options={options} unitError={unitError}
         saving={saving} onSave={save} onClose={() => setEditor(null)} />}
       <Snackbar open={Boolean(notice)} key={notice?.message} autoHideDuration={6000}
         onClose={(_, reason) => { if (reason !== 'clickaway') setNotice(null); }}>

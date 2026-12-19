@@ -22,7 +22,7 @@ const task = {
 };
 const result = {
   items: [task], total: 1, business_date: '2026-12-17',
-  counts: { open: 1, overdue: 1, today: 0, upcoming: 0, no_due_date: 0 },
+  counts: { open: 1, overdue: 1, today: 0, upcoming: 0, ongoing: 1, backlog: 0 },
 };
 function mount() {
   render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -41,7 +41,7 @@ test('admin Management link and two-line rows follow the business date', async (
   mount();
   const row = within((await screen.findByText('Call guest')).closest('tr'));
   expect(screen.getAllByRole('columnheader').map(header => header.textContent.trim())).toEqual([
-    'Created', 'Status', 'Task', 'Unit / Company', 'Due date',
+    'Created', 'Status', 'Task', 'Unit / Company', 'Action date',
   ]);
   expect(row.getByText('Confirm arrival').closest('td')).toHaveTextContent('Call guest');
   expect(row.getByText('After lunch').closest('td')).toHaveTextContent('Unit Seven');
@@ -72,11 +72,13 @@ test('editing via code sends only changed fields and preserves the draft if savi
   mount();
   fireEvent.click(await screen.findByText('MT00042'));
   const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('combobox', { name: 'Allocation' })).toHaveValue('Unit Seven');
   expect(dialog.getByLabelText('Description')).toHaveValue('Confirm arrival');
-  fireEvent.change(dialog.getByLabelText('Notes'), { target: { value: 'Line one\nLine two' } });
+  expect(dialog.getByLabelText('Add note')).toHaveValue('');
+  fireEvent.change(dialog.getByLabelText('Add note'), { target: { value: 'Line one\nLine two' } });
   fireEvent.click(dialog.getByText('Save Changes'));
   expect(await dialog.findByText('Select an active unit.')).toBeInTheDocument();
-  expect(dialog.getByLabelText('Notes')).toHaveValue('Line one\nLine two');
+  expect(dialog.getByLabelText('Add note')).toHaveValue('Line one\nLine two');
   fireEvent.click(dialog.getByText('Save Changes'));
   await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
   expect(api.patch).toHaveBeenLastCalledWith(endpoint + '/42', { notes: 'Line one\nLine two' });
@@ -112,7 +114,7 @@ test('association selector groups companies and units and submits the link separ
   fireEvent.click(screen.getByText('+ New Task'));
   const dialog = within(screen.getByRole('dialog'));
   fireEvent.change(dialog.getByRole('textbox', { name: /Title/ }), { target: { value: 'Check access' } });
-  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Unit / Company' }));
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Allocation' }));
   const list = within(await screen.findByRole('listbox'));
   expect(list.getByText('Companies')).toBeInTheDocument();
   expect(list.getByText('HausIn')).toBeInTheDocument();
@@ -159,7 +161,7 @@ test('each summary counter selects its view, including zero counts, and keeps se
   expect(screen.getByRole('button', { name: 'All open' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('button', { name: /Upcoming|Open tasks|All tasks/ })).toBeNull();
   for (const [name, view] of [
-    ['Overdue (1)', 'overdue'], ['Today (0)', 'today'], ['No due date (0)', 'no_due_date'], ['All open', 'open'],
+    ['Overdue (1)', 'overdue'], ['Today (0)', 'today'], ['Ongoing (1)', 'ongoing'], ['Backlog (0)', 'backlog'], ['All open', 'open'],
   ]) {
     const counter = screen.getByRole('button', { name });
     fireEvent.click(counter);
@@ -179,4 +181,131 @@ test('View has only three options and reselecting All open clears a date shortcu
   expect(options.map(option => option.textContent)).toEqual(['All open', 'Completed', 'Cancelled']);
   fireEvent.click(options[0]);
   await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(endpoint, { params: { view: 'open', page: 1, limit: 25 } }));
+});
+
+test('editor shows grouped history, expands older entries and appends even a repeated note', async () => {
+  const at = '2026-12-17T04:00:00Z';
+  const activity = [
+    { kind: 'updated', at, note: 'After lunch', changes: { status: ['in_progress', 'waiting'], due_date: ['2026-12-15', null] } },
+    { kind: 'updated', at, changes: { status: ['pending', 'in_progress'] } },
+    { kind: 'legacy', at: null, note: 'Earlier details', changes: [] },
+    { kind: 'created', at, note: 'Initial details', changes: [] },
+  ];
+  api.get.mockImplementation(async url => ({ data: url === endpoint ? result : url === endpoint + '/42' ? { activity } : [] }));
+  mount();
+  fireEvent.click(await screen.findByText('MT00042'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(await dialog.findByText('Activity (4)')).toBeVisible();
+  expect(dialog.getByText('In progress → Waiting')).toBeVisible();
+  expect(dialog.queryByText(/Action date ·/)).toBeNull();
+  expect(dialog.getByText(/^Started 16 Dec 2026/)).toBeVisible();
+  expect(dialog.getByText('Edit Task')).toBeVisible();
+  expect(dialog.queryByText(/MT00042/)).toBeNull();
+  expect(dialog.getByText('Existing note · Date unknown')).toBeVisible();
+  expect(dialog.queryByText('Task created')).toBeNull();
+  fireEvent.click(dialog.getByText('View all activity'));
+  expect(dialog.getByText('Initial details')).toBeVisible();
+  expect(dialog.queryByText('Task created')).toBeNull();
+  fireEvent.change(dialog.getByLabelText('Add note'), { target: { value: 'After lunch' } });
+  fireEvent.click(dialog.getByText('Save Changes'));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { notes: 'After lunch' }));
+});
+
+test('edits and confirms removal independently while retaining the task draft and transition', async () => {
+  const entry = { id: 8, revision: 0, kind: 'updated', at: '2026-12-17T04:00:00Z',
+    note: 'Typo', changes: { status: ['pending', 'waiting'] } };
+  api.get.mockImplementation(async url => ({ data: url === endpoint ? result :
+    url === endpoint + '/42' ? { activity: [entry] } : [] }));
+  api.patch.mockResolvedValueOnce({ data: { activity: [{ ...entry, note: 'Fixed', revision: 2 }] } })
+    .mockResolvedValueOnce({ data: { activity: [{ ...entry, note: null, revision: 3 }] } });
+  mount();
+  fireEvent.click(await screen.findByText('MT00042'));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('Add note'), { target: { value: 'Draft' } });
+  fireEvent.click(await dialog.findByLabelText('Edit note'));
+  expect(dialog.getByText('Save Changes')).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText('Edit note'), { target: { value: 'Fixed' } });
+  fireEvent.click(dialog.getByText('Save note'));
+  expect(await dialog.findByText('Fixed')).toBeVisible();
+  expect(await dialog.findByText(/· Edited/)).toBeVisible();
+  expect(api.patch).toHaveBeenCalledWith(endpoint + '/42/notes/8', { note: 'Fixed', revision: 0 });
+  fireEvent.click(dialog.getByLabelText('Delete note'));
+  fireEvent.click(dialog.getByText('Cancel note'));
+  expect(api.patch).toHaveBeenCalledTimes(1);
+  fireEvent.click(dialog.getByLabelText('Delete note'));
+  fireEvent.click(dialog.getByText('Confirm deletion'));
+  await waitFor(() => expect(dialog.queryByText('Fixed')).toBeNull());
+  expect(api.patch).toHaveBeenLastCalledWith(endpoint + '/42/notes/8', { note: null, revision: 2 });
+  expect(dialog.queryByLabelText('Edit note')).toBeNull();
+  expect(dialog.getByText('Not started → Waiting')).toBeVisible();
+  expect(dialog.getByLabelText('Add note')).toHaveValue('Draft');
+});
+
+test('waiting relabels the optional date and closing preserves the saved date', async () => {
+  mount();
+  fireEvent.click(await screen.findByText('MT00042'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.queryByText('Progress')).toBeNull();
+  const descriptionRow = dialog.getByLabelText('Description').closest('.MuiFormControl-root').parentElement;
+  expect(descriptionRow).toContainElement(dialog.getByRole('combobox', { name: 'Priority' }));
+  const schedule = dialog.getByRole('combobox', { name: 'Status' }).closest('.MuiFormControl-root').parentElement;
+  expect(Array.from(schedule.querySelectorAll('label'), label => label.textContent))
+    .toEqual(['Status', 'Action date', 'Repeat']);
+  const choose = async name => {
+    fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Status' }));
+    fireEvent.click(await screen.findByRole('option', { name }));
+  };
+  await choose('Waiting');
+  expect(dialog.getByText('Follow-up date', { selector: 'label' })).toBeVisible();
+  await choose('Cancelled');
+  expect(dialog.queryByText(/^(Follow-up|Action) date$/, { selector: 'label' })).toBeNull();
+  await choose('In progress');
+  expect(dialog.getByText('Action date', { selector: 'label' })).toBeVisible();
+  await choose('Completed');
+  fireEvent.change(dialog.getByLabelText('Add note'), { target: { value: 'Guest confirmed' } });
+  fireEvent.click(dialog.getByText('Save Changes'));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { status: 'completed', notes: 'Guest confirmed' }));
+});
+
+function mountRecurring() {
+  const monthly = { ...task, repeat_rule: 'monthly', repeat_anchor: '2027-01-03',
+    scheduled_date: '2027-02-03', due_date: '2027-02-10', next_date: '2027-03-03' };
+  api.get.mockImplementation(async url => ({ data: url === endpoint ? { ...result, items: [monthly] }
+    : url === endpoint + '/42' ? { activity: [] } : [] }));
+  mount();
+}
+
+test('repeat needs a date while ordinary new tasks can remain undated', async () => {
+  mount();
+  await screen.findByText('Call guest');
+  fireEvent.click(screen.getByText('+ New Task'));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByRole('textbox', { name: /Title/ }), { target: { value: 'Pay bill' } });
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Repeat' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Monthly' }));
+  expect(dialog.getByText('Create Task')).toBeDisabled();
+  expect(dialog.getByText('Choose an action date to repeat this task.')).toBeVisible();
+});
+
+test('rescheduled occurrence previews the original cadence and stopping keeps the task open', async () => {
+  mountRecurring();
+  fireEvent.click(await screen.findByText('MT00042'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('Monthly on day 3 · Next occurrence 03-03-2027')).toBeVisible();
+  fireEvent.click(dialog.getByText('Stop repeating'));
+  fireEvent.click(dialog.getByText('Save Changes'));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { repeat_rule: 'never' }));
+});
+
+test('inline cancellation asks whether to skip the occurrence or stop the series', async () => {
+  mountRecurring();
+  fireEvent.mouseDown(await screen.findByLabelText('Status for MT00042'));
+  fireEvent.click(await screen.findByRole('option', { name: 'Cancelled' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('Save Changes')).toBeDisabled();
+  expect(api.patch).not.toHaveBeenCalled();
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: /Recurring task/ }));
+  fireEvent.click(await screen.findByRole('option', { name: /Skip this occurrence/ }));
+  fireEvent.click(dialog.getByText('Save Changes'));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { status: 'cancelled', cancel_repeat: 'skip' }));
 });

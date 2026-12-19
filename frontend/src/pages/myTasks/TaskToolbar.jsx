@@ -7,7 +7,7 @@ import TableToolbar from '../../components/layout/TableToolbar';
 import { optionProps, priorities } from './taskFields';
 
 const views = { open: 'All open', completed: 'Completed', cancelled: 'Cancelled' };
-const shortcuts = { open: 'All open', overdue: 'Overdue', today: 'Today', no_due_date: 'No due date' };
+const shortcuts = { open: 'All open', overdue: 'Overdue', today: 'Today', ongoing: 'Ongoing', backlog: 'Backlog' };
 const none = { key: 'none', label: 'No association', group: 'Other' };
 
 export default function TaskToolbar({ filters, onChange, options, counts, onNew, onRetry, disabled }) {

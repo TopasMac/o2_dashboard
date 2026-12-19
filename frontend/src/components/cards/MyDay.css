@@ -30,7 +30,7 @@
   .day-nav { grid-column: 1 / -1; }
   .day-month { font-size: 14px; }
 }
-.day-nav button, .day-toggle button, .day-edit, .day-alert {
+.day-nav button, .day-edit, .day-alert {
   border: none;
   background: transparent;
   color: inherit;
@@ -66,24 +66,18 @@
   min-width: 0;
 }
 .day-payments { flex: 1; }
-.day-panel { border-radius: 12px; font-size: 14px; }
+.day-panel { --panel-title-size: 16px; border-radius: 12px; font-size: 14px; }
 .day-panel > h3 {
   flex: none;
   margin: 0;
   padding: 0 10px;
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--panel-title-size);
   background: var(--tint);
   color: var(--teal);
   flex-wrap: wrap;
 }
-.day-toggle { margin-left: auto; display: flex; border: 1px solid #bbd6d3; border-radius: 7px; background: white; }
-.day-toggle button { font-size: 12px; padding: 6px 8px; border-radius: 6px; }
-.day-toggle [aria-pressed=true] { color: white; background: var(--teal); }
-.day-group { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.day-group.late { flex: 0 1 auto; max-height: 65%; border-bottom: 1px solid var(--line); }
-.day-group h4 { color: var(--teal); margin: 10px 12px 6px; font-size: 14px; }
-.day-group.late h4, .day-flag { color: #c62828; }
+.day-flag { color: #c62828; }
 .day-list { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .day-panel p { color: #65717b; margin: 12px; }
 .day-task, .day-list li { padding: 7px 10px; border-bottom: 1px solid var(--line); }
@@ -109,8 +103,8 @@
 .day-alert[data-warning=true] { color: #061825; background: #fff1dc; border-color: var(--warning); }
 @media(max-width: 1390px) {
   .day-panels { padding: 7px; gap: 6px; }
-  .day-panel > h3 { font-size: 14px; padding: 0 6px; gap: 4px; }
-  .day-toggle button { font-size: 11px; padding: 5px; }
+  .day-panel { --panel-title-size: 14px; }
+  .day-panel > h3 { padding: 0 6px; gap: 4px; }
   .day-list li { padding: 6px; }
 }
 @media(min-width: 1200px) and (max-height: 780px) {
@@ -144,18 +138,20 @@
   .day-agenda > h3 { padding-block: 4px; }
   .day-agenda-totals { flex-basis: 100%; margin: 0; }
 }
-.day-group.late h4 { margin: 0; }
-.day-overdue-toggle {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 9px 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  border: 0;
-  cursor: pointer;
+.task-panel { container-type: inline-size; }
+.task-filters { display: flex; flex: none; margin-left: auto; }
+@container (max-width: 415px) {
+  .task-title svg { display: none; }
 }
-.day-overdue-toggle:hover { background: #fff6f6; }
-.day-overdue-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.task-copy { min-width: 0; flex: 1; }
+.task-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.task-timing { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.task-timing svg { color: #ac6800; align-self: center; }
+.day-due-date { flex: none; color: var(--teal); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.day-due-date[data-overdue=true] { color: #c62828; }
+.day-edit .task-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-edit .task-note { display: flex; gap: 5px; align-items: flex-start; color: var(--teal); }
+.task-note svg { margin-top: 1px; }
+.task-note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.day-repeat { color: var(--teal); vertical-align: middle; margin-right: 4px; }
+.day-payments .day-due-date { margin-left: auto; }

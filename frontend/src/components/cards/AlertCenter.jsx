@@ -782,7 +782,8 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                 : daysUntil === 1
                 ? 'tomorrow'
                 : 'later';
-              const deadlinePillLabel = deadlineState === 'today'
+              const compactDate = homepagePayments && inlineList && periodMonth && periodYear;
+              const deadlinePillLabel = !compactDate && deadlineState === 'today'
                 ? 'Hoy'
                 : periodMonth && periodYear && deadlineDay
                 ? deadlineLabel(Date.UTC(Number(periodYear), Number(periodMonth) - 1, Number(deadlineDay)))
@@ -853,7 +854,9 @@ export default function AlertCenter({ alerts, dismissAlert, onPayService, embedd
                       >
                         {displayServiceLabel} · {unitLabel}
                       </span>
-                      {deadlineDay && <DeadlinePill state={deadlineState}>{deadlinePillLabel}</DeadlinePill>}
+                      {deadlineDay && (compactDate
+                        ? <time className="day-due-date" data-overdue={deadlineState === 'overdue'}>{deadlinePillLabel}</time>
+                        : <DeadlinePill state={deadlineState}>{deadlinePillLabel}</DeadlinePill>)}
                       {onPayService && a.unitId && SERVICE_ALERT_STYLES[serviceLabel] && (
                         <Tooltip title={`Register ${displayServiceLabel} payment`}>
                           <IconButton

@@ -24,7 +24,7 @@ final class MyTaskInputTest extends TestCase
             $patch = ['association'=>$association, 'notes'=>null, 'due_date'=>null];
             self::assertSame($patch, MyTaskInput::update($patch));
         }
-        foreach (['pending','in_progress','completed','cancelled'] as $status) {
+        foreach (['pending','in_progress','waiting','completed','cancelled'] as $status) {
             self::assertSame(['status'=>$status], MyTaskInput::update(['status'=>$status]));
         }
         $patch = ['priority'=>'high', 'due_date'=>'2028-02-29'];

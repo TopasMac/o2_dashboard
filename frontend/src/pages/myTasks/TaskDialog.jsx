@@ -2,18 +2,23 @@ import { dashboardFormSx, DashboardFormActions } from '../../components/layout/D
 import React, { useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, MenuItem, Stack, TextField,
+  DialogTitle, IconButton, MenuItem, Stack, TextField, Divider, Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import TaskRepeat from './TaskRepeat';
+import TaskActivity from './TaskActivity';
 import dayjs from 'dayjs';
 import { associationOption, optionProps, priorities, statuses } from './taskFields';
 
-export default function TaskDialog({ dashboard = false, task, options, unitError, saving, onSave, onClose }) {
+export default function TaskDialog({ dashboard = false, task, options, unitError, saving, onSave, onNoteChanged, onClose }) {
+  const [rule, setRule] = useState(task.repeat_rule || 'never');
+  const [cancelChoice, setCancelChoice] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
   const dashboardFormId = React.useId();
   const [fields, setFields] = useState({
-    title: task.title ?? '', description: task.description ?? '', notes: task.notes ?? '',
-    priority: task.priority ?? 'normal', status: task.status ?? 'pending',
+    title: task.title ?? '', description: task.description ?? '', notes: '',
+    priority: task.priority ?? 'normal', status: task.initialStatus ?? task.status ?? 'pending',
   });
   const [association, setAssociation] = useState(() => associationOption(task));
   const [date, setDate] = useState(() => task.due_date ? dayjs(task.due_date) : null);
@@ -27,13 +32,46 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
     onChange: event => setFields({ ...fields, [key]: event.target.value }),
   });
 
+  const closed = ['completed', 'cancelled'].includes(fields.status);
+  const wasClosed = ['completed', 'cancelled'].includes(task.status);
+  const cancelling = Boolean(task.repeat_rule && !wasClosed && fields.status === 'cancelled');
+  const ruleChanged = rule !== (task.repeat_rule || 'never');
+  const saveScheduleFirst = ruleChanged && rule !== 'never' && closed && !cancelling;
+  const invalid = saveScheduleFirst || !fields.title.trim() || (cancelling && !cancelChoice)
+    || (!closed && rule !== 'never' && !date) || (!closed && Boolean(dateError || (date && !date.isValid())));
+  const pair = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 2 };
+  const rightColumn = 'minmax(130px, 24%)';
+  const scheduleColumns = !task.id ? 'minmax(210px, 1.5fr) repeat(2, minmax(0, 1fr))'
+    : closed ? '1fr'
+    : wasClosed ? '1fr minmax(216px, 1.4fr)'
+    : `minmax(150px, 1.2fr) minmax(216px, 1.6fr) ${rightColumn}`;
+  const priorityField = (
+    <TextField size="small" select label="Priority" {...field('priority')}>
+      {Object.entries(priorities).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
+    </TextField>
+  );
+  const titleField = (
+    <TextField size="small" label="Title" required autoFocus {...field('title')} slotProps={{ htmlInput: { maxLength: 255 } }} />
+  );
+  const associationField = (
+    <Autocomplete size="small" {...optionProps} options={choices} value={association}
+      onChange={(_, value) => setAssociation(value)}
+      renderInput={params => <TextField {...params} label="Allocation" />} />
+  );
+  const dateField = !closed && (
+    <DatePicker label={fields.status === 'waiting' ? 'Follow-up date' : 'Action date'}
+      format="DD-MM-YYYY" value={date} onChange={setDate} onError={setDateError}
+      slotProps={{ field: { clearable: true }, textField: { size: 'small', helperText: dateError ? 'Use DD-MM-YYYY' : '' } }} />
+  );
+
   async function submit(event) {
     event.preventDefault();
-    if (saving || !fields.title.trim() || dateError || (date && !date.isValid())) return;
+    if (editingNote || saving || invalid) return;
     const values = {
       title: fields.title.trim(), description: fields.description || null,
-      notes: fields.notes || null, priority: fields.priority, due_date: date?.format('YYYY-MM-DD') ?? null,
+      priority: fields.priority,
     };
+    if (!closed) values.due_date = date?.format('YYYY-MM-DD') ?? null;
     if (task.id) {
       values.status = fields.status;
       // Avoid overwriting unrelated fields that changed while the editor was open.
@@ -41,6 +79,10 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
         if (values[key] === task[key]) delete values[key];
       }
     }
+    if (cancelling) values.cancel_repeat = cancelChoice;
+    else if (!wasClosed && ruleChanged) values.repeat_rule = rule;
+    // A repeated note is a new entry. A blank draft must never clear an existing note.
+    if (!task.id || fields.notes.trim()) values.notes = fields.notes.trim() || null;
     if (association?.key !== existing?.key) values.association = association?.link ?? null;
     if (!Object.keys(values).length) return onClose();
     setError('');
@@ -52,8 +94,8 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
   }
 
   return (
-    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose}
-      aria-labelledby="task-dialog-title" sx={dashboard ? dashboardFormSx : theme => ({
+    <Dialog open fullWidth maxWidth="sm" onClose={editingNote || saving ? undefined : onClose}
+      aria-labelledby="task-dialog-title" sx={[dashboard ? dashboardFormSx : theme => ({
         '& .MuiDialog-paper': { borderRadius: '10px', maxWidth: 568 },
         '& .MuiDialogTitle-root': { fontSize: 21, fontWeight: 600 },
         '& .MuiInputLabel-root.Mui-focused': { color: theme.hausin.colors.primaryTeal },
@@ -62,39 +104,48 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
         },
         '& .MuiButton-contained': { bgcolor: theme.hausin.colors.primaryTeal },
         '& .MuiButton-text': { color: theme.hausin.colors.primaryTeal },
-      })}>
+      }), Boolean(task.id) && { '& .MuiDialog-paper': { maxWidth: 736 } }]}>
       <>
         <DialogTitle id="task-dialog-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          {task.id ? 'Edit Task · ' + task.code : 'New Task'}
-          {!dashboard && <IconButton aria-label="Close" onClick={onClose} disabled={saving}><CloseIcon /></IconButton>}
+          {task.id ? 'Edit Task' : 'New Task'}
+          {!dashboard && <IconButton aria-label="Close" onClick={onClose} disabled={editingNote || saving}><CloseIcon /></IconButton>}
         </DialogTitle>
         <DialogContent><form id={dashboardFormId} onSubmit={submit}>
-          <Stack spacing={2.25} sx={{ pt: 1 }}>
+          <Stack spacing={2} sx={{ pt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
             {unitError && <Alert severity="warning">{unitError}</Alert>}
-            <TextField label="Title" required autoFocus {...field('title')} slotProps={{ htmlInput: { maxLength: 255 } }} />
-            <TextField label="Description" {...field('description')} slotProps={{ htmlInput: { maxLength: 500 } }} />
-            <Autocomplete {...optionProps} options={choices} value={association}
-              onChange={(_, value) => setAssociation(value)}
-              renderInput={params => <TextField {...params} label="Unit / Company" />} />
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
-              <DatePicker label="Due date" format="DD-MM-YYYY" value={date} onChange={setDate} onError={setDateError}
-                slotProps={{ field: { clearable: true }, textField: { helperText: dateError ? 'Use DD-MM-YYYY' : '' } }} />
-              <TextField select label="Priority" {...field('priority')}>
-                {Object.entries(priorities).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
-              </TextField>
+            <Box sx={pair}>{titleField}{associationField}</Box>
+            <Box sx={{ ...pair, gridTemplateColumns: { xs: '1fr', sm: task.id ? `minmax(0, 1fr) ${rightColumn}` : '1fr' } }}>
+              <TextField size="small" label="Description" {...field('description')} slotProps={{ htmlInput: { maxLength: 500 } }} />
+              {task.id && priorityField}
             </Box>
-            {task.id && (
-              <TextField select label="Status" {...field('status')}>
+            <Box sx={{ ...pair, alignItems: 'start',
+              gridTemplateColumns: { xs: '1fr', sm: task.id ? 'repeat(2, minmax(0, 1fr))' : scheduleColumns },
+              '@media (min-width: 800px)': { gridTemplateColumns: scheduleColumns } }}>
+              {task.id && <TextField size="small" select label="Status" {...field('status')}>
                 {Object.entries(statuses).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
-              </TextField>
-            )}
-            <TextField multiline minRows={3} label="Notes" {...field('notes')} />
+              </TextField>}
+              {dateField}
+              {!task.id && priorityField}
+              {!closed && !wasClosed && <TaskRepeat task={task} rule={rule} setRule={setRule} date={date} />}
+            </Box>
+            {cancelling && <TaskRepeat cancelling cancelChoice={cancelChoice} setCancelChoice={setCancelChoice} />}
+            {saveScheduleFirst && <Alert severity="info">Return to an open status and save the new schedule before closing this task.</Alert>}
+            {closed && !wasClosed && !cancelling && rule === 'never' && task.repeat_rule && <Typography variant="body2">
+              Completing this task will also stop repeating.
+            </Typography>}
+            {closed && !wasClosed && !cancelling && !ruleChanged && task.repeat_rule && <Typography variant="body2">
+              Completing this task will create the next occurrence for {dayjs(task.next_date).format('DD-MM-YYYY')}.
+            </Typography>}
+            <TextField size="small" multiline minRows={2} label={task.id ? 'Add note' : 'Initial note'} {...field('notes')} />
+            {task.id && <Divider />}
+            {task.id && <TaskActivity key={task.id} id={task.id} saving={saving}
+              onEditing={setEditingNote} onChanged={onNoteChanged} />}
           </Stack>
         </form></DialogContent>
-        {dashboard ? <DashboardFormActions formId={dashboardFormId} saving={saving} onCancel={onClose} disabled={!fields.title.trim() || Boolean(dateError)} /> : <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button disabled={saving} onClick={onClose}>Cancel</Button>
-          <Button variant="contained" type="submit" form={dashboardFormId} disabled={saving || !fields.title.trim() || Boolean(dateError)}>
+        {dashboard ? <DashboardFormActions formId={dashboardFormId} saving={editingNote || saving} onCancel={onClose} disabled={invalid} /> : <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button disabled={editingNote || saving} onClick={onClose}>Cancel</Button>
+          <Button variant="contained" type="submit" form={dashboardFormId} disabled={editingNote || saving || invalid}>
             {task.id ? 'Save Changes' : 'Create Task'}
           </Button>
         </DialogActions>}

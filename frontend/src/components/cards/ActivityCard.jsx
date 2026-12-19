@@ -126,7 +126,7 @@ const CompactAgenda = React.createContext(false);
 function ActivitySection({ icon, iconColor, title, items, emptyMessage, children, initiallyOpen = false }) {
   const compact = React.useContext(CompactAgenda);
   return (
-    <details open={initiallyOpen}>
+    <details open={initiallyOpen && items.length > 0}>
       <summary style={{ cursor: 'pointer', color: '#061825' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 3 : 6, marginInlineStart: compact ? 0 : 6, verticalAlign: 'middle' }}>
           <span style={{ width: compact ? 17 : 24, height: compact ? 17 : 24, color: iconColor }} aria-hidden="true">{compact ? React.cloneElement(icon, { style: { width: 17, height: 17 } }) : icon}</span>
@@ -154,7 +154,17 @@ function NoteLabel({ kind = '' }) {
   ) : <strong>Notas{kind && ' ' + kind}:</strong>;
 }
 
-function ReservationRow({ item, type, onEdit, turnover = false }) {
+function ReservationNote({ kind, text }) {
+  const compact = React.useContext(CompactAgenda);
+  if (!text?.trim()) return null;
+  return (
+    <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 2 }}>
+      <NoteLabel kind={kind} /> {text}
+    </span>
+  );
+}
+
+function ReservationRow({ item, type, onEdit, turnover = false, grouped = false }) {
   const compact = React.useContext(CompactAgenda);
   const statusLabel = item.cleaningId > 0 ? CLEANING_STATUS_LABELS[item.status] : 'Sin limpieza';
   const StatusIcon = !item.cleaningId ? MinusCircleIcon : item.status === 'done' ? CheckCircleIcon : ClockIcon;
@@ -176,13 +186,33 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
     },
   } : {};
 
+  const guestLine = (
+    <span style={{ display: grouped ? 'inline' : 'block', gridColumn: '1 / -1', color: '#4c5964', fontSize: compact && type === 'checkIn' ? 12.5 : compact ? 14 : 13, marginTop: grouped ? 0 : 2 }}>
+      {formatGuestName(item.guestName) || '-'}
+      {compact && type === 'checkIn' && (
+        <span title="Check-out" style={{ whiteSpace: 'nowrap' }}>
+          {' · '}<ArrowLeftIcon width={14} height={14} color="#ef5565" style={{ verticalAlign: 'middle' }} />{' '}
+          {formatCheckoutDate(item.checkOut)}{item.nights != null ? ` (${item.nights}n)` : ''}
+        </span>
+      )}
+    </span>
+  );
+
   return (
-    <Row {...buttonProps} style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: compact ? '3px 6px' : 8, textAlign: 'left' }}>
+    <Row {...buttonProps} style={{ ...ACTIVITY_ROW_STYLE,
+      ...(grouped && { border: 0, borderRadius: 0, borderTop: '1px solid #dce6e7', width: '100%', boxSizing: 'border-box' }),
+      display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: compact ? '3px 6px' : 8, textAlign: 'left' }}>
       <span style={{ display: 'block', paddingTop: 2 }}><ReservationSourceIcon source={item.source} /></span>
       <span style={{ display: compact ? 'contents' : 'block', minWidth: 0 }}>
         <span style={{ display: type === 'checkOut' ? 'flex' : 'flow-root', alignItems: 'center', flexWrap: compact ? 'nowrap' : 'wrap', minWidth: 0, gap: '2px 8px', color: '#071825', fontSize: compact ? 15 : 14, lineHeight: 1.25 }}>
           {type === 'checkIn' && !turnover && <VacancyBadge days={item.vacantDays} />}
-          <strong>{item.unitName}</strong>
+          {grouped ? (
+            <span style={{ minWidth: 0 }}>
+              <strong style={{ fontSize: 13, color: type === 'checkIn' ? '#087f80' : '#c62828' }}>
+                {type === 'checkIn' ? 'Entrada' : 'Salida'}
+              </strong>{' '}{guestLine}
+            </span>
+          ) : <strong>{item.unitName}</strong>}
           {type === 'checkOut' && item.status !== 'cancelled' && (
             <Button
               size="small" variant={compact ? 'text' : 'outlined'}
@@ -203,27 +233,19 @@ function ReservationRow({ item, type, onEdit, turnover = false }) {
             </Button>
           )}
         </span>
-        <span style={{ display: 'block', gridColumn: '1 / -1', color: '#4c5964', fontSize: compact && type === 'checkIn' ? 12.5 : compact ? 14 : 13, marginTop: 2 }}>
-          {formatGuestName(item.guestName) || '-'}
-          {compact && type === 'checkIn' && (
-            <span title="Check-out" style={{ whiteSpace: 'nowrap' }}>
-              {' · '}<ArrowLeftIcon width={14} height={14} color="#ef5565" style={{ verticalAlign: 'middle' }} />{' '}
-              {formatCheckoutDate(item.checkOut)}{item.nights != null ? ` (${item.nights}n)` : ''}
-            </span>
-          )}
-        </span>
+        {!grouped && guestLine}
         {type === 'checkIn' ? (
           <>
             {!compact && <span style={{ display: 'block', color: '#65717b', fontSize: 12, marginTop: 4 }}>
               Check-out: {formatCheckoutDate(item.checkOut)}{item.nights != null ? ` (${item.nights} noches)` : ''}
             </span>}
-            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 4 }}><NoteLabel /> {item.notes || '-'}</span>
-            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 2 }}><NoteLabel kind="CheckIn" /> {item.checkInNotes || '-'}</span>
+            <ReservationNote text={item.notes} />
+            <ReservationNote kind="CheckIn" text={item.checkInNotes} />
           </>
         ) : (
           <>
-            <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 4 }}><NoteLabel kind="CheckOut" /> {item.checkOutNotes || '-'}</span>
-            {item.status !== 'cancelled' && <span style={{ display: 'block', gridColumn: '1 / -1', color: '#65717b', fontSize: compact ? 13 : 12, marginTop: 2 }}><NoteLabel kind="Limpieza" /> {item.cleaningNotes || '-'}</span>}
+            <ReservationNote kind="CheckOut" text={item.checkOutNotes} />
+            {item.status !== 'cancelled' && <ReservationNote kind="Limpieza" text={item.cleaningNotes} />}
           </>
         )}
       </span>
@@ -239,8 +261,8 @@ function CleaningRow({ item }) {
         <div style={{ color: '#071825', fontSize: 14, lineHeight: 1.25 }}>
           <strong>{item.unitName}</strong>{item.cleaningType ? <span style={{ color: '#4c5964', marginLeft: 8 }}>{item.cleaningType}</span> : null}
         </div>
-        <div style={{ color: '#65717b', fontSize: 12, marginTop: 4 }}>{item.notes || '-'}</div>
-        <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}><NoteLabel /> {item.cleanerNotes || '-'}</div>
+        {item.notes?.trim() && <div style={{ color: '#65717b', fontSize: 12, marginTop: 4 }}>{item.notes}</div>}
+        {item.cleanerNotes?.trim() && <div style={{ color: '#65717b', fontSize: 12, marginTop: 2 }}><NoteLabel /> {item.cleanerNotes}</div>}
       </div>
     </div>
   );
@@ -282,7 +304,7 @@ function ServiceJobRow({ item }) {
           </div>
         )}
         <div style={{ gridColumn: '1 / -1', color: '#4c5964', marginTop: 2 }}>{item.description}</div>
-        {item.notes && <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><NoteLabel /> {item.notes}</div>}
+        {item.notes?.trim() && <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><NoteLabel /> {item.notes}</div>}
       </div>
     </div>
   );
@@ -306,12 +328,43 @@ function ServicesSection({ services }) {
   );
 }
 
+function splitTurnovers(activity) {
+  const units = new Map();
+  for (const side of ['checkOuts', 'checkIns']) {
+    for (const item of activity[side]) {
+      if (!item.unitKey) continue;
+      if (!units.has(item.unitKey)) units.set(item.unitKey, { unitName: item.unitName, unitKey: item.unitKey, checkIns: [], checkOuts: [] });
+      units.get(item.unitKey)[side].push(item);
+    }
+  }
+  const turnovers = [...units.values()].filter(unit => unit.checkIns.length && unit.checkOuts.length);
+  const matched = new Set(turnovers.map(unit => unit.unitKey));
+  return {
+    ...activity, turnovers,
+    checkIns: activity.checkIns.filter(item => !matched.has(item.unitKey)),
+    checkOuts: activity.checkOuts.filter(item => !matched.has(item.unitKey)),
+  };
+}
+
 function CityActivityPanel({ cityName, activity, onEditBooking }) {
   const compact = React.useContext(CompactAgenda);
   const departingUnits = new Set(activity.checkOuts.map(item => item.unitKey));
   return (
     <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: compact ? 12 : 18 }}>
       <h3 style={{ margin: 0, color: '#087f80', fontSize: 17 }}>{cityName}</h3>
+      {compact && <ActivitySection icon={<ArrowPathIcon />} iconColor="#087f80" initiallyOpen
+        title="Cambios" items={activity.turnovers} emptyMessage="No hay cambios hoy">
+        <div style={{ display: 'grid', gap: 8 }}>
+          {activity.turnovers.map(unit => <article key={unit.unitKey}
+            style={{ ...ACTIVITY_ROW_STYLE, padding: 0, overflow: 'hidden' }}>
+            <strong style={{ display: 'block', padding: '7px 10px', fontSize: 15 }}>{unit.unitName}</strong>
+            {unit.checkOuts.map(item => <ReservationRow key={`out-${item.id}`} item={item}
+              type="checkOut" grouped turnover onEdit={onEditBooking} />)}
+            {unit.checkIns.map(item => <ReservationRow key={`in-${item.id}`} item={item}
+              type="checkIn" grouped turnover onEdit={onEditBooking} />)}
+          </article>)}
+        </div>
+      </ActivitySection>}
       <ActivitySection
         icon={<ArrowRightIcon style={{ width: 24, height: 24 }} />}
         iconColor="#087f80"
@@ -596,7 +649,9 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
   const totalCheckIns = current.playa.checkIns.length + current.tulum.checkIns.length;
   const totalCheckOuts = current.playa.checkOuts.length + current.tulum.checkOuts.length;
   const totalServices = current.playa.services.length + current.tulum.services.length + current.other.services.length;
-  const turnoverUnits = new Set(
+  const playa = selectedDate ? splitTurnovers(current.playa) : current.playa;
+  const tulum = selectedDate ? splitTurnovers(current.tulum) : current.tulum;
+  const turnoverUnits = selectedDate ? playa.turnovers.length + tulum.turnovers.length : new Set(
     ['playa', 'tulum'].flatMap((city) => {
       const checkIns = new Set(current[city].checkIns.map((item) => item.unitName));
       return current[city].checkOuts.filter((item) => checkIns.has(item.unitName)).map((item) => `${city}-${item.unitName}`);
@@ -668,12 +723,12 @@ export default function ActivityCard({ showServiceJobs = false, refreshKey = 0, 
             {totals}
           </div>}
           {serviceJobsError && <p role="status" style={{ color: '#a33d21', fontSize: 13 }}>No se pudieron cargar los trabajos programados.</p>}
-          <CompactAgenda.Provider value={Boolean(selectedDate)}>
+          <CompactAgenda.Provider key={selectedDate} value={Boolean(selectedDate)}>
           <div style={{ flexGrow: homepage ? 1 : undefined, border: '1px solid #dce6e7', borderRadius: 12, padding: selectedDate ? 8 : 14, overflow: 'hidden' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: selectedDate ? 8 : 20 }}>
-              <CityActivityPanel cityName="Playa del Carmen" activity={current.playa} onEditBooking={setEditingBooking} />
+              <CityActivityPanel cityName="Playa del Carmen" activity={playa} onEditBooking={setEditingBooking} />
               <div style={{ minWidth: 0, borderLeft: '2px solid #8bcacb', paddingLeft: selectedDate ? 8 : 20 }}>
-                <CityActivityPanel cityName="Tulum" activity={current.tulum} onEditBooking={setEditingBooking} />
+                <CityActivityPanel cityName="Tulum" activity={tulum} onEditBooking={setEditingBooking} />
               </div>
             </div>
             {current.other.services.length > 0 && (

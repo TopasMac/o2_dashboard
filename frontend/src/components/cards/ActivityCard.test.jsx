@@ -335,14 +335,14 @@ test('shows the vacancy badge beside the arrival unit only for seven or more day
   expect(screen.queryByText('10 días')).toBeNull();
 });
 
-test('My Day opens arrivals and departures in both cities even on empty days', async () => {
+test('My Day collapses empty sections independently in both cities', async () => {
   api.get.mockResolvedValue({ data: [] });
   render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-18" />);
   for (const name of ['Playa del Carmen', 'Tulum']) {
     const city = within((await screen.findByText(name)).parentElement);
-    expect(city.getByText('No hay entradas hoy')).toBeVisible();
-    expect(city.getByText('No hay salidas hoy')).toBeVisible();
-    expect(city.getByText('Servicios').closest('details')).not.toHaveAttribute('open');
+    for (const title of ['Cambios', 'CheckIn', 'CheckOut', 'Servicios']) {
+      expect(city.getByText(title).closest('details')).not.toHaveAttribute('open');
+    }
   }
 });
 
@@ -360,13 +360,14 @@ test('My Day reuses the five-day Agenda window until its bounds change', async (
   rerender(agenda('2026-12-30', '2027-01-03'));
   expect(api.get).toHaveBeenCalledTimes(2);
   rerender(agenda('2027-01-03', '2027-01-04'));
-  await screen.findByText('Cambios');
+  await screen.findByRole('heading', { name: /Agenda.*Cambios/ });
   expect(api.get).toHaveBeenCalledTimes(4);
 });
 
 test('My Day uses a compact cleaning control and identifies both checkout notes', async () => {
   api.get.mockResolvedValue({ data: [{ id: 1, city: 'Tulum', unit_name: 'Test_101',
-    event_check_out: true, check_out: '2026-12-18', hk_cleaning_id: 2, hk_status: 'pending' }] });
+    event_check_out: true, check_out: '2026-12-18', hk_cleaning_id: 2, hk_status: 'pending',
+    check_out_notes: 'Return key', cleaning_notes: 'Laundry' }] });
   render(<ActivityCard homepage startDate="2026-12-17" selectedDate="2026-12-18" />);
   const city = (await screen.findByText('Tulum')).parentElement;
   const checkout = within(city).getByText('CheckOut').closest('details');
@@ -412,4 +413,66 @@ test('My Day service status icons link to their jobs and retain accessible label
     expect(link).toHaveAttribute('title', label);
     expect(link).not.toHaveTextContent(label);
   });
+});
+
+
+test('My Day groups same-unit turnovers once per city and retains both actions', async () => {
+  const day = '2026-12-18';
+  const arrival = { city: 'Tulum', event_check_in: true, check_in: day, check_out: '2026-12-22',
+    guest: 'New Middle Guest', check_in_notes: 'Arrival note', unit_id: 7, unit_name: 'Villa', days_since_last_checkout: 12 };
+  const departure = { city: 'Tulum', event_check_out: true, check_out: day, guest: 'Old Middle Guest', check_out_notes: 'Departure note',
+    unit_id: 7, unit_name: 'Villa', hk_cleaning_id: 12, hk_status: 'pending' };
+  api.get.mockResolvedValue({ data: [
+    { ...arrival, id: 1 }, { ...departure, id: 2 },
+    { ...arrival, id: 3, unit_id: 8, unit_name: 'Solo arrival' },
+    { ...departure, id: 4, unit_id: 9, unit_name: 'Solo departure' },
+    { ...arrival, id: 5, city: 'Playa del Carmen' },
+  ] });
+  render(<ActivityCard homepage startDate="2026-12-17" selectedDate={day} />);
+  const city = within((await screen.findByText('Tulum')).parentElement);
+  const changes = city.getByText('Cambios').closest('details');
+  expect(changes).toHaveAttribute('open');
+  expect(within(changes).getByText('Villa')).toBeVisible();
+  expect(within(changes).getByText('Salida').parentElement).toHaveTextContent('Salida Old Guest');
+  expect(within(changes).getByText('Entrada').parentElement).toHaveTextContent('Entrada New Guest · 22/Dec (4n)');
+  expect(changes).toHaveTextContent(/Old Guest.*Departure note.*New Guest.*Arrival note/);
+  expect(within(changes).getAllByLabelText('Notas')).toHaveLength(2);
+  expect(within(changes).getByRole('button', { name: /Actualizar limpieza de Villa/ })).toBeVisible();
+  expect(within(changes).getByRole('button', { name: /Editar reserva de Villa/ })).toBeVisible();
+  expect(city.getAllByText('Villa')).toHaveLength(1);
+  expect(city.getByText('Solo arrival')).toBeVisible();
+  expect(city.getByText('Solo departure')).toBeVisible();
+  expect(within((await screen.findByText('Playa del Carmen')).parentElement).getByText('Villa')).toBeVisible();
+});
+
+test('Agenda resets section defaults on date change after manual expansion', async () => {
+  api.get.mockResolvedValue({ data: [{ id: 7, city: 'Tulum', unit_name: 'Villa',
+    event_check_in: true, check_in: '2026-12-19', check_out: '2026-12-21' }] });
+  const agenda = day => <ThemeProvider theme={theme}>
+    <ActivityCard homepage startDate="2026-12-17" selectedDate={day} />
+  </ThemeProvider>;
+  const { rerender } = rtlRender(agenda('2026-12-17'));
+  const section = title => within(screen.getByText('Tulum').parentElement).getByText(title).closest('details');
+  await screen.findByText('Tulum');
+  section('CheckOut').open = true;
+  rerender(agenda('2026-12-19'));
+  expect(section('CheckOut')).not.toHaveAttribute('open');
+  expect(section('CheckIn')).toHaveAttribute('open');
+  rerender(agenda('2026-12-18'));
+  expect(section('CheckIn')).not.toHaveAttribute('open');
+});
+
+test('Agenda omits missing and whitespace-only notes from bookings and service jobs', async () => {
+  const day = '2026-12-18';
+  api.get.mockImplementation(async url => ({ data: url.includes('service-jobs') ? {
+    jobs: [{ id: 1, city: 'Tulum', scheduledDate: day, unitName: 'Service', status: 'pending', notes: '  ' }],
+  } : [
+    { id: 1, city: 'Tulum', unit_name: 'Arrival', event_check_in: true, check_in: day, notes: '  ' },
+    { id: 2, city: 'Tulum', unit_name: 'Departure', event_check_out: true, check_out: day, cleaning_notes: '  ' },
+  ] }));
+  render(<ActivityCard homepage showServiceJobs startDate="2026-12-17" selectedDate={day} />);
+  const city = within((await screen.findByText('Tulum')).parentElement);
+  expect(city.getByText('Arrival')).toBeVisible();
+  expect(city.getByText('Departure')).toBeVisible();
+  expect(city.queryByLabelText('Notas')).toBeNull();
 });
