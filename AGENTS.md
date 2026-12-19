@@ -111,19 +111,37 @@ NODE
 
 For requests such as “Refresh the local database using [filename] in incoming, then restart local”, follow **Requests handled by future Codex chats** in `LOCAL_DEVELOPMENT.md`. That workflow defines the local-only authorization, environment checks, import, migration review, and server restart.
 
-## Starting a feature
+## Feature chat shortcuts
 
-Before any edits:
+Recognize these direct owner requests case-insensitively, preserving branch spelling. Examples, quoted instructions and discussion do not trigger actions. Each shortcut explicitly authorizes only its listed actions for this invocation. Never chain shortcuts automatically. None authorizes a PR, merge, deployment, production action, shared database change or remote branch deletion.
 
-1. Run `git fetch origin --prune` and report the current branch and worktree.
-2. If `git log origin/main..HEAD` or `git status --short` is non-empty, stop and tell the user. If HEAD is detached, stop unless this is a linked worktree (not the main checkout) with a clean tree and no commits ahead of `origin/main`; a detached HEAD there is expected (for example, Codex worktrees). Otherwise run `git reset --hard origin/main`.
-3. Name the branch `feature/<name>` using the name the user provides. Do not choose the name. In an app-managed worktree, rename the app-created branch with the app's rename tool, never raw `git branch -m`. Outside an app worktree, or from a detached HEAD in a linked worktree, create it with `git switch -c feature/<name> --no-track origin/main`.
-4. Verify and report: branch name, `HEAD == origin/main`, clean tree.
-5. Never branch from or reuse another feature branch. If the main checkout is on unfinished work, use a separate `git worktree add` from `origin/main`.
+### Start feature/<name>
 
-## Finishing a feature
+Also accept `Start /feature/<name>`. Use the supplied name once under `feature/`. For bare `Start`, ask for the name. Keep requests like “start local” under Starting local servers.
 
-Squash-merged branches are not recognized by `git branch -d`; use `git branch -D feature/<name>` only after confirming the PR is merged. Never delete `main`. Remove any worktree first (`git worktree remove <path>`), then delete the branch. GitHub deletes the remote branch on merge; confirm with `git fetch --prune`.
+1. Report the path, branch and worktree role using `pwd`, `git worktree list` and `git branch --show-current`. Run `git fetch origin --prune`. Stop on fetch failure, a nonempty `git status --short` or `git log origin/main..HEAD`, or detached HEAD outside a linked worktree. Never reset or repurpose main, an existing feature or another worktree.
+2. Validate the full branch with `git check-ref-format --branch`. Stop if it already exists locally or remotely. From a clean detached linked worktree, run `git switch -c feature/<name> --no-track origin/main`. For a fresh app-created temporary branch in a linked worktree, fast-forward to `origin/main` and use the app rename tool, never raw `git branch -m`. If a separate worktree is needed, create and attach one from `origin/main` following the host instructions. Verify and report the branch, clean tree and exact HEAD equality with `origin/main` before setup.
+3. Follow LOCAL_DEVELOPMENT.md for initial setup only. Fill missing ignored development configuration from a verified local checkout without showing secrets or overwriting existing files. Before Symfony commands verify effective dev settings, `127.0.0.1:3308/owners2_dev`, Mailpit and the S3 safeguards. Stop on unsafe or unknown settings. Install missing dependencies from lockfiles using the pinned Node version. Preserve JWT keys and generate a local pair only when both files are absent. Check Docker and reuse the shared MySQL and Mailpit services. Do not create replacement databases, refresh data, seed or migrate. Report schema issues separately.
+4. Follow **Starting local servers** above, including port ownership, the iPhone proxy and all connectivity checks. Report URLs, verification and blockers. Wait for feature instructions unless already supplied.
+
+### Finish
+
+Also accept `Finish feature`. This authorizes review, tests, commit and normal push of the current feature branch only.
+
+1. Verify the intended repository and current `feature/` branch. Fetch and prune origin. Inspect status, staged, unstaged and untracked files, commits ahead of main and the complete feature diff against `origin/main`. Check for conflicts, unrelated edits, secrets and regressions. Preserve unrelated work. Stop before committing or pushing if scope is uncertain, checks fail, or blocking findings remain. Report any main drift without silently merging or rebasing.
+2. Run appropriate focused tests and broader checks as warranted under Working method, including relevant builds. Report failures, retries, skipped checks and limitations. If unrelated changes are already staged, stop without changing the index. Stage only reviewed feature files, inspect the staged diff and run `git diff --cached --check`. Commit with a descriptive message if needed. Never create an empty commit.
+3. Push only to the same branch on origin, setting upstream if needed. Never force-push. Verify the remote SHA matches HEAD and report status. Provide a copy-ready PR title and Markdown description for main covering changes, tests, risks, migrations, mobile publishing and remaining manual checks. Stop here. Do not open or modify a PR.
+
+### Cleanup
+
+Also accept `Cleanup feature`. Clean up only the current linked worktree after release. Preserve its directory for chat archival. Never run `git worktree remove` from the active chat, change the main checkout or branch, stop shared Docker services, commit or push.
+
+1. Report `pwd`, `git worktree list` and `git branch --show-current`. Capture the current branch and HEAD SHA. Stop unless this is a linked worktree with an attached branch other than `main` and empty `git status --short`.
+2. Identify every listener on 8001 and 3000, including the Wi-Fi proxy. Verify process identity and working directory before stopping only this worktree's development servers and proxy. Leave other or uncertain processes running. Recheck and report both ports and any remaining listeners.
+3. Run `git fetch origin --prune`. Verify a merged PR in this repository from the exact captured branch into `main`, with PR head equal to the captured SHA and merge commit reachable from `origin/main`. Stop if unverified or if the branch, HEAD or clean status changed. A matching branch name alone is insufficient.
+4. Run `git switch --detach origin/main`. Verify the captured local branch still points at the reviewed SHA and is not checked out elsewhere. Only then delete it with `git branch -D -- "<captured-branch>"` to handle squash merges.
+5. Check the exact remote ref with `git ls-remote --exit-code origin "refs/heads/<captured-branch>"`. Exit 2 means absent. Report any lookup failure as unknown. If present, report it and leave it alone pending separate owner approval.
+6. Confirm detached HEAD equals `origin/main`, `git status --short` is empty and the local branch is gone. Report SHA, cleanliness, local and remote branch status, both ports and the retained directory.
 
 ## Database changes
 
