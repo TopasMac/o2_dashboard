@@ -50,6 +50,14 @@ Use synthetic or saved sanitized inputs for local integration tests. Local testi
 6. Report what changed, what was verified, known limitations, and any manual checks still needed.
 7. Do not commit, push, open or merge a pull request, or deploy unless the user explicitly asks for that step.
 
+### Disposable Docker resources for tests
+
+When a feature chat creates local Docker containers or volumes solely for a test or migration rehearsal, it must clean them up as soon as testing ends, including on failure. This standing authorization covers only resources that chat created for that run. Honor explicit requests to retain them.
+
+1. Record the Docker context, exact container IDs and new volume names (including anonymous volumes) at creation. Use unique run labels where possible. Arrange cleanup in a `finally` block or exit trap before running tests.
+2. Recheck the context, ownership and mounts. Stop and remove only the recorded disposable containers. Before deleting each recorded volume, confirm no remaining container, including stopped containers, references it. Preserve pre-existing resources, bind mounts, images, shared services such as MySQL and Mailpit, and `owners2_mysql_dev_data`. Never use broad pruning or infer ownership from names alone.
+3. Verify removal and report any leftovers. If interrupted, revisit recorded leftovers during `Finish` or `Cleanup` under the same safeguards. If ownership or exclusive use is uncertain, leave the resource intact and report it.
+
 ## UI design standards
 
 Before changing UI, read `docs/ui/IMPLEMENTATION_STATUS.md` and the relevant standards linked from `docs/ui/README.md`. Unit Transactions (`frontend/src/pages/Owners2UnitTransactions.jsx`) is the deployed reference for desktop table pages.
