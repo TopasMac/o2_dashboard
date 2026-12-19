@@ -90,7 +90,9 @@ test('JWT claims control notification eligibility despite stale stored Admin rol
 test('homepage card shares the persistent poller and unmounts cleanly on navigation', async () => {
   show(['ROLE_ADMIN'], true);
   await screen.findByRole('article', { name: 'Guest 1 wrote a review' });
-  expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+  const card = screen.getByRole('region', { name: 'Notifications' });
+  expect(card.querySelector('h2 > svg')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Refresh notifications' })).toBeNull();
   expect(screen.getAllByRole('button', { name: /^Notifications/ })).toHaveLength(1);
   const initialRequests = api.get.mock.calls.length;
   await act(async () => { jest.advanceTimersByTime(10000); });

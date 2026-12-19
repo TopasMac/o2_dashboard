@@ -42,6 +42,7 @@ export default function Dashboard({
   return <AppShell title="Dashboard" withCard={false}>
       <Box sx={{
       height: '100%',
+      boxSizing: 'border-box',
       overflowY: 'auto',
       p: {
         xs: 0.5,

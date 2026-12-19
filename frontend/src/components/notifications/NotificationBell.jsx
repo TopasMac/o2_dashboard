@@ -9,7 +9,7 @@ import {
 import useNotifications from './useNotifications';
 import NotificationBanner from './NotificationBanner';
 
-import NotificationList, { NotificationRefreshButton } from './NotificationList';
+import NotificationList from './NotificationList';
 export { notificationActionUrl } from './NotificationList';
 
 export default function NotificationBell({ toolbarTarget = null, persistent = false, inlineTarget = null, inlineHeaderTarget = null }) {
@@ -51,7 +51,6 @@ export default function NotificationBell({ toolbarTarget = null, persistent = fa
         onClick={() => setHighOnly(filter)} sx={{ minWidth: 0, color: 'white', bgcolor: highOnly === filter ? 'rgba(255,255,255,0.2)' : undefined }}>
         {filter ? `High (${controller.highCount})` : 'All'}
       </Button>)}
-      <NotificationRefreshButton controller={controller} inHeader />
     </Box>, inlineHeaderTarget)}
     {inlineTarget && createPortal(<NotificationList controller={controller} inline highOnly={highOnly} active={!open} />, inlineTarget)}
     {arrivals.length > 0 && <NotificationBanner key={arrivals[0].id} item={arrivals[0]} onDismiss={dismissArrival} suspended={open} />}

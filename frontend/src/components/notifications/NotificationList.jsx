@@ -19,9 +19,8 @@ function receivedLabel(value, includeYear = true) {
   });
 }
 
-export function NotificationRefreshButton({ controller, inHeader = false }) {
-  return <Tooltip title="Refresh notifications"><span><IconButton size="small" aria-label="Refresh notifications" onClick={controller.refresh} disabled={controller.loading}
-    sx={inHeader ? { color: 'white', '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' }, '&.Mui-disabled': { color: 'rgba(255,255,255,0.45)' } } : undefined}>
+function NotificationRefreshButton({ controller }) {
+  return <Tooltip title="Refresh notifications"><span><IconButton size="small" aria-label="Refresh notifications" onClick={controller.refresh} disabled={controller.loading}>
     <ArrowPathIcon width={17} height={17} />
   </IconButton></span></Tooltip>;
 }
