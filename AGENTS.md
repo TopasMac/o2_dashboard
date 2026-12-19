@@ -204,6 +204,15 @@ This authority covers only the specified production backup, download and local r
 
 Once the owner confirms production smoke tests passed and the release chat verifies the deployed SHA, clean checkout, migration status, Nginx status, and any required mobile publishing, the release chat may complete the release record without another approval. From the linked release worktree, create `docs/record-release-<sha>`, commit and push the documentation recording the verified release, open a PR into `main`, verify its scope and required checks, squash-merge, and delete its remote branch. Fetch and verify the merge, detach at `origin/main`, and delete the local docs branch. Stop before merging for unrelated changes, conflicts, or failing required checks. This standing authorization covers only release records. Feature merges, deployments, mobile publishing, and changes to these rules require separate authorization.
 
+### Standing authorization to synchronize local main after release documentation
+
+After verifying the release documentation merge and cleaning up its branches, the release chat must automatically synchronize the primary local checkout without another approval when safe. This applies only to the release documentation workflow, never to feature `Cleanup`.
+
+1. Fetch `origin/main` and verify it contains the documentation merge. Identify the primary checkout from `git worktree list --porcelain`. Run the remaining checks and update in that checkout using `git -C "<primary>"`.
+2. Require the current branch to be `main`, no Git operation in progress, empty `git status --porcelain --untracked-files=all`, and a successful `git merge-base --is-ancestor HEAD origin/main`. If already equal, report it as current.
+3. If behind, run `git merge --ff-only --no-overwrite-ignore origin/main`. Verify the checkout is still on `main`, clean and at the same SHA as `origin/main`. Report the result and SHA separately from the release worktree and production revision.
+4. If any check or update fails, stop synchronization and report the reason. Never switch the primary checkout's branch, stash, reset, rebase, force an update or discard files to make it work. Leave the verified release in place.
+
 ## Communication
 
 - Lead with the outcome and explain technical decisions in plain language.
