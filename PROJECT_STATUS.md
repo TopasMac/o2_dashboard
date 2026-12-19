@@ -31,7 +31,7 @@ external sender (believed to be Power Automate)
 
 The external sender and its authentication are not implemented in this repository. Test changes locally with synthetic or sanitized imports before production rollout.
 
-The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) is implemented locally. Keep it in preview during legacy operation. Both writers share the staging code constraint. Production listing IDs need verification before cutover. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) was deployed in #199. Power Automate remains unchanged. Use explicit `dryRun: true` for validation while legacy intake is active. Both writers share the staging code constraint. Verify the authenticated integration before switching writers. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
 
 ### Airbnb calendar synchronization
 
@@ -106,7 +106,10 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #194 and #196** — On 2026-12-19, EC2 deployed the desktop dashboard and My Tasks updates at `c8e8b2d`. The checkout matched `origin/main` and was clean. Nginx was active, Dashboard and My Tasks returned HTTP 200, the anonymous tasks API returned 401 and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- **Server release #199** — On 2026-12-19, EC2 deployed `780a0d5` on clean main. Nginx was active, Dashboard returned HTTP 200, Symfony matched the POST route and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- Doctrine reported 267/267 migrations. All 16 new columns were nullable and the original fields of 1,149 staging rows matched. The listing ID backfill preserved four IDs and added 33. All 37 calendar mappings were unique. The other 15 units had no calendar URL.
+- Verified S3 backups `owners2_dashboard_2026-12-19-02-09.sql` before deployment and `owners2_dashboard_2026-12-19-02-14.sql` after backfill. The latter matched the download by size and SHA-256. The local Docker refresh verified 267 migrations, 1,149 staging rows and 37 unique IDs. For rollback, restore application revision `c8e8b2d` and retain the added columns and mappings.
+- **Earlier releases #194 and #196** — On 2026-12-19, EC2 deployed the desktop dashboard and My Tasks updates at `c8e8b2d`. The checkout matched `origin/main` and was clean. Nginx was active, Dashboard and My Tasks returned HTTP 200, the anonymous tasks API returned 401 and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
 - Doctrine applied `Version20261219000100` through `Version20261219000400` (266/266, none unavailable). All four original tasks retained their prior field values. Before reverting to `3d23356`, pause task changes and review Waiting tasks, active series, reserved occurrences and pending completions per [My Tasks](docs/api/my-tasks.md). Retain the schema and history.
 - Verified pre-release backup `owners2_dashboard_2026-12-19-00-31.sql` (3,886,541 bytes). After smoke tests, verified `owners2_dashboard_2026-12-19-00-36.sql` (3,889,875 bytes) by size and SHA-256 and refreshed idle local `owners2_dev`. All 266 migrations and task counts matched production.
 - **Earlier release #189** — On 2026-12-18, EC2 deployed `3d23356` for dashboard conflicts, inactive-unit iCal filtering and Airbnb review reporting. The checkout matched `origin/main` and was clean. Nginx was active, the dashboard and Reviews returned HTTP 200, and the anonymous Reviews API request returned 401. The owner confirmed smoke tests passed. Mobile stayed on v2026.184.
