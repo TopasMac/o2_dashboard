@@ -103,11 +103,19 @@ day/month text. A MySQL confirmation-code lock coordinates writes with iCal
 placeholder creation. Calendar enrichment requires matching unit, code and dates
 and preserves the booking ID and event link. Existing booking listeners still run.
 
-If synchronization cleared the event link, structured intake can recover a zero-payout
-`ical-create` placeholder named `Missing email`. It requires one unclaimed event for
-the same unit and confirmation code, exact stay dates and a non-cancelled reservation
-event. Conflicting or suspected-cancelled sync states block recovery. Preview reports
-`replacement_event_id` without linking. By default, a pre-existing staging row blocks the
+Preview and write apply the same safeguards to linked events, replacement events
+and legacy recovery. Only unpaid, zero-payout `ical-create` placeholders named
+`Missing email` qualify. Booking status must be `Upcoming`, `Ongoing` or
+`needs_details` and sync status must be `matched` or `missing_booking`.
+
+Exactly one event must match the unit and confirmation code. It must be a
+non-cancelled reservation with the exact stay dates and no block flag.
+A linked event must belong only to this booking. If synchronization cleared
+the link, the replacement must be unclaimed. Preview reports
+`replacement_event_id` without linking. Unsafe matches return HTTP 409 without
+changing the booking, calendar links, staging, cleanings or monthly slices.
+
+By default, a pre-existing staging row blocks the
 write with HTTP 409 even when the replacement matches. Review that row separately.
 
 ## Recover one failed legacy email

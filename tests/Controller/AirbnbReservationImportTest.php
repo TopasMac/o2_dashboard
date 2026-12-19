@@ -66,10 +66,13 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $em->flush();
             $payload = ['confirmation_code' => $code, 'listing_id' => $listing]
                 + \App\Tests\Service\AirbnbReservationInputTest::payload();
-            $request = function (?string $token, mixed $body, int $status, string $contentType = 'application/json', bool $raw = false): array {
+            $send = static function (?string $token, mixed $body, string $contentType = 'application/json', bool $raw = false) {
                 $server = ['CONTENT_TYPE' => $contentType, 'HTTP_ACCEPT' => 'application/json'];
                 if ($token) $server['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
-                $response = self::$kernel->handle(Request::create('/api/airbnb-reservations/import', 'POST', [], [], [], $server, $raw ? $body : json_encode($body)));
+                return self::$kernel->handle(Request::create('/api/airbnb-reservations/import', 'POST', [], [], [], $server, $raw ? $body : json_encode($body)));
+            };
+            $request = static function (?string $token, mixed $body, int $status, string $contentType = 'application/json', bool $raw = false) use ($send): array {
+                $response = $send($token, $body, $contentType, $raw);
                 self::assertSame($status, $response->getStatusCode(), $response->getContent());
                 return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
             };
@@ -137,6 +140,81 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $request($token, ['check_out' => '2031-02-06'] + $ical, 409);
             self::assertSame('updated_ical', $request($token, $ical + ['dry_run' => true], 200)['action']);
             self::assertSame('Missing email', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
+            $snapshot = static function () use ($db, $unit, $icalCode): array {
+                $rows = [];
+                foreach (['all_bookings', 'ical_events', 'hk_cleanings', 'booking_month_slice'] as $table) {
+                    $rows[$table] = $db->fetchAllAssociative("SELECT * FROM $table WHERE unit_id = ?", [$unit->getId()]);
+                }
+                $rows['stage'] = $db->fetchAllAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code = ?', [$icalCode]);
+                return $rows;
+            };
+            $cases = [
+                'paid' => ['is_paid' => 1],
+                'nonzero' => ['payout' => 1],
+                'sub-cent payout' => ['payout' => 0.000001],
+                'conflict' => ['date_sync_status' => 'conflict'],
+                'suspected' => ['date_sync_status' => 'suspected_cancelled'],
+                'cancelled sync' => ['date_sync_status' => 'cancelled'],
+                'past' => ['status' => 'Past'],
+                'cancelled' => ['status' => 'Cancelled'],
+                'block' => [],
+                'cancelled event' => [],
+                'wrong dates' => [],
+                'multiple events' => [],
+                'shared event' => [],
+            ];
+            $failures = [];
+            foreach ([true, false] as $linked) {
+                foreach ($cases as $case => $changes) {
+                    $db->beginTransaction();
+                    try {
+                        $db->update('all_bookings', $changes + ['ical_event_id' => $linked ? $event->getId() : null], ['id' => $id]);
+                        if ($case === 'multiple events') {
+                            $extra = $db->fetchAssociative('SELECT * FROM ical_events WHERE id = ?', [$event->getId()]);
+                            unset($extra['id']);
+                            $extra['uid'] .= '-duplicate';
+                            $db->insert('ical_events', $extra);
+                        } elseif ($case === 'shared event') {
+                            $db->update('all_bookings', ['ical_event_id' => $event->getId()], ['id' => $created['booking_id']]);
+                        } elseif ($case === 'block') {
+                            $db->update('ical_events', ['is_block' => 1], ['id' => $event->getId()]);
+                        } elseif ($case === 'cancelled event') {
+                            $db->update('ical_events', ['status' => 'CANCELLED'], ['id' => $event->getId()]);
+                        } elseif ($case === 'wrong dates') {
+                            $db->update('ical_events', ['dtend' => '2031-02-06'], ['id' => $event->getId()]);
+                        }
+                        $before = $snapshot();
+                        foreach ([true, false] as $dryRun) {
+                            $em->clear();
+                            $response = $send($token, $ical + ['dryRun' => $dryRun]);
+                            $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                            $label = ($linked ? 'linked' : 'replacement').' '.$case.($dryRun ? ' preview' : ' write');
+                            if ($response->getStatusCode() !== 409 || ($body['persisted'] ?? null) !== false || $before !== $snapshot()) {
+                                $failures[$label] = $response->getStatusCode();
+                            }
+                        }
+                    } finally {
+                        $db->rollBack();
+                        $em->clear();
+                    }
+                }
+            }
+            self::assertSame([], $failures);
+
+            // A linked placeholder can still be enriched exactly once.
+            $db->beginTransaction();
+            try {
+                $linkedResult = $request($token, $ical, 200);
+                self::assertSame('updated_ical', $linkedResult['status']);
+                self::assertSame((int) $id, $linkedResult['booking_id']);
+                self::assertNull($linkedResult['replacement_event_id']);
+                $savedRows = $snapshot();
+                self::assertSame('duplicate', $request($token, $ical, 200)['status']);
+                self::assertSame($savedRows, $snapshot());
+            } finally {
+                $db->rollBack();
+                $em->clear();
+            }
             // Simulate the gap between calendar replacement and reconciliation.
             $db->update('all_bookings', ['ical_event_id' => null, 'date_sync_status' => 'suspected_cancelled'], ['id' => $id]);
             $em->clear();
@@ -169,6 +247,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
             self::assertSame('duplicate', $request($token, $ical, 200)['status']);
             // A pre-existing email must still block a second enrichment.
             $db->update('all_bookings', ['ical_event_id' => null, 'guest_name' => 'Missing email',
+                'is_paid' => 0, 'guest_type' => null, 'date_sync_status' => 'matched',
                 'payout' => 0, 'last_updated_via' => 'ical-create'], ['id' => $id]);
             $em->clear();
             $conflict = $request($token, $ical + ['dryRun' => true], 409);
@@ -177,7 +256,6 @@ final class AirbnbReservationImportTest extends KernelTestCase
             self::assertNull($db->fetchOne('SELECT ical_event_id FROM all_bookings WHERE id = ?', [$id]));
             $recover = $ical + ['recoverLegacy' => true];
             $request($token, $recover, 409); // A valid structured staging record is never recoverable.
-            $db->update('all_bookings', ['is_paid' => 0, 'guest_type' => null, 'date_sync_status' => 'matched'], ['id' => $id]);
             $db->update('airbnb_email_import', ['unit_id' => null, 'check_in' => '5 stars', 'check_out' => '5 Feb',
                 'room_fee' => 225], ['confirmation_code' => $icalCode]);
             $em->clear();
@@ -192,6 +270,14 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $request($token, ['guest_name' => 'Other'] + $recover, 409);
             $request($token, ['host_service_fee' => -169, 'payout' => 991] + $recover, 409);
             $stage = fn () => $db->fetchAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code = ?', [$icalCode]);
+            $db->update('all_bookings', ['is_paid' => 1], ['id' => $id]);
+            $em->clear();
+            $protected = $snapshot();
+            $request($token, $recover + ['dryRun' => true], 409);
+            $request($token, $recover, 409);
+            self::assertSame($protected, $snapshot());
+            $db->update('all_bookings', ['is_paid' => 0], ['id' => $id]);
+            $em->clear();
             $before = $stage();
             foreach (['check_out' => '6 Feb', 'check_in' => '1 Feb', 'room_fee' => 199, 'unit_id' => '1'] as $field => $bad) {
                 $db->update('airbnb_email_import', [$field => $bad], ['confirmation_code' => $icalCode]);

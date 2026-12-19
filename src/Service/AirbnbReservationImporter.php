@@ -83,24 +83,12 @@ final class AirbnbReservationImporter
                 return $this->error(409, 'Booking identity, status or dates conflict.');
             }
             if ($this->processor->hasIcalPlaceholderFields($booking)) {
-                $event = $booking->getIcalEvent();
-                if ($event === null) {
-                    if ($booking->getConfirmationCode() !== $code || $booking->getPayout() !== 0.0
-                        || in_array(strtolower(trim((string) $booking->getDateSyncStatus())), ['suspected_cancelled', 'cancelled', 'conflict'], true)) {
-                        return $this->error(409, 'Unsafe unlinked calendar placeholder.');
-                    }
-                    $replacement = $this->findReplacement($unit, $code, $input->preview);
-                    if (!$replacement) {
-                        return $this->error(409, 'No unique unlinked calendar reservation.');
-                    }
-                    $event = $replacement;
+                $event = $this->eligiblePlaceholderEvent($booking, $unit, $input);
+                if (!$event) {
+                    return $this->error(409, 'Unsafe iCal placeholder or conflicting calendar reservation.');
                 }
-                if ($event->getUnit()?->getId() !== $unit->getId() || $event->getReservationCode() !== $code
-                    || strtolower((string) $event->getEventType()) !== 'reservation' || $event->isBlock()
-                    || in_array(strtolower((string) $event->getStatus()), ['cancelled', 'canceled'], true)
-                    || $event->getDtstart()->format('Y-m-d') !== $record->getCheckIn()
-                    || $event->getDtend()->format('Y-m-d') !== $record->getCheckOut()) {
-                    return $this->error(409, 'Calendar event conflicts.');
+                if ($booking->getIcalEvent() === null) {
+                    $replacement = $event;
                 }
                 $action = 'updated_ical';
             } elseif ($booking->getBookingDate()?->format('Y-m-d') === $record->getBookingDate()->format('Y-m-d')
@@ -115,18 +103,8 @@ final class AirbnbReservationImporter
 
         $db = $this->em->getConnection();
         if ($input->recoverLegacy && $action !== 'duplicate') {
-            if ($action !== 'updated_ical' || $booking->getPaid() || $booking->getPayout() !== 0.0
-                || $booking->getConfirmationCode() !== $code
-                || !in_array(strtolower(trim((string) $booking->getStatus())), ['upcoming', 'ongoing', 'needs_details'], true)
-                || !in_array($booking->getDateSyncStatus(), ['matched', 'missing_booking'], true)) {
-                return $this->error(409, 'Recovery requires an unpaid, current iCal placeholder.');
-            }
-            // Linked placeholders must also have a unique, unshared event.
-            if (!$replacement) {
-                $candidate = $this->findReplacement($unit, $code, $input->preview, $booking);
-                if (!$candidate || $candidate->getId() !== $booking->getIcalEvent()->getId()) {
-                    return $this->error(409, 'Calendar match is ambiguous.');
-                }
+            if ($action !== 'updated_ical') {
+                return $this->error(409, 'Recovery requires an eligible iCal placeholder.');
             }
             $stage = $db->fetchAssociative(
                 'SELECT * FROM airbnb_email_import WHERE confirmation_code = ?'.($input->preview ? '' : ' FOR UPDATE'),
@@ -210,26 +188,48 @@ final class AirbnbReservationImporter
         return $failed === 1;
     }
 
-    private function findReplacement(Unit $unit, string $code, bool $preview, ?AllBookings $owner = null): ?IcalEvent
+    private function eligiblePlaceholderEvent(AllBookings $booking, Unit $unit, AirbnbReservationInput $input): ?IcalEvent
     {
+        $code = $input->record->getConfirmationCode();
+        if ($booking->getPaid() || $booking->getPayout() !== 0.0 || $booking->getConfirmationCode() !== $code
+            || !in_array(strtolower(trim((string) $booking->getStatus())), ['upcoming', 'ongoing', 'needs_details'], true)
+            || !in_array(strtolower(trim((string) $booking->getDateSyncStatus())), ['matched', 'missing_booking'], true)) {
+            return null;
+        }
+
         // Reject ambiguity before checking dates. Never pick a candidate by overlap.
         $query = $this->em->createQueryBuilder()->select('e')->from(IcalEvent::class, 'e')
             ->where('e.unit = :unit AND e.reservationCode = :code')
             ->setParameter('unit', $unit)->setParameter('code', $code)
             ->setMaxResults(2)->getQuery();
-        if (!$preview) {
+        if (!$input->preview) {
             $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
         }
         $events = $query->getResult();
         if (count($events) !== 1) {
             return null;
         }
-        $links = $this->em->getRepository(AllBookings::class)->findBy(['icalEvent' => $events[0]], null, 2);
-        if ($links !== ($owner ? [$owner] : [])) {
+        $event = $events[0];
+        $linked = $booking->getIcalEvent();
+        if (($linked && $linked->getId() !== $event->getId())
+            || $event->getReservationCode() !== $code
+            || strtolower((string) $event->getEventType()) !== 'reservation' || $event->isBlock()
+            || in_array(strtolower(trim((string) $event->getStatus())), ['cancelled', 'canceled'], true)
+            || $event->getDtstart()->format('Y-m-d') !== $input->record->getCheckIn()
+            || $event->getDtend()->format('Y-m-d') !== $input->record->getCheckOut()) {
             return null;
         }
 
-        return $events[0];
+        // A replacement must be unclaimed. A linked event must belong only to this booking.
+        $owners = $this->em->createQueryBuilder()->select('b.id')->from(AllBookings::class, 'b')
+            ->where('b.icalEvent = :event')->setParameter('event', $event)
+            ->setMaxResults(2)->getQuery();
+        if (!$input->preview) {
+            $owners->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+        $ids = array_map('intval', $owners->getSingleColumnResult());
+
+        return $ids === ($linked ? [$booking->getId()] : []) ? $event : null;
     }
 
     private function error(int $http, string $message): array
