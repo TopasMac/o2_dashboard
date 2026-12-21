@@ -53,6 +53,12 @@ Do not change this pipeline until we have:
 
 [POST /api/airbnb-reservations/import](docs/api/airbnb-reservations-import.md) resolves unit.airbnb_id, validates MXN components, includes signed weekly and monthly discounts in withholding, and creates or enriches one booking. It shares booking calculations and downstream listeners with legacy intake. Preview is read-only. The production endpoint and 37 listing mappings are in place. Power Automate cutover is pending. Release #201 calculates effective nightly rates from adjusted room totals, rejects negative totals, skips completed duplicates before legacy parsing and serializes both writers by confirmation code. Structured, legacy and batch enrichment share calendar eligibility checks. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
 
+### Manual Airbnb reservations — Server release #203
+
+The dashboard requires a unique confirmation code, saves sanitized notes and adds “Check meter” to arrival and departure instructions for stays longer than 15 nights. Symfony selects the read-only Airbnb commission by unit payment type and check-in date on creation. Private commission remains editable.
+
+Manual Airbnb creation and changes to dates, payout or cleaning fee estimate the nightly rate as `max(0, payout - cleaning fee) / nights / 0.84`, rounded to cents for ordinary paid stays. Unrelated edits preserve imported rates. Existing reservations were not recalculated in bulk.
+
 ### Airbnb iCal synchronization — Protect
 
 Observed application flow:
