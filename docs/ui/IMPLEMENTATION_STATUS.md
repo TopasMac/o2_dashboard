@@ -873,3 +873,24 @@ New Booking uses three lines. The calendar title comes first, then unit name, fi
 ## Mobile build label (feature/appRefresh, pending review)
 
 Production builds show the non-interactive version (for example `v2026.001`) directly below HausIn at the left of the fixed teal footer. Admins see it on Inicio and Cleaners on Mi agenda. The label uses pale mint (#D2E8E5) at 11px with a 14px line height. The running bundle supplies the label and the full Git SHA in its `data-commit` attribute. There is no update action or prompt. Other pages and desktop layouts are unchanged.
+
+### Reports → Portfolio Performance — feature branch
+
+Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-performance` endpoint supplies unit, rental and managed expense fields without guest identities. The standard PageScaffold, TableToolbar, HausIn TableLite and SVG charts show seven KPIs and three tables. Comparison, column selection and exports are hidden pending implementation.
+
+- History ends yesterday in Cancún. Active units and inactive units with recorded end dates participate within their inclusive management dates. Missing starts use the first recorded rental and display an amber unit warning. Each touched month counts once. Full-period eligibility requires every selected day.
+- Rental nights exclude checkout, owner stays, blocks, holds and cancellations. Owner or block nights reduce availability. Overlapping rentals use the earliest check-in. Hover or focus the amber unit indicator for overlaps, missing commission data and missing, zero or negative rates. Missing amounts contribute zero, so financial totals may be understated.
+- Standardized projection applies 7% then 20% to room revenue by default. Historical earnings spread each stored commission base less commission over stay nights. Neither mode writes to bookings or financial reports.
+- One city and one unit type enable independent utility benchmarks across all comparable managed units. Current service flags and payment types apply retrospectively. Category 1 Client Gasto payments use CFE, Internet and Aguakan/Water descriptions. Bimonthly CFE is split between payment month and previous month. Utilities without coverage are automatically unchecked and disabled. Manual choices persist when coverage returns. After-utility estimates require at least one selected service with coverage. The same average applies for each active unit-month.
+- Monthly charts show values without hovering. Paired bar labels follow legend order, and longer periods scroll horizontally within each chart.
+- Data notes and any quality warnings share a disclosure below the filters, collapsed on initial load.
+- Earnings model settings start collapsed. The summary displays the active model and the projected owner share when applicable.
+- The overview stays pinned through the KPI cards. On short screens the header scrolls internally beyond 60% of viewport height to keep the report accessible.
+- Estimated Monthly Utilities, Earnings model and Data notes share one row between the filters and KPIs. They start collapsed and expand independently across the full width. Its summary shows the selected monthly cost per unit or the reason an estimate is unavailable.
+- Monthly Performance shows up to four scrollable month rows between a pinned column header and the full-period summary.
+- Individual Unit Comparison shows up to four unit rows with sortable headers pinned during vertical scrolling.
+- The Unit dropdown follows management dates, city, unit type, payment type and full-period eligibility. Changing filters clears incompatible selections. Channel filters rental activity only.
+- Unit type and Unit use searchable checkbox lists. Select all applies to the entire eligible list, including options hidden by search. Clearing the list selects none. Reset restores all. Utilities require one city and exactly one selected type.
+- Custom periods use inclusive From and To months and stop at the reporting cutoff for the current month.
+- Reservation Channel Analysis shows total unit revenue and owner earnings for the filtered period. Unit Revenue Mix % uses each channel’s share of filtered room revenue and displays a dash when total revenue is zero.
+- Individual Unit Comparison always uses recorded commission base less commission, independently of projection controls. After utilities deducts each available service’s average over covered active months, using the unit’s own bills regardless of current management flags. A dagger identifies missing services. No bills means no estimate. Missing results display a dash and sort last.

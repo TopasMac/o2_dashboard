@@ -136,6 +136,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   );
   const reportsActive = (
     location.pathname === '/o2-results' ||
+    location.pathname === '/portfolio-performance' ||
     location.pathname === '/unit-monthly-report' ||
     location.pathname.startsWith('/unit-balance') ||
     location.pathname.startsWith('/accounting')
@@ -400,6 +401,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                       <>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/o2-results" label="Financial Results" icon={PresentationChartLineIcon} active={location.pathname === '/o2-results'} onClick={() => {}} />
+                          {isAdmin && <PanelLink to="/portfolio-performance" label="Portfolio Performance" icon={PresentationChartLineIcon} active={location.pathname === '/portfolio-performance'} onClick={() => {}} />}
                         </li>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/unit-monthly-report" label="Unit Report" icon={DocumentChartBarIcon} active={location.pathname === '/unit-monthly-report'} onClick={() => {}} />

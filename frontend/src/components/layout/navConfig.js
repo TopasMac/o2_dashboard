@@ -106,6 +106,7 @@ import {
       roles: ['ROLE_ADMIN'],
       submenu: [
         { label: 'Financial Results', icon: PresentationChartLineIcon, to: '/o2-results' },
+        { label: 'Portfolio Performance', icon: PresentationChartLineIcon, to: '/portfolio-performance', roles: ['ROLE_ADMIN'] },
         { label: 'Unit Report', icon: DocumentChartBarIcon, to: '/unit-monthly-report' },
         { label: 'Unit Balance', icon: ScaleIcon, to: '/unit-balance' },
         { label: 'Accounting', icon: DocumentTextIcon, to: '/accounting/import' },

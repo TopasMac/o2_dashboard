@@ -25,6 +25,7 @@ import EditUnitTransactionForm from './components/forms/UnitMonthlyReportPage/Un
 import NewO2TransactionForm from './components/forms/NewO2TransactionForm';
 import EditO2TransactionForm from './components/forms/EditO2TransactionForm';
 import O2Transactions from './pages/O2Transactions';
+import PortfolioPerformance from './pages/portfolio/PortfolioPerformance';
 import O2Results from './components/reports/O2Results';
 import Condos from './pages/Condos';
 import Clients from './pages/Clients';
@@ -318,6 +319,14 @@ function AppRoutes({ mobileHost }) {
           <Route path="/o2-transactions/new" element={<NewO2TransactionForm />} />
           <Route path="/o2-transactions/edit/:id" element={<EditO2TransactionForm />} />
           <Route path="/o2-results" element={<O2Results />} />
+          <Route
+            path="/portfolio-performance"
+            element={
+              <RoleRoute roles={['ROLE_ADMIN']}>
+                <PortfolioPerformance />
+              </RoleRoute>
+            }
+          />
           <Route
             path="/reports"
             element={
