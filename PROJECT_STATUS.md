@@ -106,7 +106,9 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #201** — On 2026-12-20 (America/Cancun), EC2 deployed `760a6d6` on clean main. Nginx was active, the dashboard served the expected build, both Airbnb POST routes matched and the owner confirmed smoke tests passed. Rollback point `780a0d5`. Keep the structured flow in preview if reverting.
+- **Server release #203** — On 2026-12-20 (America/Cancun), EC2 deployed `f26655a` on clean main. Rollback point `760a6d6`. Both dashboard domains served the expected build, Nginx was active, Symfony registered manual Airbnb creation and commission lookup, and the owner confirmed smoke tests passed.
+- Doctrine remained at 267/267. No migration, historical recalculation or local database refresh. Mobile publication was deferred by request. The shared form changes will ship with the next mobile build.
+- **Earlier release #201** — On 2026-12-20 (America/Cancun), EC2 deployed `760a6d6` on clean main. Nginx was active, the dashboard served the expected build, both Airbnb POST routes matched and the owner confirmed smoke tests passed. Rollback point `780a0d5`. Keep the structured flow in preview if reverting.
 - Doctrine remained at 267/267. No migration, backfill, local database refresh or mobile publication. The staging table held 1,152 distinct confirmation codes across 1,152 rows, with zero structured imports. Power Automate was unchanged during deployment.
 - **Earlier release #199** — On 2026-12-19, EC2 deployed `780a0d5` on clean main. Nginx was active, Dashboard returned HTTP 200, Symfony matched the POST route and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
 - Doctrine reported 267/267 migrations. All 16 new columns were nullable and the original fields of 1,149 staging rows matched. The listing ID backfill preserved four IDs and added 33. All 37 calendar mappings were unique. The other 15 units had no calendar URL.
