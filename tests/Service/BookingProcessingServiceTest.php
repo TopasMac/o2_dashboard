@@ -4,7 +4,7 @@ namespace App\Tests\Service;
 
 use App\Entity\AirbnbEmailImport;
 use App\Entity\AllBookings;
-use App\Entity\BookingConfig;
+use App\Service\AirbnbCalendarGuard;
 use App\Entity\IcalEvent;
 use App\Entity\Unit;
 use App\Service\BookingAggregatorService;
@@ -36,9 +36,12 @@ final class BookingProcessingServiceTest extends TestCase
             ->setLastUpdatedVia('ical-create');
         $this->setId($placeholder, 1319);
 
+        $unit = (new Unit())->setListingName('Airbnb listing');
+        $this->setId($unit, 44);
         [$service, $em, $aggregator, $refresher] = $this->serviceFor(
             [$email],
             $placeholder,
+            $unit,
         );
 
         $aggregator->expects(self::once())
@@ -55,7 +58,7 @@ final class BookingProcessingServiceTest extends TestCase
                     ->setStatus('Upcoming');
             });
         $em->expects(self::once())->method('persist')->with(self::identicalTo($placeholder));
-        $em->expects(self::exactly(2))->method('flush');
+        $em->expects(self::once())->method('flush');
 
         $sliceRefresh = null;
         $refresher->expects(self::once())
@@ -138,7 +141,7 @@ final class BookingProcessingServiceTest extends TestCase
             ->willReturnCallback(function (AllBookings $booking): void {
                 $this->setId($booking, 1400);
             });
-        $em->expects(self::exactly(2))->method('flush');
+        $em->expects(self::once())->method('flush');
         $refresher->expects(self::once())->method('refreshForBooking')->with(1400, self::isInstanceOf(\DateTimeInterface::class), self::isInstanceOf(\DateTimeInterface::class));
         $service->processAirbnbEmails();
 
@@ -149,6 +152,17 @@ final class BookingProcessingServiceTest extends TestCase
         self::assertSame('Actual Guest', $created->getGuestName());
         self::assertNull($created->getLastUpdatedVia());
         self::assertSame('52', $email->getUnitId());
+    }
+
+    public function testBatchDoesNotEnrichPaidPlaceholder(): void
+    {
+        $email = $this->emailImport('HMTESTPAID');
+        $booking = (new AllBookings())->setConfirmationCode('HMTESTPAID')->setSource('Airbnb')
+            ->setLastUpdatedVia('ical-create')->setIcalEvent(new IcalEvent())->setGuestName('Missing email')
+            ->setPayout(0.0)->setIsPaid(true);
+        [$service] = $this->serviceFor([$email], $booking, (new Unit())->setListingName('Airbnb listing'));
+        $service->processAirbnbEmails();
+        self::assertSame('Missing email', $booking->getGuestName());
     }
 
     public function testMatchingCodeDoesNotOverwriteLegitimateExistingBooking(): void
@@ -170,7 +184,7 @@ final class BookingProcessingServiceTest extends TestCase
 
         $aggregator->expects(self::never())->method('recalculateAllBookingFields');
         $em->expects(self::never())->method('persist');
-        $em->expects(self::once())->method('flush');
+        $em->expects(self::never())->method('flush');
         $refresher->expects(self::never())->method('refreshForBooking');
         $service->processAirbnbEmails();
 
@@ -206,18 +220,19 @@ final class BookingProcessingServiceTest extends TestCase
         $unitRepository = $this->createMock(EntityRepository::class);
         $unitRepository->method('findOneBy')->willReturn($unit);
 
-        $bookingRepository = $this->createMock(EntityRepository::class);
-        $bookingRepository->method('findOneBy')->willReturn($existing);
+        $unitRepository->method('findBy')->willReturn($unit ? [$unit] : []);
+        $guard = $this->createMock(AirbnbCalendarGuard::class);
+        $guard->method('bookings')->willReturn($existing ? [$existing] : []);
+        $guard->method('isPlaceholder')->willReturn($existing?->getGuestName() === 'Missing email');
+        $guard->method('eligibleEvent')->willReturn($existing?->getPaid() ? null : $existing?->getIcalEvent());
 
-        $bookingConfigRepository = $this->createMock(EntityRepository::class);
-        $bookingConfigRepository->method('findOneBy')->willReturn(null);
-
+        $db = $this->createMock(\Doctrine\DBAL\Connection::class);
+        $db->method('transactional')->willReturnCallback(fn ($work) => $work());
         $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($db);
         $em->method('getRepository')->willReturnCallback(static fn (string $class): EntityRepository => match ($class) {
             AirbnbEmailImport::class => $emailRepository,
             Unit::class => $unitRepository,
-            BookingConfig::class => $bookingConfigRepository,
-            AllBookings::class => $bookingRepository,
             default => throw new \LogicException("Unexpected repository: $class"),
         });
 
@@ -225,7 +240,7 @@ final class BookingProcessingServiceTest extends TestCase
         $refresher = $this->createMock(MonthSliceRefresher::class);
 
         return [
-            new BookingProcessingService($em, $aggregator, $refresher),
+            new BookingProcessingService($em, $aggregator, $refresher, $guard),
             $em,
             $aggregator,
             $refresher,

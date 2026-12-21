@@ -18,7 +18,7 @@ final readonly class AirbnbReservationInput
         public AirbnbEmailImport $record,
         public bool $preview,
         public bool $recoverLegacy,
-        public float $adjustedNightlyRate,
+        public float $grossNightlyRate,
         public array $audit,
     ) {}
 
@@ -81,6 +81,11 @@ final readonly class AirbnbReservationInput
             }
             $cents[$key] = (int) round($value * 100);
         }
+        $adjustedRoom = $cents['room_fee'] + $cents['nightly_rate_adjustment']
+            + $cents['weekly_discount'] + $cents['monthly_discount'];
+        if ($adjustedRoom < 0) {
+            throw new \InvalidArgumentException('Adjusted room total cannot be negative.');
+        }
         $payout = $cents['payout'];
         unset($cents['payout']);
         if ($cents['room_fee'] <= 0 || $cents['cleaning_fee'] < 0 || $cents['host_taxes'] < 0
@@ -97,15 +102,13 @@ final readonly class AirbnbReservationInput
         if ($corrected <= 0) {
             throw new \InvalidArgumentException('Corrected payout must be positive.');
         }
+        $nights = $in->diff($out)->days;
         $record = (new AirbnbEmailImport())->setSource('Airbnb')->setBookingDate(new \DateTime($data['booking_date']))
             ->setConfirmationCode($data['confirmation_code'])->setGuestName($data['guest_name'])
             ->setGuests($data['guests'])->setListingName($data['listing_name'])
             ->setCheckIn($data['check_in'])->setCheckOut($data['check_out'])
             ->setPayout($corrected)->setCleaningFee($data['cleaning_fee'])
-            ->setRoomFee(round($data['room_fee'] / $in->diff($out)->days, 2, PHP_ROUND_HALF_UP));
-
-        $adjustedRoom = $cents['room_fee'] + $cents['nightly_rate_adjustment']
-            + $cents['weekly_discount'] + $cents['monthly_discount'];
+            ->setRoomFee(round($adjustedRoom / 100 / $nights, 2, PHP_ROUND_HALF_UP));
 
         $audit = [
             'listing_id' => $data['listing_id'],
@@ -126,7 +129,7 @@ final readonly class AirbnbReservationInput
 
         return new self(
             $data['listing_id'], $in, $out, $record, $data['dryRun'] ?? $data['dry_run'] ?? false,
-            $data['recoverLegacy'] ?? false, round($adjustedRoom / 100 / $in->diff($out)->days, 2, PHP_ROUND_HALF_UP),
+            $data['recoverLegacy'] ?? false, round($data['room_fee'] / $nights, 2, PHP_ROUND_HALF_UP),
             $audit,
         );
     }

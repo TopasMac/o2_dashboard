@@ -2,6 +2,9 @@
 namespace App\Controller\Api;
 
 use App\Entity\AirbnbEmailImport;
+use App\Entity\AllBookings;
+use App\Service\AirbnbCalendarGuard;
+use App\Service\AirbnbReservationLock;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -12,25 +15,49 @@ use App\Service\AirbnbEmailPayoutCorrector;
 
 class AirbnbImportController extends AbstractController
 {
+    public function __construct(private AirbnbCalendarGuard $guard, private BookingProcessingService $bookingProcessor) {}
+
     #[Route('/api/airbnb-import', name: 'airbnb_import', methods: ['POST'])]
-    public function import(Request $request, EntityManagerInterface $em, BookingProcessingService $bookingProcessor, \App\Service\BookingAggregatorService $bookingAggregator, AirbnbEmailPayoutCorrector $payoutCorrector): JsonResponse
+    public function import(Request $request, EntityManagerInterface $em, AirbnbEmailPayoutCorrector $payoutCorrector): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
-        $guestName = $data['guestName'] ?? '';
         $body = $data['body'] ?? '';
 
         if (!$body) {
             return new JsonResponse(['error' => 'Missing body'], 400);
         }
 
-        $lines = explode("\n", $body);
-
         // Extract confirmation code using regex
         if (preg_match('/CONFIRMATION CODE\s+([A-Z0-9]+)/i', $body, $matches)) {
-            $reservationCode = trim($matches[1]);
+            $reservationCode = strtoupper($matches[1]);
         } else {
             return new JsonResponse(['error' => 'Could not extract reservation code'], 422);
         }
+
+        $db = $em->getConnection();
+        return AirbnbReservationLock::run($db, $reservationCode, fn () => $db->transactional(
+            function () use ($em, $reservationCode, $payoutCorrector, $data): JsonResponse {
+                $bookings = $this->guard->bookings($reservationCode, true);
+                if (count($bookings) > 1) {
+                    return new JsonResponse(['error' => 'Ambiguous reservation code'], 409);
+                }
+                if ($bookings && !$this->guard->isPlaceholder($bookings[0])) {
+                    return new JsonResponse(['success' => true, 'status' => 'duplicate', 'code' => $reservationCode]);
+                }
+                // A staging row alone does not establish a completed import.
+                if ($em->getConnection()->fetchOne('SELECT id FROM airbnb_email_import WHERE confirmation_code = ?', [$reservationCode])) {
+                    return new JsonResponse(['error' => 'Existing import requires review'], 409);
+                }
+
+                return $this->importEmail($data, $reservationCode, $em, $payoutCorrector, $bookings[0] ?? null);
+            }));
+    }
+
+    private function importEmail(array $data, string $reservationCode, EntityManagerInterface $em, AirbnbEmailPayoutCorrector $payoutCorrector, ?AllBookings $booking): JsonResponse
+    {
+        $guestName = $data['guestName'] ?? '';
+        $body = $data['body'];
+        $lines = explode("\n", $body);
 
         // Extract listing name more flexibly
         $listingName = null;
@@ -84,12 +111,9 @@ class AirbnbImportController extends AbstractController
             if ($checkOut) break;
         }
 
-        try {
-            $financials = $payoutCorrector->parse($body);
-        } catch (\InvalidArgumentException $e) {
-            return new JsonResponse(['error' => $e->getMessage()], 422);
+        if ($listingName === null) {
+            return new JsonResponse(['error' => 'Missing listing name'], $booking ? 409 : 422);
         }
-
         $record = new AirbnbEmailImport();
         $receivedDate = isset($data['receivedDate']) ? new \DateTime($data['receivedDate']) : new \DateTime();
         $record->setBookingDate($receivedDate);
@@ -100,6 +124,16 @@ class AirbnbImportController extends AbstractController
         $record->setGuests($guests ?? 0);
         $record->setCheckIn($checkIn ?? 'N/A');
         $record->setCheckOut($checkOut ?? 'N/A');
+        if ($booking && !$this->bookingProcessor->canEnrichLegacy($booking, $record)) {
+            return new JsonResponse(['error' => 'Unsafe calendar placeholder'], 409);
+        }
+
+        try {
+            $financials = $payoutCorrector->parse($body);
+        } catch (\InvalidArgumentException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], 422);
+        }
+
         $record->setPayout($financials['payout']);
         $record->setCleaningFee($financials['cleaningFee']);
         $record->setRoomFee($financials['roomFee']);

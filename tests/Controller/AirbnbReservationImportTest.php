@@ -60,7 +60,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
                 $second->close();
             }
             $listing = '99'.random_int(1000000000000000, 9999999999999999);
-            $unit = (new \App\Entity\Unit())->setUnitName('Test_'.$code)->setStatus('Active')
+            $unit = (new \App\Entity\Unit())->setListingName('Listing '.$code)->setUnitName('Test_'.$code)->setStatus('Active')
                 ->setAirbnbId($listing)->setCity('Tulum')->setPaymentType('OWNERS2');
             $em->persist($unit);
             $em->flush();
@@ -90,6 +90,24 @@ final class AirbnbReservationImportTest extends KernelTestCase
             self::assertSame(0, $count('all_bookings'));
             $request($token, ['payout' => 989] + $payload, 422);
             $request($token, $payload + ['recoverLegacy' => true], 409);
+            foreach ([true, false] as $previewMode) {
+                $request($token, ['dryRun' => $previewMode, 'weekly_discount' => -1050, 'payout' => 40] + $payload, 422);
+                $request($token, ['dryRun' => $previewMode, 'monthly_discount' => -900.01, 'payout' => 89.99] + $payload, 422);
+                self::assertSame(0, $count('all_bookings'));
+                self::assertSame(0, $count('airbnb_email_import'));
+            }
+            $db->beginTransaction();
+            try {
+                $zero = ['weekly_discount' => -1000, 'payout' => 90] + $payload;
+                self::assertSame(0, $request($token, ['dryRun' => true] + $zero, 200)['room_fee']);
+                $freeRoom = $request($token, $zero, 201);
+                self::assertSame(0, $freeRoom['room_fee']);
+                self::assertSame(0.0, (float) $db->fetchOne('SELECT room_fee FROM all_bookings WHERE id = ?', [$freeRoom['booking_id']]));
+                self::assertSame('duplicate', $request($token, $zero, 200)['status']);
+            } finally {
+                $db->rollBack();
+                $em->clear();
+            }
             $created = $request($token, $payload, 201);
             self::assertSame('created', $created['status']);
             self::assertSame('duplicate', $request($token, $payload, 200)['status']);
@@ -111,12 +129,17 @@ final class AirbnbReservationImportTest extends KernelTestCase
             self::assertSame('990.00', $entity->getAirbnbPayout());
             self::assertSame($audit['imported_at'], $entity->getImportedAt()->format('Y-m-d H:i:s'));
             self::assertSame(885.0, (float) $audit['payout']);
-            self::assertSame(250.0, (float) $audit['room_fee']);
+            self::assertSame(225.0, (float) $audit['room_fee']);
             self::assertSame(1, $count('all_bookings'));
+            $slices = $db->fetchAllKeyValue(
+                'SELECT `year_month`, nights_in_month FROM booking_month_slice WHERE booking_id = ? ORDER BY `year_month`',
+                [$created['booking_id']]
+            );
+            self::assertSame(['2030-12' => 2, '2031-01' => 2], array_map('intval', $slices));
             $row = $db->fetchAssociative('SELECT * FROM all_bookings WHERE id = ?', [$created['booking_id']]);
             self::assertSame($unit->getId(), (int) $row['unit_id']);
             self::assertSame(885.0, (float) $row['payout']);
-            self::assertSame(250.0, (float) $row['room_fee']);
+            self::assertSame(225.0, (float) $row['room_fee']);
             self::assertSame(4, (int) $row['days']);
             $db->update('unit', ['status' => 'Inactive'], ['id' => $unit->getId()]);
             $request($token, $payload, 422);
@@ -140,15 +163,46 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $request($token, ['check_out' => '2031-02-06'] + $ical, 409);
             self::assertSame('updated_ical', $request($token, $ical + ['dry_run' => true], 200)['action']);
             self::assertSame('Missing email', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
-            $snapshot = static function () use ($db, $unit, $icalCode): array {
+            $snapshot = static function () use ($db, $unit, $icalCode, $code, $id): array {
                 $rows = [];
                 foreach (['all_bookings', 'ical_events', 'hk_cleanings', 'booking_month_slice'] as $table) {
                     $rows[$table] = $db->fetchAllAssociative("SELECT * FROM $table WHERE unit_id = ?", [$unit->getId()]);
                 }
-                $rows['stage'] = $db->fetchAllAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code = ?', [$icalCode]);
+                $rows['placeholder'] = $db->fetchAssociative('SELECT * FROM all_bookings WHERE id = ?', [$id]);
+                $rows['stage'] = $db->fetchAllAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code IN (?, ?) ORDER BY id', [$icalCode, $code]);
                 return $rows;
             };
+            // The fallback must short-circuit even if the legacy parser cannot read this template.
+            $legacy = static function (string $confirmation, bool $parseable = false, string $checkout = '5 Feb', ?string $name = null) use ($tokens, $code) {
+                $body = $parseable
+                    ? str_replace('TEST16NOADJ', $confirmation, file_get_contents(__DIR__.'/../Fixtures/Airbnb/confirmation_16_percent_no_adjustment.txt'))
+                    : 'Confirmation code '.$confirmation;
+                if ($parseable) {
+                    $body .= "\n".($name ?? 'Listing '.$code)."\nEntire home/flat\nGUESTS\n\n2\nCheck-in\n\n1 Feb\nCheckout\n\n".$checkout;
+                }
+                return self::$kernel->handle(Request::create('/api/airbnb-import', 'POST', [], [], [], [
+                    'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+                    'HTTP_AUTHORIZATION' => 'Bearer '.$tokens['ROLE_ADMIN'],
+                ], json_encode(['receivedDate' => '2031-01-01', 'guestName' => 'Different Guest', 'body' => $body])));
+            };
+            $assertSkipped = static function (string $confirmation) use ($legacy, $snapshot): void {
+                $before = $snapshot();
+                $response = $legacy(strtolower($confirmation));
+                self::assertSame(200, $response->getStatusCode(), $response->getContent());
+                self::assertSame(['success' => true, 'status' => 'duplicate', 'code' => $confirmation],
+                    json_decode($response->getContent(), true));
+                self::assertSame($before, $snapshot());
+                $retry = $legacy($confirmation, true);
+                self::assertSame($response->getContent(), $retry->getContent());
+                self::assertSame($before, $snapshot());
+            };
+            $assertSkipped($code);
+            $before = $snapshot();
+            self::assertSame(409, $legacy($icalCode, true, '6 Feb')->getStatusCode());
+            self::assertSame(409, $legacy($icalCode, true, '5 Feb', 'Unknown '.$code)->getStatusCode());
+            self::assertSame($before, $snapshot());
             $cases = [
+                'changed provenance' => ['last_updated_via' => 'ical-reconcile'],
                 'paid' => ['is_paid' => 1],
                 'nonzero' => ['payout' => 1],
                 'sub-cent payout' => ['payout' => 0.000001],
@@ -160,6 +214,13 @@ final class AirbnbReservationImportTest extends KernelTestCase
                 'block' => [],
                 'cancelled event' => [],
                 'wrong dates' => [],
+                'wrong type' => [],
+                'wrong event code' => [],
+                'wrong booking code' => ['reservation_code' => 'OTHER'],
+                'wrong confirmation' => ['confirmation_code' => 'OTHER'],
+                'wrong stay' => ['check_in' => '2031-02-02'],
+                'wrong unit' => ['unit_id' => null],
+                'ambiguous booking' => [],
                 'multiple events' => [],
                 'shared event' => [],
             ];
@@ -174,12 +235,18 @@ final class AirbnbReservationImportTest extends KernelTestCase
                             unset($extra['id']);
                             $extra['uid'] .= '-duplicate';
                             $db->insert('ical_events', $extra);
+                        } elseif ($case === 'ambiguous booking') {
+                            $db->update('all_bookings', ['reservation_code' => $icalCode], ['id' => $created['booking_id']]);
                         } elseif ($case === 'shared event') {
                             $db->update('all_bookings', ['ical_event_id' => $event->getId()], ['id' => $created['booking_id']]);
                         } elseif ($case === 'block') {
                             $db->update('ical_events', ['is_block' => 1], ['id' => $event->getId()]);
                         } elseif ($case === 'cancelled event') {
                             $db->update('ical_events', ['status' => 'CANCELLED'], ['id' => $event->getId()]);
+                        } elseif ($case === 'wrong event code') {
+                            $db->update('ical_events', ['reservation_code' => 'OTHER'], ['id' => $event->getId()]);
+                        } elseif ($case === 'wrong type') {
+                            $db->update('ical_events', ['event_type' => 'block'], ['id' => $event->getId()]);
                         } elseif ($case === 'wrong dates') {
                             $db->update('ical_events', ['dtend' => '2031-02-06'], ['id' => $event->getId()]);
                         }
@@ -193,6 +260,10 @@ final class AirbnbReservationImportTest extends KernelTestCase
                                 $failures[$label] = $response->getStatusCode();
                             }
                         }
+                        $em->clear();
+                        $fallback = $legacy($icalCode, true);
+                        self::assertSame(409, $fallback->getStatusCode(), $label.' fallback');
+                        self::assertSame($before, $snapshot(), $label.' fallback changed records');
                     } finally {
                         $db->rollBack();
                         $em->clear();
@@ -201,6 +272,46 @@ final class AirbnbReservationImportTest extends KernelTestCase
             }
             self::assertSame([], $failures);
 
+            // Reprocessing a staged conflict must not bypass the HTTP check.
+            $db->beginTransaction();
+            try {
+                $db->update('all_bookings', ['date_sync_status' => 'conflict'], ['id' => $id]);
+                $em->clear();
+                $pending = (new \App\Entity\AirbnbEmailImport())->setConfirmationCode($icalCode)
+                    ->setSource('Airbnb')->setBookingDate(new \DateTime('2031-01-01'))->setGuestName('Blocked')
+                    ->setListingName('Listing '.$code)->setCheckIn('1 Feb')->setCheckOut('5 Feb')
+                    ->setGuests(2)->setCleaningFee(100)->setRoomFee(225)->setPayout(885);
+                $em->persist($pending);
+                $em->flush();
+                self::assertSame('Missing email', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
+                $before = $snapshot();
+                $container->get(\App\Service\BookingProcessingService::class)->processLegacyEmail($pending);
+                self::assertSame($before, $snapshot());
+                $freshCode = 'HM'.strtoupper(bin2hex(random_bytes(4)));
+                self::assertSame(200, $legacy($freshCode, true)->getStatusCode());
+                self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM all_bookings WHERE confirmation_code = ?', [$freshCode]));
+                self::assertSame('Missing email', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
+                $assertSkipped($freshCode);
+            } finally {
+                $db->rollBack();
+                $em->clear();
+            }
+
+            // Successful legacy fallback and retries use the same event and booking.
+            $db->beginTransaction();
+            try {
+                $fallback = $legacy($icalCode, true);
+                self::assertSame(200, $fallback->getStatusCode(), substr($fallback->getContent(), 0, 180));
+                self::assertSame('Different Guest', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
+                self::assertSame($event->getId(), (int) $db->fetchOne('SELECT ical_event_id FROM all_bookings WHERE id = ?', [$id]));
+                self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM booking_month_slice WHERE booking_id = ?', [$id]));
+                self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM hk_cleanings WHERE booking_id = ?', [$id]));
+                $assertSkipped($icalCode);
+            } finally {
+                $db->rollBack();
+                $em->clear();
+            }
+
             // A linked placeholder can still be enriched exactly once.
             $db->beginTransaction();
             try {
@@ -208,6 +319,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
                 self::assertSame('updated_ical', $linkedResult['status']);
                 self::assertSame((int) $id, $linkedResult['booking_id']);
                 self::assertNull($linkedResult['replacement_event_id']);
+                $assertSkipped($icalCode);
                 $savedRows = $snapshot();
                 self::assertSame('duplicate', $request($token, $ical, 200)['status']);
                 self::assertSame($savedRows, $snapshot());
@@ -218,6 +330,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
             // Simulate the gap between calendar replacement and reconciliation.
             $db->update('all_bookings', ['ical_event_id' => null, 'date_sync_status' => 'suspected_cancelled'], ['id' => $id]);
             $em->clear();
+            self::assertSame(409, $legacy($icalCode)->getStatusCode());
             $request($token, $ical, 409);
             $db->update('all_bookings', ['date_sync_status' => 'matched'], ['id' => $id]);
             foreach (['is_block' => 1, 'status' => 'CANCELLED', 'dtend' => '2031-02-06', 'reservation_code' => 'OTHER'] as $field => $bad) {
@@ -257,7 +370,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $recover = $ical + ['recoverLegacy' => true];
             $request($token, $recover, 409); // A valid structured staging record is never recoverable.
             $db->update('airbnb_email_import', ['unit_id' => null, 'check_in' => '5 stars', 'check_out' => '5 Feb',
-                'room_fee' => 225], ['confirmation_code' => $icalCode]);
+                'room_fee' => 250], ['confirmation_code' => $icalCode]);
             $em->clear();
             $request($token, $ical, 409);
             $request($token, $recover, 409); // Structured rows cannot be legacy recovery candidates.

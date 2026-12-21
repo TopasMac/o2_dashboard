@@ -20,6 +20,6 @@ class AirbnbEmailImportListener
     public function postPersist(AirbnbEmailImport $email, PostPersistEventArgs $args): void
     {
         @error_log('[AirbnbEmailImportListener] postPersist fired for import id=' . (method_exists($email, 'getId') ? (string)$email->getId() : 'n/a'));
-        $this->bookingService->processAirbnbEmails();
+        $this->bookingService->processLegacyEmail($email);
     }
 }

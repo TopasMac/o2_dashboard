@@ -38,7 +38,7 @@ Key evidence:
 - `all_bookings` contains 1,242 records.
 - The repository does not contain a Gmail/IMAP mailbox reader. An external system must be posting parsed email content to `/api/airbnb-import` or importing `.eml` files.
 - `/api/airbnb-import` is protected by the general JWT API firewall; the upstream sender therefore depends on an authentication arrangement outside this repository.
-- Insertion triggers synchronous processing through `AirbnbEmailImportListener`.
+- In this branch `AirbnbEmailImportListener` processes only the inserted row. The HTTP fallback, listener and batch use the same calendar eligibility checks as structured imports. Legacy enrichment requires an existing event link.
 - `app:process-airbnb-imports` provides a recovery/reprocessing command.
 - `app:import-airbnb-email <file>` supports manual `.eml` imports.
 
@@ -51,7 +51,7 @@ Do not change this pipeline until we have:
 
 ### Structured Airbnb reservations — Deployed in #199
 
-[POST /api/airbnb-reservations/import](docs/api/airbnb-reservations-import.md) resolves unit.airbnb_id, validates MXN components, includes signed weekly and monthly discounts in withholding, and creates or enriches one booking. It shares booking calculations and downstream listeners with legacy intake. Preview is read-only. The production endpoint and 37 listing mappings are in place. Power Automate cutover is pending. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+[POST /api/airbnb-reservations/import](docs/api/airbnb-reservations-import.md) resolves unit.airbnb_id, validates MXN components, includes signed weekly and monthly discounts in withholding, and creates or enriches one booking. It shares booking calculations and downstream listeners with legacy intake. Preview is read-only. The production endpoint and 37 listing mappings are in place. Power Automate cutover is pending. Local fallback protection skips completed bookings before legacy parsing and serializes both writers by confirmation code. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
 
 ### Airbnb iCal synchronization — Protect
 
