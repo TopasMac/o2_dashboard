@@ -45,8 +45,10 @@ Verify currency upstream before enabling writes. Send signed numeric components
 with at most two decimals and zero for absent adjustments. Payout must equal the
 sum of all seven components to the cent. Withhold 2.5% and 8% separately, rounded
 half up, on room total plus cleaning, adjustment and both signed discounts.
-The response and stored booking use the corrected payout and the gross average
-nightly room fee. The example yields 885 MXN and 250 MXN for four nights.
+The response and stored booking use the corrected payout and the effective average
+nightly room fee. Add the signed nightly adjustment and weekly and monthly
+discounts to the gross room total, divide by nights and round half up to cents.
+The example yields 885 MXN payout and 225 MXN per night for four nights.
 
 Use a digit string for listing_id. Unit creation and editing derive airbnb_id from
 supported Airbnb calendar URLs. Preview a missing-ID backfill with
@@ -91,10 +93,16 @@ Conflicting existing bookings are never automatically corrected.
 
 ## Operational boundaries
 
-Keep the new flow in preview while the legacy writer is active for the same messages.
-Both use the unique staging confirmation code. An old-flow insert after a new save
-can hit the legacy duplicate constraint. Coordinate cutover and route each message
-to one writer. Never replay the entire mailbox.
+Deploy the fallback guard before enabling both writers. During mailbox transition,
+run the structured flow immediately and delay the legacy flow 15 minutes from its
+own trigger. The delay gives priority but does not guarantee delivery order.
+Both endpoints take the same MySQL lock per confirmation code. A completed
+booking makes the legacy endpoint return HTTP 200 with `success: true`,
+`status: duplicate` and `code` before parsing amounts or writing anything.
+Ambiguous bookings, detached placeholders and staging-only imports require
+review (409). A linked legacy placeholder without staging can still be enriched.
+A rejected structured request may leave no record, so the fallback can still
+attempt legacy parsing. Monitor both flows. Never replay the entire mailbox.
 
 Writes claim the staging code with DBAL and process a single reservation in the
 same transaction, bypassing the legacy Doctrine staging listener. Structured dates

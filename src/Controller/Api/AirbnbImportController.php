@@ -2,6 +2,8 @@
 namespace App\Controller\Api;
 
 use App\Entity\AirbnbEmailImport;
+use App\Entity\AllBookings;
+use App\Service\AirbnbReservationLock;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -13,24 +15,48 @@ use App\Service\AirbnbEmailPayoutCorrector;
 class AirbnbImportController extends AbstractController
 {
     #[Route('/api/airbnb-import', name: 'airbnb_import', methods: ['POST'])]
-    public function import(Request $request, EntityManagerInterface $em, BookingProcessingService $bookingProcessor, \App\Service\BookingAggregatorService $bookingAggregator, AirbnbEmailPayoutCorrector $payoutCorrector): JsonResponse
+    public function import(Request $request, EntityManagerInterface $em, BookingProcessingService $bookingProcessor, AirbnbEmailPayoutCorrector $payoutCorrector): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
-        $guestName = $data['guestName'] ?? '';
         $body = $data['body'] ?? '';
 
         if (!$body) {
             return new JsonResponse(['error' => 'Missing body'], 400);
         }
 
-        $lines = explode("\n", $body);
-
         // Extract confirmation code using regex
         if (preg_match('/CONFIRMATION CODE\s+([A-Z0-9]+)/i', $body, $matches)) {
-            $reservationCode = trim($matches[1]);
+            $reservationCode = strtoupper($matches[1]);
         } else {
             return new JsonResponse(['error' => 'Could not extract reservation code'], 422);
         }
+
+        return AirbnbReservationLock::run($em->getConnection(), $reservationCode,
+            function () use ($em, $reservationCode, $bookingProcessor, $payoutCorrector, $data): JsonResponse {
+                $bookings = $em->getRepository(AllBookings::class)->findBy(['confirmationCode' => $reservationCode], null, 2);
+                if (count($bookings) > 1) {
+                    return new JsonResponse(['error' => 'Ambiguous reservation code'], 409);
+                }
+                if ($bookings && !$bookingProcessor->isIcalPlaceholder($bookings[0])) {
+                    if ($bookingProcessor->hasIcalPlaceholderFields($bookings[0])) {
+                        return new JsonResponse(['error' => 'Unlinked calendar placeholder requires review'], 409);
+                    }
+                    return new JsonResponse(['success' => true, 'status' => 'duplicate', 'code' => $reservationCode]);
+                }
+                // A staging row alone does not establish a completed import.
+                if ($em->getConnection()->fetchOne('SELECT id FROM airbnb_email_import WHERE confirmation_code = ?', [$reservationCode])) {
+                    return new JsonResponse(['error' => 'Existing import requires review'], 409);
+                }
+
+                return $this->importEmail($data, $reservationCode, $em, $payoutCorrector);
+            });
+    }
+
+    private function importEmail(array $data, string $reservationCode, EntityManagerInterface $em, AirbnbEmailPayoutCorrector $payoutCorrector): JsonResponse
+    {
+        $guestName = $data['guestName'] ?? '';
+        $body = $data['body'];
+        $lines = explode("\n", $body);
 
         // Extract listing name more flexibly
         $listingName = null;

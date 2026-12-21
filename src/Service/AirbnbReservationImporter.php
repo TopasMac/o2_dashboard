@@ -165,7 +165,7 @@ final class AirbnbReservationImporter
             || (int) $stage['guests'] !== $record->getGuests()
             || $stage['cleaning_fee'] === null || (float) $stage['cleaning_fee'] !== $record->getCleaningFee()
             || (float) $stage['payout'] !== $record->getPayout() || $stage['room_fee'] === null
-            || !in_array((float) $stage['room_fee'], [$record->getRoomFee(), $input->adjustedNightlyRate], true)) {
+            || !in_array((float) $stage['room_fee'], [$record->getRoomFee(), $input->grossNightlyRate], true)) {
             return false;
         }
 

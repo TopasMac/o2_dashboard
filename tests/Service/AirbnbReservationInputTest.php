@@ -26,7 +26,19 @@ final class AirbnbReservationInputTest extends TestCase
         self::assertSame('9007199254740993123', $input->listingId);
         self::assertSame('2031-01-03', $input->record->getCheckOut());
         self::assertSame(885.0, $input->record->getPayout());
-        self::assertSame(250.0, $input->record->getRoomFee());
+        self::assertSame(225.0, $input->record->getRoomFee());
+    }
+
+    public function testAdjustedWeeklyStayUsesEffectiveNightlyRate(): void
+    {
+        $input = AirbnbReservationInput::parse([
+            'check_out' => '2031-01-06', 'room_fee' => 3423, 'cleaning_fee' => 800,
+            'host_taxes' => 648.32, 'host_service_fee' => -752.12,
+            'nightly_rate_adjustment' => -171.15, 'weekly_discount' => 0, 'payout' => 3948.05,
+        ] + self::payload());
+        self::assertSame(464.55, $input->record->getRoomFee());
+        self::assertSame(3423, $input->audit['room_fee_total']);
+        self::assertSame(3522.60, $input->record->getPayout());
     }
 
     public function testAuditPreservesSignedComponentsAndSeparateRounding(): void
@@ -36,6 +48,7 @@ final class AirbnbReservationInputTest extends TestCase
             'host_service_fee' => -4574.87, 'monthly_discount' => -4208.70,
             'nightly_rate_adjustment' => -100, 'weekly_discount' => 0, 'payout' => 23918.32,
         ] + self::payload());
+        self::assertSame(5937.33, $input->record->getRoomFee());
         self::assertSame(-4208.70, $input->audit['monthly_discount']);
         self::assertSame(-100, $input->audit['nightly_rate_adjustment']);
         self::assertSame(24549.30, $input->audit['withholding_base']);

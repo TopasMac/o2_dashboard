@@ -111,12 +111,17 @@ final class AirbnbReservationImportTest extends KernelTestCase
             self::assertSame('990.00', $entity->getAirbnbPayout());
             self::assertSame($audit['imported_at'], $entity->getImportedAt()->format('Y-m-d H:i:s'));
             self::assertSame(885.0, (float) $audit['payout']);
-            self::assertSame(250.0, (float) $audit['room_fee']);
+            self::assertSame(225.0, (float) $audit['room_fee']);
             self::assertSame(1, $count('all_bookings'));
+            $slices = $db->fetchAllKeyValue(
+                'SELECT `year_month`, nights_in_month FROM booking_month_slice WHERE booking_id = ? ORDER BY `year_month`',
+                [$created['booking_id']]
+            );
+            self::assertSame(['2030-12' => 2, '2031-01' => 2], array_map('intval', $slices));
             $row = $db->fetchAssociative('SELECT * FROM all_bookings WHERE id = ?', [$created['booking_id']]);
             self::assertSame($unit->getId(), (int) $row['unit_id']);
             self::assertSame(885.0, (float) $row['payout']);
-            self::assertSame(250.0, (float) $row['room_fee']);
+            self::assertSame(225.0, (float) $row['room_fee']);
             self::assertSame(4, (int) $row['days']);
             $db->update('unit', ['status' => 'Inactive'], ['id' => $unit->getId()]);
             $request($token, $payload, 422);
@@ -140,14 +145,37 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $request($token, ['check_out' => '2031-02-06'] + $ical, 409);
             self::assertSame('updated_ical', $request($token, $ical + ['dry_run' => true], 200)['action']);
             self::assertSame('Missing email', $db->fetchOne('SELECT guest_name FROM all_bookings WHERE id = ?', [$id]));
-            $snapshot = static function () use ($db, $unit, $icalCode): array {
+            $snapshot = static function () use ($db, $unit, $icalCode, $code): array {
                 $rows = [];
                 foreach (['all_bookings', 'ical_events', 'hk_cleanings', 'booking_month_slice'] as $table) {
                     $rows[$table] = $db->fetchAllAssociative("SELECT * FROM $table WHERE unit_id = ?", [$unit->getId()]);
                 }
-                $rows['stage'] = $db->fetchAllAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code = ?', [$icalCode]);
+                $rows['stage'] = $db->fetchAllAssociative('SELECT * FROM airbnb_email_import WHERE confirmation_code IN (?, ?) ORDER BY id', [$icalCode, $code]);
                 return $rows;
             };
+            // The fallback must short-circuit even if the legacy parser cannot read this template.
+            $legacy = static function (string $confirmation, bool $parseable = false) use ($tokens) {
+                $body = $parseable
+                    ? str_replace('TEST16NOADJ', $confirmation, file_get_contents(__DIR__.'/../Fixtures/Airbnb/confirmation_16_percent_no_adjustment.txt'))
+                    : 'Confirmation code '.$confirmation;
+                return self::$kernel->handle(Request::create('/api/airbnb-import', 'POST', [], [], [], [
+                    'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+                    'HTTP_AUTHORIZATION' => 'Bearer '.$tokens['ROLE_ADMIN'],
+                ], json_encode(['guestName' => 'Different Guest', 'body' => $body])));
+            };
+            $assertSkipped = static function (string $confirmation) use ($legacy, $snapshot): void {
+                $before = $snapshot();
+                $response = $legacy(strtolower($confirmation));
+                self::assertSame(200, $response->getStatusCode(), $response->getContent());
+                self::assertSame(['success' => true, 'status' => 'duplicate', 'code' => $confirmation],
+                    json_decode($response->getContent(), true));
+                self::assertSame($before, $snapshot());
+                $retry = $legacy($confirmation, true);
+                self::assertSame($response->getContent(), $retry->getContent());
+                self::assertSame($before, $snapshot());
+            };
+            $assertSkipped($code);
+            self::assertSame(422, $legacy($icalCode)->getStatusCode());
             $cases = [
                 'paid' => ['is_paid' => 1],
                 'nonzero' => ['payout' => 1],
@@ -208,6 +236,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
                 self::assertSame('updated_ical', $linkedResult['status']);
                 self::assertSame((int) $id, $linkedResult['booking_id']);
                 self::assertNull($linkedResult['replacement_event_id']);
+                $assertSkipped($icalCode);
                 $savedRows = $snapshot();
                 self::assertSame('duplicate', $request($token, $ical, 200)['status']);
                 self::assertSame($savedRows, $snapshot());
@@ -218,6 +247,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
             // Simulate the gap between calendar replacement and reconciliation.
             $db->update('all_bookings', ['ical_event_id' => null, 'date_sync_status' => 'suspected_cancelled'], ['id' => $id]);
             $em->clear();
+            self::assertSame(409, $legacy($icalCode)->getStatusCode());
             $request($token, $ical, 409);
             $db->update('all_bookings', ['date_sync_status' => 'matched'], ['id' => $id]);
             foreach (['is_block' => 1, 'status' => 'CANCELLED', 'dtend' => '2031-02-06', 'reservation_code' => 'OTHER'] as $field => $bad) {
@@ -257,7 +287,7 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $recover = $ical + ['recoverLegacy' => true];
             $request($token, $recover, 409); // A valid structured staging record is never recoverable.
             $db->update('airbnb_email_import', ['unit_id' => null, 'check_in' => '5 stars', 'check_out' => '5 Feb',
-                'room_fee' => 225], ['confirmation_code' => $icalCode]);
+                'room_fee' => 250], ['confirmation_code' => $icalCode]);
             $em->clear();
             $request($token, $ical, 409);
             $request($token, $recover, 409); // Structured rows cannot be legacy recovery candidates.
