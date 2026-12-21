@@ -81,6 +81,11 @@ final readonly class AirbnbReservationInput
             }
             $cents[$key] = (int) round($value * 100);
         }
+        $adjustedRoom = $cents['room_fee'] + $cents['nightly_rate_adjustment']
+            + $cents['weekly_discount'] + $cents['monthly_discount'];
+        if ($adjustedRoom < 0) {
+            throw new \InvalidArgumentException('Adjusted room total cannot be negative.');
+        }
         $payout = $cents['payout'];
         unset($cents['payout']);
         if ($cents['room_fee'] <= 0 || $cents['cleaning_fee'] < 0 || $cents['host_taxes'] < 0
@@ -97,9 +102,6 @@ final readonly class AirbnbReservationInput
         if ($corrected <= 0) {
             throw new \InvalidArgumentException('Corrected payout must be positive.');
         }
-        $adjustedRoom = $cents['room_fee'] + $cents['nightly_rate_adjustment']
-            + $cents['weekly_discount'] + $cents['monthly_discount'];
-
         $nights = $in->diff($out)->days;
         $record = (new AirbnbEmailImport())->setSource('Airbnb')->setBookingDate(new \DateTime($data['booking_date']))
             ->setConfirmationCode($data['confirmation_code'])->setGuestName($data['guest_name'])

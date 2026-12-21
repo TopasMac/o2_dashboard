@@ -5,9 +5,10 @@ namespace App\Service;
 use App\Entity\AirbnbEmailImport;
 use App\Entity\Unit;
 use App\Entity\AllBookings;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use App\Service\BookingAggregatorService;
-use App\Repository\BookingConfigRepository;
+use App\Service\ICal\IcalUnitPolicy;
 use App\Service\MonthSliceRefresher;
 
 class BookingProcessingService
@@ -16,7 +17,7 @@ class BookingProcessingService
     private BookingAggregatorService $aggregator;
     private MonthSliceRefresher $refresher;
 
-    public function __construct(EntityManagerInterface $em, BookingAggregatorService $aggregator, MonthSliceRefresher $refresher)
+    public function __construct(EntityManagerInterface $em, BookingAggregatorService $aggregator, MonthSliceRefresher $refresher, private AirbnbCalendarGuard $guard)
     {
         $this->em = $em;
         $this->aggregator = $aggregator;
@@ -25,46 +26,68 @@ class BookingProcessingService
 
     public function processAirbnbEmails(): ?\App\Entity\AllBookings
     {
-        $repository = $this->em->getRepository(AirbnbEmailImport::class);
-        $unitRepo = $this->em->getRepository(Unit::class);
-        $bookingConfigRepo = $this->em->getRepository(\App\Entity\BookingConfig::class);
-        $o2Config = $bookingConfigRepo->findOneBy(['configCode' => 'o2_1220']);
-
-        $emails = $repository->findAll();
-
-        foreach ($emails as $email) {
-            // Preserve the existing duplicate guard except for a strict iCalendar placeholder.
-            $existing = $this->em->getRepository(\App\Entity\AllBookings::class)->findOneBy(['confirmationCode' => $email->getConfirmationCode()]);
-            if ($existing) {
-                if ($this->isIcalPlaceholder($existing)) {
-                    $this->hydrateIcalPlaceholder($existing, $email);
-                }
-                continue;
-            }
-
-            $unitName = $email->getListingName();
-            $unit = $unitRepo->findOneBy(['listingName' => $unitName]);
-
-            // Try to guess year from booking date and check-in text
-            $bookingDate = $email->getBookingDate();
-            $checkInText = $email->getCheckIn();
-            $checkOutText = $email->getCheckOut();
-
-            $checkIn = $this->guessDateFromText($bookingDate, $checkInText);
-            $checkOut = $this->guessDateFromText($bookingDate, $checkOutText);
-
-            $this->createBooking($email, $unit, $checkIn, $checkOut);
+        $db = $this->em->getConnection();
+        foreach ($this->em->getRepository(AirbnbEmailImport::class)->findAll() as $email) {
+            AirbnbReservationLock::run($db, strtoupper($email->getConfirmationCode()),
+                fn () => $db->transactional(fn () => $this->processLegacyEmail($email)));
         }
 
-        $this->em->flush();
-
         return null;
+    }
+
+    // Called within the insert transaction by postPersist, or per row by the batch command.
+    public function processLegacyEmail(AirbnbEmailImport $email): void
+    {
+        $matches = $this->guard->bookings($email->getConfirmationCode(), true);
+        if ($matches) {
+            if (count($matches) === 1 && $this->canEnrichLegacy($matches[0], $email)) {
+                $this->hydrateIcalPlaceholder($matches[0], $email);
+            }
+            return;
+        }
+
+        $unit = $this->em->getRepository(Unit::class)->findOneBy(['listingName' => $email->getListingName()]);
+        $this->createBooking($email, $unit,
+            $this->guessDateFromText($email->getBookingDate(), $email->getCheckIn()),
+            $this->guessDateFromText($email->getBookingDate(), $email->getCheckOut()));
+    }
+
+    public function canEnrichLegacy(AllBookings $booking, AirbnbEmailImport $email): bool
+    {
+        if (!$this->guard->isPlaceholder($booking) || !$booking->getIcalEvent() || !$email->getListingName()) {
+            return false;
+        }
+        $units = $this->em->getRepository(Unit::class)->findBy(['listingName' => $email->getListingName()], null, 2);
+        if (count($units) !== 1) {
+            return false;
+        }
+        $this->em->refresh($units[0], LockMode::PESSIMISTIC_READ);
+        if (IcalUnitPolicy::isInactive($units[0]) || strcasecmp((string) $units[0]->getListingName(), $email->getListingName()) !== 0
+            || ($email->getUnitId() !== null && (string) $units[0]->getId() !== $email->getUnitId())) {
+            return false;
+        }
+        $in = $this->guessDateFromText($email->getBookingDate(), $email->getCheckIn());
+        $out = $this->guessDateFromText($email->getBookingDate(), $email->getCheckOut());
+        if (!$in || !$out || $out <= $in) {
+            return false;
+        }
+        // PHP normalizes invalid dates such as 31 Apr. Require the original day and month.
+        foreach ([[$email->getCheckIn(), $in], [$email->getCheckOut(), $out]] as [$text, $date]) {
+            if (!preg_match('/^(\d{1,2})\s+([a-z]+)$/iD', trim($text), $parts)
+                || (int) $parts[1] !== (int) $date->format('j')
+                || !in_array(strtolower($parts[2]), [strtolower($date->format('M')), strtolower($date->format('F'))], true)) {
+                return false;
+            }
+        }
+
+        return $this->guard->eligibleEvent($booking, $units[0], $email->getConfirmationCode(),
+            $in->format('Y-m-d'), $out->format('Y-m-d'), true) !== null;
     }
 
     public function saveReservation(AirbnbReservationInput $input, Unit $unit, ?AllBookings $placeholder): AllBookings
     {
         if ($placeholder !== null) {
-            if (!$this->isIcalPlaceholder($placeholder) || $placeholder->getUnitId() !== $unit->getId()) {
+            if (!$placeholder->getIcalEvent() || !$this->guard->isPlaceholder($placeholder) || $placeholder->getUnitId() !== $unit->getId()) {
                 throw new \LogicException('Invalid iCal placeholder.');
             }
             $this->hydrateIcalPlaceholder($placeholder, $input->record, $input);
@@ -251,19 +274,6 @@ class BookingProcessingService
             }
             @error_log('[BookingProcessingService] month-slice refresh failed for hydrated bookingId='.(int)$booking->getId().': '.$e->getMessage());
         }
-    }
-
-    public function isIcalPlaceholder(\App\Entity\AllBookings $booking): bool
-    {
-        return $booking->getIcalEvent() !== null && $this->hasIcalPlaceholderFields($booking);
-    }
-
-    public function hasIcalPlaceholderFields(AllBookings $booking): bool
-    {
-        return strcasecmp(trim((string) $booking->getSource()), 'Airbnb') === 0
-            && strcasecmp(trim((string) $booking->getLastUpdatedVia()), 'ical-create') === 0
-            && strcasecmp(trim((string) $booking->getGuestName()), 'Missing email') === 0
-            && abs((float) ($booking->getPayout() ?? 0.0)) < 0.00001;
     }
 
     private function guessDateFromText(?\DateTimeInterface $baseDate, ?string $text): ?\DateTimeInterface

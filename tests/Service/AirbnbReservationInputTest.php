@@ -57,6 +57,27 @@ final class AirbnbReservationInputTest extends TestCase
         self::assertSame(21340.65, $input->record->getPayout());
     }
 
+    public function testCleaningFeeOnlyChangesWithholdingAndPayout(): void
+    {
+        $higherCleaning = AirbnbReservationInput::parse(['cleaning_fee' => 350, 'payout' => 1240] + self::payload());
+        self::assertSame(225.0, $higherCleaning->record->getRoomFee());
+        self::assertSame(1250.0, $higherCleaning->audit['withholding_base']);
+        self::assertSame(1108.75, $higherCleaning->record->getPayout());
+    }
+
+    public function testCleaningCannotOffsetNegativeRoomTotal(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        AirbnbReservationInput::parse(['weekly_discount' => -1050, 'payout' => 40] + self::payload());
+    }
+
+    public function testZeroAdjustedRoomTotalPreservesGrossAndZeroRate(): void
+    {
+        $input = AirbnbReservationInput::parse(['weekly_discount' => -1000, 'payout' => 90] + self::payload());
+        self::assertSame(0.0, $input->record->getRoomFee());
+        self::assertSame(1000, $input->audit['room_fee_total']);
+    }
+
     public static function invalid(): iterable
     {
         yield ['source', 'Other'];

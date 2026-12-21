@@ -38,7 +38,7 @@ Key evidence:
 - `all_bookings` contains 1,242 records.
 - The repository does not contain a Gmail/IMAP mailbox reader. An external system must be posting parsed email content to `/api/airbnb-import` or importing `.eml` files.
 - `/api/airbnb-import` is protected by the general JWT API firewall; the upstream sender therefore depends on an authentication arrangement outside this repository.
-- Insertion triggers synchronous processing through `AirbnbEmailImportListener`.
+- In this branch `AirbnbEmailImportListener` processes only the inserted row. The HTTP fallback, listener and batch use the same calendar eligibility checks as structured imports. Legacy enrichment requires an existing event link.
 - `app:process-airbnb-imports` provides a recovery/reprocessing command.
 - `app:import-airbnb-email <file>` supports manual `.eml` imports.
 

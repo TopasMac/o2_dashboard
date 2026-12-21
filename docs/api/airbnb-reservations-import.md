@@ -48,6 +48,10 @@ half up, on room total plus cleaning, adjustment and both signed discounts.
 The response and stored booking use the corrected payout and the effective average
 nightly room fee. Add the signed nightly adjustment and weekly and monthly
 discounts to the gross room total, divide by nights and round half up to cents.
+Cleaning fees contribute to withholding, never to room charges. Preview and
+write reject a negative adjusted room total (HTTP 422) before dividing by nights.
+A fully discounted room can have a zero rate if the original room charge,
+withholding base and corrected payout remain positive and the amounts reconcile.
 The example yields 885 MXN payout and 225 MXN per night for four nights.
 
 Use a digit string for listing_id. Unit creation and editing derive airbnb_id from
@@ -100,7 +104,12 @@ Both endpoints take the same MySQL lock per confirmation code. A completed
 booking makes the legacy endpoint return HTTP 200 with `success: true`,
 `status: duplicate` and `code` before parsing amounts or writing anything.
 Ambiguous bookings, detached placeholders and staging-only imports require
-review (409). A linked legacy placeholder without staging can still be enriched.
+review (409). The fallback validates the linked placeholder before staging.
+The legacy listing name must resolve to one eligible unit and the inferred dates
+must match the booking and event. Only the structured endpoint can replace
+a missing event link. Keep 409 responses on the failure notification path.
+The listener processes only the inserted row. Explicit batch reprocessing
+checks the same calendar rules per row and skips unsafe enrichment.
 A rejected structured request may leave no record, so the fallback can still
 attempt legacy parsing. Monitor both flows. Never replay the entire mailbox.
 
