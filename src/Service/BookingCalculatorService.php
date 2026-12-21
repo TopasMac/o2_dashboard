@@ -8,11 +8,13 @@ use App\Entity\BookingConfig;
 
 class BookingCalculatorService
 {
+    private const MANUAL_AIRBNB_PAYOUT_FACTOR = 0.84;
+
     public function __construct(private readonly BookingNightCalculator $nightCalculator)
     {
     }
 
-    public function recalculate(AllBookings $booking, ?Unit $unit, BookingConfig $config): AllBookings
+    public function recalculate(AllBookings $booking, ?Unit $unit, BookingConfig $config, bool $estimateAirbnbRate = false): AllBookings
     {
         if (HoldExpiryPolicy::expireIfDue($booking)) return $booking;
         // Airbnb imports provide the displayed average nightly rate directly.
@@ -167,13 +169,17 @@ class BookingCalculatorService
         }
 
         // Room fee is the gross average accommodation rate per occupied night.
-        // Airbnb provides this value directly; other bookings derive it from
-        // gross payout less cleaning, before tax and commission deductions.
+        // Only manual entries without a current imported rate need the payout estimate.
+        $airbnb = strcasecmp((string) $booking->getSource(), 'Airbnb') === 0;
         if ($isCancelled) {
             $roomFee = 0;
         } elseif ($booking->getPaymentMethod() === 'no_pay') {
             $roomFee = 0;
-        } elseif (strcasecmp((string) $booking->getSource(), 'Airbnb') === 0 && $providedRoomFee !== null) {
+        } elseif ($airbnb && $estimateAirbnbRate) {
+            $roomFee = $days > 0 && strcasecmp((string) $booking->getGuestType(), 'owner') !== 0
+                ? round(max(0, $payout - $cleaningFee) / $days / self::MANUAL_AIRBNB_PAYOUT_FACTOR, 2, PHP_ROUND_HALF_UP)
+                : 0;
+        } elseif ($airbnb && $providedRoomFee !== null) {
             $roomFee = round(max(0, $providedRoomFee), 2, PHP_ROUND_HALF_UP);
         } else {
             $roomFee = $days > 0

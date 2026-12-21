@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\Request;
 use App\Entity\AllBookings;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use App\Service\AirbnbReservationLock;
 use App\Service\BookingAggregatorService;
 use App\Entity\PrivateReservation;
 use App\Service\BookingStatusUpdaterService;
@@ -465,6 +466,16 @@ class BookingsController extends AbstractController
         return $this->json($response);
     }
 
+    private static function rateInputs(AllBookings $booking): array
+    {
+        return [
+            $booking->getCheckIn()?->format('Y-m-d'),
+            $booking->getCheckOut()?->format('Y-m-d'),
+            $booking->getPayout(),
+            $booking->getCleaningFee(),
+        ];
+    }
+
     #[Route('/api/bookings/{id}', name: 'api_booking_update', methods: ['PUT'], requirements: ['id' => '\\d+'])]
     public function update(Request $request, EntityManagerInterface $entityManager, BookingAggregatorService $aggregator, MonthSliceRefresher $refresher, BookingStatusUpdaterService $statusUpdater, string $id): JsonResponse
     {
@@ -476,6 +487,7 @@ class BookingsController extends AbstractController
         }
 
         // Capture original dates before applying updates so we can refresh old months if needed
+        $originalRateInputs = self::rateInputs($booking);
         $oldCheckIn  = $booking->getCheckIn();
         $oldCheckOut = $booking->getCheckOut();
 
@@ -736,7 +748,10 @@ class BookingsController extends AbstractController
         }
 
         // Recalculate derived fields (commission base/value, client income, o2 totals, etc.) before saving
-        $aggregator->recalculateAllBookingFields($booking);
+        $aggregator->recalculateAllBookingFields(
+            $booking,
+            estimateAirbnbRate: $originalRateInputs !== self::rateInputs($booking)
+        );
 
         // Stamp last updated when edited manually through API
         if (method_exists($booking, 'setLastUpdatedAt')) {
@@ -937,8 +952,24 @@ class BookingsController extends AbstractController
     {
         $data = json_decode($request->getContent(), true);
 
+        if (!is_array($data)) {
+            return new JsonResponse(['error' => 'Invalid booking data'], 400);
+        }
+
         try {
-            // Retrieve city from Unit entity and set it in $data
+            $data['unit_id'] ??= $data['unitId'] ?? null;
+            $data['guest_name'] ??= $data['guestName'] ?? '';
+            $data['confirmation_code'] ??= $data['confirmationCode'] ?? '';
+            $data['check_in'] = BookingDateValidator::parse($data['check_in'] ?? $data['checkIn'] ?? null);
+            $data['check_out'] = BookingDateValidator::parse($data['check_out'] ?? $data['checkOut'] ?? null);
+            $data['booking_date'] = BookingDateValidator::parse($data['booking_date'] ?? $data['bookingDate'] ?? date('Y-m-d'));
+            if ($error = BookingDateValidator::error($data['check_in'], $data['check_out'])) {
+                return new JsonResponse(['error' => $error], 400);
+            }
+            $code = is_string($data['confirmation_code']) ? strtoupper(trim($data['confirmation_code'])) : '';
+            if (!$data['booking_date'] || !$code || strlen($code) > 20 || !is_string($data['guest_name']) || !trim($data['guest_name'])) {
+                return new JsonResponse(['error' => 'Booking date, confirmation code and guest name are required'], 400);
+            }
             $unitId = $data['unit_id'] ?? null;
             if (empty($unitId) || !is_numeric($unitId)) {
                 return new JsonResponse(['error' => 'Invalid or missing unit_id'], Response::HTTP_BAD_REQUEST);
@@ -949,21 +980,21 @@ class BookingsController extends AbstractController
                 return new JsonResponse(['error' => "Unit not found for unit_id: $unitId"], Response::HTTP_BAD_REQUEST);
             }
 
-            $data['city'] = $unit->getCity();
+            $data['confirmation_code'] = $code;
+            $db = $entityManager->getConnection();
 
-            $booking = $aggregator->createAllBookingFromManualAirbnb($data);
-            $entityManager->flush();
-
-            // Ensure month slices exist for this new booking
-            if ($booking instanceof \App\Entity\AllBookings) {
-                $ci = $booking->getCheckIn();
-                $co = $booking->getCheckOut();
-                if ($ci instanceof \DateTimeInterface && $co instanceof \DateTimeInterface) {
-                    $this->refresher->refreshForBooking($booking->getId(), $ci, $co);
+            return AirbnbReservationLock::run($db, $code, function () use ($db, $code, $aggregator, $data): JsonResponse {
+                if ($db->fetchOne('SELECT 1 FROM all_bookings WHERE confirmation_code = ? OR reservation_code = ? LIMIT 1', [$code, $code])) {
+                    return new JsonResponse(['error' => 'Confirmation code already exists'], 409);
                 }
-            }
 
-            return $this->json($booking);
+                return $db->transactional(function () use ($aggregator, $data): JsonResponse {
+                    $booking = $aggregator->createAllBookingFromManualAirbnb($data);
+                    $this->refresher->refreshForBooking($booking->getId(), $booking->getCheckIn(), $booking->getCheckOut());
+
+                    return $this->json($booking);
+                });
+            });
         } catch (\Exception $e) {
             return new JsonResponse([
                 'error' => 'Failed to create manual Airbnb booking',

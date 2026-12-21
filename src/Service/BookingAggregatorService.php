@@ -496,6 +496,8 @@ class BookingAggregatorService
         $booking
             ->setGuestName($this->sanitizePlain($data['guest_name']))
             ->setCity($unit->getCity())
+            ->setPayout((float) ($data['payout'] ?? 0))
+            ->setCleaningFee((float) ($data['cleaning_fee'] ?? $data['cleaningFee'] ?? $unit->getCleaningFee()))
             ->setGuests($data['guests'] ?? 0)
             ->setCheckIn($data['check_in'])
             ->setCheckOut($data['check_out'])
@@ -510,11 +512,6 @@ class BookingAggregatorService
         if ($data['check_in']->diff($data['check_out'])->days > 15) {
             $booking->setCheckInNotes('Check meter');
             $booking->setCheckOutNotes('Check meter');
-        }
-
-        // Ensure cleaning fee is set from unit before recalculation
-        if ($booking->getCleaningFee() === null && $unit) {
-            $booking->setCleaningFee($unit->getCleaningFee());
         }
 
         // Apply config based on unit's payment_type
@@ -570,7 +567,7 @@ class BookingAggregatorService
 
         // Final normalization to ensure commission_base and derived fields are consistent
         $this->logger->debug('[Aggregator] About to call recalculateAllBookingFields', ['code' => $booking->getConfirmationCode()]);
-        $this->recalculateAllBookingFields($booking);
+        $this->recalculateAllBookingFields($booking, estimateAirbnbRate: true);
         $this->logger->debug('[Aggregator] Finished recalculateAllBookingFields', ['code' => $booking->getConfirmationCode()]);
 
         $this->validateOverlap($booking);
@@ -596,7 +593,7 @@ class BookingAggregatorService
     /**
      * Recalculate all relevant fields for an edited booking.
      */
-    public function recalculateAllBookingFields(AllBookings $booking): void
+    public function recalculateAllBookingFields(AllBookings $booking, bool $estimateAirbnbRate = false): void
     {
         if (HoldExpiryPolicy::expireIfDue($booking)) return;
         $unit = $this->entityManager->getRepository(Unit::class)->find($booking->getUnitId());
@@ -715,7 +712,7 @@ class BookingAggregatorService
         }
 
         // Recalculate using calculator
-        $this->bookingCalculatorService->recalculate($booking, $unit, $config);
+        $this->bookingCalculatorService->recalculate($booking, $unit, $config, $estimateAirbnbRate);
 
         // For Blocks, force tax to zero regardless of config (Holds may have tax based on payment method)
         if ($isBlock) {

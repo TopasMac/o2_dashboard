@@ -51,6 +51,7 @@ const GUEST_TYPE_OPTIONS = [
 
 const SchemaCore = z.object({
   source: z.enum(['Private', 'Airbnb'], { required_error: 'Select a source' }),
+  confirmationCode: z.string().trim().toUpperCase().optional(),
   unitId: z.coerce.number().int({ message: 'Select a unit' }).positive('Select a unit'),
   unitName: z.string().optional(),
   city: z.string().optional(),
@@ -72,6 +73,9 @@ const SchemaCore = z.object({
 
 const Schema = SchemaCore.superRefine((data, ctx) => {
   validateBookingDates(data, ctx);
+  if (data.source === 'Airbnb' && !data.confirmationCode) {
+    ctx.addIssue({ code: 'custom', path: ['confirmationCode'], message: 'Confirmation code is required' });
+  }
   const source = (data.source || '').toLowerCase();
   const paymentMethod = (data.paymentMethod || '').toLowerCase();
   const isPaid = !!data.isPaid;
@@ -89,7 +93,7 @@ const Schema = SchemaCore.superRefine((data, ctx) => {
 
 function normalizeNumberString(s) {
   if (s == null || s === '') return null;
-  const n = Number(String(s).replace(/\./g, '').replace(',', '.'));
+  const n = Number(String(s).replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -138,6 +142,7 @@ export default function BookingNewFormRHF({
 
   const defaultValues = useMemo(() => ({
     source: 'Private',
+    confirmationCode: '',
     unitId: initialUnit?.id ?? undefined,
     unitName: initialUnit?.label ?? '',
     city: initialUnit?.city ?? '',
@@ -159,6 +164,7 @@ export default function BookingNewFormRHF({
 
   const emptyValues = useMemo(() => ({
     source: 'Private',
+    confirmationCode: '',
     unitId: undefined,
     unitName: '',
     city: '',
@@ -223,7 +229,19 @@ export default function BookingNewFormRHF({
 
   // When source changes, set default payment method
   useEffect(() => {
-    if (source === 'Airbnb') setValue('paymentMethod', 'platform');
+    if (source === 'Airbnb') {
+      setValue('paymentMethod', 'platform');
+      if (getValues('guestType') === 'owner') {
+        setValue('guestType', 'new');
+        if (getValues('guestName') === 'Reserva Propietario') setValue('guestName', '');
+        const unit = unitOptions.find(u => Number(u.id) === Number(getValues('unitId')));
+        setValue('cleaningFee', String(unit?.cleaningFee ?? ''));
+        if (getValues('notes') === 'Reserva propietario') setValue('notes', '');
+      }
+    }
+  }, [source, setValue, getValues, unitOptions]);
+
+  useEffect(() => {
     if (source === 'Private') setValue('paymentMethod', 'cash');
   }, [source, setValue]);
 
@@ -362,37 +380,14 @@ export default function BookingNewFormRHF({
     return lines;
   }, [warningBreakdown]);
 
-  const handleInternalSubmit = async (values) => {
+  const handleInternalSubmit = async (payload) => {
     try {
       if (calendarConflicts.length > 0) {
         toast.error('Cannot create booking: selected dates conflict with an existing reservation.');
         return;
       }
 
-      // Build payload (camelCase) then POST to proper endpoint
-      const payload = {
-        source: values.source,
-        unitId: Number(values.unitId),
-        unitName: values.unitName || null,
-        city: values.city || null,
-        status: values.status,
-        guestType: values.guestType,
-        guest_type: values.guestType,
-        guestName: values.guestName,
-        guests: values.guests != null ? Number(values.guests) : null,
-        checkIn: values.checkIn,
-        checkOut: values.checkOut,
-        payout: normalizeNumberString(values.payout),
-        paymentMethod: values.paymentMethod || null,
-        cleaningFee: normalizeNumberString(values.cleaningFee),
-        commissionPercent: normalizeNumberString(values.commissionPercent),
-        notes: values.notes || '',
-        checkInNotes: values.checkInNotes || '',
-        checkOutNotes: values.checkOutNotes || '',
-        isPaid: !!values.isPaid,
-      };
-
-      const url = values.source === 'Private'
+      const url = payload.source === 'Private'
         ? '/api/bookings/private-reservation'
         : '/api/bookings/manual-airbnb';
 
@@ -417,14 +412,15 @@ export default function BookingNewFormRHF({
       unitName: values.unitName || null,
       city: values.city || null,
       status: values.status,
-      guestType: values.guestType,
-      guest_type: values.guestType,
+      guestType: values.source === 'Airbnb' ? 'Airbnb_guest' : values.guestType,
+      guest_type: values.source === 'Airbnb' ? 'Airbnb_guest' : values.guestType,
       guestName: values.guestName,
       guests: values.guests != null ? Number(values.guests) : null,
       checkIn: values.checkIn,
       checkOut: values.checkOut,
       payout: normalizeNumberString(values.payout),
-      paymentMethod: values.paymentMethod || null,
+      paymentMethod: values.source === 'Airbnb' ? 'platform' : values.paymentMethod || null,
+      ...(values.source === 'Airbnb' ? { confirmationCode: values.confirmationCode } : {}),
       cleaningFee: normalizeNumberString(values.cleaningFee),
       commissionPercent: normalizeNumberString(values.commissionPercent),
       notes: values.notes || '',
@@ -444,7 +440,7 @@ export default function BookingNewFormRHF({
       return;
     }
     // Fallback to internal submission
-    await handleInternalSubmit(values);
+    await handleInternalSubmit(payload);
   };
 
   const shouldDisableStartDate = useCallback(
@@ -483,6 +479,13 @@ export default function BookingNewFormRHF({
       )}
 
       <Stack spacing={2}>
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+          <RHFSelect name="source" control={control} label="Source" options={SOURCE_OPTIONS} size="small" />
+          {!isPrivateSource && (
+            <RHFTextField name="confirmationCode" control={control} label="Confirmation Code"
+              required size="small" fullWidth inputProps={{ maxLength: 20 }} />
+          )}
+        </Box>
         <Details {...detailsProps}>
           {/* Unit */}
           <Controller
@@ -523,16 +526,13 @@ export default function BookingNewFormRHF({
             sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 280 }}
           />
 
-          {/* Guest Type */}
-          <RHFSelect
-            name="guestType"
-            control={control}
-            label="Guest Type"
-            options={GUEST_TYPE_OPTIONS}
-            size="small"
-            fullWidth={isMobileLayout || isDashboard}
-            sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 260 }}
-          />
+          {isPrivateSource ? (
+            <RHFSelect name="guestType" control={control} label="Guest Type" options={GUEST_TYPE_OPTIONS}
+              size="small" fullWidth={isMobileLayout || isDashboard}
+              sx={isMobileLayout || isDashboard ? { width: '100%' } : { maxWidth: 260 }} />
+          ) : (
+            <TextField label="Guest Type" value="Airbnb Guest" size="small" margin="dense" disabled />
+          )}
 
           {/* Status (auto from dates, read-only) */}
           <RHFTextField
@@ -724,6 +724,7 @@ export default function BookingNewFormRHF({
               control={control}
               label="Payment Method"
               options={PAYMENT_METHODS}
+              disabled={!isPrivateSource}
               size="small"
               margin={isMobileLayout ? 'none' : 'dense'}
               fullWidth
