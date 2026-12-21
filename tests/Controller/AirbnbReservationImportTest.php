@@ -423,6 +423,91 @@ final class AirbnbReservationImportTest extends KernelTestCase
             $db->update('all_bookings', ['status' => 'Cancelled'], ['id' => $id]);
             $request($token, $ical, 409);
             self::assertSame('Cancelled', $db->fetchOne('SELECT status FROM all_bookings WHERE id = ?', [$id]));
+
+            // A full form save must preserve the import until a rate input actually changes.
+            $bookingId = $created['booking_id'];
+            $manual = static function (string $path, string $method, array $fields, int $status = 200) use ($em, $tokens): void {
+                $em->clear();
+                $response = self::$kernel->handle(Request::create('/api/bookings/'.$path, $method, [], [], [], [
+                    'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+                    'HTTP_AUTHORIZATION' => 'Bearer '.$tokens['ROLE_ADMIN'],
+                ], json_encode($fields)));
+                self::assertSame($status, $response->getStatusCode());
+            };
+            foreach ([
+                [['notes' => 'Synthetic edit', 'checkIn' => '2030-12-30', 'checkOut' => '2031-01-03',
+                    'payout' => 885, 'cleaningFee' => 100], 225.0],
+                [['checkOut' => '2031-01-04'], 186.90],
+                [['payout' => 940], 200.0],
+                [['cleaningFee' => 520], 100.0],
+            ] as [$fields, $expected]) {
+                $manual((string) $bookingId, 'PUT', $fields);
+                self::assertSame($expected, (float) $db->fetchOne('SELECT room_fee FROM all_bookings WHERE id=?', [$bookingId]));
+                self::assertSame([$expected, $expected], array_map('floatval', $db->fetchFirstColumn(
+                    'SELECT room_fee_in_month FROM booking_month_slice WHERE booking_id=?', [$bookingId]
+                )));
+            }
+            self::assertSame(225.0, (float) $db->fetchOne('SELECT room_fee FROM airbnb_email_import WHERE confirmation_code=?', [$code]));
+            $manual('manual-airbnb', 'POST', [
+                'unitId' => $unit->getId(), 'guestName' => 'Manual', 'confirmationCode' => 'M'.$code,
+                'paymentMethod' => 'cash', 'commissionPercent' => 99,
+                'notes' => ' <b>Quiet</b> &amp; cool ', 'checkInNotes' => '  Gate A ', 'checkOutNotes' => 'Leave keys',
+                'check_in' => '2032-01-01', 'check_out' => '2032-01-02', 'guests' => 1,
+                'payout' => 940, 'cleaning_fee' => 100,
+            ]);
+            self::assertSame('platform', $db->fetchOne('SELECT payment_method FROM all_bookings WHERE confirmation_code=?', ['M'.$code]));
+            self::assertSame(1000.0, (float) $db->fetchOne('SELECT room_fee FROM all_bookings WHERE confirmation_code=?', ['M'.$code]));
+            $manual('manual-airbnb', 'POST', [
+                'unitId' => $unit->getId(), 'guestName' => 'Duplicate', 'confirmationCode' => 'M'.$code,
+                'checkIn' => '2032-02-01', 'checkOut' => '2032-02-02', 'guests' => 1,
+                'payout' => 940, 'cleaningFee' => 100,
+            ], 409);
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM all_bookings WHERE confirmation_code=?', ['M'.$code]));
+
+            $manualRow = static fn (string $prefix) => $db->fetchAssociative(
+                'SELECT * FROM all_bookings WHERE confirmation_code=?', [$prefix.$code]
+            );
+            $first = $manualRow('M');
+            self::assertSame('Quiet & cool', $first['notes']);
+            self::assertSame('Gate A', $first['check_in_notes']);
+            self::assertSame('Leave keys', $first['check_out_notes']);
+            $configured = static function (int $unitId, string $date) use ($tokens): float {
+                $response = self::$kernel->handle(Request::create('/api/bookings/manual-airbnb/commission', 'GET',
+                    ['unitId' => $unitId, 'checkIn' => $date], [], [], [
+                        'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$tokens['ROLE_ADMIN'],
+                    ]));
+                self::assertSame(200, $response->getStatusCode());
+                return (float) json_decode($response->getContent(), true)['commissionPercent'];
+            };
+            $rate = $configured($unit->getId(), '2032-01-01');
+            self::assertSame((float) $db->fetchOne("SELECT default_commission_percentage FROM booking_config WHERE config_code='o2_0825'"), $rate);
+            self::assertSame($rate, (float) $first['commission_percent']);
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM hk_cleanings WHERE booking_id=?', [$first['id']]));
+            self::assertSame(1000.0, (float) $db->fetchOne('SELECT room_fee_in_month FROM booking_month_slice WHERE booking_id=?', [$first['id']]));
+            $manual((string) $first['id'], 'PUT', ['commission_percent' => 99]);
+            self::assertSame($rate, (float) $manualRow('M')['commission_percent']);
+
+            $base = ['unitId' => $unit->getId(), 'guestName' => 'Manual', 'guests' => 1, 'payout' => 940, 'cleaningFee' => 100];
+            $manual('manual-airbnb', 'POST', $base + [
+                'confirmationCode' => 'E'.$code, 'checkIn' => '2032-02-01', 'checkOut' => '2032-02-16',
+                'notes' => ' ', 'checkInNotes' => '', 'checkOutNotes' => null,
+            ]);
+            $empty = $manualRow('E');
+            self::assertSame(['', '', ''], [$empty['notes'], $empty['check_in_notes'], $empty['check_out_notes']]);
+            $db->update('unit', ['payment_type' => 'CLIENT'], ['id' => $unit->getId()]);
+            $em->clear();
+            $clientRate = $configured($unit->getId(), '2032-03-01');
+            $configs = self::getContainer()->get(\App\Service\ReservationConfigService::class);
+            self::assertSame($configs->forClientAirbnb(new \DateTimeImmutable('2032-03-01'))->getDefaultCommissionPercentage(), $clientRate);
+            $manual('manual-airbnb', 'POST', $base + [
+                'confirmationCode' => 'L'.$code, 'checkIn' => '2032-03-01', 'checkOut' => '2032-03-17',
+                'checkInNotes' => '&lt;b&gt;Gate B&lt;/b&gt;', 'checkOutNotes' => "Keys here\nCheck meter",
+                'commission_percent' => 99,
+            ]);
+            $long = $manualRow('L');
+            self::assertSame("Gate B\nCheck meter", $long['check_in_notes']);
+            self::assertSame("Keys here\nCheck meter", $long['check_out_notes']);
+            self::assertSame($clientRate, (float) $long['commission_percent']);
         } finally {
             $db->rollBack();
             if (isset($code)) {

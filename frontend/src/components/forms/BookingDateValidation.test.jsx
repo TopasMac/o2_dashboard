@@ -47,3 +47,62 @@ for (const mode of ['edit', 'new', 'dashboard']) {
     expect(await screen.findByText('Check-out must be after check-in')).toBeVisible();
   });
 }
+
+test('manual Airbnb requires a code and locks payment to Platform', async () => {
+  const save = jest.fn();
+  render(<BookingNewFormRHF initialUnit={{ id: 7, label: 'Test unit' }}
+    initialCheckIn={values.checkIn} initialCheckOut={values.checkOut} onSubmit={save} />);
+  expect(screen.queryByLabelText(/Confirmation Code/)).toBeNull();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: /Source/ }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Airbnb' }));
+  const payment = screen.getByRole('combobox', { name: /Payment Method/ });
+  expect(payment).toHaveAttribute('aria-disabled', 'true');
+  expect(payment).toHaveTextContent('Platform');
+  fireEvent.change(screen.getByLabelText(/Guest Name/), { target: { value: 'Test Guest' } });
+  const code = screen.getByLabelText(/Confirmation Code/);
+  fireEvent.submit(code.form);
+  expect(await screen.findByText('Confirmation code is required')).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Payout'), { target: { value: '940,50' } });
+  fireEvent.change(screen.getByLabelText('Cleaning Fee'), { target: { value: '100.25' } });
+  fireEvent.change(code, { target: { value: ' hm12345678 ' } });
+  fireEvent.submit(code.form);
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+    source: 'Airbnb', payout: 940.5, cleaningFee: 100.25, confirmationCode: 'HM12345678', paymentMethod: 'platform',
+  })));
+  expect(save.mock.calls[0][0]).not.toHaveProperty('commissionPercent');
+});
+
+test('Airbnb shows the configured rate by check-in and preserves the Private draft', async () => {
+  api.get.mockImplementation(async (url, options) => url.endsWith('/commission')
+    ? { data: { commissionPercent: options.params.checkIn === values.checkIn ? 17.5 : 18 } }
+    : { data: [] });
+  render(<BookingNewFormRHF initialUnit={{ id: 7, label: 'Test unit' }}
+    initialCheckIn={values.checkIn} initialCheckOut={values.checkOut} />);
+  const commission = () => screen.getByLabelText('Commission %');
+  fireEvent.change(commission(), { target: { value: '13' } });
+  const selectSource = async name => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /Source/ }));
+    fireEvent.click(await screen.findByRole('option', { name }));
+  };
+  await selectSource('Airbnb');
+  expect(commission()).toHaveAttribute('readonly');
+  await waitFor(() => expect(commission()).toHaveValue('17,5'));
+  fireEvent.change(screen.getByLabelText('Check In'), { target: { value: '2026-11-20' } });
+  await waitFor(() => expect(commission()).toHaveValue('18'));
+  await selectSource('Private');
+  expect(commission()).not.toHaveAttribute('readonly');
+  expect(commission()).toHaveValue('13');
+});
+
+test('editing Airbnb displays its stored commission without submitting an override', async () => {
+  const save = jest.fn();
+  render(<BookingEditFormRHF initialValues={{ ...values, source: 'Airbnb', paymentMethod: 'platform', commissionPercent: 17 }}
+    unitOptions={[{ id: 7, label: 'Test unit' }]} onSubmit={save} />);
+  const field = screen.getByLabelText('Commission %');
+  expect(field).toHaveAttribute('readonly');
+  expect(field).toHaveValue('17');
+  fireEvent.submit(field.form);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0]).not.toHaveProperty('commissionPercent');
+});
