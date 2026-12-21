@@ -15,6 +15,7 @@ use App\Service\BookingAggregatorService;
 use App\Entity\PrivateReservation;
 use App\Service\BookingStatusUpdaterService;
 use App\Service\ReservationStatus;
+use App\Service\ReservationConfigService;
 use App\Service\BookingDateValidator;
 use App\Service\MonthSliceRefresher;
 use App\Service\UnitListService;
@@ -693,7 +694,8 @@ class BookingsController extends AbstractController
             $booking->setCleaningFee((float)($data['cleaningFee'] ?? $data['cleaning_fee']));
         }
 
-        if (isset($data['commissionPercent']) || isset($data['commission_percent'])) {
+        if (strcasecmp((string) $booking->getSource(), 'Airbnb') !== 0
+            && (isset($data['commissionPercent']) || isset($data['commission_percent']))) {
             $booking->setCommissionPercent((float)($data['commissionPercent'] ?? $data['commission_percent']));
         }
 
@@ -947,6 +949,19 @@ class BookingsController extends AbstractController
         }
     }
 
+    #[Route('/api/bookings/manual-airbnb/commission', methods: ['GET'])]
+    public function manualAirbnbCommission(Request $request, EntityManagerInterface $em, ReservationConfigService $configs): JsonResponse
+    {
+        $date = BookingDateValidator::parse($request->query->get('checkIn'));
+        $unit = $em->find(\App\Entity\Unit::class, $request->query->getInt('unitId'));
+        if (!$unit || !$date) {
+            return new JsonResponse(['error' => 'Select a valid unit and check-in date'], 400);
+        }
+
+        $config = $configs->forAirbnb($unit->getPaymentType(), $date);
+        return new JsonResponse(['commissionPercent' => $config->getDefaultCommissionPercentage()]);
+    }
+
     #[Route('/api/bookings/manual-airbnb', name: 'create_manual_airbnb_booking', methods: ['POST'])]
     public function createManualAirbnbBooking(Request $request, BookingAggregatorService $aggregator, EntityManagerInterface $entityManager): JsonResponse
     {
@@ -957,6 +972,11 @@ class BookingsController extends AbstractController
         }
 
         try {
+            foreach (['notes', 'checkInNotes', 'checkOutNotes', 'check_in_notes', 'check_out_notes'] as $field) {
+                if (isset($data[$field]) && !is_string($data[$field])) {
+                    return new JsonResponse(['error' => 'Notes must be text'], 400);
+                }
+            }
             $data['unit_id'] ??= $data['unitId'] ?? null;
             $data['guest_name'] ??= $data['guestName'] ?? '';
             $data['confirmation_code'] ??= $data['confirmationCode'] ?? '';

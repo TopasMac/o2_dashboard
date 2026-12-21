@@ -97,6 +97,35 @@ function normalizeNumberString(s) {
   return Number.isFinite(n) ? n : null;
 }
 
+function AirbnbCommission({ unitId, checkIn, label }) {
+  const [rate, setRate] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const ready = Boolean(unitId && parseBookingDate(checkIn));
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    let active = true;
+    api.get('/api/bookings/manual-airbnb/commission', { params: { unitId, checkIn } })
+      .then(({ data }) => {
+        if (!active) return;
+        if (Number.isFinite(data?.commissionPercent)) setRate(data.commissionPercent);
+        else setFailed(true);
+      })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [unitId, checkIn, ready]);
+
+  return (
+    <TextField
+      label={label} size="small" fullWidth margin="dense"
+      value={rate === null ? '' : String(rate).replace('.', ',')}
+      InputProps={{ readOnly: true, endAdornment: <InputAdornment position="end">%</InputAdornment> }}
+      error={failed}
+      helperText={failed ? 'Commission unavailable' : !ready ? 'Select unit and check-in' : rate === null ? 'Loading…' : ''}
+    />
+  );
+}
+
 export default function BookingNewFormRHF({
   layout = 'desktop', // 'desktop' | 'dashboard' | 'mobile'
   initialUnit = null, // { id, label, city, cleaningFee? }
@@ -422,7 +451,7 @@ export default function BookingNewFormRHF({
       paymentMethod: values.source === 'Airbnb' ? 'platform' : values.paymentMethod || null,
       ...(values.source === 'Airbnb' ? { confirmationCode: values.confirmationCode } : {}),
       cleaningFee: normalizeNumberString(values.cleaningFee),
-      commissionPercent: normalizeNumberString(values.commissionPercent),
+      ...(values.source === 'Private' ? { commissionPercent: normalizeNumberString(values.commissionPercent) } : {}),
       notes: values.notes || '',
       checkInNotes: values.checkInNotes || '',
       checkOutNotes: values.checkOutNotes || '',
@@ -731,15 +760,20 @@ export default function BookingNewFormRHF({
             />
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <RHFTextField
-              name="commissionPercent"
-              control={control}
-              label={isMobileLayout ? 'Commission' : 'Commission %'}
-              size="small"
-              inputMode="decimal"
-              InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
-              fullWidth
-            />
+            {isPrivateSource ? (
+              <RHFTextField
+                name="commissionPercent"
+                control={control}
+                label={isMobileLayout ? 'Commission' : 'Commission %'}
+                size="small"
+                inputMode="decimal"
+                InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
+                fullWidth
+              />
+            ) : (
+              <AirbnbCommission key={`${unitId}-${checkInVal}`} unitId={unitId} checkIn={checkInVal}
+                label={isMobileLayout ? 'Commission' : 'Commission %'} />
+            )}
           </Box>
         </Box>
 

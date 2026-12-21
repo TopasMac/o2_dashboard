@@ -14,6 +14,16 @@ class ReservationConfigService
         $this->configRepo = $configRepo;
     }
 
+    public function forAirbnb(string $paymentType, \DateTimeInterface $checkIn): BookingConfig
+    {
+        if (strtoupper($paymentType) === 'CLIENT') {
+            return $this->forClientAirbnb($checkIn);
+        }
+
+        return $this->getConfigForType(strtoupper($paymentType) === 'OWNERS2' ? 'o2' : 'client')
+            ?? throw new \RuntimeException('Missing Airbnb booking configuration');
+    }
+
     public function forClientAirbnb(\DateTimeInterface $checkIn): BookingConfig
     {
         $current = $this->configRepo->findOneBy(['configCode' => 'client_1126']);

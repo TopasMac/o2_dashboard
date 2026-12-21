@@ -284,6 +284,7 @@ export default function BookingEditFormRHF({
     return Number.isFinite(n) && n > 0 ? n : 0;
   }, [initialValues?.id, initialValues?.bookingId, initialValues?.booking_id, formBookingId]);
   const source = watch('source');
+  const isAirbnb = String(source).toLowerCase() === 'airbnb';
   const currentUnitOption = useMemo(() => {
     const idNum = Number(unitId);
     return unitOptions.find((o) => Number(o?.id) === idNum) || null;
@@ -399,8 +400,9 @@ export default function BookingEditFormRHF({
         guests: values.guests != null ? Number(values.guests) : undefined,
         payout: parseCommaNumber(values.payout),
         cleaningFee: values.status === 'Cancelled' ? 0 : parseCommaNumber(values.cleaningFee),
-        commissionPercent: parseCommaNumber(values.commissionPercent),
       };
+      if (isAirbnb) delete payload.commissionPercent;
+      else payload.commissionPercent = parseCommaNumber(values.commissionPercent);
       if (initialValues?.cleaningFeeWaived && values.status !== 'Cancelled') delete payload.cleaningFee;
       // Ensure id is present for PUT /api/bookings/{id}
       payload.id = payload.id ?? initialValues?.id ?? initialValues?.bookingId ?? initialValues?.booking_id ?? null;
@@ -770,7 +772,7 @@ export default function BookingEditFormRHF({
                     inputMode="decimal"
                     value={field.value ?? ''}
                     onChange={(e) => field.onChange(e.target.value)}
-                    InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }}
+                    InputProps={{ readOnly: isAirbnb, endAdornment: <InputAdornment position="end">%</InputAdornment> }}
                     helperText={fieldState.error?.message}
                     error={!!fieldState.error}
                     fullWidth

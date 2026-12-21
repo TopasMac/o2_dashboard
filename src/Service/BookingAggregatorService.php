@@ -509,20 +509,22 @@ class BookingAggregatorService
         // Normalize times to hotel semantics before calculations & validations
         $this->applyHotelSemantics($booking);
 
-        if ($data['check_in']->diff($data['check_out'])->days > 15) {
-            $booking->setCheckInNotes('Check meter');
-            $booking->setCheckOutNotes('Check meter');
-        }
+        $longStay = $this->nightCalculator->calculate($booking->getCheckIn(), $booking->getCheckOut()) > 15;
+        $instructions = function (?string $raw) use ($longStay): string {
+            $text = $this->sanitizePlain($raw);
+            if ($longStay && !preg_match('/\bcheck\s+meter\b/i', $text)) {
+                return $text === '' ? 'Check meter' : $text."\nCheck meter";
+            }
+            return $text;
+        };
+        $booking->setNotes($this->sanitizePlain($data['notes'] ?? null))
+            ->setCheckInNotes($instructions($data['checkInNotes'] ?? $data['check_in_notes'] ?? null))
+            ->setCheckOutNotes($instructions($data['checkOutNotes'] ?? $data['check_out_notes'] ?? null));
 
-        // Apply config based on unit's payment_type
         $paymentType = strtoupper($unit->getPaymentType());
-        $configType = $paymentType === 'OWNERS2' ? 'o2' : 'client';
-        $config = $paymentType === 'CLIENT'
-            ? $this->reservationConfigService->forClientAirbnb($booking->getCheckIn())
-            : $this->reservationConfigService->getConfigForType($configType);
-
+        $config = $this->reservationConfigService->forAirbnb($paymentType, $booking->getCheckIn());
+        $booking->setCommissionPercent($config->getDefaultCommissionPercentage());
         if ($paymentType === 'CLIENT') {
-            $booking->setCommissionPercent($config->getDefaultCommissionPercentage());
             $booking->setTaxPercent($config->getDefaultTaxPercentage());
         }
 
@@ -630,21 +632,16 @@ class BookingAggregatorService
 
         // Get appropriate config based on unit's payment type and booking source
         $paymentType = strtoupper($unit->getPaymentType());
-        if ($booking->getSource() === 'Airbnb') {
-            $configType = $paymentType === 'OWNERS2' ? 'o2' : 'client';
+        $airbnb = $booking->getSource() === 'Airbnb';
+        $clientAirbnb = $airbnb && $paymentType === 'CLIENT';
+        if ($airbnb) {
+            $config = $this->reservationConfigService->forAirbnb($paymentType, $booking->getCheckIn());
         } elseif ($booking->getSource() === 'Private') {
             $method = strtolower($booking->getPaymentMethod() ?? 'cash');
-            $configType = $method === 'card' ? 'private_card' : 'private_cash';
+            $config = $this->reservationConfigService->getConfigForType($method === 'card' ? 'private_card' : 'private_cash');
         } else {
-            // Fallback: treat other sources (e.g. Block/Hold/Soft) like standard Airbnb configs
-            // so ReservationConfigService does not receive an unknown "default" type.
-            $configType = $paymentType === 'OWNERS2' ? 'o2' : 'client';
+            $config = $this->reservationConfigService->getConfigForType($paymentType === 'OWNERS2' ? 'o2' : 'client');
         }
-
-        $clientAirbnb = $booking->getSource() === 'Airbnb' && $paymentType === 'CLIENT';
-        $config = $clientAirbnb
-            ? $this->reservationConfigService->forClientAirbnb($booking->getCheckIn())
-            : $this->reservationConfigService->getConfigForType($configType);
 
         // Override: for CLIENT units with Card method, use privcard_0825 (id=1)
         if ($booking->getSource() === 'Private') {
