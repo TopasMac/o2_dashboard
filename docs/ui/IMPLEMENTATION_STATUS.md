@@ -874,7 +874,7 @@ New Booking uses three lines. The calendar title comes first, then unit name, fi
 
 Production builds show the non-interactive version (for example `v2026.001`) directly below HausIn at the left of the fixed teal footer. Admins see it on Inicio and Cleaners on Mi agenda. The label uses pale mint (#D2E8E5) at 11px with a 14px line height. The running bundle supplies the label and the full Git SHA in its `data-commit` attribute. There is no update action or prompt. Other pages and desktop layouts are unchanged.
 
-### Reports → Portfolio Performance — feature branch
+### Reports → Portfolio Performance — deployed in #205
 
 Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-performance` endpoint supplies unit, rental and managed expense fields without guest identities. The standard PageScaffold, TableToolbar, HausIn TableLite and SVG charts show seven KPIs and three tables. Comparison, column selection and exports are hidden pending implementation.
 
