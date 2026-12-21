@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Objective
 
@@ -31,7 +31,7 @@ external sender (believed to be Power Automate)
 
 The external sender and its authentication are not implemented in this repository. Test changes locally with synthetic or sanitized imports before production rollout.
 
-The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) was deployed in #199. Local `feature/importreplace` rejects negative adjusted room totals, coordinates writers by confirmation code and applies shared calendar safeguards to legacy fallback and batch enrichment. Keep `dryRun: true` until the guard is deployed and the 15-minute legacy delay is verified. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) was deployed in #199. Release #201 rejects negative adjusted room totals, coordinates writers by confirmation code and applies shared calendar safeguards to legacy fallback and batch enrichment. The owner tested Power Automate preview before #201. Keep `dryRun: true` until the 15-minute legacy delay is verified. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
 
 ### Airbnb calendar synchronization
 
@@ -106,7 +106,9 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #199** — On 2026-12-19, EC2 deployed `780a0d5` on clean main. Nginx was active, Dashboard returned HTTP 200, Symfony matched the POST route and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
+- **Server release #201** — On 2026-12-20 (America/Cancun), EC2 deployed `760a6d6` on clean main. Nginx was active, the dashboard served the expected build, both Airbnb POST routes matched and the owner confirmed smoke tests passed. Rollback point `780a0d5`. Keep the structured flow in preview if reverting.
+- Doctrine remained at 267/267. No migration, backfill, local database refresh or mobile publication. The staging table held 1,152 distinct confirmation codes across 1,152 rows, with zero structured imports. Power Automate was unchanged during deployment.
+- **Earlier release #199** — On 2026-12-19, EC2 deployed `780a0d5` on clean main. Nginx was active, Dashboard returned HTTP 200, Symfony matched the POST route and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
 - Doctrine reported 267/267 migrations. All 16 new columns were nullable and the original fields of 1,149 staging rows matched. The listing ID backfill preserved four IDs and added 33. All 37 calendar mappings were unique. The other 15 units had no calendar URL.
 - Verified S3 backups `owners2_dashboard_2026-12-19-02-09.sql` before deployment and `owners2_dashboard_2026-12-19-02-14.sql` after backfill. The latter matched the download by size and SHA-256. The local Docker refresh verified 267 migrations, 1,149 staging rows and 37 unique IDs. For rollback, restore application revision `c8e8b2d` and retain the added columns and mappings.
 - **Earlier releases #194 and #196** — On 2026-12-19, EC2 deployed the desktop dashboard and My Tasks updates at `c8e8b2d`. The checkout matched `origin/main` and was clean. Nginx was active, Dashboard and My Tasks returned HTTP 200, the anonymous tasks API returned 401 and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
