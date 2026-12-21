@@ -147,3 +147,44 @@ test('unit warnings identify incomplete rates, missing commissions and overlappi
     estimated: true,
   });
 });
+
+describe('Last 12 months', () => {
+  const data = prepare({
+    units: [{ ...unit, start: '2024-01-01', end: null }],
+    stays: [rental, { ...rental, arrival: '2026-12-19', departure: '2026-12-23' }],
+    bills: [],
+    through: '2026-12-20',
+  });
+  const rolling = (month) =>
+    overview({ ...defaultFilters(data), period: 'Last 12 months', month }, data);
+
+  test.each(['2027-01', '2027-06'])(
+    'rejects future Through month %s without partial results',
+    (month) => {
+      const result = rolling(month);
+      expect(result.error).toMatch(/Through month.*2026-12/);
+      expect(result.monthly).toBeUndefined();
+      expect(result.summary).toBeUndefined();
+    },
+  );
+
+  test('includes the cutoff month only through the last reportable night', () => {
+    const result = rolling('2026-12');
+    expect(result.monthly).toHaveLength(12);
+    expect(result.monthly[11]).toMatchObject({ id: '2026-12', nights: 2, occupancy: 10 });
+  });
+
+  test.each([
+    ['2025-12', '2025-01'],
+    ['2026-06', '2025-07'],
+  ])('includes exactly twelve months through %s', (month, first) => {
+    const result = rolling(month);
+    expect(result.monthly).toHaveLength(12);
+    expect(result.monthly[0].id).toBe(first);
+    expect(result.monthly[11].id).toBe(month);
+  });
+
+  test('rejects insufficient history even when management began earlier', () => {
+    expect(rolling('2025-11').error).toMatch(/available history/);
+  });
+});

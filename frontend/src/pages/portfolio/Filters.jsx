@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Button, Checkbox, FormControlLabel, Popover, TextField, Typography } from '@mui/material';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
-import { defaultFilters, unitScope } from './performance';
+import { defaultFilters, isFutureThroughMonth, unitScope } from './performance';
 
 function Checklist({ label, plural, options, value, onChange, flex }) {
   const [anchor, setAnchor] = React.useState(null);
@@ -134,6 +134,7 @@ export default function Filters({ values, set, data, options: unitOptions }) {
     <TextField
       size="small"
       label={label}
+      error={key === 'month' && isFutureThroughMonth(values, data.through)}
       select={!!options}
       type={type}
       sx={{ flex: '1 0 ' + width + 'px' }}

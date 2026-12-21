@@ -59,7 +59,15 @@ test('switches period controls, supports multiple units and resets preview input
   expect(screen.getByLabelText('From')).toHaveAttribute('type', 'month');
   expect(screen.getByLabelText('To')).toHaveAttribute('type', 'month');
   fireEvent.change(period, { target: { value: 'Last 12 months' } });
-  expect(screen.getByLabelText('Through month')).toBeInTheDocument();
+  const through = screen.getByLabelText('Through month');
+  expect(through).toHaveAttribute('max', '2025-12');
+  fireEvent.change(through, { target: { value: '2026-06' } });
+  expect(through).toBeInvalid();
+  expect(screen.getByRole('status')).toHaveTextContent(/Through month.*2025-12/);
+  expect(screen.queryByText('Summary')).not.toBeInTheDocument();
+  fireEvent.change(through, { target: { value: '2025-12' } });
+  expect(through).toBeValid();
+  expect(screen.getByText('Summary')).toBeVisible();
   const input = screen.getByLabelText('Unit');
   expect(input).toHaveValue('All units');
   fireEvent.click(input);

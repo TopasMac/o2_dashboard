@@ -233,7 +233,14 @@ function unitEarnings(group) {
   };
 }
 
+export function isFutureThroughMonth(filters, through) {
+  return filters.period === 'Last 12 months' && filters.month > through.slice(0, 7);
+}
+
 export function unitScope(f, { units: source, through, years }) {
+  if (isFutureThroughMonth(f, through)) {
+    return { options: [], error: 'Through month cannot be later than ' + through.slice(0, 7) + '.' };
+  }
   const periods = periodMonths(f, through, years);
   if (!periods.length)
     return { options: [], error: 'Select dates within the available history through ' + through + '.' };
