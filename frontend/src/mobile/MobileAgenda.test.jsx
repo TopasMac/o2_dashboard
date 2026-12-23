@@ -21,7 +21,7 @@ test.each(['Playa del Carmen', 'Tulum'])('uses the %s cleaning scope and separat
   expect(heading).toHaveTextContent(/Job unit · Mantenimiento.*Pendiente/);
   expect(heading.closest('article')).toHaveTextContent(/Deliver towels.*Notas: Leave them on the shelf\./);
   expect(screen.queryByTestId('KeyOutlinedIcon')).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Mi agenda' }).closest('.agenda-controls')).toHaveClass('pinned');
   expect(screen.getByText('Cleaning unit')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: /Playa del Carmen|Tulum/ })).toBeNull();
   expect(screen.queryByText('Other city cleaning')).toBeNull();

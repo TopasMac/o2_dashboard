@@ -1,11 +1,17 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
+import { MemoryRouter } from 'react-router-dom';
+import HomeTasks from '../mobile/HomeTasks';
 import Dashboard from './Dashboard';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import api from '../api';
+jest.mock('react-router-dom', () => {
+  Object.assign(globalThis, { TextEncoder: require('util').TextEncoder });
+  return jest.requireActual('../../node_modules/react-router');
+}, { virtual: true });
 jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), patch: jest.fn() }));
 jest.mock('../components/cards/DashboardNotificationsCard', () => () => <div>Notifications</div>);
 jest.mock('../components/layout/AppShell', () => ({ children }) => <main>{children}</main>);
@@ -135,7 +141,7 @@ test('My Day month and year follow navigation across New Year and reset', async 
 
 test('task rows open the editor without starting work and preview the last note on ongoing tasks', async () => {
   const first = { id: 1, title: 'Review contracts', status: 'pending', due_date: null };
-  const second = { id: 2, title: 'Ask owner', status: 'waiting', due_date: '2099-01-01', description: 'Confirm dates', notes: 'Sent message' };
+  const second = { id: 2, title: 'Ask owner', status: 'waiting', due_date: '2099-01-01', description: 'Confirm dates', notes: 'Sent message', latest_note_at: '2026-12-20T03:00:00Z' };
   api.get.mockImplementation(async (url, { params } = {}) => {
     if (url === '/api/unit-list') return { data: [] };
     if (url.endsWith('/2')) return { data: { activity: [] } };
@@ -152,7 +158,7 @@ test('task rows open the editor without starting work and preview the last note 
   const row = screen.getByText('Ask owner').closest('button');
   expect(screen.getByRole('img', { name: 'Waiting' })).toBeVisible();
   expect(row).toHaveTextContent('Confirm dates');
-  expect(row).toHaveTextContent('Sent message');
+  expect(row).toHaveTextContent('19/dec · Sent message');
   expect(row.querySelector('time')).toHaveAttribute('datetime', '2099-01-01');
   expect(screen.queryByRole('button', { name: 'All (2)' })).toBeNull();
   expect(screen.queryByRole('button', { name: /My Tasks/ })).toBeNull();
@@ -211,4 +217,55 @@ test('recurring completion refreshes overdue tasks and undo restores the origina
   fireEvent.click(screen.getByText('Undo'));
   expect(await screen.findByText('10 feb')).toBeVisible();
   expect(screen.queryByText('3 mar')).toBeNull();
+});
+
+test('mobile and desktop share completions, reopening and edits on refresh', async () => {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
+  let task = { id: 7, code: 'MT00007', title: 'Check quote', due_date: today, status: 'pending', priority: 'normal' };
+  api.get.mockImplementation(async url => {
+    if (url === '/api/unit-list') return { data: [] };
+    if (url === '/api/admin/my-tasks/7') return { data: { activity: [] } };
+    if (url !== '/api/admin/my-tasks') throw new Error('Unexpected endpoint');
+    const items = task.status === 'completed' ? [] : [task];
+    return { data: { business_date: today, items, total: items.length, counts: { today: items.length, overdue: 0 } } };
+  });
+  api.patch.mockImplementation(async (url, fields) => {
+    expect(url).toBe('/api/admin/my-tasks/7');
+    task = { ...task, ...fields };
+    return { data: task };
+  });
+  jest.useFakeTimers();
+  const view = render(<ThemeProvider theme={theme}><MemoryRouter>
+    <LocalizationProvider dateAdapter={AdapterDayjs}><Dashboard showServiceJobs /><HomeTasks version={0} /></LocalizationProvider>
+  </MemoryRouter></ThemeProvider>);
+  try {
+    const tick = () => act(async () => { jest.advanceTimersByTime(30000); });
+    fireEvent.click(await screen.findByLabelText('Complete Check quote'));
+    await screen.findByText('Undo');
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(screen.queryByLabelText('Completar Check quote')).toBeNull();
+    expect(screen.getByText('Hoy (0)')).toBeVisible();
+    fireEvent.click(screen.getByText('Undo'));
+    await screen.findByLabelText('Complete Check quote');
+    await tick();
+    expect(screen.getByLabelText('Completar Check quote')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Completar Check quote').nextElementSibling);
+    fireEvent.change(await screen.findByLabelText('Add note'), { target: { value: 'Mobile update' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+    await tick();
+    expect(await screen.findByText('Mobile update')).toBeVisible();
+    fireEvent.click(screen.getByText('Mobile update'));
+    fireEvent.change(await screen.findByRole('textbox', { name: /Title/ }), { target: { value: 'Review updated quote' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await tick();
+    fireEvent.click(screen.getByLabelText('Completar Review updated quote'));
+    await waitFor(() => expect(task.status).toBe('completed'));
+    await tick();
+    expect(screen.queryByLabelText('Complete Review updated quote')).toBeNull();
+    expect(screen.queryByLabelText('Completar Review updated quote')).toBeNull();
+    expect(screen.getByText('Today (0)')).toBeVisible();
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
 });

@@ -5,6 +5,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import theme from '../theme';
 import api from '../api';
+import TaskDialog from './myTasks/TaskDialog';
 import MyTasks from './MyTasks';
 import { NAV_GROUPS } from '../components/layout/navConfig';
 
@@ -308,4 +309,41 @@ test('inline cancellation asks whether to skip the occurrence or stop the series
   fireEvent.click(await screen.findByRole('option', { name: /Skip this occurrence/ }));
   fireEvent.click(dialog.getByText('Save Changes'));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { status: 'cancelled', cancel_repeat: 'skip' }));
+});
+
+
+test('mobile edit keeps task details read-only and only saves outstanding changes', async () => {
+  api.get.mockResolvedValue({ data: { activity: [] } });
+  const save = jest.fn();
+  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}>
+    <TaskDialog mobileEdit task={task} options={[]} onSave={save} onClose={jest.fn()} />
+  </LocalizationProvider></ThemeProvider>);
+  const dialog = within(await screen.findByRole('dialog'));
+  for (const value of [task.title, task.unit_name, task.description]) {
+    expect(dialog.getByText(value)).toBeVisible();
+    expect(dialog.queryByDisplayValue(value)).toBeNull();
+  }
+  const button = dialog.getByText('Save Changes');
+  expect(button).toBeDisabled();
+  const note = dialog.getByLabelText('Add note');
+  fireEvent.change(note, { target: { value: 'Contacted' } });
+  expect(button).toBeEnabled();
+  fireEvent.change(note, { target: { value: '  ' } });
+  expect(button).toBeDisabled();
+  fireEvent.change(note, { target: { value: 'Confirmed' } });
+  fireEvent.click(button);
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ notes: 'Confirmed' }));
+});
+
+test('desktop edit retains editable title, allocation and description', async () => {
+  api.get.mockResolvedValue({ data: { activity: [] } });
+  render(<ThemeProvider theme={theme}><LocalizationProvider dateAdapter={AdapterDayjs}>
+    <TaskDialog task={task} options={[]} onClose={jest.fn()} />
+  </LocalizationProvider></ThemeProvider>);
+  const dialog = within(await screen.findByRole('dialog'));
+  for (const value of [task.title, task.unit_name, task.description]) {
+    const input = dialog.getByDisplayValue(value);
+    expect(input).toBeEnabled();
+    expect(input).not.toHaveAttribute('readonly');
+  }
 });

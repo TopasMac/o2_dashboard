@@ -115,6 +115,11 @@ export function WorkAgenda({ loadBookings = fetchBookings, loadJobs = fetchJobs,
   const colors = useTheme().hausin.colors;
   const [date, setDate] = useState(() => getTodayYmd());
   const [city, setCity] = useState('Todas');
+  const controls = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const main = controls.current?.closest('main');
+    if (main) main.scrollTop = 0;
+  }, [date, city]);
   const [collapsed, setCollapsed] = useState({});
   const [editor, setEditor] = useState(null);
   const [unit, setUnit] = useState(null);
@@ -133,8 +138,10 @@ export function WorkAgenda({ loadBookings = fetchBookings, loadJobs = fetchJobs,
     services: jobs.data && progress(groups.flatMap(g => g.services)),
   };
   return <div className="admin-agenda work-agenda" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
-    <AgendaControls today={getTodayYmd()} title={CleanerDialogs ? 'Mi agenda' : 'Agenda'} refreshLabel="Actualizar agenda" date={date} setDate={setDate} city={city} setCity={showCities ? setCity : undefined}
-      allCities="Todas" refresh={refresh} loading={bookings.loading || jobs.loading} sections={sections} totals={totals} />
+    <div ref={controls} className="agenda-controls pinned">
+      <AgendaControls today={getTodayYmd()} title={CleanerDialogs ? 'Mi agenda' : 'Agenda'} refreshLabel="Actualizar agenda" date={date} setDate={setDate} city={city} setCity={showCities ? setCity : undefined}
+        allCities="Todas" refresh={refresh} loading={bookings.loading || jobs.loading} sections={sections} totals={totals} />
+    </div>
     {bookings.error && <p role="alert">No se pudieron actualizar las limpiezas.</p>}
     {jobs.error && <p role="alert">No se pudieron actualizar los servicios.</p>}
     {sections.map(({ key, title, Icon, iconClass = key }) => {
