@@ -1,3 +1,4 @@
+import { watchDevice } from './deviceSession';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ToastContainer } from 'react-toastify';
@@ -51,13 +52,13 @@ const theme = createTheme(baseTheme, {
 
 startAppRefresh({ client: api, getAdapter: axios.getAdapter });
 const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
+watchDevice().finally(() => root.render(
   <React.StrictMode>
     <ThemeProvider theme={theme}>
       <App />
       <ToastContainer position="top-right" autoClose={1000} hideProgressBar />
     </ThemeProvider>
   </React.StrictMode>
-);
+));
 
 reportWebVitals();

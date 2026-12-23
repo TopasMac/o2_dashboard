@@ -1,3 +1,4 @@
+import { signOut } from '../deviceSession';
 import { mobilePath, mobilePage } from '../mobile/mobileRoutes';
 import * as React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -107,9 +108,8 @@ export default function MobileV2Shell({ access, children, disableScroll = false 
     };
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    sessionStorage.removeItem('token');
+  const handleLogout = async () => {
+    await signOut();
     navigate(mobilePath('/login'), { replace: true });
   };
 

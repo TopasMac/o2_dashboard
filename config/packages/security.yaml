@@ -45,6 +45,10 @@ security:
             pattern: ^/api/reports/services-payments/export\.pdf$
             security: false
 
+        device_renewal:
+            pattern: ^/api/device/(renew|logout)$
+            security: false
+
         api_health:
             pattern: ^/api/health$
             stateless: true

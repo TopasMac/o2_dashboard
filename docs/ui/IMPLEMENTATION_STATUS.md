@@ -894,3 +894,7 @@ Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-perf
 - Custom periods use inclusive From and To months and stop at the reporting cutoff for the current month.
 - Reservation Channel Analysis shows total unit revenue and owner earnings for the filtered period. Unit Revenue Mix % uses each channel’s share of filtered room revenue and displays a dash when total revenue is zero.
 - Individual Unit Comparison always uses recorded commission base less commission, independently of projection controls. After utilities deducts each available service’s average over covered active months, using the unit’s own bills regardless of current management flags. A dagger identifies missing services. No bills means no estimate. Missing results display a dash and sort last.
+
+## Device sessions — local progress
+
+The existing HR / Employees page hosts an Admin-only User Management dialog for persistent devices and confirmed remote logout. The desktop login form includes a collapsed one-time browser enrollment field. These are page-specific additions. The employee table and mobile login layout remain unchanged.

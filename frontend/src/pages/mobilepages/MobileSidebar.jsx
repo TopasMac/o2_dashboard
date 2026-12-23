@@ -1,3 +1,4 @@
+import { signOut } from '../../deviceSession';
 import * as React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
@@ -94,9 +95,8 @@ export default function MobileSidebar({
     });
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    sessionStorage.removeItem('token');
+  const handleLogout = async () => {
+    await signOut();
     navigate('/login');
     window.location.reload();
   };
