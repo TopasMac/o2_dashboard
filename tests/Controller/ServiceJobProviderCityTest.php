@@ -83,6 +83,19 @@ final class ServiceJobProviderCityTest extends TestCase
         }
     }
 
+    public function testAgendaOnlyIncludesTheCondoMapForShuttles(): void
+    {
+        [$unit, $category] = $this->fixtures('Tulum', 'Both');
+        $unit->setCondoId(7);
+        $condo = (new \App\Entity\Condo())->setGoogleMaps('https://example.org/map');
+        (new \ReflectionProperty($unit, 'condo'))->setValue($unit, $condo);
+        $job = new ServiceJob($unit, $category, new \DateTimeImmutable('2027-01-12'), 'Synthetic', null);
+        $row = new \ReflectionMethod(ServiceJobsController::class, 'activityRow');
+        self::assertNull($row->invoke(null, $job)['googleMaps']);
+        (new \ReflectionProperty($category, 'id'))->setValue($category, 23);
+        self::assertSame('https://example.org/map', $row->invoke(null, $job)['googleMaps']);
+    }
+
     public static function shuttleEdits(): iterable
     {
         yield 'switch category with wrong occupation' => [false, 'Handyman', ['categoryId' => 23], 400];

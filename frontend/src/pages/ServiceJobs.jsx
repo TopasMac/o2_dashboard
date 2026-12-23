@@ -12,7 +12,6 @@ import {
   IconButton,
   MenuItem,
   Select,
-  Snackbar,
   Stack,
   TextField,
   Tooltip,
@@ -23,8 +22,8 @@ import TableToolbar from '../components/layout/TableToolbar';
 
 import { CubeIcon, WrenchIcon } from '@heroicons/react/24/outline';
 
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import { direction, SHUTTLE_NOTES, shuttleMessage, shuttleRoute, withDirection } from '../utils/shuttleMessage';
+import ShuttleCopyButton from '../components/ShuttleCopyButton';
+import { direction, SHUTTLE_NOTES, shuttleRoute, shuttleSummary, withDirection } from '../utils/shuttleMessage';
 import api from '../api';
 import { SERVICE_JOB_BILL_TO, SHUTTLE_CATEGORY_ID, allocationLabel } from '../utils/serviceJobBilling';
 import { formatServiceJobCompletionCell, providerServesUnit, SERVICE_JOB_STATUS_COLORS as STATUS_COLORS } from '../utils/serviceJobPresentation';
@@ -255,21 +254,6 @@ export default function ServiceJobs({ dashboard = false, createOnly = false, ini
     setAllocation(null);
   }
 
-  const [copyNotice, setCopyNotice] = useState('');
-  async function copyShuttle(job) {
-    const message = shuttleMessage(job);
-    if (!message) {
-      setCopyNotice('Check the pickup location, city and Notes icons. Departures need a ⏰ pickup time.');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(message);
-      setCopyNotice(job.unit.googleMaps ? 'WhatsApp message copied.' : 'Copied without a map link. Check the condo details.');
-    } catch {
-      setCopyNotice('Could not copy. Check browser clipboard permissions.');
-    }
-  }
-
   const columns = [
     {
       accessor: 'scheduledDate', header: 'Date', width: 140,
@@ -287,12 +271,7 @@ export default function ServiceJobs({ dashboard = false, createOnly = false, ini
       accessor: 'unit', header: 'Unit', width: 170,
       render: (unit, job) => job.category.id === SHUTTLE_CATEGORY_ID ? (
         <Stack direction="row" alignItems="center" spacing={0.5}>
-          <Tooltip title="Copy WhatsApp message">
-            <IconButton size="small" aria-label="Copy WhatsApp message" sx={{ color: tokens.colors.primaryTeal }}
-              onClick={(event) => { event.stopPropagation(); copyShuttle(job); }}>
-              <ContentCopyIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          <ShuttleCopyButton job={job} />
           <span>{unit.name}</span>
         </Stack>
       ) : unit.name,
@@ -307,13 +286,16 @@ export default function ServiceJobs({ dashboard = false, createOnly = false, ini
     },
     {
       accessor: 'notes', header: 'Notes', width: 240,
-      render: (notes, job) => (
-        <TableLiteTwoLineCell
-          className="o2-cell-two-line--hausin"
-          main={notes?.trim() || '-'}
-          sub={job.status === 'done' ? (job.workerNotes?.trim() || <em>sin notas</em>) : '-'}
-        />
-      ),
+      render: (notes, job) => {
+        const summary = job.category.id === SHUTTLE_CATEGORY_ID ? shuttleSummary(notes) : null;
+        return (
+          <TableLiteTwoLineCell
+            className="o2-cell-two-line--hausin"
+            main={summary?.main ?? (notes?.trim() || '-')}
+            sub={summary?.sub ?? (job.status === 'done' ? (job.workerNotes?.trim() || <em>sin notas</em>) : '-')}
+          />
+        );
+      },
     },
     {
       accessor: 'provider', header: 'Provider', width: 210,
@@ -641,7 +623,6 @@ export default function ServiceJobs({ dashboard = false, createOnly = false, ini
         />
       )}
     >
-      <Snackbar open={Boolean(copyNotice)} message={copyNotice} autoHideDuration={4500} onClose={() => setCopyNotice('')} />
       {attachmentWarning && (
         <Alert severity="warning" onClose={() => setAttachmentWarning('')}>{attachmentWarning}</Alert>
       )}
