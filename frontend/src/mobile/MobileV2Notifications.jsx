@@ -150,7 +150,7 @@ export default function MobileV2Notifications() {
   }, [needsMore, loading, error, loadMore, items.length]);
 
 
-  return <div className="admin-agenda" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border, '--action-divider': colors.muted }}>
+  return <div className="admin-agenda compact-top" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border, '--action-divider': colors.muted }}>
     <section className="agenda-card mobile-notifications">
       <header>
         <Link to={mobilePath('/')} aria-label="Volver a Inicio"><ArrowBack /></Link>

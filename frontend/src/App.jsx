@@ -71,6 +71,7 @@ import MobileV2AccessGate from './mobile/MobileV2AccessGate';
 import MobileV2Shell from './mobile/MobileV2Shell';
 import MobileV2Notifications from './mobile/MobileV2Notifications';
 import MobileV2Payments from './mobile/MobileV2Payments';
+import { MobileTasksPage } from './mobile/HomeTasks';
 import MobileV2Home from './mobile/MobileV2Home';
 import MobileV2Calendar from './mobile/MobileV2Calendar';
 import AdminWorkAgenda from './mobile/AdminWorkAgenda';
@@ -408,6 +409,20 @@ function AppRoutes({ mobileHost }) {
                 {(access) => (
                   <MobileV2Shell access={access}>
                     <MobileV2Home />
+                  </MobileV2Shell>
+                )}
+              </MobileV2AccessGate>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={mobilePath('/tasks')}
+          element={
+            <PrivateRoute>
+              <MobileV2AccessGate feature={MOBILE_FEATURES.dashboard} redirectToEntry={mobileHost}>
+                {(access) => (
+                  <MobileV2Shell access={access} disableScroll>
+                    <MobileTasksPage />
                   </MobileV2Shell>
                 )}
               </MobileV2AccessGate>

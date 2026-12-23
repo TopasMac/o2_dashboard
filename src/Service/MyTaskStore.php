@@ -352,6 +352,8 @@ final class MyTaskStore
 
         $total = (int) (clone $query)->select('COUNT(*)')->fetchOne();
         $rows = $query->select('t.*', 'u.unit_name')
+            ->addSelect('(SELECT a.recorded_at FROM my_task_activity a
+                WHERE a.task_id = t.id AND a.note IS NOT NULL ORDER BY a.id DESC LIMIT 1) AS latest_note_at')
             ->leftJoin('t', 'unit', 'u', 'u.id = t.unit_id')
             ->orderBy("CASE t.status WHEN 'completed' THEN 1 WHEN 'cancelled' THEN 2 ELSE 0 END", 'ASC')
             ->addOrderBy('CASE WHEN t.due_date IS NULL THEN 1 ELSE 0 END', 'ASC')
@@ -390,6 +392,10 @@ final class MyTaskStore
         ];
         foreach (['created_at','updated_at','completed_at'] as $key) {
             $result[$key] = $row[$key] === null ? null : str_replace(' ', 'T', $row[$key]).'Z';
+        }
+
+        if (array_key_exists('latest_note_at', $row)) {
+            $result['latest_note_at'] = $row['latest_note_at'] === null ? null : str_replace(' ', 'T', $row['latest_note_at']).'Z';
         }
 
         return $result;

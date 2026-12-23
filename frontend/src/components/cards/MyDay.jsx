@@ -9,10 +9,11 @@ import DashboardAlertCenterCard from './DashboardAlertCenterCard';
 import ActivityCard from './ActivityCard';
 import DashboardNotificationsCard from './DashboardNotificationsCard';
 import api from '../../api';
-import { endpoint, saveTask } from '../../pages/myTasks/taskApi';
+import { useTaskRefresh, endpoint, saveTask } from '../../pages/myTasks/taskApi';
 import { associationOption, statuses } from '../../pages/myTasks/taskFields';
 import './MyDay.css';
 
+const noteDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'America/Cancun' });
 const todayKey = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
 const shift = (key, n) => new Date(Date.parse(key) + n * 86400000).toISOString().slice(0, 10);
 const short = key => new Date(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('Sept', 'Sep');
@@ -56,11 +57,11 @@ function TaskList({ today, day, revision, edit }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [undo, setUndo] = useState(null);
+  const sync = useTaskRefresh();
   const [reload, setReload] = useState(0);
   const label = day === today ? 'Today' : short(day);
   useEffect(() => {
     let active = true;
-    setItems(null);
     setError('');
     async function load() {
       const rows = [];
@@ -75,7 +76,7 @@ function TaskList({ today, day, revision, edit }) {
     }
     load().catch(() => { if (active) setError('Could not load tasks.'); });
     return () => { active = false; };
-  }, [today, revision, reload]);
+  }, [today, revision, reload, sync]);
 
   const open = items || [];
   const late = open.filter(t => t.due_date && t.due_date < today).sort(chronological);
@@ -93,8 +94,8 @@ function TaskList({ today, day, revision, edit }) {
     try {
       await saveTask(task.id, { status: restore ? task.status : 'completed' });
       setUndo(restore ? null : task);
-      if (restore || task.repeat_rule) setReload(n => n + 1);
-      else setItems(rows => rows?.filter(row => row.id !== task.id));
+      setReload(n => n + 1);
+      if (!restore) setItems(rows => rows?.filter(row => row.id !== task.id));
     } catch (e) { setError(e.response?.data?.error || 'Could not update task.'); }
     finally { setBusy(false); }
   }
@@ -151,7 +152,9 @@ function TaskList({ today, day, revision, edit }) {
             {task.description && <small className="task-summary" title={task.description}>{task.description}</small>}
             {task.notes && <small className="task-note" title={task.notes}>
               <ChatBubbleLeftIcon width={13} aria-hidden="false" aria-label="Last note" />
-              <span>{task.notes}</span>
+              <span>{task.latest_note_at && <><time dateTime={task.latest_note_at}>
+                {noteDate.format(new Date(task.latest_note_at)).replace('Sept', 'Sep').replace(' ', '/').toLowerCase()}
+              </time> · </>}{task.notes}</span>
             </small>}
           </span>
           <ChevronRightIcon width={15} />

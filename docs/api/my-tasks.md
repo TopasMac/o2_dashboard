@@ -1,7 +1,7 @@
 # My Tasks — desktop and mobile contract
 
 Backend implemented in migration Version20261218000100 and MyTaskController.
-Desktop is available at /my-tasks under Management. Mobile is pending. Employee Tasks retirement is tracked
+Desktop is available at /my-tasks under Management. Mobile V2 Admin Inicio uses the same API locally. Employee Tasks retirement is tracked
 separately in FEATURE_INVENTORY.md.
 
 ## Access and storage
@@ -40,7 +40,7 @@ No financial writes, Employee Task dependencies, uploads or reminder fields.
   Return 201 with the saved task.
 - GET lists the user's tasks. Return items, total, page, limit, business_date
   and counts for overdue, today, upcoming, ongoing, backlog, no_due_date and all open tasks. Counts cover
-  the owner's full open list. Default to open, page 1, limit 25.
+  the owner's full open list. Default to open, page 1, limit 25. List items include latest_note_at, the original UTC timestamp of the latest remaining note or null when unavailable.
 - GET /{id} returns one task.
 - PATCH /{id} updates supplied fields only. Return the saved task. Accept
   `{"status":"completed"}` for quick completion. Set completed_at once on entry
@@ -58,8 +58,7 @@ Use America/Cancun for today. Compare YYYY-MM-DD dates without timezone
 conversion. Open statuses are pending (Not started), in_progress and waiting. Order open tasks by due
 date ascending, nulls last, then newest ID first for ties. The all view appends completed tasks followed by cancelled tasks before pagination. Search title,
 description, notes or code. Support association, priority, status and date filters.
-Display DD-MM-YYYY. Desktop entry is Management → My Tasks. Mobile and
-scheduled notifications follow separately.
+Display DD-MM-YYYY. Desktop entry is Management → My Tasks. Mobile Inicio and the task page load all open pages and derive dated lists and counts using business_date and task status independently of activity filters. Scheduled notifications follow separately.
 
 
 ## List parameters

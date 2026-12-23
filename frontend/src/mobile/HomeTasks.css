@@ -1,0 +1,74 @@
+.home-tasks { min-width:0; overflow:hidden; color:inherit; }
+.home-tasks button { min-height:44px; color:var(--agenda-teal); font-weight:600; }
+.home-tasks button:disabled { opacity:.5; }
+.home-task-heading,.task-line,.task-line button,.task-actions,.home-task-heading h2 {
+  display:flex; align-items:center; justify-content:space-between;
+}
+.home-task-heading { padding:0 8px; white-space:nowrap; gap:4px; }
+.home-task-heading h2 { font-size:clamp(14px,4vw,16px); margin:0; gap:6px; }
+.home-task-heading h2 svg { color:var(--agenda-teal); }
+.mobile-task-filters { display:flex; align-items:center; gap:6px; }
+.mobile-task-filters button { position:relative; font-size:12px; font-weight:400; padding:0 6px; white-space:nowrap; }
+.mobile-task-filters button + button::before {
+  content:""; position:absolute; left:-3px; top:50%; transform:translateY(-50%);
+  height:15px; width:1px; background:var(--agenda-border);
+}
+.admin-agenda .mobile-task-filters button[aria-pressed=true] {
+  color:var(--agenda-teal); font-weight:600; border-radius:4px;
+  background:color-mix(in srgb, var(--agenda-teal) 13%, transparent);
+  border-block:7px solid transparent; background-clip:padding-box;
+}
+.task-line,.task-actions { border-top:1px solid var(--agenda-border); }
+.task-list { --row-height:46px; height:calc(4 * var(--row-height)); overflow-y:auto; overflow-x:hidden; overscroll-behavior-y:contain; }
+.task-line { height:var(--row-height); box-sizing:border-box; }
+.task-line input { width:19px; height:19px; margin:12px; accent-color:var(--agenda-teal); flex:none; }
+.task-line button { text-align:left; color:inherit; flex:1; min-width:0; padding:0 8px 0 0; }
+.home-task-copy { flex:1; min-width:0; }
+.home-task-top { display:flex; align-items:center; gap:4px; }
+.home-task-top b { flex:1; min-width:0; }
+.home-task-top .home-task-repeat { width:14px; height:14px; color:var(--agenda-teal); }
+.home-task-top .home-task-waiting { width:15px; height:15px; color:#ac6800; }
+.home-task-top time { color:var(--agenda-teal); white-space:nowrap; font-size:12px; }
+.home-task-top time[data-overdue=true] { color:#c62828; }
+.task-line b,.task-line small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.task-line small { font-size:13px; font-weight:400; color:#536664; }
+.home-task-top .home-task-flag { color:#c62828; }
+.task-actions button { flex:1; font-size:13px; }
+.task-actions a {
+  display:flex; flex:1; align-items:center; justify-content:center; min-height:44px;
+  color:var(--agenda-teal); font-size:13px; font-weight:600; text-decoration:none;
+  gap:4px;
+}
+.home-tasks .task-actions > * + * { border-left:1px solid var(--agenda-border); }
+.mobile-task-page header,.mobile-task-page .task-actions { flex:none; }
+.mobile-task-page header a { display:grid; place-items:center; width:44px; height:44px; color:inherit; }
+.mobile-task-page .home-tasks { display:flex; flex-direction:column; height:100%; box-sizing:border-box; }
+.admin-agenda.mobile-task-page { height:100%; box-sizing:border-box; grid-template-rows:minmax(0,1fr); }
+.mobile-task-page .task-list { height:auto; flex:1; min-height:0; }
+.mobile-task-page .mobile-task-filters { padding:0 4px 6px; overflow-x:auto; flex:none; }
+.mobile-task-page .mobile-task-filters button { flex:1 0 auto; padding:0 3px; font-size:clamp(11px,3vw,12px); }
+.home-tasks p { padding:0 12px; font-size:13px; }
+.home-tasks .task-empty {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  height:100%;
+  margin:0;
+  gap:7px;
+  color:#6b7280;
+  font-style:italic;
+  text-align:center;
+  box-shadow:inset 0 1px var(--agenda-border);
+}
+.home-tasks .task-empty svg { width:32px; height:32px; color:var(--agenda-teal); opacity:.55; }
+
+.task-notice { background:#193436; color:white; padding:8px 14px; border-radius:6px; margin-top:env(safe-area-inset-top); }
+
+.home-task-heading .mobile-task-filters { min-width:0; overflow-x:auto; }
+.home-task-heading .mobile-task-filters button { font-size:clamp(11px,3vw,12px); padding:0 1px; flex:none; }
+@media (max-width:410px) {
+  .home-task-heading h2 svg { width:18px; height:18px; }
+  .home-task-heading h2 { font-size:14px; gap:3px; }
+  .home-task-heading { padding-inline:5px; }
+}

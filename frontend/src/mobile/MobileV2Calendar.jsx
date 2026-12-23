@@ -277,7 +277,7 @@ export default function MobileV2Calendar() {
 
   return (
     <>
-      <Stack spacing={1.25} sx={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
+      <Stack className="mobile-calendar" spacing={1.25} sx={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
         <Box className="admin-agenda" sx={{ flexShrink: 0, minWidth: 0 }}
           style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
           <section className="agenda-card">

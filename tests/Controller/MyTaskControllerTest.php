@@ -154,7 +154,9 @@ final class MyTaskControllerTest extends TestCase
 
     public function testNoteRevisionIsPrivateAndDoesNotAlterTransitions(): void
     {
-        $this->create(['notes'=>'First']);
+        $first = $this->create(['notes'=>'First']);
+        $latestAt = fn() => array_column($this->data($this->api->index(new Request(), $this->admin))['items'], 'latest_note_at', 'id')[1];
+        $this->clock->sleep(60);
         $task = $this->data($this->api->update(1, $this->body(['notes'=>'Typo','status'=>'waiting']), $this->admin));
         $event = $task['activity'][0];
         $id = $event['id'];
@@ -165,12 +167,14 @@ final class MyTaskControllerTest extends TestCase
         $this->data($this->api->note(1, $id, $this->body(['status'=>'pending']), $this->admin), 422);
         $this->clock->sleep(60);
         $edited = $this->data($this->api->note(1, $id, $change, $this->admin));
+        self::assertSame($event['at'], $latestAt());
         self::assertSame('Corrected', $edited['notes']);
         self::assertSame($event['at'], $edited['activity'][0]['at']);
         self::assertSame($event['changes'], $edited['activity'][0]['changes']);
         $this->data($this->api->note(1, $id, $change, $this->admin), 409);
         $remove = $this->body(['note'=>null,'revision'=>$edited['activity'][0]['revision']]);
         $deleted = $this->data($this->api->note(1, $id, $remove, $this->admin));
+        self::assertSame($first['created_at'], $latestAt());
         self::assertSame('First', $deleted['notes']);
         self::assertNull($deleted['activity'][0]['note']);
         self::assertSame($event['changes'], $deleted['activity'][0]['changes']);
@@ -322,10 +326,16 @@ final class MyTaskControllerTest extends TestCase
         $change = fn(string $status) => $this->data($this->api->update(1, $this->body(['status'=>$status]), $this->admin));
         $done = $change('completed');
         self::assertFalse($done['overdue']);
+        foreach (['open', 'overdue', 'today', 'ongoing'] as $view) {
+            $list = $this->data($this->api->index(new Request(['view'=>$view]), $this->admin));
+            self::assertSame([], $list['items']);
+            self::assertSame(0, $list['counts']['open']);
+        }
         self::assertSame('2026-12-18T05:00:00Z', $done['completed_at']);
         $this->clock->sleep(60);
         self::assertSame($done['completed_at'], $change('completed')['completed_at']);
         self::assertNull($change('pending')['completed_at']);
+        self::assertSame(1, $this->data($this->api->index(new Request(['view'=>'overdue']), $this->admin))['total']);
         self::assertTrue($change('in_progress')['overdue']);
         self::assertTrue($change('waiting')['overdue']);
         self::assertFalse($change('cancelled')['overdue']);

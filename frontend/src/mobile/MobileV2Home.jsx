@@ -1,3 +1,4 @@
+import HomeTasks from './HomeTasks';
 import React, { useCallback, useEffect, useState } from 'react';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import Sync from '@mui/icons-material/Sync';
@@ -23,8 +24,8 @@ import './MobileV2Home.css';
 
 const sections = [
   { key: 'turnovers', title: 'Cambios', total: 'Cambios', Icon: Sync },
-  { key: 'checkins', title: 'Solo entradas', total: 'Entradas', Icon: Login },
-  { key: 'checkouts', title: 'Solo salidas', total: 'Salidas', Icon: Logout },
+  { key: 'checkins', title: 'Entradas', total: 'Entradas', Icon: Login },
+  { key: 'checkouts', title: 'Salidas', total: 'Salidas', Icon: Logout },
   { key: 'services', title: 'Servicios', total: 'Servicios', Icon: HandymanOutlined },
 ];
 
@@ -38,6 +39,14 @@ async function fetchDay(date, signal) {
   const [rows, jobs] = await Promise.all([fetchBookings(date, signal), fetchJobs(date, signal)]);
   const { cityGroups } = buildDailyActivity(rows, date);
   const byCity = new Map(cityGroups.map(group => [group.city, { ...group, services: [...group.cleanings] }]));
+  // The arrival and departure tiles include both sides of a turnover.
+  for (const group of byCity.values()) {
+    for (const unit of group.turnovers) {
+      const withUnit = event => ({ ...event, unitId: unit.unitId, unitName: unit.unitName });
+      group.checkins.push(...unit.checkIns.map(withUnit));
+      group.checkouts.push(...unit.checkOuts.map(withUnit));
+    }
+  }
   for (const job of jobs) {
     const city = activityCity(job.city);
     if (!byCity.has(city)) byCity.set(city, { city, checkins: [], checkouts: [], turnovers: [], services: [], summary: {} });
@@ -55,7 +64,7 @@ export default function MobileV2Home() {
   const colors = useTheme().hausin.colors;
   const [date, setDate] = useState(() => getTodayYmd());
   const [city, setCity] = useState('Todos');
-  const [expanded, setExpanded] = useState({});
+  const [expanded, setExpanded] = useState(null);
   const [editor, setEditor] = useState(null);
   const [version, setVersion] = useState(0);
   const activity = useSnapshot(fetchDay, date, version);
@@ -81,24 +90,33 @@ export default function MobileV2Home() {
   useResumeRefresh(refresh);
   const groups = (activity.data || []).filter(group => city === 'Todos' || city === group.city);
   const count = key => groups.reduce((sum, group) => sum + group[key].length, 0);
-  const totals = { turnovers: count('turnovers'), services: count('services'),
-    checkins: groups.reduce((sum, g) => sum + (g.summary.checkIns || 0), 0),
-    checkouts: groups.reduce((sum, g) => sum + (g.summary.checkOuts || 0), 0) };
-  return <div className="admin-agenda" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
-    <AgendaControls today={getTodayYmd()} title="Inicio" refreshLabel="Actualizar inicio" date={date} setDate={setDate} city={city} setCity={setCity}
-      loading={loading} refresh={refresh} sections={sections} totals={activity.data ? totals : {}} />
-    {activity.error && <p role="alert">No se pudo actualizar la agenda.</p>}
-    <div className="agenda-card">{sections.map(({ key, title, Icon }) => <section className="agenda-section" key={key}>
-      <button aria-expanded={!!expanded[key]} onClick={() => setExpanded(v => ({ ...v, [key]: !v[key] }))}>
-        <Icon className={key} />{title} <span>({activity.data ? count(key) : '–'})</span>
-        {key !== 'checkins' && <small className="agenda-progress">{activity.data ? completedCount(key, groups) + '/' + count(key) : '–'}</small>}
-        <ExpandMore /></button>
-      {expanded[key] && <div className="agenda-details">{groups.filter(g => g[key].length).map(group =>
-        <div key={group.city}>{city === 'Todos' && <h3>{group.city} ({group[key].length})</h3>}
-          {group[key].map(item => <AgendaEntry type={key} key={(item.row ? 'row' : 'group') + (item.bookingId ?? item.id ?? item.unitId ?? item.unitName)}
-            item={item} edit={setEditor} />)}</div>)}
-        {activity.data && !count(key) && <small>Sin actividad</small>}</div>}
-    </section>)}</div>
+  const totals = Object.fromEntries(sections.map(({ key }) => [key, count(key)]));
+  const controls = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const main = controls.current?.closest('main');
+    if (main) main.scrollTop = 0;
+  }, [expanded, date, city]);
+  const toggleSection = key => setExpanded(current => current === key ? null : key);
+  return <div className="admin-agenda admin-home" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
+    <div className="home-activity">
+      <div ref={controls} className={expanded ? 'agenda-controls pinned' : 'agenda-controls'}>
+        <AgendaControls today={getTodayYmd()} title="Inicio" refreshLabel="Actualizar inicio" date={date} setDate={setDate} city={city} setCity={setCity}
+          loading={loading} refresh={refresh} sections={sections} activeSection={expanded} toggleSection={toggleSection} totals={activity.data ? totals : {}} />
+      </div>
+      {activity.error && <p role="alert">No se pudo actualizar la agenda.</p>}
+      {expanded && <div className="agenda-card">{sections.filter(section => section.key === expanded).map(({ key, title, Icon }) => <section className="agenda-section" key={key}>
+        <button aria-expanded onClick={() => toggleSection(key)}>
+          <Icon className={key} />{title} <span>({activity.data ? count(key) : '–'})</span>
+          {key !== 'checkins' && <small className="agenda-progress">{activity.data ? completedCount(key, groups) + '/' + count(key) : '–'}</small>}
+          <ExpandMore /></button>
+        <div className="agenda-details">{groups.filter(g => g[key].length).map(group =>
+          <div key={group.city}>{city === 'Todos' && <h3>{group.city} ({group[key].length})</h3>}
+            {group[key].map(item => <AgendaEntry type={key} key={(item.row ? 'row' : 'group') + (item.bookingId ?? item.id ?? item.unitId ?? item.unitName)}
+              item={item} edit={setEditor} />)}</div>)}
+          {activity.data && !count(key) && <small>Sin actividad</small>}</div>
+      </section>)}</div>}
+    </div>
+    <HomeTasks version={version} />
     <DashboardQuickActions mobile isAdmin onSaved={refresh} />
     <UnitLookup version={version} />
     <div className="agenda-shortcuts agenda-card">

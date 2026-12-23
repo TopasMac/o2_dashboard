@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Objective
 
@@ -106,7 +106,9 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #207** — On 2026-12-22 (America/Cancun), EC2 deployed Shuttle summaries and WhatsApp copying at `9d7a57c` on clean main. Rollback point `37247d6`. Both desktop domains served the expected build and returned HTTP 401 for signed-out Agenda API requests. Nginx was active and the owner confirmed smoke tests passed.
+- **Server release #209** — On 2026-12-23 (America/Cancun), EC2 deployed `23a9288` on clean main. Rollback point `9d7a57c`. Both desktop domains served the expected build and returned HTTP 401 for signed-out My Tasks API requests. Nginx was active and the owner confirmed desktop smoke tests passed.
+- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication and device checks remain pending for both #207 (shared Shuttle editor) and #209 (Admin Inicio, Mis Tareas and Agenda).
+- **Earlier release #207** — On 2026-12-22 (America/Cancun), EC2 deployed Shuttle summaries and WhatsApp copying at `9d7a57c` on clean main. Rollback point `37247d6`. Both desktop domains served the expected build and returned HTTP 401 for signed-out Agenda API requests. Nginx was active and the owner confirmed smoke tests passed.
 - The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication was deferred to the next feature release. Include the shared Service Jobs editor changes in that build.
 - **Earlier release #205** — On 2026-12-21 (America/Cancun), EC2 deployed Portfolio Performance at `37247d6` on clean main. Rollback point `f26655a`. Both dashboard domains served the expected build and returned HTTP 401 for signed-out report API requests. Nginx was active and the owner confirmed smoke tests passed.
 - The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical data changes, local database refresh or mobile publication.
