@@ -106,10 +106,13 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #209** — On 2026-12-23 (America/Cancun), EC2 deployed `23a9288` on clean main. Rollback point `9d7a57c`. Both desktop domains served the expected build and returned HTTP 401 for signed-out My Tasks API requests. Nginx was active and the owner confirmed desktop smoke tests passed.
-- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication and device checks remain pending for both #207 (shared Shuttle editor) and #209 (Admin Inicio, Mis Tareas and Agenda).
+- **Server and mobile release #211** — On 2026-12-23 (America/Cancun), EC2 deployed `6489c5a` on clean main. Both desktop domains served the build. Nginx and PHP-FPM were active. Migration `Version20261223000100` created both session tables before activation. Doctrine reported an implicit-commit deprecation. All four indexes and 268/268 migrations were verified. The frontend compiled with warnings.
+- Mobile **v2026.212** combined #207, #209 and #211. Supporting files preceded the no-cache index. CloudFront invalidation `I2TI5VH71FBPO8YSO9VGZC47NP` completed. Live routes and assets matched EC2. The owner confirmed desktop enrollment, mobile smoke tests, iPhone login persistence after reopening and the device listing in User Management.
+- Rollback points are server `23a9288` and mobile `e010973` (v2026.184). Retain both new tables and account for outstanding tokens as described in the [session runbook](docs/operations/device-sessions.md). The post-release backup was verified against S3. Local refresh was deferred because feature servers were running.
+- **Earlier release #209** — On 2026-12-23 (America/Cancun), EC2 deployed `23a9288` on clean main. Rollback point `9d7a57c`. Both desktop domains served the expected build and returned HTTP 401 for signed-out My Tasks API requests. Nginx was active and the owner confirmed desktop smoke tests passed.
+- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication was deferred until #211 for both #207 (shared Shuttle editor) and #209 (Admin Inicio, Mis Tareas and Agenda).
 - **Earlier release #207** — On 2026-12-22 (America/Cancun), EC2 deployed Shuttle summaries and WhatsApp copying at `9d7a57c` on clean main. Rollback point `37247d6`. Both desktop domains served the expected build and returned HTTP 401 for signed-out Agenda API requests. Nginx was active and the owner confirmed smoke tests passed.
-- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication was deferred to the next feature release. Include the shared Service Jobs editor changes in that build.
+- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication was deferred to the next feature release. The shared editor shipped on mobile with #211.
 - **Earlier release #205** — On 2026-12-21 (America/Cancun), EC2 deployed Portfolio Performance at `37247d6` on clean main. Rollback point `f26655a`. Both dashboard domains served the expected build and returned HTTP 401 for signed-out report API requests. Nginx was active and the owner confirmed smoke tests passed.
 - The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical data changes, local database refresh or mobile publication.
 - **Earlier release #203** — On 2026-12-20 (America/Cancun), EC2 deployed `f26655a` on clean main. Rollback point `760a6d6`. Both dashboard domains served the expected build, Nginx was active, Symfony registered manual Airbnb creation and commission lookup, and the owner confirmed smoke tests passed.
@@ -179,7 +182,7 @@ Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amount
 
 ## Known risks
 
-- Pending release, [device sessions](docs/operations/device-sessions.md) require migration Version20261223000100, private owner enrollment settings and mobile proxy cookie/header verification.
+- [Device sessions](docs/operations/device-sessions.md) are live. Production remote logout and the full 72-hour idle interval remain unverified.
 
 - Owner-reported frontend dependency audit during #131 deployment: 75 vulnerabilities (10 low, 16 moderate, 44 high, 5 critical). Advisory details and runtime/build reachability remain unreviewed. Dedicated dependency-security work is planned.
 
