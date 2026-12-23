@@ -18,16 +18,18 @@ final class DeviceController
     {
         $kind = $this->login->kind($request);
         [$id, $secret] = $this->login->credentials($request);
-        if (!$kind || !$id || $request->getPayload()->getString('id') !== $id
-            || !($uid = $this->sessions->identify($id, $secret, $kind))) {
+        if (!$kind || !preg_match('/^[a-f0-9]{32}$/D', $id) || !preg_match('/^[a-f0-9]{64}$/D', $secret)
+            || $request->getPayload()->getString('id') !== $id) {
             return new JsonResponse([], 401);
         }
         if ($action === 'logout') {
-            $this->sessions->revoke($id);
-            $response = new JsonResponse([]);
+            if (!$this->sessions->logout($id, $secret, $kind)) return new JsonResponse([], 401);
+            $response = new JsonResponse(['revoked' => true], 200, ['Cache-Control' => 'private, no-store']);
             $this->login->clear($response);
             return $response;
         }
+        $uid = $this->sessions->identify($id, $secret, $kind);
+        if (!$uid) return new JsonResponse([], 401);
         $user = $users->find($uid);
         if (!$user || !$this->sessions->valid($id, $user, time())) return new JsonResponse([], 401);
         if ($request->getPayload()->get('active') === true) $this->sessions->touch($id, time());

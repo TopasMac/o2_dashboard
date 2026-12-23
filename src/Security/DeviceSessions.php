@@ -82,6 +82,15 @@ final class DeviceSessions
         return $row && hash_equals($row['secret_hash'], hash('sha256', $secret)) ? (int) $row['user_id'] : null;
     }
 
+    public function logout(string $id, string $secret, string $kind): bool
+    {
+        if ($this->identify($id, $secret, $kind) !== null) {
+            $this->revoke($id);
+        }
+        // A failed lookup by kind or secret alone cannot establish revocation.
+        return false === $this->db->fetchOne('SELECT 1 FROM device_session WHERE id = ?', [$id]);
+    }
+
     public function touch(string $id, int $now): void
     {
         $this->db->executeStatement("UPDATE device_session SET last_active = ? WHERE id = ? AND last_active < ? AND (kind = 'desktop' OR last_active > ?)", [$now, $id, $now, $now - self::IDLE]);

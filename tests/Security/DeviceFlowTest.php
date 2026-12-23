@@ -88,6 +88,11 @@ final class DeviceFlowTest extends KernelTestCase
         self::assertSame(401, self::$kernel->handle($badOrigin)->getStatusCode());
         $body = ['id' => $data['deviceSession'], 'active' => true];
         self::assertSame(401, $this->send('/api/device/renew', $body)->getStatusCode());
+        self::assertSame(401, $this->send('/api/device/logout', $body)->getStatusCode());
+        self::assertSame(401, $this->send('/api/device/logout', $body, [
+            $cookie->getName() => $body['id'].'.'.str_repeat('0', 64),
+        ])->getStatusCode());
+        self::assertSame(401, $this->send('/api/device/logout', ['id' => str_repeat('0', 32)], $cookies)->getStatusCode());
         $renew = $this->send('/api/device/renew', $body, $cookies);
         self::assertSame(200, $renew->getStatusCode());
         $jwt = json_decode($renew->getContent(), true)['token'];
@@ -95,6 +100,27 @@ final class DeviceFlowTest extends KernelTestCase
         self::assertSame(200, $this->send('/api/admin/devices/'.$body['id'], [], [], $jwt, 'DELETE')->getStatusCode());
         self::assertSame(401, $this->send('/api/admin/devices', [], [], $data['token'], 'GET')->getStatusCode());
         self::assertSame(401, $this->send('/api/device/renew', $body, $cookies)->getStatusCode());
+
+        $this->assertLogoutConfirmed($body, $cookies); // Already remotely revoked.
+        foreach ([false, true] as $expired) {
+            $login = $this->send('/api/login_check', ['email' => $user->getEmail(), 'password' => 'synthetic']);
+            $data = json_decode($login->getContent(), true);
+            $cookie = $login->headers->getCookies()[0];
+            $cookies = [$cookie->getName() => $cookie->getValue()];
+            $body = ['id' => $data['deviceSession'], 'active' => false];
+            $last = time() - 3600;
+            $db->update('device_session', ['last_active' => $last], ['id' => $body['id']]);
+            self::assertSame(200, $this->send('/api/device/renew', $body, $cookies)->getStatusCode());
+            self::assertSame($last, (int) $db->fetchOne('SELECT last_active FROM device_session WHERE id = ?', [$body['id']]));
+            if ($expired) {
+                $db->update('device_session', ['last_active' => time() - 72 * 3600], ['id' => $body['id']]);
+                self::assertSame(401, $this->send('/api/device/renew', $body, $cookies)->getStatusCode());
+            }
+            $this->assertLogoutConfirmed($body, $cookies);
+            self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM device_session'));
+            self::assertSame(401, $this->send('/api/device/renew', $body, $cookies)->getStatusCode());
+            self::assertSame(401, $this->send('/api/admin/devices', [], [], $data['token'], 'GET')->getStatusCode());
+        }
 
         $user = $em->find(User::class, $user->getId());
         $user->setRoles(['ROLE_MANAGER']);
@@ -104,5 +130,13 @@ final class DeviceFlowTest extends KernelTestCase
         self::assertArrayNotHasKey('deviceSession', $ordinary);
         self::assertSame(403, $this->send('/api/admin/devices', [], [], $ordinary['token'], 'GET')->getStatusCode());
         self::assertSame(403, $this->send('/api/admin/devices/'.$body['id'], [], [], $ordinary['token'], 'DELETE')->getStatusCode());
+    }
+
+    private function assertLogoutConfirmed(array $body, array $cookies): void
+    {
+        $response = $this->send('/api/device/logout', $body, $cookies);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue(json_decode($response->getContent(), true)['revoked'] ?? false);
+        self::assertTrue($response->headers->getCookies()[0]->isCleared());
     }
 }

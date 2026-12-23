@@ -27,7 +27,7 @@ export async function signOut() {
   if (!id) return;
   try {
     const response = await request('logout', id);
-    if (!response.ok && response.status !== 401) throw new Error();
+    if (!response.ok || (await response.json()).revoked !== true) throw new Error();
   } catch {
     window.alert('Signed out here. Server logout could not be confirmed. Ask an admin to revoke this device.');
   }
