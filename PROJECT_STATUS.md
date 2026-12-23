@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Objective
 
@@ -106,7 +106,9 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
-- **Server release #205** — On 2026-12-21 (America/Cancun), EC2 deployed Portfolio Performance at `37247d6` on clean main. Rollback point `f26655a`. Both dashboard domains served the expected build and returned HTTP 401 for signed-out report API requests. Nginx was active and the owner confirmed smoke tests passed.
+- **Server release #207** — On 2026-12-22 (America/Cancun), EC2 deployed Shuttle summaries and WhatsApp copying at `9d7a57c` on clean main. Rollback point `37247d6`. Both desktop domains served the expected build and returned HTTP 401 for signed-out Agenda API requests. Nginx was active and the owner confirmed smoke tests passed.
+- The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical adjustment or local database refresh. Mobile publication was deferred to the next feature release. Include the shared Service Jobs editor changes in that build.
+- **Earlier release #205** — On 2026-12-21 (America/Cancun), EC2 deployed Portfolio Performance at `37247d6` on clean main. Rollback point `f26655a`. Both dashboard domains served the expected build and returned HTTP 401 for signed-out report API requests. Nginx was active and the owner confirmed smoke tests passed.
 - The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical data changes, local database refresh or mobile publication.
 - **Earlier release #203** — On 2026-12-20 (America/Cancun), EC2 deployed `f26655a` on clean main. Rollback point `760a6d6`. Both dashboard domains served the expected build, Nginx was active, Symfony registered manual Airbnb creation and commission lookup, and the owner confirmed smoke tests passed.
 - Doctrine remained at 267/267. No migration, historical recalculation or local database refresh. Mobile publication was deferred by request. The shared form changes will ship with the next mobile build.
