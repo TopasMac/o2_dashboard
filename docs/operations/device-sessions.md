@@ -1,6 +1,6 @@
 # Persistent sessions
 
-Feature branch implementation, pending release. Existing sign-ins keep their original expiration until a new password login.
+Deployed in #211 on 2026-12-23. The owner verified desktop enrollment and confirmed that the installed iPhone app stayed signed in after reopening and appeared in User Management. Existing sign-ins keep their original expiration until a new password login.
 
 ## Enrollment
 
