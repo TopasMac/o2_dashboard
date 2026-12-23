@@ -1,3 +1,4 @@
+import DeviceManagement from '../components/DeviceManagement';
 import { useLocation, useNavigate } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { Box, Stack, TextField, MenuItem, Button, Typography, Paper } from '@mui/material';
@@ -254,6 +255,7 @@ export default function Employees() {
       layout="table"
       stickyHeader={
         <Stack direction="row" spacing={1}>
+          {roles.includes("ROLE_ADMIN") && <DeviceManagement />}
           <Button variant="contained" onClick={() => setDrawerOpen(true)}>
             + New
           </Button>

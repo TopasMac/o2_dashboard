@@ -179,6 +179,8 @@ Expired, unconfirmed Holds are normalized to `Expired` with zero monetary amount
 
 ## Known risks
 
+- Pending release, [device sessions](docs/operations/device-sessions.md) require migration Version20261223000100, private owner enrollment settings and mobile proxy cookie/header verification.
+
 - Owner-reported frontend dependency audit during #131 deployment: 75 vulnerabilities (10 low, 16 moderate, 44 high, 5 critical). Advisory details and runtime/build reachability remain unreviewed. Dedicated dependency-security work is planned.
 
 - The 234 historical migrations cannot reliably build a clean database from zero.

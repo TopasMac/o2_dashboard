@@ -1,4 +1,5 @@
 import { isMobileHost } from './mobile/mobileRoutes';
+import { needsRenewal, renew, clearLogin } from './deviceSession';
 import axios from 'axios';
 
 // Backend base URL resolution:
@@ -49,7 +50,7 @@ console.log('API BACKEND_BASE:', BACKEND_BASE);
 console.log('API baseURL:', api.defaults.baseURL);
 
 // Add interceptor for JWT
-api.interceptors.request.use((config) => {
+api.interceptors.request.use(async (config) => {
   // Ensure headers object exists
   config.headers = config.headers || {};
 
@@ -67,6 +68,8 @@ api.interceptors.request.use((config) => {
     console.log('Auth bypass for:', fullUrl);
   } else {
     // Attach JWT if present
+    if (needsRenewal() && !await renew()) throw new Error('Session ended');
+    config.deviceId = localStorage.getItem('deviceSession');
     const token = localStorage.getItem('token') || sessionStorage.getItem('token');
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
@@ -85,7 +88,7 @@ api.interceptors.request.use((config) => {
 // Response interceptor: auto-logout on 401 Unauthorized
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error?.response?.status;
     const url = error?.config?.url || '';
 
@@ -95,10 +98,12 @@ api.interceptors.response.use(
     }
 
     if (status === 401) {
-      console.warn('Token expired or unauthorized. Logging out.');
-
-      localStorage.removeItem('token');
-      sessionStorage.removeItem('token');
+      if (error.config?.deviceId !== localStorage.getItem('deviceSession')) return Promise.reject(error);
+      // Retry only a firewall rejection before controller execution.
+      if (error.config.deviceId && !error.config.renewed && error.response.data?.message === 'Expired JWT Token') {
+        if (await renew()) return api.request({ ...error.config, renewed: true });
+      }
+      clearLogin();
 
       const currentPath = window.location.pathname + window.location.search + window.location.hash;
       const from = encodeURIComponent(currentPath);

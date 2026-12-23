@@ -52,6 +52,7 @@ function Login() {
     params.get('mobile') === '1' ||
     isStandalone ||
     isSmallViewport;
+  const [enrollment, setEnrollment] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(() => {
@@ -63,7 +64,9 @@ function Login() {
     e.preventDefault();
     setError('');
     try {
-      const response = await api.post('/api/login_check', { email, password });
+      const response = await api.post('/api/login_check', { email, password, enrollment }, {
+        headers: { 'X-Device-Session': '1' },
+      });
 
       // --- Normalize token from common server responses ---
       const authHeader = response?.headers?.authorization || response?.headers?.Authorization;
@@ -79,6 +82,11 @@ function Login() {
       }
 
       if (token) {
+        if (response.data.deviceSession) localStorage.setItem('deviceSession', response.data.deviceSession);
+        else {
+          localStorage.removeItem('deviceSession');
+          if (enrollment) window.alert('Browser enrollment failed. This sign-in will expire normally.');
+        }
         try {
           localStorage.setItem('token', token); // App.jsx expects this exact key
         } catch (e) {
@@ -254,6 +262,15 @@ function Login() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
+            {!isMobileHost() && (
+              <Box component="details" sx={{ mt: 1, typography: 'body2' }}>
+                <summary>Enroll a trusted browser</summary>
+                <TextField fullWidth margin="normal" type="password" autoComplete="off"
+                  label="One-time enrollment code" value={enrollment}
+                  onChange={event => setEnrollment(event.target.value)}
+                  helperText="Replaces your previously trusted desktop browser." />
+              </Box>
+            )}
             <Button
               type="submit"
               fullWidth

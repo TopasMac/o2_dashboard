@@ -1,3 +1,4 @@
+import { signOut } from '../deviceSession';
 import {
   HomeIcon,
   CalendarDaysIcon,
@@ -251,7 +252,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
               {/* Sign out at bottom */}
               <div style={{ flex: 1 }} />
-              <RailButton title="Sign out" onClick={() => { localStorage.removeItem('token'); localStorage.removeItem('name'); localStorage.removeItem('roles'); navigate('/login', { replace: true }); }}>
+              <RailButton title="Sign out" onClick={async () => { await signOut(); navigate('/login', { replace: true }); }}>
                 <span style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>⎋</span>
               </RailButton>
             </div>
