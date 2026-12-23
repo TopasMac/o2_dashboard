@@ -11,7 +11,7 @@ import TaskActivity from './TaskActivity';
 import dayjs from 'dayjs';
 import { associationOption, optionProps, priorities, statuses } from './taskFields';
 
-export default function TaskDialog({ dashboard = false, task, options, unitError, saving, onSave, onNoteChanged, onClose }) {
+export default function TaskDialog({ dashboard = false, mobileEdit = false, task, options, unitError, saving, onSave, onNoteChanged, onClose }) {
   const [rule, setRule] = useState(task.repeat_rule || 'never');
   const [cancelChoice, setCancelChoice] = useState('');
   const [editingNote, setEditingNote] = useState(false);
@@ -64,13 +64,13 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
       slotProps={{ field: { clearable: true }, textField: { size: 'small', helperText: dateError ? 'Use DD-MM-YYYY' : '' } }} />
   );
 
-  async function submit(event) {
-    event.preventDefault();
-    if (editingNote || saving || invalid) return;
-    const values = {
-      title: fields.title.trim(), description: fields.description || null,
-      priority: fields.priority,
-    };
+  function buildChanges() {
+    const values = { priority: fields.priority };
+    if (!mobileEdit) {
+      values.title = fields.title.trim();
+      values.description = fields.description || null;
+      if (association?.key !== existing?.key) values.association = association?.link ?? null;
+    }
     if (!closed) values.due_date = date?.format('YYYY-MM-DD') ?? null;
     if (task.id) {
       values.status = fields.status;
@@ -83,8 +83,16 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
     else if (!wasClosed && ruleChanged) values.repeat_rule = rule;
     // A repeated note is a new entry. A blank draft must never clear an existing note.
     if (!task.id || fields.notes.trim()) values.notes = fields.notes.trim() || null;
-    if (association?.key !== existing?.key) values.association = association?.link ?? null;
-    if (!Object.keys(values).length) return onClose();
+    return values;
+  }
+
+  const values = buildChanges();
+  const unchanged = !Object.keys(values).length;
+  const saveDisabled = editingNote || saving || invalid || (mobileEdit && unchanged);
+  async function submit(event) {
+    event.preventDefault();
+    if (saveDisabled) return;
+    if (unchanged) return onClose();
     setError('');
     try {
       await onSave(values);
@@ -102,7 +110,7 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
         '& .MuiOutlinedInput-root.Mui-focused fieldset, & .MuiPickersOutlinedInput-root.Mui-focused fieldset': {
           borderColor: theme.hausin.colors.primaryTeal,
         },
-        '& .MuiButton-contained': { bgcolor: theme.hausin.colors.primaryTeal },
+        [mobileEdit ? '& .MuiButton-contained:not(.Mui-disabled)' : '& .MuiButton-contained']: { bgcolor: theme.hausin.colors.primaryTeal },
         '& .MuiButton-text': { color: theme.hausin.colors.primaryTeal },
       }), Boolean(task.id) && { '& .MuiDialog-paper': { maxWidth: 736 } }]}>
       <>
@@ -114,11 +122,23 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
             {unitError && <Alert severity="warning">{unitError}</Alert>}
-            <Box sx={pair}>{titleField}{associationField}</Box>
-            <Box sx={{ ...pair, gridTemplateColumns: { xs: '1fr', sm: task.id ? `minmax(0, 1fr) ${rightColumn}` : '1fr' } }}>
-              <TextField size="small" label="Description" {...field('description')} slotProps={{ htmlInput: { maxLength: 500 } }} />
-              {task.id && priorityField}
-            </Box>
+            {mobileEdit ? (
+              <Box sx={{ overflowWrap: 'anywhere' }}>
+                <Typography sx={{ fontWeight: 600, lineHeight: 1.3 }}>{task.title}</Typography>
+                {existing?.label && <Typography variant="body2" sx={{ color: theme => theme.hausin.colors.primaryTeal, mt: 0.25 }}>
+                  {existing.label}
+                </Typography>}
+                {task.description && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
+                  {task.description}
+                </Typography>}
+              </Box>
+            ) : <Box sx={pair}>{titleField}{associationField}</Box>}
+            {mobileEdit ? priorityField : (
+              <Box sx={{ ...pair, gridTemplateColumns: { xs: '1fr', sm: task.id ? `minmax(0, 1fr) ${rightColumn}` : '1fr' } }}>
+                <TextField size="small" label="Description" {...field('description')} slotProps={{ htmlInput: { maxLength: 500 } }} />
+                {task.id && priorityField}
+              </Box>
+            )}
             <Box sx={{ ...pair, alignItems: 'start',
               gridTemplateColumns: { xs: '1fr', sm: task.id ? 'repeat(2, minmax(0, 1fr))' : scheduleColumns },
               '@media (min-width: 800px)': { gridTemplateColumns: scheduleColumns } }}>
@@ -145,7 +165,7 @@ export default function TaskDialog({ dashboard = false, task, options, unitError
         </form></DialogContent>
         {dashboard ? <DashboardFormActions formId={dashboardFormId} saving={editingNote || saving} onCancel={onClose} disabled={invalid} /> : <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <Button disabled={editingNote || saving} onClick={onClose}>Cancel</Button>
-          <Button variant="contained" type="submit" form={dashboardFormId} disabled={editingNote || saving || invalid}>
+          <Button variant="contained" type="submit" form={dashboardFormId} disabled={saveDisabled}>
             {task.id ? 'Save Changes' : 'Create Task'}
           </Button>
         </DialogActions>}

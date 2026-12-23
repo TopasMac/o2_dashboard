@@ -23,6 +23,9 @@ test('counts distinct cleaning records, separates jobs and edits a cleaning with
   ] } : rows }));
   api.put.mockResolvedValue({ data: {} });
   render(<ThemeProvider theme={theme}><AdminWorkAgenda /></ThemeProvider>);
+  const pinned = screen.getByRole('heading', { name: 'Agenda' }).closest('.agenda-controls');
+  expect(pinned).toHaveClass('pinned');
+  expect(pinned).toContainElement(screen.getByRole('group', { name: 'Ciudad' }));
   const other = await screen.findByRole('button', { name: /Salidas \(2\).*1\/2/ });
   expect(other).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('Salidas', { selector: '.agenda-totals div' })).toHaveTextContent('1Salidas');

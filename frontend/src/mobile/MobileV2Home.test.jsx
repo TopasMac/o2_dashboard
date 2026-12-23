@@ -6,6 +6,7 @@ import { AgendaEntry } from './AgendaEntries';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import MobileV2Notifications from './MobileV2Notifications';
 import MobileV2Payments from './MobileV2Payments';
+import HomeTasks, { MobileTasksPage } from './HomeTasks';
 import MobileV2Home from './MobileV2Home';
 import api from '../api';
 
@@ -15,7 +16,7 @@ jest.mock('react-router-dom', () => {
 }, { virtual: true });
 jest.mock('../pages/ServiceJobs', () => () => null);
 jest.mock('../components/cards/DashboardQuickActions', () => () => null);
-jest.mock('../api', () => ({ get: jest.fn(), put: jest.fn(), post: jest.fn() }));
+jest.mock('../api', () => ({ get: jest.fn(), put: jest.fn(), patch: jest.fn(), post: jest.fn() }));
 jest.mock('./calendarModel', () => ({ getTodayYmd: () => '2026-12-06' }));
 const date = '2026-12-06';
 const unit = { unit_id: 1, unit_name: 'Test unit', city: 'Tulum' };
@@ -30,13 +31,13 @@ test('groups turnovers, edits the matching records and preserves the view on ref
   api.get.mockImplementation(url => Promise.resolve({ data: data[url] }));
   api.put.mockResolvedValue({ data: {} });
   render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Home /></MemoryRouter></ThemeProvider>);
-  const turnover = await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
-  expect(screen.getByRole('button', { name: 'Solo salidas (0) 0/0' })).toBeVisible();
+  const turnover = await screen.findByRole('button', { name: 'Cambios (1)' });
+  expect(screen.getByRole('button', { name: 'Salidas (1)' })).toBeVisible();
   expect(turnover).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByRole('button', { name: 'Solo entradas (1)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Servicios (1) 1/1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Entradas (2)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Servicios (1)' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
-  expect(screen.getByRole('button', { name: 'Solo entradas (0)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Entradas (1)' })).toBeInTheDocument();
   fireEvent.click(turnover);
   expect(screen.queryByText('General only')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Editar entrada de Arriving' }));
@@ -63,20 +64,20 @@ test('date changes retain the location and only reload the selected day', async 
     '/api/dashboard/alerts': { serviceAlerts: [] }, '/api/notifications': { unread_count: 2 }, '/api/alert-states': { states: {} },
   }[url] }));
   render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Home /></MemoryRouter></ThemeProvider>);
-  await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
+  await screen.findByRole('button', { name: 'Cambios (1)' });
   fireEvent.click(screen.getByRole('button', { name: 'Tulum' }));
   const todayButton = screen.getByRole('button', { name: 'Volver a hoy' });
   const header = screen.getByLabelText('Seleccionar fecha').closest('label');
   const todayLabel = header.textContent;
   expect(todayButton).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Día siguiente' }));
-  await screen.findByRole('button', { name: 'Cambios (0) 0/0' });
+  await screen.findByRole('button', { name: 'Cambios (0)' });
   expect(screen.getByLabelText('Seleccionar fecha')).toHaveValue('2026-12-07');
   expect(header).toHaveTextContent(todayLabel);
   expect(todayButton).toBeEnabled();
   fireEvent.click(todayButton);
   expect(todayButton).toBeDisabled();
-  await screen.findByRole('button', { name: 'Cambios (1) 0/1' });
+  await screen.findByRole('button', { name: 'Cambios (1)' });
   expect(screen.getByRole('button', { name: 'Tulum' })).toHaveAttribute('aria-pressed', 'true');
   expect(api.get.mock.calls.filter(([url]) => url === '/api/notifications')).toHaveLength(1);
 });
@@ -415,9 +416,112 @@ test('Inicio polls only the unread badge and picks up changes on return', async 
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(screen.getByRole('link', { name: 'Notificaciones 2' })).toBeVisible();
     // The existing alert-state hook also refreshes when returning to the app.
-    expect(api.get.mock.calls.map(([url]) => url).sort()).toEqual(['/api/alert-states', '/api/notifications']);
+    expect(api.get.mock.calls.map(([url]) => url).sort()).toEqual(['/api/admin/my-tasks', '/api/alert-states', '/api/notifications']);
   } finally {
     view.unmount();
     jest.useRealTimers();
   }
+});
+
+test('Inicio opens inclusive activity and completes a personal overdue task', async () => {
+  const endpoint = '/api/admin/my-tasks';
+  api.patch.mockResolvedValue({ data: {} });
+  api.get.mockImplementation(async (url, { params } = {}) => ({ data: url === endpoint
+    ? { business_date: date, counts: { today: 0, overdue: 1 }, items: params.view === 'open' ? [{ id: 42, title: 'Review quote', repeat_rule: 'weekly', status: 'waiting', due_date: '2026-12-05' }] : [], total: 1 }
+    : { '/api/bookings/check-activity': rows, '/api/service-jobs/activity': { jobs: [] },
+      '/api/dashboard/alerts': { serviceAlerts: [] }, '/api/notifications': { unread_count: 2 }, '/api/alert-states': { states: {} } }[url] }));
+  render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Home /></MemoryRouter></ThemeProvider>);
+  expect(screen.getByRole('heading', { name: 'Mis Tareas' }).querySelector('svg')).toBeVisible();
+  const arrivals = await screen.findByRole('button', { name: 'Entradas (2)' });
+  fireEvent.click(arrivals);
+  expect(arrivals.closest('.agenda-controls')).toHaveClass('pinned');
+  expect(screen.getByLabelText('Editar entrada de Arriving')).toBeVisible();
+  fireEvent.click(arrivals);
+  expect(arrivals.closest('.agenda-controls')).not.toHaveClass('pinned');
+  expect(screen.queryByLabelText('Editar entrada de Arriving')).toBeNull();
+  const empty = await screen.findByText('Sin tareas para hoy');
+  expect(empty).toBeVisible();
+  expect(within(empty).getByTestId('CheckCircleOutlineIcon')).toHaveAttribute('aria-hidden', 'true');
+  fireEvent.click(await screen.findByText('Vencidas (1)'));
+  const timing = await screen.findByRole('img', { name: 'En espera de respuesta' });
+  expect(within(timing.parentElement).getByRole('img', { name: 'Tarea recurrente' })).toBeVisible();
+  expect(within(timing.parentElement).getByText('5 dic')).toHaveAttribute('data-overdue', 'true');
+  fireEvent.click(await screen.findByLabelText('Completar Review quote'));
+  expect(empty).not.toBeInTheDocument();
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(endpoint + '/42', { status: 'completed' }));
+  expect(await screen.findByText('Tarea completada')).toBeVisible();
+});
+
+test('Mis Tareas keeps both actions outside the scrolling list across views', async () => {
+  const tasks = Array.from({ length: 101 }, (_, i) => ({ id: i + 1, title: 'Task ' + (i + 1) }));
+  api.get.mockImplementation(async (url, { params } = {}) => {
+    if (url === '/api/admin/my-tasks') {
+      const { view, page, limit } = params;
+      const list = view === 'today' ? tasks.slice(0, 5).map(task => ({ ...task, due_date: date })) : view === 'open' ? tasks.map(task => ({
+        ...task, status: task.id === 100 ? 'waiting' : task.id === 1 ? 'in_progress' : 'pending',
+        due_date: task.id === 100 ? null : task.id === 1 ? '2026-12-05' : task.id <= 6 ? date : '2026-12-07', priority: task.id === 101 ? 'high' : 'normal',
+      })) : [];
+      return { data: { business_date: date, counts: { today: 5, overdue: 0 }, total: list.length, items: list.slice((page - 1) * limit, page * limit) } };
+    }
+    return { data: { '/api/bookings/check-activity': [], '/api/service-jobs/activity': { jobs: [] },
+      '/api/dashboard/alerts': { serviceAlerts: [] }, '/api/notifications': { unread_count: 0 }, '/api/alert-states': { states: {} } }[url] };
+  });
+  render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={['/m/v2']}><Routes>
+    <Route path="/m/v2" element={<MobileV2Home />} />
+    <Route path="/m/v2/tasks" element={<MobileTasksPage />} />
+  </Routes></MemoryRouter></ThemeProvider>);
+  const list = screen.getByRole('region', { name: 'Lista de tareas' });
+  expect(await within(list).findByText('Task 5')).toBeVisible();
+  expect(within(list).queryByRole('img', { name: 'En espera de respuesta' })).toBeNull();
+  expect(within(list).queryByRole('img', { name: 'Tarea recurrente' })).toBeNull();
+  expect(list.querySelector('time')).toHaveAttribute('datetime', date);
+  expect(list).not.toContainElement(screen.getByText('Nueva Tarea'));
+  const all = screen.getByText('Ver todas');
+  expect(list).not.toContainElement(all);
+  fireEvent.click(screen.getByText('Ongoing (1)'));
+  expect(screen.getByText('Task 1')).toBeVisible();
+  expect(screen.queryByText('Task 100')).toBeNull();
+  fireEvent.click(all);
+  expect(await screen.findByText('Task 101')).toBeVisible();
+  expect(Array.from(screen.getByRole('region', { name: 'Lista de tareas' }).querySelectorAll('b'),
+    node => node.textContent).slice(5, 8)).toEqual(['Task 6', 'Task 101', 'Task 7']);
+  expect(screen.getByRole('heading', { level: 1, name: 'Mis Tareas' })).toBeVisible();
+  expect(screen.getByText('Todas (100)')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText('Task 100')).toBeNull();
+  fireEvent.click(screen.getByText('Ongoing (1)'));
+  expect(screen.getByText('Task 1')).toBeVisible();
+  expect(screen.queryByText('Task 100')).toBeNull();
+  fireEvent.click(screen.getByText('Vencidas (1)'));
+  expect(screen.getByText('Task 1')).toBeVisible();
+  fireEvent.click(screen.getByText('Hoy (5)'));
+  expect(screen.getByText('Task 5')).toBeVisible();
+  expect(screen.queryByText('Task 1')).toBeNull();
+  const back = screen.getByRole('link', { name: 'Regresar' });
+  const scrollArea = screen.getByRole('region', { name: 'Lista de tareas' });
+  expect(scrollArea).not.toContainElement(back);
+  expect(back.parentElement).toContainElement(screen.getByRole('button', { name: 'Nueva Tarea' }));
+  expect(scrollArea).not.toContainElement(screen.getByRole('group', { name: 'Filtrar tareas' }));
+  expect(screen.getByLabelText('Volver a Inicio')).toHaveAttribute('href', '/m/v2');
+  fireEvent.click(back);
+  expect(await screen.findByText('Ver todas')).toBeVisible();
+});
+
+
+test('Hoy and Vencidas prioritize high tasks only within each action date', async () => {
+  const rowsFor = (due_date, id) => [
+    { id: id + 2, title: 'Newest', due_date },
+    { id: id + 1, title: 'Urgent', due_date, priority: 'high' },
+    { id, title: 'Older', due_date },
+  ];
+  const items = [{ id: 1, title: 'Earlier', due_date: '2026-12-04' },
+    ...rowsFor('2026-12-05', 2), ...rowsFor(date, 5)];
+  api.get.mockResolvedValue({ data: { business_date: date, items, total: items.length } });
+  render(<MemoryRouter><HomeTasks version={0} /></MemoryRouter>);
+  const order = () => screen.getAllByRole('checkbox').map(box => box.getAttribute('aria-label'));
+  await screen.findByText('Urgent');
+  const expected = ['Completar Urgent', 'Completar Newest', 'Completar Older'];
+  expect(order()).toEqual(expected);
+  fireEvent.click(screen.getByText('Vencidas (4)'));
+  await screen.findByText('Earlier');
+  expect(order()).toEqual(['Completar Earlier', ...expected]);
 });

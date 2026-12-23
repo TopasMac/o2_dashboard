@@ -5,7 +5,7 @@ import { resolveLoginTarget } from '../utils/loginRedirect';
 
 const mobile = 'app.myhausin.com';
 
-test.each(['/', '/calendar', '/cleanings', '/units', '/payments', '/notifications', '/login'])(
+test.each(['/', '/calendar', '/cleanings', '/units', '/payments', '/notifications', '/tasks', '/login'])(
   'generates host-specific links for %s', page => {
     expect(mobilePath(page, mobile)).toBe(page);
     for (const desktop of ['dashboard.myhausin.com', 'dashboard.owners2.com']) {
@@ -15,7 +15,7 @@ test.each(['/', '/calendar', '/cleanings', '/units', '/payments', '/notification
   }
 );
 
-test.each(['calendar', 'cleanings', 'units', 'payments', 'notifications'])('restores the full %s bookmark', page => {
+test.each(['calendar', 'cleanings', 'units', 'payments', 'notifications', 'tasks'])('restores the full %s bookmark', page => {
   const suffix = '?name=A%26B#details';
   const from = '/m/v2/' + page + suffix;
   expect(mobilePage(from)).toEqual({ path: '/' + page, suffix });

@@ -1,4 +1,15 @@
 .admin-agenda { display:grid; gap:10px; color:#193436; font-size:14px; line-height:1.35; }
+.home-activity,.agenda-controls { display:grid; gap:inherit; min-width:0; }
+/* Keep the safe area inside the opaque sticky surface. */
+main:has(> .admin-agenda .agenda-controls.pinned),
+.admin-agenda:has(.agenda-controls.pinned) { padding-top:0; }
+.agenda-controls.pinned {
+  position:sticky;
+  top:0;
+  padding-top:max(6px, env(safe-area-inset-top));
+  z-index:2;
+  background:#f4f7f6;
+}
 .admin-agenda button { font:inherit; color:inherit; cursor:pointer; }
 .agenda-card,.agenda-cities { background:white; border:1px solid var(--agenda-border); border-radius:12px; }
 .admin-agenda header { display:flex; align-items:center; padding:0 8px 0 14px; min-height:46px; background:var(--agenda-teal); color:white; border-radius:11px 11px 0 0; }
@@ -18,7 +29,8 @@
 .agenda-days b { display:block; font-size:16px; }
 .admin-agenda button[aria-pressed=true] { background:var(--agenda-teal); color:white; }
 .agenda-totals { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:0 8px 8px; }
-.agenda-totals div { background:#edf5f4; border-radius:7px; text-align:center; padding:5px 1px; font-size:12px; }
+.agenda-totals button[aria-expanded=true] { box-shadow:inset 0 -3px var(--agenda-teal); }
+.agenda-totals div,.agenda-totals button { background:#edf5f4; border-radius:7px; text-align:center; padding:5px 1px; font-size:12px; }
 .agenda-totals b { display:flex; justify-content:center; align-items:center; gap:5px; font-size:19px; }
 .admin-agenda svg { width:21px; height:21px; vertical-align:middle; flex-shrink:0; }
 .admin-agenda .turnovers,.admin-agenda .checkins { color:var(--agenda-teal); }
@@ -88,7 +100,7 @@
   main:has(> .admin-agenda) { padding-bottom:max(4px, env(safe-area-inset-bottom)); }
   .admin-agenda .agenda-days { padding-block:3px; }
   .agenda-totals { padding-bottom:4px; }
-  .agenda-totals div { padding-block:2px; }
+  .agenda-totals div,.agenda-totals button { padding-block:2px; }
   .agenda-cities { padding-block:1px; }
   .agenda-actions button,.agenda-shortcuts a { min-height:44px; }
   .unit-selector { padding-block:4px; }
@@ -163,3 +175,26 @@
 .mobile-notification-action svg { flex:none; }
 .mobile-notification-action > * + button { position:relative; }
 .mobile-notification-action > * + button::before { content:''; position:absolute; left:0; height:18px; border-left:1px solid var(--action-divider); }
+
+/* The shell already reserves space for the bottom navigation and home indicator. */
+main:has(> .admin-home) { padding-block:max(6px, env(safe-area-inset-top)) 6px; }
+.admin-agenda.admin-home { padding-top:0; gap:6px; }
+main:has(> .admin-home .agenda-controls.pinned) { padding-top:0; }
+main:has(> .mobile-calendar, > .compact-top) { padding-top:max(6px, env(safe-area-inset-top)); }
+.mobile-calendar > .admin-agenda, .admin-agenda.compact-top { padding-top:0; }
+
+/* Only the task list yields space on the initial screen. Expanded details can scroll. */
+.admin-home:not(:has(.agenda-controls.pinned, .unit-details)) {
+  display:flex;
+  flex-direction:column;
+  height:100%;
+}
+.admin-home > * { flex:none; }
+.admin-home > .home-tasks {
+  display:flex;
+  flex-direction:column;
+  flex:0 1 auto;
+  min-height:137px;
+}
+.admin-home .home-task-heading,.admin-home .task-actions { flex:none; }
+.admin-home .task-list { min-height:46px; }

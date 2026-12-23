@@ -35,7 +35,7 @@ export default function MobileV2Payments() {
   }, [retryStates]);
   useResumeRefresh(refresh);
 
-  return <div className="admin-agenda" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
+  return <div className="admin-agenda compact-top" style={{ '--agenda-teal': colors.primaryTeal, '--agenda-border': colors.border }}>
     <section className="agenda-card mobile-payments">
       <header>
         <Link to={mobilePath('/')} aria-label="Volver a Inicio"><ArrowBack /></Link>

@@ -7,7 +7,7 @@ import TableLite from '../components/layout/TableLite';
 import TaskToolbar from './myTasks/TaskToolbar';
 import TaskDialog from './myTasks/TaskDialog';
 import taskColumns from './myTasks/taskColumns';
-import { endpoint, saveTask, useTaskOptions } from './myTasks/taskApi';
+import { useTaskRefresh, endpoint, saveTask, useTaskOptions } from './myTasks/taskApi';
 
 const defaults = { view: 'open', priority: 'all', association: null, q: '' };
 const pageSize = 25;
@@ -23,6 +23,8 @@ export default function MyTasks() {
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
+  const sync = useTaskRefresh();
+  const lastSync = React.useRef(0);
   const [revision, setRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const { options, unitError } = useTaskOptions(attempt);
@@ -39,7 +41,9 @@ export default function MyTasks() {
     if (search) params.q = search;
     if (priority !== 'all') params.priority = priority;
     if (association) params.association = association.key;
-    setLoading(true);
+    const background = lastSync.current !== sync;
+    lastSync.current = sync;
+    if (!background) setLoading(true);
     setLoadError('');
     api.get(endpoint, { params }).then(({ data: result }) => {
       if (!active) return;
@@ -57,7 +61,7 @@ export default function MyTasks() {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [view, priority, association, search, page, revision, attempt]);
+  }, [view, priority, association, search, page, revision, attempt, sync]);
 
   useEffect(() => {
     // Refresh relative labels and counters when the business day changes.
