@@ -18,6 +18,9 @@ import {
 import api from '../../api';
 import DashboardCardHeader from './DashboardCardHeader';
 import VacancyBadge from '../VacancyBadge';
+import { SHUTTLE_CATEGORY_ID } from '../../utils/serviceJobBilling';
+import { shuttleDetails } from '../../utils/shuttleMessage';
+import ShuttleCopyButton from '../ShuttleCopyButton';
 import ServiceJobIcon from '../ServiceJobIcon';
 import BookingEditDialog from '../forms/BookingEditDialog';
 import { formatServiceJobCompletionCell } from '../../utils/serviceJobPresentation';
@@ -275,12 +278,27 @@ function ServiceJobRow({ item }) {
   const StatusIcon = isDone ? CheckCircleIcon : ClockIcon;
   const category = item.categoryName?.replace(/_extra$/i, ' Extra').replace(/_/g, ' ').trim();
   const serviceDetails = [category, item.providerName?.trim()].filter(Boolean).join(' · ');
+  const isShuttle = item.categoryId === SHUTTLE_CATEGORY_ID;
+  const shuttle = isShuttle ? shuttleDetails(item.notes) : null;
+  const route = shuttle && item.unitName && (shuttle.arrival
+    ? `Airport - ${item.unitName}`
+    : `${item.unitName} - Airport`);
   return (
     <div style={{ ...ACTIVITY_ROW_STYLE, display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr)', gap: compact ? '2px 6px' : 8, textAlign: 'left', fontSize: 14 }}>
-      <ServiceJobIcon job={item} />
-      <div style={{ display: compact ? 'contents' : 'block', color: '#071825', fontSize: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: compact ? 'center' : 'baseline', gap: 8 }}>
-          <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{item.unitName}</strong>
+      {!isShuttle && <ServiceJobIcon job={item} />}
+      <div style={{ display: compact ? 'contents' : 'block', gridColumn: isShuttle ? '1 / -1' : undefined, color: '#071825', fontSize: 14 }}>
+        <div style={{ display: 'flex', gridColumn: isShuttle ? '1 / -1' : undefined, justifyContent: 'space-between', alignItems: compact || isShuttle ? 'center' : 'baseline', gap: 8 }}>
+          {isShuttle && <ServiceJobIcon job={item} />}
+          <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{route || item.unitName}</strong>
+          {isShuttle && (
+            <div style={{ display: 'flex', marginLeft: 'auto' }}>
+              <ShuttleCopyButton job={{
+                notes: item.notes,
+                scheduledDate: item.scheduledDate,
+                unit: { name: item.unitName, city: item.city, googleMaps: item.googleMaps },
+              }} />
+            </div>
+          )}
           <Link href={`/service-jobs?job=${item.id}`} title={compact ? status : undefined} aria-label={`${status} — ver servicio de ${item.unitName}`} underline="none" sx={{
             flexShrink: 0,
             borderRadius: '10px',
@@ -298,13 +316,26 @@ function ServiceJobRow({ item }) {
             {compact ? <StatusIcon width={19} height={19} /> : status}
           </Link>
         </div>
-        {serviceDetails && (
-          <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 2 }}>
-            {serviceDetails}
-          </div>
+        {route ? (
+          <>
+            <div style={{ gridColumn: '1 / -1', color: '#4c5964', marginTop: 2, overflowWrap: 'anywhere' }}>
+              {shuttle.guest} · {shuttle.phone}
+            </div>
+            <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 2, overflowWrap: 'anywhere' }}>
+              {shuttle.time} · Status: {shuttle.status}
+            </div>
+          </>
+        ) : (
+          <>
+            {serviceDetails && (
+              <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 2 }}>
+                {serviceDetails}
+              </div>
+            )}
+            <div style={{ gridColumn: '1 / -1', color: '#4c5964', marginTop: 2 }}>{item.description}</div>
+            {item.notes?.trim() && <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><NoteLabel /> {item.notes}</div>}
+          </>
         )}
-        <div style={{ gridColumn: '1 / -1', color: '#4c5964', marginTop: 2 }}>{item.description}</div>
-        {item.notes?.trim() && <div style={{ gridColumn: '1 / -1', color: '#65717b', fontSize: 12, marginTop: 4, whiteSpace: 'pre-wrap' }}><NoteLabel /> {item.notes}</div>}
       </div>
     </div>
   );

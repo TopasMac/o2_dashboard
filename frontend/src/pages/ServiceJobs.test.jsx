@@ -457,7 +457,7 @@ test('Shuttle filters assignments by occupation, activity and coverage and can b
   fireEvent.mouseDown(pickup());
   fireEvent.click(screen.getByRole('option', { name: 'Synthetic unit (departure)' }));
   const notes = dialog.getByRole('textbox', { name: 'Notes' });
-  expect(notes.value).toContain('💰:\n🔄 Salida');
+  expect(notes.value).toContain('💰:\n🔄 Salida\nStatus:');
   expect(notes.value).toContain('👤 (X pax) ; 📱 ; ✈️ ; 🕐\n⏰ Recogida:');
   const description = dialog.getByRole('textbox', { name: /Description/ });
   expect(description).toHaveValue('Tulum -> Aeropuerto');
@@ -486,7 +486,7 @@ test('Shuttle filters assignments by occupation, activity and coverage and can b
   fireEvent.change(dialog.getByRole('textbox', { name: /Description/ }), { target: { value: 'Synthetic airport pickup' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/service-jobs', expect.objectContaining({ categoryId: 23, providerId: null, bill_to: 'OWNERS2',
-    notes: expect.stringContaining('💰:\n🔄 Llegada'),
+    notes: expect.stringContaining('💰:\n🔄 Llegada\nStatus:'),
   })));
   const payload = api.post.mock.calls.at(-1)[1];
   expect(payload).not.toHaveProperty('shuttlePickup');
@@ -535,7 +535,7 @@ test('copies only the WhatsApp details from a saved Shuttle row', async () => {
     id: 75, category: { id: 23, name: 'Shuttle' }, scheduledDate: '2026-12-04',
     status: 'pending', description: 'Airport transfer', bill_to: 'GUEST',
     unit: { id: 1, name: 'Unit A', city: 'Playa del Carmen', googleMaps: 'https://example.org/map' },
-    notes: '👤 Ana (3 pax) ; 📱 555 ; ✈️ AB123 ; 🕐 10:45\nStatus: internal only\n💰: 1500\n🔄 Llegada',
+    notes: 'Status: internal only\n💰: 1500\n👤 Ana (3 pax) ; 📱 555 ; ✈️ AB123 ; 🕐 10:45\n🔄 Llegada',
   };
   api.get.mockImplementation(async url => ({ data: {
     '/api/service-jobs': { jobs: [job] },
@@ -549,6 +549,8 @@ test('copies only the WhatsApp details from a saved Shuttle row', async () => {
   window.history.replaceState(null, '', '/service-jobs?job=75');
   try {
     render(<ServiceJobs />);
+    expect(await screen.findByText('Ana (3 pax) · Llegada')).toBeVisible();
+    expect(screen.getByText('10:45 · Status: internal only')).toBeVisible();
     fireEvent.click(await screen.findByRole('button', { name: 'Copy WhatsApp message' }));
     expect(writeText).toHaveBeenCalledWith([
       '🚐 *Aeropuerto -> Playa*', '📅 04-12-2026', '✈️ AB123', '🕐 10:45',

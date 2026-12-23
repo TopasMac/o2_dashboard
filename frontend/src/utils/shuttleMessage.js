@@ -6,18 +6,45 @@ export function direction(notes) {
 }
 
 export function withDirection(notes, value) {
-  let body = notes.replace(directionLine, '').trimEnd();
-  if (value === 'Salida' && !body.split(/status\s*:/i)[0].includes('⏰')) {
-    const pickup = '⏰ Recogida: ';
-    body = /^Status:/im.test(body)
-      ? body.replace(/^Status:/im, pickup + '\n$&')
-      : body + '\n' + pickup;
-  } else if (value !== 'Salida') {
-    body = body.replace(/^⏰ Recogida:[ \t]*(?:\n|$)/m, '').trimEnd();
+  const lines = notes.split(/\r?\n/).filter(line => !directionLine.test(line));
+  const insertBefore = (pattern, ...extra) => {
+    const index = lines.findIndex(line => pattern.test(line));
+    lines.splice(index < 0 ? lines.length : index, 0, ...extra);
+  };
+  if (value === 'Salida' && !lines.some(line => line.includes('⏰'))) {
+    insertBefore(/^(Status:|💰)/i, '⏰ Recogida: ');
   }
-  if (value && !body.includes('💰')) body += '\n💰:';
-  if (!value) body = body.replace(/^💰:[ \t]*$/m, '').trimEnd();
-  return value ? body + '\n🔄 ' + value : body;
+  if (!value) {
+    return lines.filter(line => !/^💰:\s*$/.test(line) && !/^⏰ Recogida:\s*$/.test(line)).join('\n').trimEnd();
+  }
+  const price = lines.findIndex(line => line.includes('💰'));
+  if (price < 0) {
+    insertBefore(/^Status:/i, '💰:', '🔄 ' + value);
+  } else {
+    lines.splice(price + 1, 0, '🔄 ' + value);
+  }
+  return lines.filter(line => value === 'Salida' || !/^⏰ Recogida:\s*$/.test(line)).join('\n');
+}
+
+export function shuttleDetails(notes) {
+  const trip = direction(notes);
+  const guest = notes?.match(/👤([^;\r\n]*?\([^;\r\n()]*pax\))/i)?.[1]?.trim();
+  if (!trip || !guest) return null;
+  const arrival = trip === 'Llegada';
+  const time = notes.match(arrival ? /🕐([^;\r\n]*)/ : /⏰[ \t]*(?:Recogida[ \t]*:)?([^;\r\n]*)/i)?.[1]?.trim();
+  const status = notes.match(/(?:^|;)[ \t]*Status[ \t]*:([^;\r\n]*)/im)?.[1]?.trim();
+  const phone = notes.match(/📱([^;\r\n]*)/)?.[1]?.trim();
+  return { guest, arrival, phone: phone || '—', time: time || '—', status: status || '—' };
+}
+
+export function shuttleSummary(notes) {
+  const details = shuttleDetails(notes);
+  if (!details) return null;
+  const { guest, arrival, time, status } = details;
+  return {
+    main: guest + ' · ' + (arrival ? 'Llegada' : 'Recogida'),
+    sub: time + ' · Status: ' + status,
+  };
 }
 
 export function shuttleRoute(unit, trip) {
@@ -31,22 +58,23 @@ export function shuttleMessage({ notes, unit, scheduledDate }) {
   const route = shuttleRoute(unit, trip);
   if (!route) return null;
   const arrival = trip === 'Llegada';
-  // Only marked values before Status belong in the driver's message.
-  const fields = notes.split(/status\s*:|💰/i)[0].split(/[;\n]/).map(part => part.trim());
-  const details = ['✈', '🕐', '👤', '📱'].map(icon => fields.find(part => part.startsWith(icon)));
-  if (details.some(value => !value)) return null;
-  const [flight, time, passengers, phone] = details;
-  const pickup = fields.find(part => part.startsWith('⏰'));
-  if (!arrival && (!pickup || !/\d/.test(pickup))) return null;
+  // Read only driver fields, even when internal notes precede them.
+  const fields = notes.split(/[;\r\n]/).map(part => part.split(/status\s*:|💰/i)[0].trim());
+  const marked = icon => fields.find(part => part.startsWith(icon));
+  const flight = marked('✈');
+  const time = marked('🕐');
+  const passengers = marked('👤');
+  const phone = marked('📱');
+  const pickup = marked('⏰')?.replace(/^⏰\s*(?:Recogida\s*:?)?\s*/i, '').trim();
   return [
     `🚐 *${route}*`,
     '📅 ' + scheduledDate.split('-').reverse().join('-'),
     arrival && flight,
-    arrival ? time : pickup,
+    arrival ? time : '⏰ Recogida: ' + (pickup || '?'),
     passengers,
     phone,
     '🚪 ' + unit.name,
     unit.googleMaps && '📍 ' + unit.googleMaps,
-    !arrival && flight + ' ; ' + time,
+    !arrival && [flight, time].filter(Boolean).join(' ; '),
   ].filter(Boolean).join('\n');
 }

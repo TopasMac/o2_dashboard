@@ -476,3 +476,43 @@ test('Agenda omits missing and whitespace-only notes from bookings and service j
   expect(city.getByText('Departure')).toBeVisible();
   expect(city.queryByLabelText('Notas')).toBeNull();
 });
+
+test('Agenda shows the shuttle unit route, guest phone, relevant time and internal status', async () => {
+  const base = { categoryId: 23, categoryName: 'Shuttle', scheduledDate: '2027-01-12', status: 'pending', unitName: 'Unit A' };
+  const details = '👤 Carla (1 pax) ; 📱 555 ; ✈️ UX63 ; 🕐 15:39';
+  api.get.mockImplementation(async url => ({ data: url === '/api/service-jobs/activity' ? { jobs: [
+    { ...base, id: 1, city: 'Playa del Carmen', googleMaps: 'https://example.org/map', notes: details + '\nStatus: Testing\n💰: 1400\n🔄 Llegada' },
+    { ...base, id: 2, city: 'Tulum', notes: details.replace('555', '+52 555') + '\n⏰ Recogida: 10:30\n💰: 1400\n🔄 Salida\nStatus: Confirmado' },
+  ] } : [] }));
+  render(<ActivityCard homepage showServiceJobs selectedDate="2027-01-12" startDate="2027-01-11" />);
+  const arrival = await screen.findByText('Airport - Unit A');
+  const departure = screen.getByText('Unit A - Airport');
+  arrival.closest('details').open = true;
+  departure.closest('details').open = true;
+  for (const text of ['Carla (1 pax) · 555', 'Carla (1 pax) · +52 555', '15:39 · Status: Testing', '10:30 · Status: Confirmado']) {
+    expect(screen.getByText(text)).toBeVisible();
+  }
+  expect(screen.queryByText(/👤|📱|🕐|⏰|1400/)).not.toBeInTheDocument();
+  expect(screen.getAllByTestId('AirportShuttleIcon')).toHaveLength(2);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    const copy = heading => fireEvent.click(within(heading.closest('details')).getByRole('button', { name: 'Copy WhatsApp message' }));
+    copy(arrival);
+    expect(writeText).toHaveBeenNthCalledWith(1, [
+      '🚐 *Aeropuerto -> Playa*', '📅 12-01-2027', '✈️ UX63', '🕐 15:39',
+      '👤 Carla (1 pax)', '📱 555', '🚪 Unit A', '📍 https://example.org/map',
+    ].join('\n'));
+    expect(await screen.findByText('WhatsApp message copied.')).toBeVisible();
+    copy(departure);
+    expect(writeText).toHaveBeenNthCalledWith(2, [
+      '🚐 *Tulum -> Aeropuerto*', '📅 12-01-2027', '⏰ Recogida: 10:30',
+      '👤 Carla (1 pax)', '📱 +52 555', '🚪 Unit A', '✈️ UX63 ; 🕐 15:39',
+    ].join('\n'));
+    expect(await screen.findByText(/Copied without a map link/)).toBeVisible();
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else delete navigator.clipboard;
+  }
+});

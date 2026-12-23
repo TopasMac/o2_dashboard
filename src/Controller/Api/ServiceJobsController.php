@@ -82,9 +82,10 @@ final class ServiceJobsController extends AbstractController
         }
 
         $jobs = $this->em->createQueryBuilder()
-            ->select('job', 'unit', 'provider', 'category')
+            ->select('job', 'unit', 'provider', 'category', 'condo')
             ->from(ServiceJob::class, 'job')
             ->join('job.unit', 'unit')
+            ->leftJoin('unit.condo', 'condo')
             ->join('job.category', 'category')
             ->leftJoin('job.provider', 'provider')
             ->where('job.scheduledDate BETWEEN :start AND :end')
@@ -97,7 +98,13 @@ final class ServiceJobsController extends AbstractController
             ->getQuery()
             ->getResult();
 
-        return $this->respond(['jobs' => array_map(static fn (ServiceJob $job): array => [
+        return $this->respond(['jobs' => array_map(self::activityRow(...), $jobs)]);
+    }
+
+    private static function activityRow(ServiceJob $job): array
+    {
+        return [
+            'googleMaps' => $job->getCategory()->getId() === self::SHUTTLE_CATEGORY_ID ? $job->getUnit()->getCondoGoogleMaps() : null,
             'id' => $job->getId(),
             'scheduledDate' => $job->getScheduledDate()->format('Y-m-d'),
             'unitName' => $job->getUnit()->getUnitName(),
@@ -114,7 +121,7 @@ final class ServiceJobsController extends AbstractController
             'status' => $job->getStatus(),
             'categoryId' => $job->getCategory()->getId(),
             'categoryName' => $job->getCategory()->getName(),
-        ], $jobs)]);
+        ];
     }
 
     #[Route('/options', name: 'options', methods: ['GET'])]
