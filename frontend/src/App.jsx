@@ -17,7 +17,9 @@ import Dashboard from './pages/Dashboard';
 import AirbnbReviews from './pages/AirbnbReviews';
 import SeeBookings from './pages/SeeBookings';
 import Units from './pages/Units';
+import UnitOverview from './pages/unitOverview/UnitOverview';
 import UnitDetails from './pages/UnitDetails';
+import PropertyPhotos from './pages/PropertyPhotos';
 import UnitMedia from './pages/UnitMedia';
 import EditClientForm from './components/forms/EditClientForm';
 import UnitTransactionNewFormRHF from './components/forms/UnitTransactionNewFormRHF';
@@ -268,7 +270,15 @@ function AppRoutes({ mobileHost }) {
           <Route path="/clients/new" element={<ClientForm />} />
           <Route path="/clients/edit/:id" element={<EditClientForm />} />
           <Route path="/units" element={<Units />} />
+          <Route path="/units/:id/overview" element={<UnitOverview canManage={process.env.NODE_ENV === 'development' && hasAnyRole(getUserRolesFromToken(getToken()), ['ROLE_ADMIN'])} />} />
           <Route path="/units/:id" element={<UnitDetails />} />
+          {process.env.NODE_ENV === 'development' && (
+            <Route path="/property-photos" element={
+              <RoleRoute roles={['ROLE_ADMIN']} fallback="/">
+                <PropertyPhotos />
+              </RoleRoute>
+            } />
+          )}
           <Route path="/units-media" element={<UnitMedia />} />
           <Route path="/settings" element={<div>Settings Page</div>} />
           <Route path="/condos" element={<Condos />} />

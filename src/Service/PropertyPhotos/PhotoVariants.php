@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Service\PropertyPhotos;
+
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+
+final class PhotoVariants
+{
+    public const MAX_BYTES = 20 * 1024 * 1024;
+
+    public static function generate(string $bytes): array
+    {
+        if (strlen($bytes) > self::MAX_BYTES) {
+            throw new BadRequestHttpException('Maximum file size is 20 MB.');
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
+            || $info[0] * $info[1] > 32000000 || max($info[0], $info[1]) > 16000
+            || !($image = @imagecreatefromstring($bytes))) {
+            throw new BadRequestHttpException('Choose a valid JPEG, PNG or WebP up to 32 megapixels.');
+        }
+        if ($info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+            $stream = fopen('php://memory', 'w+b');
+            fwrite($stream, $bytes);
+            rewind($stream);
+            $orientation = (int) (@exif_read_data($stream)['Orientation'] ?? 1);
+            fclose($stream);
+            if (in_array($orientation, [2, 4, 5, 7], true)) {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            }
+            $degrees = match ($orientation) {
+                3, 4 => 180, 5, 8 => 90, 6, 7 => -90, default => 0,
+            };
+            if ($degrees) {
+                $image = imagerotate($image, $degrees, 0);
+            }
+        }
+        $variants = ['original'=>[
+            'bytes'=>$bytes, 'mime'=>$info['mime'], 'width'=>$info[0], 'height'=>$info[1],
+        ]];
+        foreach (['preview'=>1600, 'thumbnail'=>480] as $name=>$limit) {
+            $w = imagesx($image);
+            $h = imagesy($image);
+            $ratio = min(1, $limit / max($w, $h));
+            $width = max(1, (int) round($w * $ratio));
+            $height = max(1, (int) round($h * $ratio));
+            $scaled = imagecreatetruecolor($width, $height);
+            imagealphablending($scaled, false);
+            imagesavealpha($scaled, true);
+            imagecopyresampled($scaled, $image, 0, 0, 0, 0, $width, $height, $w, $h);
+            ob_start();
+            try {
+                if (!imagewebp($scaled, null, 85) || !ob_get_length()) {
+                    throw new \RuntimeException('Preview generation failed.');
+                }
+                $variants[$name] = [
+                    'bytes'=>ob_get_contents(), 'mime'=>'image/webp', 'width'=>$width, 'height'=>$height,
+                ];
+            } finally {
+                ob_end_clean();
+            }
+        }
+
+        return $variants;
+    }
+}

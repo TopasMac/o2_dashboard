@@ -12,6 +12,7 @@ use App\Entity\Condo;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 
 class UnitsController extends AbstractController
@@ -63,6 +64,64 @@ class UnitsController extends AbstractController
         }
 
         return $this->json($rows);
+    }
+
+    private const OVERVIEW_FIELDS = [
+        'id', 'unit_name', 'status', 'client_name', 'date_started', 'type', 'city',
+        'condo_name', 'unit_number', 'unit_floor', 'beds', 'baths', 'pax', 'parking',
+    ];
+    private const ACCESS_FIELDS = ['access_code', 'backup_lockbox', 'door_code', 'wifi_password'];
+
+    #[Route('/api/unit-details/{id}/overview', name: 'api_unit_overview', methods: ['GET'])]
+    public function getUnitOverview(int $id, UnitDetailsService $details): JsonResponse
+    {
+        return new JsonResponse(array_intersect_key($details->getDetails($id), array_flip(self::OVERVIEW_FIELDS)));
+    }
+
+    #[Route('/api/unit-details/{id}/admin-overview', name: 'api_unit_admin_overview', methods: ['GET'], env: 'dev')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function getAdminOverview(int $id, UnitDetailsService $details, EntityManagerInterface $em): JsonResponse
+    {
+        $row = $details->getDetails($id);
+        $summary = array_intersect_key($row, array_flip([...self::OVERVIEW_FIELDS,
+            'date_ended', 'payment_type', 'cleaning_fee', 'linens_fee', 'cc_email',
+            'access_type', 'wifi_name', 'notes', 'cfe', 'internet', 'water', 'hoa',
+        ]));
+        if (!empty($row['cfe'])) {
+            $summary += array_intersect_key($row, array_flip([
+                'cfe_name', 'cfe_reference', 'cfe_period', 'cfe_payment_day', 'cfe_starting_month',
+            ]));
+        }
+        if (!empty($row['hoa'])) {
+            $condo = isset($row['condo_id']) ? $em->find(Condo::class, $row['condo_id']) : null;
+            $summary['hoa_amount'] = $row['hoa_amount'] ?? null;
+            $summary['hoa_bank'] = $condo?->getHoaBank();
+            $summary['hoa_account_name'] = $condo?->getHoaAccountName();
+            $summary['hoa_account_nr'] = $condo?->getHoaAccountNr();
+        }
+        if (!empty($row['internet'])) {
+            $summary += array_intersect_key($row, array_flip([
+                'internet_isp', 'internet_reference', 'internet_cost', 'internet_deadline', 'internet_pago',
+            ]));
+        }
+        if (!empty($row['water'])) {
+            $summary += array_intersect_key($row, array_flip(['water_reference', 'water_deadline']));
+        }
+        foreach (self::ACCESS_FIELDS as $field) {
+            $summary['available'][$field] = ($row[$field] ?? '') !== '';
+        }
+
+        return new JsonResponse($summary, 200, ['Cache-Control'=>'private, no-store']);
+    }
+
+    #[Route('/api/unit-details/{id}/access/{field}', name: 'api_unit_admin_access', methods: ['GET'], env: 'dev')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function getUnitAccess(int $id, string $field, UnitDetailsService $details): JsonResponse
+    {
+        if (!in_array($field, self::ACCESS_FIELDS, true)) {
+            throw $this->createNotFoundException();
+        }
+        return new JsonResponse(['value'=>$details->getDetails($id)[$field] ?? null], 200, ['Cache-Control'=>'private, no-store']);
     }
 
     #[Route('/api/unit-details/{id}', name: 'api_unit_details', methods: ['GET'])]
@@ -213,6 +272,74 @@ class UnitsController extends AbstractController
         return $this->json(['id' => $unit->getId()], Response::HTTP_CREATED);
     }
 
+    private const CARD_FIELDS = [
+        'identity' => ['unit_name','condo_id','unit_number','unit_floor','status'],
+        'management' => ['client_id','date_started','payment_type','cleaning_fee','linens_fee','cc_email'],
+        'access' => ['access_type','access_code','backup_lockbox','wifi_name','wifi_password'],
+        'services' => [
+            'cfe','cfe_name','cfe_reference','cfe_period','cfe_payment_day','cfe_starting_month',
+            'hoa','hoa_amount','internet','internet_isp','internet_reference','internet_cost',
+            'internet_deadline','internet_pago','water','water_reference','water_deadline',
+        ],
+    ];
+
+    #[Route('/api/unit-details/{id}/cards/{card}', name: 'api_unit_admin_card', methods: ['GET','PATCH'], env: 'dev')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function unitCard(int $id, string $card, Request $request, UnitDetailsService $details, EntityManagerInterface $em): JsonResponse
+    {
+        $fields = self::CARD_FIELDS[$card] ?? throw $this->createNotFoundException();
+        if ($request->isMethod('GET')) {
+            $extra = match ($card) {
+                'identity' => ['id','condo_name'],
+                'management' => ['client_name','date_ended'],
+                'access' => ['door_code'],
+                default => [],
+            };
+            $row = array_intersect_key($details->getDetails($id), array_flip([...$fields, ...$extra]));
+            if ($card === 'identity' && isset($row['condo_id'])) {
+                $row['city'] = $em->find(Condo::class, $row['condo_id'])?->getCity();
+            }
+            return new JsonResponse($row, 200, ['Cache-Control'=>'private, no-store']);
+        }
+
+        $data = $request->toArray();
+        if (!$data || array_diff(array_keys($data), $fields)) {
+            return new JsonResponse(['error'=>'Invalid fields for this section.'], 400);
+        }
+        foreach ($data as $key=>$value) {
+            $valid = match ($key) {
+                'client_id', 'condo_id' => $value === null || (is_int($value) && $value > 0),
+                'unit_name' => is_string($value) && trim($value) !== '',
+                'status' => in_array($value, ['Active','Onboarding','Alor','Inactive'], true),
+                'date_started' => $value === null || (is_string($value) && preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $value, $date)
+                    && checkdate((int)$date[2], (int)$date[3], (int)$date[1])),
+                'cfe','hoa','internet','water' => is_bool($value),
+                'cleaning_fee','linens_fee','internet_cost','hoa_amount' => $value === null || (is_numeric($value) && $value >= 0),
+                'cfe_payment_day','internet_deadline','water_deadline','cfe_starting_month' => $value === null ||
+                    (is_int($value) && $value >= 1 && $value <= ($key === 'cfe_starting_month' ? 12 : 31)),
+                'internet_pago' => $value === '' || (is_string($value) && ctype_digit($value)),
+                default => is_string($value),
+            };
+            if (!$valid) {
+                return new JsonResponse(['error'=>'Check the selected field values.'], 400);
+            }
+        }
+        foreach (['client_id'=>Client::class, 'condo_id'=>Condo::class] as $key=>$entity) {
+            if (!array_key_exists($key, $data)) continue;
+            $related = $data[$key] === null ? null : $em->find($entity, $data[$key]);
+            if ($data[$key] !== null && !$related) {
+                return new JsonResponse(['error'=>'Choose an existing client or condominium.'], 400);
+            }
+            if ($key === 'condo_id') {
+                $data['city'] = $related?->getCity();
+            }
+        }
+        if (($data['payment_type'] ?? null) === 'CLIENT') {
+            $data['airbnb_pay_route'] = 'Client';
+        }
+        return $this->applyUnitChanges($id, $data, $em, true);
+    }
+
     #[Route('/api/units/{id}', name: 'api_units_update', methods: ['PATCH'])]
     public function updateUnit(
         int $id,
@@ -220,14 +347,18 @@ class UnitsController extends AbstractController
         EntityManagerInterface $em
     ): JsonResponse
     {
-        $unit = $em->getRepository(Unit::class)->find($id);
-        if (!$unit) {
-            return $this->json(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
-        }
-
         $data = json_decode($request->getContent() ?: '[]', true);
         if (!is_array($data)) {
             return $this->json(['error' => 'invalid_json'], Response::HTTP_BAD_REQUEST);
+        }
+        return $this->applyUnitChanges($id, $data, $em, false);
+    }
+
+    private function applyUnitChanges(int $id, array $data, EntityManagerInterface $em, bool $card): JsonResponse
+    {
+        $unit = $em->getRepository(Unit::class)->find($id);
+        if (!$unit) {
+            return $this->json(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
         }
 
         // Track if private_ical_enabled was provided in payload
@@ -257,7 +388,7 @@ class UnitsController extends AbstractController
                 $unit->setPrivateIcalEnabled(false);
             }
         }
-        $setIfHas('city', fn($v) => $unit->setCity((string)$v));
+        $setIfHas('city', fn($v) => $unit->setCity($card ? $v : (string)$v));
         $setIfHas('type', fn($v) => $unit->setType((string)$v));
         $setIfHas('listing_name', fn($v) => $unit->setListingName((string)$v));
         $setIfHas('airbnb_link', fn($v) => $unit->setAirbnbLink(($v === '' || $v === null) ? null : trim((string)$v)));
@@ -331,6 +462,7 @@ class UnitsController extends AbstractController
 
         // Auto-enable private iCal when status becomes Active, unless explicitly overridden in payload
         if (
+            (!$card || (isset($data['status']) && $data['status'] !== $originalStatus)) &&
             !$privateIcalProvided &&
             method_exists($unit, 'getStatus') &&
             method_exists($unit, 'setPrivateIcalEnabled')

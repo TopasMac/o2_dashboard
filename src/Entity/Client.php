@@ -4,6 +4,8 @@ namespace App\Entity;
 
 use App\Repository\ClientRepository;
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\ORM\Event\LifecycleEventArgs;
 use Doctrine\ORM\Mapping\PrePersist;
@@ -16,6 +18,7 @@ use Symfony\Component\Serializer\Annotation\MaxDepth;
 
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
+#[ApiFilter(SearchFilter::class, properties: ['name' => 'ipartial'])]
 #[ApiResource(
     normalizationContext: ['groups' => ['client:read'], 'skip_null_values' => false],
     denormalizationContext: ['groups' => ['client:write']]

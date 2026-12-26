@@ -1,3 +1,4 @@
+import { isLegacyBedType } from './bedTypes';
 import React from 'react';
 import api from '../../api';
 import { useForm, FormProvider } from 'react-hook-form';
@@ -16,7 +17,7 @@ import { widthMap } from '../forms/rhf/widthMap';
  *  - initialValues?: object (optional seed)
  *  - onSuccess?: () => void
  */
-export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
+export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, initialSection = 'basic' }) {
   const [loading, setLoading] = React.useState(!initialValues);
   const [clientOpts, setClientOpts] = React.useState([]);
   const [condoOpts, setCondoOpts] = React.useState([]);
@@ -493,12 +494,12 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
   };
 
   // Accordion state for sections (must be declared before any conditional returns)
-  const [openSection, setOpenSection] = React.useState('basic');
+  const [openSection, setOpenSection] = React.useState(initialSection);
   const onOpen = (key) => (e) => { e.preventDefault(); setOpenSection(key); };
 
   // Auto-scroll opened section into view
   React.useEffect(() => {
-    if (!openSection) return;
+    if (loading || !openSection) return;
     const el = document.getElementById(`section-${openSection}`);
     if (el && typeof el.scrollIntoView === 'function') {
       // Wait for details content to expand before scrolling
@@ -510,7 +511,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
         }
       }, 0);
     }
-  }, [openSection]);
+  }, [openSection, loading]);
 
   // Service checkboxes and accordion state
   const [servicesEnabled, setServicesEnabled] = React.useState({ cfe: false, internet: false, water: false, hoa: false });
@@ -608,7 +609,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
               <RHFTextField name="unit_name" label="Unit Name *" rules={{ required: 'Required' }} />
-              <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr"]} />
+              <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr", "4 Bdr"]} />
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
@@ -735,8 +736,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
                         }}
                       >
                         <option value="">— Select —</option>
-                        {bedTypeOptions.map((o) => (
-                          <option key={o.value} value={o.value}>{o.label}</option>
+                        {bedTypeOptions.filter(o => !isLegacyBedType(o.value) || row?.type === o.value).map((o) => (
+                          <option key={o.value} value={o.value} hidden={isLegacyBedType(o.value)}>{o.label}</option>
                         ))}
                       </select>
                       <button

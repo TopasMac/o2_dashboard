@@ -1,0 +1,50 @@
+.uo .uo-gallery[data-count="1"] > div:first-child { grid-column: 1 / -1; }
+.uo .uo-gallery[data-count="2"] > div:nth-child(2) { grid-row: span 2; }
+.uo .uo-gallery[data-count="3"] > div:nth-child(3) { grid-column: span 2; }
+.uo .uo-gallery > div > .MuiBox-root img { object-fit: cover; }
+.uo .uo-gallery .MuiCircularProgress-root { position: static; transform: none; }
+.pm { display: grid; gap: 12px; padding: 14px 0; }
+.pm small { color: var(--muted); font-size: .79rem; }
+.pm .MuiToggleButton-root { text-transform: none; padding: 6px 12px; font-size: .81rem; line-height: 1.5; }
+.pm .MuiToggleButton-root.Mui-selected, .pm .MuiToggleButton-root.Mui-selected:hover { background: var(--wash); color: var(--teal); font-weight: 700; }
+.pm .MuiInputBase-root { font-size: .82rem; }
+.pm .MuiButton-contained:not(.Mui-disabled) { background: var(--teal); color: white; }
+.pm .MuiButton-outlined { border-color: var(--teal); }
+.pm .MuiButton-root.Mui-disabled { color: var(--muted); opacity: .65; }
+.pm-layout { display: grid; gap: 16px; align-items: start; min-width: 0; }
+.pm-library { min-width: 0; container-type: inline-size; }
+.pm-grid { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.pm-tile { position: relative; aspect-ratio: 4/3; border-radius: 9px; overflow: hidden; background: var(--subtle); }
+.pm-tile[data-active="true"], .pm-tile.pm-over { outline: 3px solid var(--teal); outline-offset: 1px; }
+.pm-image, .pm-preview { background: var(--subtle); border: 0; padding: 0; cursor: pointer; width: 100%; height: 100%; display: block; }
+.pm-image > * { pointer-events: none; }
+.pm-image:focus-visible { outline: 3px solid var(--teal); outline-offset: -4px; }
+.pm-tile > .MuiCheckbox-root, .pm-tile > .MuiIconButton-root, .pm-preview > svg {
+  position: absolute; right: 8px; padding: 0; border-radius: 6px; background: white; color: var(--teal);
+}
+.pm-tile > .MuiCheckbox-root { top: 8px; }
+.pm-tile > .MuiCheckbox-root:hover { background: var(--wash); }
+.pm-tile > .MuiIconButton-root, .pm-preview > svg { bottom: 8px; background: #102625cd; color: white; padding: 2px; }
+.pm-tile > .MuiIconButton-root:hover { background: var(--teal); }
+.pm-preview { position: relative; height: clamp(220px, 43vh, 400px); cursor: zoom-in; }
+.pm-main, .pm-tags { position: absolute; left: 8px; display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: .73rem; pointer-events: none; }
+.pm-main { top: 8px; background: var(--teal); color: white; padding: 4px 7px; border-radius: 6px; }
+.pm-main svg { font-size: 15px; }
+.pm-tags { bottom: 9px; max-width: calc(100% - 50px); }
+.pm-tags span, .pm-tags b { background: #fffffff2; border-radius: 14px; padding: 5px 8px; }
+.pm-tags span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pm-tags b { color: var(--teal); }
+.pm-tags b[title="Airbnb"] { color: #b43347; }
+.pm-drop, .pm-empty { width: 100%; display: grid; gap: 5px; place-items: center; color: var(--teal); padding: 20px; box-sizing: border-box; }
+.pm-drop { border: 1px dashed var(--teal); border-radius: 9px; margin-top: 14px; background: white; font: inherit; cursor: pointer; }
+.pm-drop:hover, .pm-bulk { background: var(--wash); }
+.pm-bulk { padding: 10px; border-radius: 8px; }
+.pm-bulk .MuiAutocomplete-root { width: 190px; background: white; }
+.pm-editor .MuiDialog-paper { border-radius: 12px; }
+.pm-editor .MuiButton-root { text-transform: none; }
+.pm-editor .MuiButton-root:not(.Mui-disabled) { color: var(--teal); border-color: var(--teal); }
+.pm-editor .MuiButton-contained:not(.Mui-disabled) { background: var(--teal); color: white; }
+.pm-editor summary { cursor: pointer; color: var(--teal); }
+@container (max-width: 900px) { .pm-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@container (max-width: 650px) { .pm-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.pm .pm-toolbar .MuiToggleButton-root { padding-inline: 8px; }

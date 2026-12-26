@@ -61,6 +61,7 @@ class UnitDetailsService
             'unit_name'       => $unit->getUnitName(),
             'status'          => $unit->getStatus(),
             'client_id'       => $client?->getId(),
+            'date_ended'      => $unit->getDateEnded()?->format('Y-m-d'),
             'date_started'    => $date ? $date->format('Y-m-d') : null,
             'type'            => $unit->getType(),
             'city'            => $unit->getCity(),

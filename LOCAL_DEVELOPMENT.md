@@ -103,6 +103,22 @@ Open <http://localhost:3000>.
 
 ## Safety rules
 
+### Private property photos (local development only)
+
+With both servers running, sign in with a local admin account and open Units → select a row → Pictures. The separate source library remains at `http://localhost:3000/property-photos`. Do not use the legacy Unit Media upload page for this workflow. Use synthetic or non-sensitive copies for testing. The new page only appears in the React development build and the API routes only load in Symfony dev.
+
+- PHP needs PDO SQLite and GD with WebP support. EXIF enables orientation correction for JPEG previews. Uploads are sequential raw image requests, up to 20 MiB and 32 megapixels each, with a maximum edge of 16,000 pixels. JPEG, PNG and WebP are supported. Originals retain their metadata. Previews and thumbnails are re-encoded.
+- Private bytes, checksums, gallery metadata and change history live in ignored `var/private/property-photos/library.sqlite` in this worktree. First access initializes it using `local-migrations/photos/` outside the MySQL migration chain. Keep original source files separately. The local library is not backed up, synchronized between worktrees or copied to S3. Removing this worktree or clearing var/ would lose it. Parent IDs refer to the current local snapshot. Reconcile them before using the library with a different snapshot.
+- Saving Unit Information, Management & Financial, Access & Connectivity or Services updates the unit in local MySQL (`owners2_dev`). The existing edit drawer also writes there. Use synthetic records for testing.
+- Unit Details → Configuration stores the layout in local SQLite. The existing admin-only rooms endpoint reads unit type, bathrooms, beds, bed configuration and capacity from MySQL. Review the bedroom and bathroom counts and confirm the suggested living room. Kitchen starts as Unknown until Full kitchen or Kitchenette is chosen. Unknown values remain distinct from No and zero. Save Layout and Save Rooms accept incomplete configurations and apply changes immediately. No changes are written to the MySQL unit, purchase lists or published listings. Reassign linked pictures before removing rooms, including restoring archived pictures to change assignments.
+- Select Condo Pictures before uploading shared files. Unit and All views upload to the selected unit. Each unit automatically sees its linked condo pictures. A shared photo has one original, room, caption, alt text and archive state. Archive affects every linked unit. Restore recovers the saved channel selections. To remove a photo from a listing only, clear the corresponding label instead.
+- Internal includes all active sources. Use listing labels or select several photos to populate Airbnb and HausIn. Select a channel, then drag to order or use the tile menu for moves and main picture selection. Each channel stores its own order and main picture per unit. These choices are independent of the source library's cover and sort settings. Existing unit labels are respected. Condo library labels never automatically select pictures for client units. The second local SQLite migration adds picture_channels on first use. No hosted infrastructure or shared MySQL changes are involved.
+- Unit and condo galleries have independent order and cover choices. Re-uploading identical bytes in one gallery keeps the existing record. Archive hides photos and Restore adds them to the end. No permanent deletion. Unit photo assignments use saved room IDs. Condo labels remain free text. Airbnb and HausIn can both be selected or both be empty and never grant access.
+- Verify with `php -d memory_limit=512M vendor/bin/phpunit tests/Service/PropertyPhotos` and from frontend with pinned Node, `CI=true npm test -- --watch=false --runInBand PropertyPhotos UnitOverview`. The API test uses an isolated synthetic kernel and SQLite. No application data or AWS access is needed.
+- The intended future bucket name is `hausin-property-media`. No availability check, provisioning or AWS adapter is part of local testing. Before hosted use, review naming, IAM, data migration, private delivery, retention and backups separately.
+
+### Existing services
+
 - Local outgoing email goes to Mailpit.
 - Development service configuration disables the S3 media update and delete listeners.
 - No production cron jobs run on the Mac.

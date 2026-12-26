@@ -8,6 +8,8 @@ Simplify and improve the existing Owners2 property-management platform through i
 
 ## Architecture
 
+- **Local configuration and property photos** use an admin-only worktree SQLite registry for layouts, rooms, beds and pictures. The four top Configuration cards and existing edit drawer save to local MySQL. Layout, sleeping arrangements and photo changes stay in SQLite. No public media delivery is configured. See LOCAL_DEVELOPMENT.md before testing or moving a worktree.
+
 - **Backend:** PHP 8.2+, Symfony 7.3, API Platform, Doctrine ORM/DBAL, MySQL, JWT authentication.
 - **Frontend:** React 19, React Admin 5, Material UI 7, Axios, Create React App/react-scripts 5.
 - **Storage and integrations:** MySQL, AWS S3, email delivery, Airbnb email imports, Airbnb iCalendar feeds, PDF/report generation.

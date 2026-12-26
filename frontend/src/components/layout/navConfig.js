@@ -45,6 +45,9 @@ import {
         { label: 'Condos', icon: BuildingOffice2Icon, to: '/condos' },
         { label: 'HR', icon: UserGroupIcon, to: '/employees', roles: ['ROLE_ADMIN','ROLE_MANAGER'] },
         { label: 'Service Providers', icon: WrenchScrewdriverIcon, to: '/service-providers', roles: ['ROLE_ADMIN'] },
+        ...(process.env.NODE_ENV === 'development' ? [
+          { label: 'Property Photos', icon: PhotoIcon, to: '/property-photos', roles: ['ROLE_ADMIN'] },
+        ] : []),
         { label: 'Unit Media', icon: PhotoIcon, to: '/units-media' },
       ],
     },

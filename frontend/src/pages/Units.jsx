@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import AppDrawer from '../components/common/AppDrawer';
 import UnitNewFormRHF from '../components/forms/UnitNewFormRHF';
@@ -29,6 +30,7 @@ const INITIAL_FILTERS = {
 const BOOLEAN_FILTER_KEYS = new Set(['hoa', 'cfe', 'internet', 'water']);
 
 const Units = () => {
+  const navigate = useNavigate();
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
@@ -120,15 +122,19 @@ const Units = () => {
         const cityLabel = u.city === 'Playa del Carmen' ? 'Playa' : (u.city || '—');
         return (
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ListBulletIcon
+            <button
+              type="button"
+              aria-label={'Open details drawer for ' + u.unitName}
               className="unit-details-icon"
-              style={{ flexShrink: 0 }}
+              style={{ flexShrink: 0, padding: 0, background: 'none', border: 0 }}
               onClick={(e) => {
                 e.stopPropagation();
                 setSelectedUnitId(u.id);
                 setIsDetailsOpen(true);
               }}
-            />
+            >
+              <ListBulletIcon />
+            </button>
             <ArrowPathIcon
               style={{
                 width: 16,
@@ -141,7 +147,7 @@ const Units = () => {
             />
             <span style={{ display: 'flex', minWidth: 0, flexDirection: 'column', lineHeight: 1.25 }}>
               <span
-                className="unit-link"
+                data-row-action="" className="unit-link"
                 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 onClick={() => { setSelectedUnitId(u.id); setIsEditOpen(true); }}
               >
@@ -150,7 +156,7 @@ const Units = () => {
               <span style={{ fontSize: 12, color: '#6b7280', display: 'flex', gap: 4 }}>
                 <span
                   style={{ color: '#0f766e', cursor: 'pointer' }}
-                  onClick={() => setFilterValues((prev) => ({ ...prev, city: u.city || '' }))}
+                  data-row-action="" onClick={() => setFilterValues((prev) => ({ ...prev, city: u.city || '' }))}
                 >
                   {cityLabel}
                 </span>
@@ -207,7 +213,7 @@ const Units = () => {
           {u.hostType && (
             <span
               style={{ fontSize: 12, color: '#0f766e', cursor: 'pointer' }}
-              onClick={() => setFilterValues((prev) => ({ ...prev, hostType: u.hostType }))}
+              data-row-action="" onClick={() => setFilterValues((prev) => ({ ...prev, hostType: u.hostType }))}
             >
               {u.hostType}
             </span>
@@ -332,6 +338,7 @@ const Units = () => {
 
       <Box sx={{ flex: 1, minHeight: 0, mt: 2 }}>
         <TableLite
+          onActivateRow={unit => navigate('/units/' + unit.id + '/overview')}
           columns={columns}
           rows={rows}
           loading={loading}

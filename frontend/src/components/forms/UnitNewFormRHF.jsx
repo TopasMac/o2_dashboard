@@ -81,7 +81,7 @@ function UnitFields() {
 
       {/* Type & City in same row */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr"]} />
+        <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr", "4 Bdr"]} />
         <RHFSelect name="city" label="City" sx={{ width: widthMap.half }} options={["Playa del Carmen", "Tulum"]} />
       </div>
 

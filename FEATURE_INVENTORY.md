@@ -157,6 +157,18 @@ remain unverified in production. See [the delivery contract](docs/api/completion
 
 ### Documents, S3, reports, and email — Protect external writes
 
+### Unit overview
+
+Select a unit row for a read-only summary and calendar link. Local admins edit through Configuration. The top four dialogs load their own fields and submit only changes to development-only admin endpoints. Saving updates the existing unit in owners2_dev. The overview response is limited to display fields. The original form endpoint remains unchanged.
+
+### Private property photo library (development only)
+
+Local administrators can save layouts and sleeping arrangements independently in Unit Details → Configuration. The prototype stores layouts, ordered rooms and bed quantities in local SQLite. It reuses stable room IDs for picture assignments. The shared unit record and operational consumers remain unchanged.
+
+Use Unit Details → Pictures for local admin testing. Management → Property Photos remains the source library. Units reference shared condo originals and keep separate Internal, Airbnb and HausIn arrangements. Shared metadata and archival apply across linked units. `/api/admin/property-photos` uses a local registry and private image variants, independent of the existing public UnitMedia pipeline. Airbnb and HausIn are descriptive labels only. See LOCAL_DEVELOPMENT.md for storage, scope and verification. No production bucket, migration or publication is enabled.
+
+### Existing files and delivery
+
 - `unit_document` contains 1,476 records.
 - `unit_document_attachment` contains 1,374 records.
 - Unit media and document services can write to or delete from S3.
