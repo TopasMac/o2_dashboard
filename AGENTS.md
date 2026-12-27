@@ -27,6 +27,15 @@ Do not propose a ground-up rewrite as the default approach. Prefer small, testab
 - Local refresh exception: the documented `scripts/refresh_local_database.py` procedure may replace disposable Docker `owners2_dev` from an explicitly selected trusted SQL backup after typed confirmation, without backing up existing testing data or requiring a migration. Recovery is reimporting the selected backup. This exception does not authorize production operations or other destructive database changes.
 - Do not edit production cron schedules until the current commands, logs, external caller, and replay path have been verified.
 
+## Property photos
+
+Manage real property photos exclusively in production under the existing production approval rules. This policy applies to Start (including website work), Finish, Cleanup, local startup and every database refresh, including post-release refreshes.
+
+- Keep development S3 disabled. Never grant development access to production photo storage, copy credentials or activation markers, or initiate a media login as part of these workflows.
+- Preserve the selected dump's photo metadata. Missing local images or a different media generation are expected and do not block routine startup or unrelated work. Never automatically reconcile generations, mirror files, rewrite metadata or enable storage to make photos appear.
+- Preserve existing pilot files and markers. If a worktree already has development S3 enabled, follow [local photo safeguards](LOCAL_DEVELOPMENT.md#property-photo-safeguards) before starting it. Use synthetic photos in isolated local tests without AWS access.
+- Any exception requires separate, explicit owner authorization for the specific action. A feature request, shortcut, refresh or older pilot procedure alone grants no exception. The approved SQL backup workflow remains unchanged.
+
 ## Protected behavior
 
 Treat these areas as high risk and add or extend tests before changing them:

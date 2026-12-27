@@ -126,9 +126,18 @@ for synthetic tests and Mailpit delivery.
 
 ## Safety rules
 
+### Property photo safeguards
+
+Real photo management takes place in production only. Keep development S3 off for local work, including Start, Finish, Cleanup and post-release refreshes. Never connect a development environment to production photo storage. The approved transfer of a database backup from the backup bucket is separate from photo access.
+
+1. Before local startup, check for `var/private/property-photos/development-s3.enabled` without changing it. Its presence can direct writes to real development objects even when legacy S3 listeners are disabled. Preserve marked worktrees and use an unmarked worktree for routine development. If the requested worktree is marked, report it before starting it and ask how to proceed. Do not silently switch worktrees, remove markers, copy them into another checkout, renew AWS sessions or enable a bridge.
+2. Import the selected SQL backup with its photo metadata intact. It contains references to private objects. The image bytes are separate. An empty local gallery or a mismatch with the old pilot generation is expected. Continue normal startup and unrelated development when the other safety and schema checks pass. Report genuine failures separately.
+3. Do not automatically run the pilot transfer, reconcile generations, fetch or duplicate images, retry media jobs or alter restored records. Preserve the original SQLite databases, pilot packages, markers and source files through cleanup and refresh. Any exception requires separate explicit owner authorization for that action.
+4. For photo tests, use synthetic files and isolated local storage with no AWS access. The historical [pilot handover](docs/property-release.md) and [storage notes](docs/private-photo-storage.md) describe separate operations and do not authorize them.
+
 ### Local configuration bridge
 
-See [activation and recovery](docs/property-configuration.md) before refreshing the shared database. With the worktree marker enabled, configuration writes go to local MySQL and the photo library keeps a revision-checked SQLite copy. Without the marker, the original SQLite pilot remains in use. Do not copy the marker across worktrees.
+See [activation and recovery](docs/property-configuration.md) before refreshing the shared database. With the existing `mysql.enabled` worktree marker enabled, configuration writes go to local MySQL and the photo library keeps a revision-checked SQLite copy. Without markers, the photo library uses the ignored `var/private/property-photos/library.sqlite` file. Do not copy the marker across worktrees.
 
 ### Condo Details (local development only)
 
@@ -138,18 +147,11 @@ Open Management → Condos as a desktop admin and select a row outside its butto
 
 Confirmed amenities populate the shared area names used in Pictures and linked unit tours. Regular and rooftop pools have separate counts, with one shared photo area per kind. Removing an amenity does not delete existing photos or area descriptions. No AWS calls or production database migration are required. The local frontend suite includes `CondoDetails.test.jsx` and the in-memory API test covers condo reads and amenity updates.
 
-### Private property photos (local development only)
+### Isolated property photo tests
 
-Use the [offline pilot preparation and migration rehearsal](docs/property-release.md) to compare the preserved photo bytes against current local MySQL metadata without AWS access.
-
-Check queue health without contacting AWS with `php bin/console app:property-media:recovery`. See [private media recovery](docs/property-media-recovery.md) before file verification, retries or a database restore.
-
-Run the [isolated media rehearsal](docs/private-photo-storage.md) with `bash scripts/rehearse_property_configuration.sh --media`. It does not switch the dashboard or migrate the shared database.
-
-With both servers running, sign in with a local administrator account. Select a row under Units or Condos and open Pictures. The standalone Management pages are retired. Use synthetic images in isolated rehearsals. See [production switches](docs/private-photo-storage.md) before any release.
+Use the following examples only in an isolated local fixture with synthetic data and no storage markers or AWS access. For manual checks, sign in as a local administrator, select a row under Units or Condos and open Pictures.
 
 - PHP needs PDO SQLite and GD with WebP support. EXIF enables orientation correction for JPEG previews. Uploads are sequential raw image requests, up to 20 MiB and 32 megapixels each, with a maximum edge of 16,000 pixels. JPEG, PNG and WebP are supported. Originals retain their metadata. Previews and thumbnails are re-encoded.
-- Without markers the pilot uses ignored var/private/property-photos/library.sqlite. With development-s3.enabled, uploads and deletions affect real development S3 objects. See [media storage and recovery](docs/private-photo-storage.md) before a database refresh or worktree move. If the worktree AWS session expires, run `bash scripts/media-development-login login` as antonio.admin with MFA and reload Pictures. Leave legacy external writes disabled. Keep original sources separately.
 - Saving Unit Information, Management & Financial, Access & Connectivity or Services updates the unit in local MySQL (`owners2_dev`). The existing edit drawer also writes there. Use synthetic records for testing.
 - Unit Details → Configuration uses the selected local configuration store. The existing admin-only rooms endpoint reads unit type, bathrooms, beds, bed configuration and capacity from MySQL. Review the bedroom and bathroom counts and confirm the suggested living room. Kitchen starts as Unknown until Full kitchen or Kitchenette is chosen. Unknown values remain distinct from No and zero. Save Layout and Save Rooms accept incomplete configurations and apply changes immediately. No changes are written to the MySQL unit, purchase lists or published listings. The first save of either card makes Configuration authoritative for the local dashboard. Check the original bed list before saving. Assign beds to rooms manually. An empty assignment list counts as zero, and historical entries remain available for comparison. Reload after a conflict. The development-only LayoutProjection supplies compatibility values on reads without setting mapped fields. Raw SQL outside integrated readers still sees the original records. Reassign linked pictures before removing rooms. Legacy archived pictures may still need to be moved first.
 - Pictures opens Photo Tour. Save a layout in Configuration to create room destinations. Upload multiple photos to Unassigned, or open a room to upload directly. Select photos and choose Move to… to reassign them. Other is an intentional category. Duplicate originals keep their existing assignments. The eighth local SQLite migration stores tour order and covers separately from channel settings.
@@ -161,7 +163,6 @@ With both servers running, sign in with a local administrator account. Select a 
 - Internal includes all active sources. Use listing labels or select several photos to populate Airbnb and HausIn. Select a channel, then drag to order or use the tile menu for moves and main picture selection. Each channel stores its own order and main picture per unit. These choices are independent of the source library's cover and sort settings. Existing unit labels are respected. Condo library labels never automatically select pictures for client units. The second local SQLite migration adds picture_channels on first use. No hosted infrastructure or shared MySQL changes are involved.
 - Unit and condo galleries have independent order and cover choices. Re-uploading identical bytes in one gallery keeps the existing record. Archived is a separate Photo Tour group excluded from All Photos and channels. Moving unit photos there clears room assignments. Move them back to any saved room, Other or Unassigned. Confirmed Delete permanently removes all image bytes, metadata and links in one transaction while retaining the file ID and audit trail. SQLite can reuse freed space without immediately shrinking the database file. Shared condo deletion affects all linked units. Unit photo assignments use saved room IDs. Condo labels remain free text. Airbnb and HausIn can both be selected or both be empty and never grant access.
 - Verify with `php -d memory_limit=512M vendor/bin/phpunit tests/Service/PropertyPhotos` and from frontend with pinned Node, `CI=true npm test -- --watch=false --runInBand PropertyPhotos unitOverview photoLibrary`. The API test uses an isolated synthetic kernel and SQLite. No application data or AWS access is needed.
-- The intended future bucket name is `hausin-property-media`. No availability check, provisioning or AWS adapter is part of local testing. Before hosted use, review naming, IAM, data migration, private delivery, retention and backups separately.
 
 ### Existing services
 
@@ -265,7 +266,7 @@ backup, and restart both local servers. Follow this sequence:
    configuration when appropriate; never copy production configuration. Preserve
    existing files and secrets. Before any Symfony command, verify the effective
    environment is `dev`, DATABASE_URL targets `127.0.0.1:3308/owners2_dev`, mail
-   routes to Mailpit, and development S3 safeguards remain active. Older local
+   routes to Mailpit, and [property photo safeguards](#property-photo-safeguards) and legacy S3 protections remain active. Older local
    configurations may target `owners2_dev_20261105`: explicitly correct the local
    database name to `owners2_dev` for this workflow, without changing credentials.
    Do not print environment files or connection strings containing passwords.
