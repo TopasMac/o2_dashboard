@@ -15,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Serializer\SerializerInterface;
 use Psr\Log\LoggerInterface;
 
+#[\Symfony\Component\Security\Http\Attribute\IsGranted('ROLE_ADMIN')]
 class UnitMediaController extends AbstractController
 {
     #[Route('/api/units/{id}/media', name: 'api_units_upload_media', methods: ['POST'])]

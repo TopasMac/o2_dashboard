@@ -96,6 +96,11 @@ security:
         - { path: ^/api/employee-ledger, roles: [ROLE_EMPLOYEE, ROLE_MANAGER, ROLE_ADMIN] }
         - { path: ^/api/service-providers(/|$), roles: ROLE_ADMIN }
         - { path: ^/api/service-jobs(/|$), roles: ROLE_ADMIN }
+        # Protect master data before resource loading. Operational lookup and mobile routes stay separate.
+        - { path: '^/api/(unit-details|condos-list|condos|condo_contacts|unit_media|unit_medias)([./]|$)', roles: ROLE_ADMIN }
+        - { path: '^/api/units/[0-9]+/media([./]|$)', roles: ROLE_ADMIN }
+        - { path: '^/api/units(/[0-9]+)?(\.[^/]+)?/?$', roles: ROLE_ADMIN, methods: [POST, PUT, PATCH, DELETE] }
+        - { path: '^/api/(units(/[0-9]+)?|unit-list(/active)?)(\.[^/]+)?/?$', roles: ROLE_EMPLOYEE }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         - { path: ^/api/manager, roles: ROLE_MANAGER }
         - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }

@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OnlyOwners2InstanceRole",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::147997122630:role/owners2-ec2-s3-role"
+      },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "sts:RoleSessionName": "hausin-property-media"
+        },
+        "NumericEquals": {
+          "ec2:RoleDelivery": "2.0"
+        }
+      }
+    }
+  ]
+}

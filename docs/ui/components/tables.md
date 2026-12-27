@@ -17,6 +17,10 @@ requirement.
 `DataTable` is a legacy implementation and is not the standard for new table
 work.
 
+## Optional row navigation
+
+`TableLite` accepts `onActivateRow(row)` to opt into pointer and keyboard navigation. The Units page uses it to open the unit overview. Focus a row and press Enter to activate it. Links, buttons and form fields keep their own behavior. Mark other nested controls with `data-row-action` to exclude their clicks. Tables without the callback keep their original interactions.
+
 ## Table header
 
 - Column headers remain sticky while rows scroll.

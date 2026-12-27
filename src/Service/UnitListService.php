@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Service\PropertyPhotos\LayoutProjection;
 use App\Entity\Unit;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -17,7 +18,7 @@ class UnitListService
 {
     private EntityManagerInterface $em;
 
-    public function __construct(EntityManagerInterface $em)
+    public function __construct(EntityManagerInterface $em, private readonly ?LayoutProjection $layouts = null)
     {
         $this->em = $em;
     }
@@ -150,7 +151,7 @@ class UnitListService
             $qb->andWhere('LOWER(u.city) LIKE :city')
                ->setParameter('city', '%' . strtolower($city) . '%');
         }
-        if ($type !== '') {
+        if ($type !== '' && !$this->layouts) {
             $qb->andWhere('u.type = :type')->setParameter('type', $type);
         }
         if ($paymentType !== '') {
@@ -180,6 +181,7 @@ class UnitListService
         $rows = [];
         foreach ($units as $unit) {
             /** @var Unit $unit */
+            if ($type !== '' && $this->layouts && strcasecmp($type, (string)$unit->getType()) !== 0) continue;
             $client = $unit->getClient();
             $condo  = $unit->getCondo();
 
@@ -212,6 +214,13 @@ class UnitListService
         }
 
         return $rows;
+    }
+
+    /** Shared booking and transaction pickers need no owner or billing details. */
+    public static function operationalRows(array $rows): array
+    {
+        $fields = array_flip(['id','unit_name','status','city','type','condo_id','condo_name','cleaning_fee','linens_fee','listing_name']);
+        return array_map(static fn (array $row) => array_intersect_key($row, $fields), $rows);
     }
 
     private static function s(?string $v): string

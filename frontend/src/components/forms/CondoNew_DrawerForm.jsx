@@ -111,7 +111,7 @@ export default function CondoNewDrawerForm({ open, onClose, onCreated }) {
       if (typeof onClose === 'function') onClose();
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.error('[CondoNewDrawerForm] create failed', e);
+      console.error('[CondoNewDrawerForm] create failed');
       const msg =
         e?.response?.data?.message ||
         e?.message ||

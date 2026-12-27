@@ -8,6 +8,8 @@ Simplify and improve the existing Owners2 property-management platform through i
 
 ## Architecture
 
+- **Local configuration and property photos** use SQLite by default. The opted-in pilot bridges configuration and media to local MySQL and stores media in private development S3. No public delivery is configured. Check LOCAL_DEVELOPMENT.md before refreshing or moving a worktree.
+
 - **Backend:** PHP 8.2+, Symfony 7.3, API Platform, Doctrine ORM/DBAL, MySQL, JWT authentication.
 - **Frontend:** React 19, React Admin 5, Material UI 7, Axios, Create React App/react-scripts 5.
 - **Public website** — Wix still serves the main domains. The [Amplify preview](https://preview.d16mi1r492iouw.amplifyapp.com/) runs the bilingual Astro site with real submissions and email delivery. Anyone with the URL can use it. Review published figures and indexing before launch.
@@ -16,6 +18,16 @@ Simplify and improve the existing Owners2 property-management platform through i
 - **Repositories and documents:** this Git repository contains build/deploy source; supporting material may be stored in the OneDrive `HausIn_Portal` folder.
 
 See `FEATURE_INVENTORY.md` for the evidence-based feature map and cleanup candidates.
+
+## Local property permissions review
+
+[Photo request limits](docs/operations/nginx/property-photos/README.md) and the [independent backup plan](docs/operations/property-photo-backup.md) are prepared locally. Production settings are unchanged. Hosted load checks and a matched restore are release gates.
+
+**Release hold.** Property versions now end in 00400 through 00600. The existing pilot ledger still uses IDs that overlap main. Preserve the website history and the local pilot. See the [production readiness review](docs/property-readiness.md) before integration.
+
+The [existing-data transfer](docs/property-release.md) passed an isolated local rehearsal. The production-only CLI defaults to preview and binds each apply to a reviewed target and plan. The transfer package and review files are private and ignored. Production counts, credentials and approval remain separate.
+
+The unit and condo management changes restrict full access to administrators. Admin-only management is confirmed. Ended management terms cannot be reopened until a history-preserving workflow is defined. The local shared gallery protects condo originals from unit edits and checks revisions before writes. Saved layouts supply development-only unit reads. Historical MySQL values are preserved. The [Phase 3B configuration bridge](docs/property-configuration.md) is active for the local pilot after an isolated rehearsal and local migration. Other worktrees remain opt-in. The [private photo pilot](docs/private-photo-storage.md) uses local MySQL metadata and development S3. The disabled production adapter uses MySQL and assumes a restricted media role from the verified EC2 session. The [IAM changes](docs/operations/property-media-iam/README.md) were applied and verified with a synthetic file on 2026-12-27. The administrator dashboard now supports that path behind disabled release switches. The [recovery journal](docs/property-media-recovery.md) passed an offline MySQL rehearsal. Matched backup rehearsal, worker scheduling and production activation remain pending.
 
 ## Critical operational flows
 

@@ -175,6 +175,7 @@ const TableLite = forwardRef(function TableLite(
     pageSize = 50,
     total = 0,
     onPageChange,
+    onActivateRow,
     enableFilters = false,
     filterValues = {},
     onFilterChange,
@@ -1032,9 +1033,21 @@ const TableLite = forwardRef(function TableLite(
                   <TableRow
                     key={rowDomId || rIdx}
                     hover
+                    {...(onActivateRow && {
+                      tabIndex: 0,
+                      onClick: event => {
+                        if (!event.target.closest('a,button,input,select,textarea,[role="button"],[data-row-action]')) {
+                          onActivateRow(row);
+                        }
+                      },
+                      onKeyDown: event => {
+                        if (event.target === event.currentTarget && event.key === 'Enter') onActivateRow(row);
+                      },
+                    })}
                     ref={isHighlighted ? highlightRowRef : null}
                     sx={{
                       minWidth: 'auto',
+                      ...(onActivateRow && { cursor: 'pointer', '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: -2 } }),
                       ...(isHausinVariant && !isHighlighted
                         ? {
                             '&.MuiTableRow-hover:hover': {
@@ -1396,6 +1409,7 @@ TableLite.propTypes = {
   pageSize: PropTypes.number,
   total: PropTypes.number,
   onPageChange: PropTypes.func,
+  onActivateRow: PropTypes.func,
   enableFilters: PropTypes.bool,
   filterValues: PropTypes.object,
   onFilterChange: PropTypes.func,

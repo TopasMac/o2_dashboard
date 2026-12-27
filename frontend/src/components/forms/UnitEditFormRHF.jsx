@@ -1,3 +1,4 @@
+import { isLegacyBedType } from './bedTypes';
 import React from 'react';
 import api from '../../api';
 import { useForm, FormProvider } from 'react-hook-form';
@@ -16,8 +17,9 @@ import { widthMap } from '../forms/rhf/widthMap';
  *  - initialValues?: object (optional seed)
  *  - onSuccess?: () => void
  */
-export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
+export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, initialSection = 'basic' }) {
   const [loading, setLoading] = React.useState(!initialValues);
+  const [loadFailed, setLoadFailed] = React.useState(false);
   const [clientOpts, setClientOpts] = React.useState([]);
   const [condoOpts, setCondoOpts] = React.useState([]);
 
@@ -61,7 +63,6 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     // New Airbnb payment route field
     airbnb_pay_route: '',
     // iCal export fields
-    ical_export_token: '',
     private_ical_enabled: false,
     // Services
     cfe_reference: '',
@@ -87,6 +88,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
   const [values, setValues] = React.useState(initialValues || defaults);
 
   // Set up React Hook Form context directly
+  const baseline = React.useRef(values);
   const methods = useForm({ defaultValues: values });
   const { handleSubmit, reset } = methods;
   // Determine if current user is admin.
@@ -116,7 +118,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
   const privateIcalEnabled = !!methods.watch('private_ical_enabled');
 
   // Bed config editor (array of { type, count })
-  const bedConfig = methods.watch('bed_config') || [];
+  const bedConfig = methods.watch('bed_config');
+  const watchedBeds = methods.watch('beds');
 
   const bedTypeOptions = [
     { value: 'king', label: 'King' },
@@ -146,7 +149,6 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
   const setBedConfig = (nextRows) => {
     const normalized = normalizeBedConfig(nextRows);
     methods.setValue('bed_config', normalized, { shouldDirty: true, shouldValidate: true });
-    // Keep local `values` in sync so reset(values) doesn't wipe edits during this session
     setValues((v) => ({ ...v, bed_config: normalized }));
   };
 
@@ -183,6 +185,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
 
   // Keep bed_config rows in sync with the Beds field (1 row per bed)
   React.useEffect(() => {
+    if (!methods.getFieldState('beds').isDirty && !methods.getFieldState('bed_config').isDirty) return;
     const bedsRaw = methods.getValues('beds');
     const bedsInt = (bedsRaw === '' || bedsRaw === null || typeof bedsRaw === 'undefined') ? 0 : parseInt(bedsRaw, 10);
     const n = Number.isFinite(bedsInt) && bedsInt > 0 ? bedsInt : 0;
@@ -211,13 +214,14 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     // Only set if actually changed
     methods.setValue('bed_config', next, { shouldDirty: true, shouldValidate: true });
     setValues((v) => ({ ...v, bed_config: next }));
-  }, [methods.watch('beds')]);
-  React.useEffect(() => { reset(values); }, [values, reset]);
+  }, [methods, watchedBeds]);
+
 
   // Keep Beds synced to the number of bed_config rows (and also auto-fill when API returns beds=0)
   React.useEffect(() => {
     const currentCfg = methods.getValues('bed_config');
     const cfgLen = Array.isArray(currentCfg) ? currentCfg.length : 0;
+    if (!methods.getFieldState('beds').isDirty && !methods.getFieldState('bed_config').isDirty) return;
     const bedsRaw = methods.getValues('beds');
     const bedsInt = (bedsRaw === '' || bedsRaw === null || typeof bedsRaw === 'undefined') ? 0 : parseInt(bedsRaw, 10);
 
@@ -228,7 +232,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     }
 
     // If no rows, allow Beds to be user-controlled (do not force)
-  }, [methods.watch('bed_config')]);
+  }, [methods, bedConfig]);
 
   // Helper for robust boolean conversion (for private_ical_enabled API field)
   const asBool = (v) => v === true || v === 1 || v === '1' || v === 'true';
@@ -236,13 +240,18 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
   React.useEffect(() => {
     if (!initialValues && unitId) {
       setLoading(true);
-      api.get(`/api/unit-details/${unitId}`)
+      setLoadFailed(false);
+      let active = true;
+      api.get(`/api/admin/units/${unitId}/edit`)
         .then(({ data }) => {
+          if (!active) return;
           const u = data || {};
           // Helper to extract client id from IRI string
           const clientIdFromIri = (typeof u.client === 'string') ? parseInt(u.client.split('/').pop(), 10) : null;
-          setValues({
+          const loaded = {
             ...defaults,
+            configurationManaged: !!u.configurationManaged,
+            parkingManaged: !!u.parkingManaged,
             unit_name: u.unit_name || u.unitName || '',
             listing_name: u.listing_name || u.listingName || '',
             airbnb_link: u.airbnb_link || u.airbnbLink || '',
@@ -286,10 +295,9 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
             wifi_name: u.wifi_name || u.wifiName || '',
             wifi_password: u.wifi_password || u.wifiPassword || '',
             airbnb_email: u.airbnb_email || u.airbnbEmail || '',
-            airbnb_pass: u.airbnb_pass || u.airbnbPass || '',
+            airbnb_pass: '',
             airbnb_id: u.airbnb_id || u.airbnbId || '',
             // iCal export fields
-            ical_export_token: u.ical_export_token || u.icalExportToken || '',
             private_ical_enabled: asBool(
               (typeof u.private_ical_enabled !== 'undefined') ? u.private_ical_enabled
                 : (typeof u.privateIcalEnabled !== 'undefined') ? u.privateIcalEnabled
@@ -318,7 +326,10 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
             internet: (u.internet ?? u.hasInternet) ? 1 : 0,
             water: (u.water ?? u.hasWater) ? 1 : 0,
             hoa: (u.hoa ?? u.hasHoa) ? 1 : 0,
-          });
+          };
+          baseline.current = loaded;
+          reset(loaded);
+          setValues(loaded);
 
           setServicesEnabled({
             cfe: !!(u.cfe ?? u.hasCfe),
@@ -327,19 +338,11 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
             hoa: !!(u.hoa ?? u.hasHoa),
           });
         })
-        .finally(() => setLoading(false));
+        .catch(() => { if (active) setLoadFailed(true); })
+        .finally(() => { if (active) setLoading(false); });
+      return () => { active = false; };
     }
-  }, [unitId, initialValues, defaults]);
-
-  // Watch paymentType and set airbnb_pay_route to "Client" if paymentType is CLIENT
-  React.useEffect(() => {
-    if (paymentType === 'CLIENT') {
-      const curr = methods.getValues('airbnb_pay_route');
-      if (curr !== 'Client') {
-        methods.setValue('airbnb_pay_route', 'Client', { shouldDirty: true, shouldValidate: true });
-      }
-    }
-  }, [paymentType, methods]);
+  }, [unitId, initialValues, defaults, reset]);
 
   // Watchers for autocompletes
   const [clientName, setClientName] = React.useState(values.client_name || '');
@@ -369,7 +372,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     api.get('/api/condos')
       .then(({ data }) => {
         if (cancelled) return;
-        const rows = Array.isArray(data) ? data : (data['hydra:member'] || data.items || data.rows || []);
+        const rows = Array.isArray(data) ? data : (data['hydra:member'] || data.member || data.items || data.rows || []);
         setCondoOpts(rows);
       })
       .catch(() => {});
@@ -410,7 +413,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     api.get('/api/condos', { params: { q }})
       .then(({ data }) => {
         if (!cancelled) {
-          setCondoOpts(Array.isArray(data) ? data : (data['hydra:member'] || data.items || data.rows || []));
+          setCondoOpts(Array.isArray(data) ? data : (data['hydra:member'] || data.member || data.items || data.rows || []));
         }
       })
       .catch(() => {});
@@ -456,7 +459,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
       wifi_name: formValues.wifi_name || '',
       wifi_password: formValues.wifi_password || '',
       airbnb_email: formValues.airbnb_email || '',
-      airbnb_pass: formValues.airbnb_pass || '',
+      ...(formValues.airbnb_pass ? { airbnb_pass: formValues.airbnb_pass } : {}),
       airbnb_id: formValues.airbnb_id || '',
       notes: formValues.notes || '',
       seo_short_description: formValues.seo_short_description || '',
@@ -479,26 +482,36 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
       hoa_amount: toNullNum(formValues.hoa_amount),
     };
 
+    // Omit untouched defaults, including legacy layout and private calendar settings.
+    for (const key of Object.keys(payload)) {
+      const before = baseline.current[key];
+      const after = Object.hasOwn(servicesEnabled, key) ? payload[key] : formValues[key];
+      if (JSON.stringify(before ?? '') === JSON.stringify(after ?? '')) delete payload[key];
+    }
+    if (formValues.condo_id) delete payload.city;
+    if (baseline.current.configurationManaged) {
+      for (const key of ['type','pax','beds','baths','bed_config','parking']) delete payload[key];
+    }
+    if (baseline.current.parkingManaged) delete payload.parking;
     if (!isAdmin) {
       delete payload.airbnb_pay_route;
     }
 
     try {
-      await api.patch(`/api/units/${unitId}`, payload);
+      if (Object.keys(payload).length) await api.patch(`/api/admin/units/${unitId}/edit`, payload);
       if (onSuccess) onSuccess();
     } catch (err) {
-      console.error('Failed to update unit', err);
-      alert('Failed to update unit. Please check the fields and try again.');
+      alert(err.response?.status === 409 ? err.response.data.error : 'Failed to update unit. Please check the fields and try again.');
     }
   };
 
   // Accordion state for sections (must be declared before any conditional returns)
-  const [openSection, setOpenSection] = React.useState('basic');
+  const [openSection, setOpenSection] = React.useState(initialSection);
   const onOpen = (key) => (e) => { e.preventDefault(); setOpenSection(key); };
 
   // Auto-scroll opened section into view
   React.useEffect(() => {
-    if (!openSection) return;
+    if (loading || !openSection) return;
     const el = document.getElementById(`section-${openSection}`);
     if (el && typeof el.scrollIntoView === 'function') {
       // Wait for details content to expand before scrolling
@@ -510,7 +523,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
         }
       }, 0);
     }
-  }, [openSection]);
+  }, [openSection, loading]);
 
   // Service checkboxes and accordion state
   const [servicesEnabled, setServicesEnabled] = React.useState({ cfe: false, internet: false, water: false, hoa: false });
@@ -538,32 +551,28 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     setOpenService((curr) => (curr === key ? null : key));
   };
 
-  // iCal URL builder and copy handler
-  const icalUrl = React.useMemo(() => {
-    const token = values.ical_export_token || '';
-    if (!unitId || !token) return '';
-    const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
-    return `${origin}/ical/export/unit/${unitId}.ics?token=${token}`;
-  }, [unitId, values.ical_export_token]);
-
+  // Fetch only on explicit copy. Keep the private URL out of form state and tooltips.
   const handleCopyIcal = async () => {
-    if (!icalUrl) return;
+    if (!privateIcalEnabled || !unitId) return;
     try {
-      await navigator.clipboard.writeText(icalUrl);
-      // Use a lightweight fallback toast via alert for now
-      alert('iCal URL copied to clipboard');
-    } catch (e) {
+      const { data } = await api.get(`/api/admin/units/${unitId}/calendar-link`);
+      const link = new URL(data.path, window.location.origin).href;
       try {
-        const ta = document.createElement('textarea');
-        ta.value = icalUrl;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        alert('iCal URL copied to clipboard');
+        await navigator.clipboard.writeText(link);
       } catch {
-        alert('Unable to copy. URL: ' + icalUrl);
+        const field = document.createElement('textarea');
+        field.value = link;
+        document.body.appendChild(field);
+        try {
+          field.select();
+          if (!document.execCommand('copy')) throw new Error('Copy unavailable');
+        } finally {
+          field.remove();
+        }
       }
+      alert('iCal URL copied to clipboard');
+    } catch {
+      alert('Unable to copy the private calendar URL. Check that it is enabled and saved.');
     }
   };
 
@@ -572,6 +581,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
     methods.setValue('private_ical_enabled', next, { shouldDirty: true, shouldValidate: true });
     setValues((v) => ({ ...v, private_ical_enabled: next }));
   };
+  if (loadFailed) return <div role="alert">Unable to load unit. Close and reopen to retry.</div>;
   if (loading) return <div style={{ padding: 16 }}>Loading…</div>;
 
   // Shared style for sticky section headers
@@ -608,11 +618,14 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
               <RHFTextField name="unit_name" label="Unit Name *" rules={{ required: 'Required' }} />
-              <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr"]} />
+              {values.configurationManaged
+                ? <RHFTextField name="type" label="Type · Configuration" disabled />
+                : <RHFSelect name="type" label="Type" options={["Studio", "1 Bdr", "2 Bdr", "3 Bdr", "4 Bdr"]} />}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
-              <RHFSelect name="city" label="City" options={["Playa del Carmen", "Tulum"]} />
+              <RHFSelect name="city" label="City" disabled={Boolean(values.condo_id)}
+                options={[...new Set(['Playa del Carmen', 'Tulum', baseline.current.city].filter(Boolean))]} />
 
               <RHFAutocomplete
                 name="condo_id"                                // store id in form state
@@ -630,6 +643,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
                 }}
                 onChange={(val, opt) => {
                   const label = opt ? (opt.condoName || opt.name || opt.condo_name || '') : '';
+                  methods.setValue('city', (opt ? opt.city : baseline.current.city) ?? '', { shouldDirty: true });
                   methods.setValue('condo_id', val ?? null, { shouldDirty: true });
                   methods.setValue('condo_name', label, { shouldDirty: true });
                   setValues((v) => ({ ...v, condo_id: val ?? null, condo_name: label }));
@@ -678,6 +692,10 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
               <RHFTextField name="unit_floor" label="Unit Floor" />
             </div>
 
+            {values.configurationManaged ? <div>
+              Layout, capacity and beds are managed in Unit Details.{' '}
+              <a href={'/units/' + unitId + '/overview?tab=configuration'}>Open Configuration</a>
+            </div> : <>
             {/* Pax and Baths */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
               <RHFTextField name="pax" label="Pax" inputProps={{ type: 'number', min: 0, step: 1, inputMode: 'numeric' }} />
@@ -691,11 +709,11 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
                 label="Beds"
                 inputProps={{ type: 'number', min: 0, step: 1, inputMode: 'numeric' }}
               />
-              <RHFSelect
+              {values.parkingManaged ? <RHFTextField name="parking" label="Parking · Condo" disabled /> : <RHFSelect
                 name="parking"
                 label="Parking"
                 options={["No", "Assigned", "Not Assigned"]}
-              />
+              />}
             </div>
 
             {/* Bed Types (bed_config) */}
@@ -735,8 +753,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
                         }}
                       >
                         <option value="">— Select —</option>
-                        {bedTypeOptions.map((o) => (
-                          <option key={o.value} value={o.value}>{o.label}</option>
+                        {bedTypeOptions.filter(o => !isLegacyBedType(o.value) || row?.type === o.value).map((o) => (
+                          <option key={o.value} value={o.value} hidden={isLegacyBedType(o.value)}>{o.label}</option>
                         ))}
                       </select>
                       <button
@@ -760,6 +778,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
                 </div>
               )}
             </div>
+
+            </>}
 
             {/* WiFi Name and Password */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
@@ -950,17 +970,17 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
               <button
                 type="button"
                 onClick={handleCopyIcal}
-                disabled={!values.ical_export_token || !privateIcalEnabled}
+                disabled={!privateIcalEnabled}
                 style={{
                   padding: '8px 12px',
                   borderRadius: 6,
                   border: '1px solid #d0d7de',
-                  background: (!values.ical_export_token || !privateIcalEnabled) ? '#f3f4f6' : '#fff',
-                  cursor: (!values.ical_export_token || !privateIcalEnabled) ? 'not-allowed' : 'pointer',
+                  background: (!privateIcalEnabled) ? '#f3f4f6' : '#fff',
+                  cursor: (!privateIcalEnabled) ? 'not-allowed' : 'pointer',
                   fontWeight: 600,
                   whiteSpace: 'nowrap'
                 }}
-                title={!privateIcalEnabled ? 'Private iCal not enabled for this unit' : (values.ical_export_token ? `Copy: ${icalUrl}` : 'No iCal token')}
+                title={!privateIcalEnabled ? 'Private iCal not enabled for this unit' : 'Copy private calendar URL'}
               >
                 Copy iCal URL
               </button>
@@ -1012,7 +1032,9 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
               <RHFSelect name="payment_type" label="Payment Type" options={["OWNERS2", "CLIENT"]} />
             </div>
             {/* Insert Payment Route select here */}
-            {isAdmin && (
+            {isAdmin && paymentType === 'CLIENT' && baseline.current.payment_type !== 'CLIENT' ? (
+              <p>Airbnb payments will be routed to the client when saved.</p>
+            ) : isAdmin && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
                 <RHFSelect
                   name="airbnb_pay_route"
@@ -1029,7 +1051,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess }) {
             {hostType === 'Co-Host' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
                 <RHFTextField name="airbnb_email" label="Airbnb Email" />
-                <RHFTextField name="airbnb_pass" label="Airbnb Password" />
+                <RHFTextField name="airbnb_pass" inputProps={{ type: 'password' }} autoComplete="new-password"
+                  label="New Airbnb password" helperText="Leave blank to keep the existing password." />
               </div>
             )}
             <RHFTextField name="seo_short_description" label="Description" multiline minRows={3} sx={{ width: widthMap.full }} />

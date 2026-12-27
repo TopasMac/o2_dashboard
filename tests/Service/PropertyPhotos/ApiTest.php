@@ -1,0 +1,544 @@
+<?php
+
+namespace App\Tests\Service\PropertyPhotos;
+
+use App\Kernel;
+use App\Service\Storage\PrivateFiles;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+final class PhotoFixtureKernel extends Kernel
+{
+    public function getCacheDir(): string
+    {
+        return $this->getProjectDir().'/var/cache/photo-fixture';
+    }
+
+    protected function configureRoutes(\Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator $routes): void
+    {
+        $routes->import($this->getProjectDir().'/src/Controller/Api/PropertyPhotosController.php', 'attribute');
+        $routes->import($this->getProjectDir().'/src/Controller/Api/CondoDetailsController.php', 'attribute');
+        $routes->import($this->getProjectDir().'/src/Controller/Api/UnitsController.php', 'attribute');
+        $routes->import($this->getProjectDir().'/src/Controller/Api/CondosController.php', 'attribute');
+        $routes->import($this->getProjectDir().'/src/Controller/Api/UnitMediaController.php', 'attribute');
+        $routes->import($this->getProjectDir().'/config/routes/api_platform.yaml');
+        $routes->add('api_login_check', '/api/login_check')->methods(['POST']);
+    }
+
+    protected function configureContainer(ContainerConfigurator $container): void
+    {
+        parent::configureContainer($container);
+        $key = openssl_pkey_new(['private_key_bits'=>2048]);
+        openssl_pkey_export($key, $private);
+        $container->extension('lexik_jwt_authentication', [
+            'secret_key'=>$private, 'public_key'=>openssl_pkey_get_details($key)['key'], 'pass_phrase'=>'',
+        ]);
+        $container->extension('doctrine', ['dbal'=>['url'=>'sqlite:///:memory:', 'options'=>[1002=>1000]]]);
+        $container->services()->set(PrivateFiles::class)->args([':memory:']);
+    }
+}
+
+final class ApiTest extends TestCase
+{
+    private PhotoFixtureKernel $kernel;
+
+    private function call(string $path, string $token = '', string $method = 'GET', string $content = '', string $mime = 'application/json', ?string $filename = null): Response
+    {
+        $headers = ['CONTENT_TYPE'=>$mime, 'HTTP_ACCEPT'=>'application/json'];
+        if ($filename !== null) {
+            $headers['HTTP_X_UPLOAD_FILENAME'] = rawurlencode($filename);
+        }
+        if ($token) {
+            $headers['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
+        }
+        $request = Request::create($path, $method, [], [], [], $headers, $content);
+        $response = $this->kernel->handle($request);
+        $this->kernel->terminate($request, $response);
+
+        return $response;
+    }
+
+    public function testAdminOnlyPhotoLifecycle(): void
+    {
+        $this->kernel = new PhotoFixtureKernel('dev', true);
+        $this->kernel->boot();
+        $db = $this->kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertSame('pdo_sqlite', $db->getParams()['driver']);
+        self::assertTrue($db->getParams()['memory']);
+        $db->executeStatement('CREATE TABLE user (id INTEGER PRIMARY KEY, email TEXT, roles TEXT, password TEXT, name TEXT, plain_password TEXT, is_enabled INTEGER, employee_id INTEGER)');
+        $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT, condo_id INTEGER, type TEXT, baths INTEGER, beds INTEGER, pax INTEGER, bed_config TEXT, unit_number TEXT, unit_floor TEXT, status TEXT, date_ended TEXT,
+            city TEXT, client_id INTEGER, date_started TEXT, payment_type TEXT, cleaning_fee REAL, linens_fee REAL,
+            access_type TEXT, access_code TEXT, wifi_name TEXT, wifi_password TEXT, parking TEXT, hoa INTEGER, hoa_amount REAL,
+            cfe INTEGER, cfe_name TEXT, cfe_reference TEXT, cfe_period TEXT, cfe_payment_day INTEGER, cfe_starting_month INTEGER,
+            internet INTEGER, internet_isp TEXT, internet_reference TEXT, internet_cost REAL, internet_deadline INTEGER, internet_pago TEXT,
+            water INTEGER, water_reference TEXT, water_deadline INTEGER)');
+        $db->executeStatement('CREATE TABLE client (id INTEGER PRIMARY KEY, name TEXT)');
+        $db->executeStatement('CREATE TABLE condo (id INTEGER PRIMARY KEY, condo_name TEXT, city TEXT, notes TEXT, door_code TEXT, google_maps TEXT, hoa_bank TEXT, hoa_account_name TEXT, hoa_account_nr TEXT, hoa_due_day INTEGER, hoa_email TEXT)');
+        $db->executeStatement('CREATE TABLE condo_contact (id INTEGER PRIMARY KEY, condo_name_id INTEGER, department TEXT, name TEXT, email TEXT, phone TEXT, notes TEXT)');
+        // Exercise the real serializer with a complete mapped unit in the in-memory fixture.
+        $em = $this->kernel->getContainer()->get('doctrine')->getManager();
+        foreach (['unit'=>\App\Entity\Unit::class, 'client'=>\App\Entity\Client::class] as $table=>$class) {
+            $existing = array_column($db->fetchAllAssociative('PRAGMA table_info('.$table.')'), 'name');
+            foreach (array_diff($em->getClassMetadata($class)->getColumnNames(), $existing) as $column) {
+                $db->executeStatement('ALTER TABLE '.$table.' ADD COLUMN '.$db->quoteIdentifier($column).' TEXT');
+            }
+        }
+        $db->insert('unit', ['id'=>1, 'private_ical_enabled'=>1, 'airbnb_pass'=>'hidden', 'ical_export_token'=>'hidden',
+            'airbnb_ical'=>'hidden', 'access_code'=>'hidden', 'wifi_password'=>'hidden', 'hoa_amount'=>15, 'cleaning_fee'=>50, 'unit_name'=>'Suite','status'=>'Active', 'type'=>'1 Bdr','baths'=>1, 'condo_id'=>2]);
+        $db->insert('condo', ['id'=>2, 'condo_name'=>'Plaza', 'google_maps'=>'https://maps.app.goo.gl/example']);
+        $path = '/api/admin/property-photos';
+        self::assertSame(401, $this->call($path)->getStatusCode());
+        $tokens = [];
+        foreach (['ADMIN','EMPLOYEE','MANAGER','CLIENT'] as $role) {
+            $email = strtolower($role).'@example.invalid';
+            $password = bin2hex(random_bytes(12));
+            $db->insert('user', ['email'=>$email, 'roles'=>json_encode(['ROLE_'.$role]), 'is_enabled'=>1,
+                'password'=>password_hash($password, PASSWORD_DEFAULT), 'name'=>'Test']);
+            $login = $this->call('/api/login_check', '', 'POST', json_encode(compact('email', 'password')));
+            self::assertSame(200, $login->getStatusCode());
+            $tokens[$role] = json_decode($login->getContent(), true)['token'];
+        }
+        $admin = $tokens['ADMIN'];
+        $staff = $tokens['EMPLOYEE'];
+        self::assertSame(403, $this->call($path, $staff)->getStatusCode());
+        foreach (['admin-overview', 'access/door_code', 'cards/identity'] as $suffix) {
+            $endpoint = '/api/unit-details/1/'.$suffix;
+            self::assertSame(401, $this->call($endpoint)->getStatusCode());
+            self::assertSame(403, $this->call($endpoint, $staff)->getStatusCode());
+        }
+        foreach ([
+            ['/api/unit-details/1', 'GET'], ['/api/unit-details/1/overview', 'GET'],
+            ['/api/admin/units/1/edit', 'GET'], ['/api/admin/units/1/edit', 'PATCH'], ['/api/admin/units/1/calendar-link', 'GET'],
+            ['/api/units', 'POST'], ['/api/units/1', 'PATCH'], ['/api/units/1', 'DELETE'],
+            ['/api/condos', 'GET'], ['/api/condos/2', 'GET'], ['/api/condo_contacts', 'GET'],
+            ['/api/units/1', 'PUT'], ['/api/condos-list', 'GET'], ['/api/units/1/media', 'GET'],
+            ['/api/admin/condo-details/2', 'GET'], [$path.'/unit/1/workspace', 'GET'],
+        ] as [$route, $method]) {
+            self::assertSame(401, $this->call($route, '', $method)->getStatusCode(), $route);
+            foreach (['CLIENT', 'EMPLOYEE', 'MANAGER'] as $role) {
+                self::assertSame(403, $this->call($route, $tokens[$role], $method)->getStatusCode(), $role.' '.$route);
+            }
+        }
+        self::assertSame(403, $this->call('/api/unit-list', $tokens['CLIENT'])->getStatusCode());
+        self::assertSame(403, $this->call('/api/units/1', $tokens['CLIENT'])->getStatusCode());
+        foreach (['EMPLOYEE','MANAGER','ADMIN','EMPLOYEE'] as $role) {
+            foreach (['/api/units', '/api/units/1'] as $url) {
+                $lookup = $this->call($url, $tokens[$role]);
+                self::assertSame(200, $lookup->getStatusCode(), $role.' '.$url);
+                self::assertStringNotContainsString('hidden', $lookup->getContent());
+                self::assertStringContainsString('cleaningFee', $lookup->getContent());
+                self::assertSame($role !== 'EMPLOYEE', str_contains($lookup->getContent(), 'hoaAmount'), $role.' '.$url);
+                self::assertTrue($lookup->headers->hasCacheControlDirective('no-store'));
+            }
+        }
+        self::assertSame(409, $this->call('/api/units/1', $admin, 'PATCH',
+            '{"bed_config":[],"private_ical_enabled":false,"airbnb_pass":""}')->getStatusCode());
+        $prefill = $this->call('/api/admin/units/1/edit', $admin);
+        self::assertSame(200, $prefill->getStatusCode());
+        $values = json_decode($prefill->getContent(), true);
+        self::assertArrayNotHasKey('airbnb_pass', $values);
+        self::assertArrayNotHasKey('ical_export_token', $values);
+        self::assertSame('hidden', $values['access_code']);
+        self::assertFalse($values['configurationManaged']);
+        $card = '/api/unit-details/1/cards/services';
+        self::assertSame(403, $this->call($card, $staff, 'PATCH', '{"hoa":true}')->getStatusCode());
+        self::assertSame(400, $this->call($card, $admin, 'PATCH', '{"status":"Inactive"}')->getStatusCode());
+        self::assertSame(400, $this->call($card, $admin, 'PATCH', '{"internet_deadline":32}')->getStatusCode());
+        foreach (['unit'=>1,'condo'=>2] as $type=>$owner) {
+            $url = $path.'/'.$type.'/warnings';
+            self::assertSame(403, $this->call($url, $staff)->getStatusCode());
+            $warning = json_decode($this->call($url, $admin)->getContent(), true)[$owner];
+            self::assertSame(['sections','areas','empty'], array_keys($warning));
+            self::assertTrue($warning['empty']);
+            self::assertContains($type === 'unit' ? 'Property Layout' : 'Amenities', $warning['sections']);
+        }
+        $list = $this->call($path, $admin);
+        self::assertSame(200, $list->getStatusCode());
+        self::assertSame(2, json_decode($list->getContent(), true)['unit'][0]['condoId']);
+        self::assertSame(404, $this->call($path.'/unit/999', $admin)->getStatusCode());
+        ob_start();
+        imagejpeg(imagecreatetruecolor(300, 200));
+        $jpeg = ob_get_clean();
+        $album = $path.'/unit/1';
+        self::assertSame(403, $this->call($album, $staff, 'POST', $jpeg, 'image/jpeg')->getStatusCode());
+        $upload = $this->call($album, $admin, 'POST', $jpeg, 'image/jpeg', 'Cámara 01 #5.JPG');
+        self::assertSame(200, $upload->getStatusCode());
+        $id = json_decode($upload->getContent(), true)['id'];
+        $item = $album.'/'.$id;
+        foreach (['original','thumbnail','preview'] as $variant) {
+            $url = $item.'/'.$variant;
+            self::assertSame(403, $this->call($url, $staff)->getStatusCode());
+            $image = $this->call($url, $admin);
+            self::assertSame(200, $image->getStatusCode());
+            self::assertTrue($image->headers->hasCacheControlDirective('no-store'));
+            self::assertSame($variant === 'original' ? 'image/jpeg' : 'image/webp', $image->headers->get('Content-Type'));
+        }
+        self::assertSame(404, $this->call($path.'/condo/2/'.$id.'/original', $admin)->getStatusCode());
+        $initial = $this->call($item.'/original', $admin);
+        self::assertSame('attachment; filename="Suite_Unassigned_01.jpg"', $initial->headers->get('Content-Disposition'));
+        self::assertSame($jpeg, $initial->getContent());
+        $this->call($album, $admin, 'POST', $jpeg, 'image/jpeg', 'duplicate.jpg');
+        $json = '{"action":"edit","alt":"Bed","caption":"","labels":["HausIn"],"division":"Main Bedroom"}';
+        self::assertSame(403, $this->call($item, $staff, 'PATCH', $json)->getStatusCode());
+        self::assertSame(204, $this->call($item, $admin, 'PATCH', $json)->getStatusCode());
+        $photos = json_decode($this->call($album, $admin)->getContent(), true);
+        self::assertSame('Cámara 01 #5.JPG', $photos['active'][0]['originalFilename']);
+        self::assertSame('Bed', $photos['active'][0]['alt']);
+        self::assertSame(400, $this->call($item, $admin, 'PATCH', '{"action":"publish"}')->getStatusCode());
+        self::assertSame(415, $this->call($album, $admin, 'POST', '<svg/>', 'image/svg+xml')->getStatusCode());
+        self::assertSame(400, $this->call($album, $admin, 'POST', 'not an image', 'image/jpeg')->getStatusCode());
+        $initialShared = json_decode($this->call($path.'/condo/2', $admin)->getContent(), true);
+        $uploadShared = fn () => $this->call($path.'/condo/2?area=Rooftop%20Pool&revision='.$initialShared['revision'], $admin, 'POST', $jpeg, 'image/jpeg');
+        self::assertSame(200, $uploadShared()->getStatusCode());
+        self::assertSame(409, $uploadShared()->getStatusCode());
+        $workspace = $album.'/workspace';
+        self::assertSame(403, $this->call($workspace, $staff)->getStatusCode());
+        $view = $this->call($workspace, $admin);
+        self::assertSame(200, $view->getStatusCode());
+        $state = json_decode($view->getContent(), true);
+        self::assertCount(2, $state['active']);
+        self::assertSame(2, $state['condoId']);
+        $change = json_encode(['action'=>'cover', 'channel'=>'HausIn', 'ids'=>[$id], 'revision'=>$state['revision']]);
+        self::assertSame(403, $this->call($workspace, $staff, 'PATCH', $change)->getStatusCode());
+        self::assertSame(200, $this->call($workspace, $admin, 'PATCH', $change)->getStatusCode());
+        $rooms = $album.'/rooms';
+        self::assertSame(403, $this->call($rooms, $staff)->getStatusCode());
+        $plan = json_decode($this->call($rooms, $admin)->getContent(), true);
+        self::assertSame('Bedroom 1', $plan['rooms'][0]['name']);
+        $plan['layout'] = array_map(fn($value) => $value ?? 0, $plan['configuration']['layout']);
+        $plan['layout']['outdoor'] = 'none';
+        $plan['layout']['cooking'] = 'kitchen';
+        $plan['rooms'][] = ['type'=>'kitchen', 'customName'=>'', 'beds'=>[]];
+        $plan['layout']['pax'] = 2;
+        $plan['layout']['bedroom'] = 2;
+        $plan['rooms'][] = ['type'=>'bedroom','customName'=>'','beds'=>['single'=>2]];
+        $plan['layout']['parking'] = 1;
+        $plan['rooms'][0]['beds'] = ['king'=>1];
+        self::assertSame(403, $this->call($rooms, $staff, 'PUT', json_encode($plan))->getStatusCode());
+        $stale = ['sourceRevision'=>'outdated'] + $plan;
+        self::assertSame(409, $this->call($rooms, $admin, 'PUT', json_encode($stale))->getStatusCode());
+        $saved = $this->call($rooms, $admin, 'PUT', json_encode($plan));
+        self::assertSame(200, $saved->getStatusCode());
+        $stored = json_decode($this->call($rooms, $admin)->getContent(), true);
+        self::assertArrayNotHasKey('status', $stored['configuration']);
+        self::assertSame(2, $stored['configuration']['layout']['pax']);
+        self::assertSame(1, $stored['configuration']['layout']['parking']);
+        self::assertNull($db->fetchOne('SELECT pax FROM unit WHERE id=1'));
+        $em->clear();
+        $prefill = json_decode($this->call('/api/admin/units/1/edit', $admin)->getContent(), true);
+        self::assertTrue($prefill['configurationManaged']);
+        self::assertSame('2 Bdr', $prefill['type']);
+        self::assertSame(2, $prefill['pax']);
+        self::assertSame(3, $prefill['beds']);
+        $lookup = json_decode($this->call('/api/units/1', $staff)->getContent(), true);
+        self::assertSame(3, $lookup['beds']);
+        self::assertSame(2, $lookup['pax']);
+        $filtered = json_decode($this->call('/api/unit-list?type=2%20Bdr', $admin)->getContent(), true);
+        self::assertSame(['2 Bdr'], array_column($filtered, 'type'));
+        self::assertSame([], json_decode($this->call('/api/unit-list?type=1%20Bdr', $admin)->getContent(), true));
+        self::assertSame(['king','single','single'], array_column($prefill['bed_config'], 'type'));
+        self::assertSame('1 Bdr', $stored['source']['type']);
+        self::assertSame(409, $this->call('/api/admin/units/1/edit', $admin, 'PATCH',
+            '{"pax":10,"unit_name":"Stale"}')->getStatusCode());
+        self::assertSame(409, $this->call('/api/units/1', $admin, 'PATCH', '{"bed_config":[]}')->getStatusCode());
+        self::assertSame('Suite', $db->fetchOne('SELECT unit_name FROM unit WHERE id=1'));
+        self::assertSame('1 Bdr', $db->fetchOne('SELECT type FROM unit WHERE id=1'));
+        $roomId = $stored['rooms'][0]['id'];
+        $change = ['action'=>'bulk','ids'=>[$id],'revision'=>$state['revision'],'roomId'=>$roomId];
+        $assigned = $this->call($workspace, $admin, 'PATCH', json_encode($change));
+        self::assertSame('Bedroom 1', json_decode($assigned->getContent(), true)['active'][0]['division']);
+        ob_start();
+        imagejpeg(imagecreatetruecolor(31, 22));
+        $second = ob_get_clean();
+        $upload = $this->call($album.'?roomId='.$roomId, $admin, 'POST', $second, 'image/jpeg');
+        self::assertSame(200, $upload->getStatusCode());
+        $newId = json_decode($upload->getContent(), true)['id'];
+        $active = json_decode($this->call($workspace, $admin)->getContent(), true)['active'];
+        self::assertSame($roomId, array_column($active, 'roomId', 'id')[$newId]);
+        $name = fn ($file) => $this->call($album.'/'.$file.'/original', $admin)->headers->get('Content-Disposition');
+        self::assertSame('attachment; filename="Suite_Bedroom_1_01.jpg"', $name($id));
+        self::assertSame('attachment; filename="Suite_Bedroom_1_02.jpg"', $name($newId));
+        $snapshot = json_decode($this->call($workspace, $admin)->getContent(), true);
+        $reorder = ['action'=>'tourOrder', 'ids'=>[$newId, $id], 'revision'=>$snapshot['revision']];
+        self::assertSame(200, $this->call($workspace, $admin, 'PATCH', json_encode($reorder))->getStatusCode());
+        self::assertSame('attachment; filename="Suite_Bedroom_1_02.jpg"', $name($id));
+        $db->update('unit', ['unit_name'=>'5aLia_13'], ['id'=>1]);
+        self::assertSame('attachment; filename="5aLia_13_Bedroom_1_01.jpg"', $name($newId));
+        $shared = $path.'/condo/2';
+        $revision = fn () => json_decode($this->call($shared, $admin)->getContent(), true)['revision'];
+        self::assertSame('Rooftop Pool', json_decode($this->call($shared, $admin)->getContent(), true)['active'][0]['division']);
+        $sharedId = json_decode($this->call($shared, $admin)->getContent(), true)['active'][0]['id'];
+        $old = $revision();
+        $deleteShared = fn ($rev) => $this->call($shared.'/'.$sharedId, $admin, 'PATCH',
+            json_encode(['action'=>'delete', 'revision'=>$rev]));
+        self::assertSame(409, $deleteShared(null)->getStatusCode());
+        $this->call($shared.'/'.$sharedId, $admin, 'PATCH', json_encode([
+            'revision'=>$old,
+            'action'=>'edit', 'division'=>'Pool / Área', 'labels'=>[], 'alt'=>'', 'caption'=>'',
+        ]));
+        self::assertSame(409, $deleteShared($old)->getStatusCode());
+        self::assertSame('attachment; filename="Plaza_Pool_Area_01.jpg"',
+            $this->call($shared.'/'.$sharedId.'/original', $admin)->headers->get('Content-Disposition'));
+        $endpoint = $album.'/import';
+        $tmp = tmpfile();
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($tmp)['uri'], \ZipArchive::OVERWRITE));
+        $text = ['caption'=>'Balcony', 'alt'=>'Two chairs', 'captionEs'=>'Balcón', 'altEs'=>'Dos sillas'];
+        $photos = [];
+        for ($i = 1; $i <= 2; ++$i) {
+            $item = $text + ['original'=>"originals/$i.png", 'enhanced'=>"enhanced/$i.png", 'room'=>'Bedroom 2'];
+            $photos[] = $item;
+            foreach (['original','enhanced'] as $key) {
+                ob_start();
+                imagepng(imagecreatetruecolor(20 + $i, $key === 'original' ? 12 : 14));
+                $images[$i][$key] = ob_get_clean();
+                $zip->addFromString($item[$key], $images[$i][$key]);
+            }
+        }
+        $zip->addFromString('metadata.json', json_encode(['version'=>1, 'unit'=>'5aLia_13', 'photos'=>$photos]));
+        $zip->close();
+        $bytes = file_get_contents(stream_get_meta_data($tmp)['uri']);
+        fclose($tmp);
+        $send = fn ($token, $payload) => $this->call($endpoint, $token, 'POST',
+            json_encode($payload)."\n".$bytes, 'application/octet-stream');
+        $preview = ['action'=>'preview'];
+        self::assertSame(403, $send($staff, $preview)->getStatusCode());
+        $result = $send($admin, $preview);
+        self::assertSame(200, $result->getStatusCode(), substr($result->getContent(), 0, 300));
+        $review = json_decode($result->getContent(), true);
+        self::assertFalse($review['photos'][0]['duplicate']);
+        $payload = ['action'=>'import', 'digest'=>$review['digest'], 'selected'=>[$text, $text + ['roomId'=>-9]]];
+        self::assertSame(400, $send($admin, $payload)->getStatusCode());
+        self::assertFalse(json_decode($send($admin, $preview)->getContent(), true)['photos'][0]['duplicate']);
+        $payload['selected'][1]['roomId'] = $roomId;
+        $payload['selected'][0]['captionEs'] = 'Terraza';
+        self::assertSame(200, $send($admin, $payload)->getStatusCode());
+        self::assertTrue(json_decode($send($admin, $preview)->getContent(), true)['photos'][0]['duplicate']);
+        self::assertSame(400, $send($admin, $payload)->getStatusCode());
+        $imported = array_column(json_decode($this->call($workspace, $admin)->getContent(), true)['active'], null, 'originalFilename');
+        self::assertSame('Terraza', $imported['1.png']['captionEs']);
+        self::assertSame('Dos sillas', $imported['1.png']['altEs']);
+        self::assertNull($imported['1.png']['roomId']);
+        self::assertSame($roomId, $imported['2.png']['roomId']);
+        self::assertSame([], $imported['1.png']['labels']);
+        $master = $album.'/'.$imported['1.png']['id'];
+        self::assertSame($images[1]['enhanced'], $this->call($master.'/original', $admin)->getContent());
+        self::assertSame(404, $this->call($master.'/enhanced', $admin)->getStatusCode());
+        self::assertSame(403, $this->call($master, $staff, 'PATCH', '{"action":"delete"}')->getStatusCode());
+        self::assertSame(204, $this->call($master, $admin, 'PATCH', '{"action":"delete"}')->getStatusCode());
+        self::assertSame(404, $this->call($master.'/preview', $admin)->getStatusCode());
+        // Version 2 has one final image per entry and a metadata-only source filename.
+        $tmp = tmpfile();
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($tmp)['uri'], \ZipArchive::OVERWRITE));
+        $zip->addFromString('enhanced/unit_01.png', $images[1]['enhanced']);
+        $zip->addFromString('metadata.json', json_encode(['version'=>2, 'unit'=>'5aLia_13',
+            'areas'=>[['name'=>'Bedroom 1','description'=>'Room','descriptionEs'=>'Cuarto']], 'photos'=>[
+            $text + ['enhanced'=>'enhanced/unit_01.png', 'originalFilename'=>'Cámara.png', 'recommendation'=>['decision'=>'use','order'=>1,'reason'=>'Bedroom view']],
+        ]]));
+        $zip->close();
+        $bytes = file_get_contents(stream_get_meta_data($tmp)['uri']);
+        fclose($tmp);
+        $sendV2 = fn ($payload) => $this->call($endpoint, $admin, 'POST',
+            json_encode($payload)."\n".$bytes, 'application/octet-stream');
+        $review = json_decode($sendV2($preview)->getContent(), true);
+        self::assertSame('Cámara.png', $review['photos'][0]['filename']);
+        self::assertArrayNotHasKey('original', $review['photos'][0]);
+        self::assertFalse($review['photos'][0]['duplicate']);
+        self::assertSame('Cuarto', $review['areas'][0]['descriptionEs']);
+        self::assertSame(200, $sendV2(['action'=>'import', 'digest'=>$review['digest'], 'selected'=>[$text],
+            'areas'=>[['key'=>$roomId] + $review['areas'][0]]])->getStatusCode());
+        $rooms = json_decode($this->call($workspace, $admin)->getContent(), true)['areas'];
+        $active = json_decode($this->call($workspace, $admin)->getContent(), true)['active'];
+        self::assertSame('Bedroom view', array_column($active, null, 'originalFilename')['Cámara.png']['recommendation']['reason']);
+        self::assertSame('Cuarto', $rooms[0]['descriptionEs']);
+        self::assertTrue(json_decode($sendV2($preview)->getContent(), true)['photos'][0]['duplicate']);
+        $active = json_decode($this->call($workspace, $admin)->getContent(), true)['active'];
+        $saved = array_column($active, null, 'originalFilename')['Cámara.png'];
+        self::assertSame('Balcón', $saved['captionEs']);
+        self::assertSame($images[1]['enhanced'], $this->call($album.'/'.$saved['id'].'/original', $admin)->getContent());
+        $area = $album.'/areas';
+        $description = ['key'=>$roomId,'description'=>'A quiet bedroom','descriptionEs'=>'Una habitación tranquila'];
+        self::assertSame(403, $this->call($area, $staff, 'PUT', json_encode($description))->getStatusCode());
+        self::assertSame(400, $this->call($area, $admin, 'PUT', json_encode(['key'=>-1] + $description))->getStatusCode());
+        self::assertSame(200, $this->call($area, $admin, 'PUT', json_encode($description))->getStatusCode());
+        $common = ['revision'=>$revision(), 'key'=>'Pool / Área','description'=>'Shared pool','descriptionEs'=>'Piscina compartida'];
+        self::assertSame(200, $this->call($shared.'/areas', $admin, 'PUT', json_encode($common))->getStatusCode());
+        $view = json_decode($this->call($workspace, $admin)->getContent(), true);
+        self::assertSame('Shared pool', $view['sharedAreas'][0]['description']);
+        $export = fn ($ids) => $this->call($album.'/export', $admin, 'POST', json_encode(['ids'=>$ids,'revision'=>$view['revision']]));
+        self::assertSame(400, $export([$id, 'foreign'])->getStatusCode());
+        $download = $export([$sharedId, $id]);
+        self::assertSame(200, $download->getStatusCode());
+        ob_start();
+        $download->sendContent();
+        $zipBytes = ob_get_clean();
+        $tmp = tmpfile();
+        fwrite($tmp, $zipBytes);
+        fflush($tmp);
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($tmp)['uri']));
+        self::assertSame(3, $zip->numFiles);
+        $guide = $zip->getFromName('Descriptions.txt');
+        self::assertStringContainsString('Una habitación tranquila', $guide);
+        self::assertStringContainsString('Shared pool', $guide);
+        self::assertStringContainsString('Shared', $zip->getNameIndex(0));
+        self::assertStringContainsString('Bedroom', $zip->getNameIndex(1));
+        self::assertSame($initial->getContent(), $zip->getFromIndex(1));
+        $zip->close();
+        fclose($tmp);
+        $details = '/api/admin/condo-details/2';
+        self::assertSame(401, $this->call($details)->getStatusCode());
+        self::assertSame(403, $this->call($details.'/map', $staff, 'POST')->getStatusCode());
+        self::assertSame(404, $this->call('/api/admin/condo-details/99/map', $admin, 'POST')->getStatusCode());
+        $denied = $this->call($details, $staff);
+        self::assertSame(403, $denied->getStatusCode(), substr($denied->getContent(), 0, 450));
+        self::assertSame(403, $this->call($details, $staff, 'PUT', '{}')->getStatusCode());
+        self::assertSame(404, $this->call('/api/admin/condo-details/99', $admin)->getStatusCode());
+        $db->insert('condo_contact', ['id'=>1, 'condo_name_id'=>2, 'department'=>'Admin', 'name'=>'Example']);
+        $db->insert('unit', ['id'=>3, 'condo_id'=>2, 'unit_name'=>'Former', 'status'=>'Inactive']);
+        $db->insert('unit', ['id'=>4, 'condo_id'=>2, 'unit_name'=>'Ended', 'status'=>'Active', 'date_ended'=>'2025-01-01']);
+        $db->insert('unit', ['id'=>5, 'condo_id'=>null, 'unit_name'=>'Elsewhere', 'status'=>'Active']);
+        $result = $this->call($details, $admin);
+        self::assertSame(200, $result->getStatusCode(), substr($result->getContent(), 0, 400));
+        $profile = json_decode($result->getContent(), true);
+        self::assertSame([1], array_column($profile['units'], 'id'));
+        self::assertSame('Admin', $profile['contacts'][0]['department']);
+        self::assertSame('https://maps.app.goo.gl/example', $profile['condo']['googleMaps']);
+        self::assertSame([], $profile['amenities']);
+        self::assertNull($profile['location']);
+        self::assertSame(403, $this->call($details.'/map', $staff, 'PUT', '{}')->getStatusCode());
+        $savePin = fn ($data) => $this->call($details.'/map', $admin, 'PUT', json_encode($data));
+        $readPin = fn () => json_decode($this->call($details, $admin)->getContent(), true)['location'];
+        $pin = ['latitude'=>0, 'longitude'=>-87.1234567];
+        self::assertSame(200, $savePin($pin)->getStatusCode());
+        foreach ([['latitude'=>91], ['longitude'=>-181], ['latitude'=>''], ['longitude'=>null]] as $bad) {
+            self::assertSame(400, $savePin($bad + $pin)->getStatusCode());
+        }
+        self::assertSame($pin, $readPin());
+        self::assertSame($pin, json_decode($this->call($workspace, $admin)->getContent(), true)['condoLocation']);
+        self::assertSame(200, $savePin(['clear'=>true])->getStatusCode());
+        self::assertNull($readPin());
+        $saveAmenities = fn ($patch) => $this->call($details, $admin, 'PUT', json_encode(['amenities'=>$patch, 'revision'=>0]));
+        foreach ([['pool'=>-1], ['gym'=>1], ['parking'=>'yes'], ['other'=>true]] as $bad) {
+            self::assertSame(400, $saveAmenities($bad)->getStatusCode());
+        }
+        $amenities = ['pool'=>2, 'rooftopPool'=>1, 'gym'=>true, 'security'=>false, 'parking'=>'assigned', 'laundryRoom'=>true];
+        self::assertSame(200, $saveAmenities($amenities)->getStatusCode());
+        self::assertSame(409, $saveAmenities(['pool'=>1])->getStatusCode());
+        self::assertSame($amenities, json_decode($this->call($details, $admin)->getContent(), true)['amenities']);
+        $saveNotes = fn ($notes) => $this->call($details, $admin, 'PUT', json_encode([
+            'revision'=>1, 'amenities'=>$amenities, 'amenityNotes'=>$notes,
+        ]));
+        self::assertSame(400, $saveNotes(['other'=>'bad'])->getStatusCode());
+        self::assertSame(400, $saveNotes(['gym'=>str_repeat('a', 501)])->getStatusCode());
+        self::assertSame(200, $saveNotes(['gym'=>' 09:00–17:00 ', 'security'=>'Hidden'])->getStatusCode());
+        $updated = json_decode($this->call($details, $admin)->getContent(), true);
+        self::assertSame(['gym'=>'09:00–17:00', 'security'=>'Hidden'], $updated['amenityNotes']);
+        self::assertSame($amenities, $updated['amenities']);
+        $unitView = json_decode($this->call($workspace, $admin)->getContent(), true);
+        $condoWarning = json_decode($this->call($path.'/condo/warnings', $admin)->getContent(), true)[2];
+        $unitWarning = json_decode($this->call($path.'/unit/warnings', $admin)->getContent(), true)[1];
+        self::assertGreaterThan(0, $condoWarning['areas']);
+        self::assertGreaterThanOrEqual($condoWarning['areas'], $unitWarning['areas']);
+        self::assertTrue($unitView['sharedLaundry']);
+        self::assertSame('assigned', $unitView['condoParking']);
+        $areas = $unitView['sharedAreas'];
+        self::assertTrue(array_column($areas, 'configured', 'key')['Laundry Room']);
+        self::assertContains('Gym', array_column($areas, 'key'));
+        self::assertContains('Rooftop Pool', array_column($areas, 'key'));
+        self::assertNotContains('Security', array_column($areas, 'key'));
+        $brief = json_decode($this->call($shared, $admin)->getContent(), true);
+        self::assertSame(['Gym'=>'09:00–17:00'], $brief['amenityNotes']);
+        self::assertSame(['Pool'=>2, 'Rooftop Pool'=>1, 'Gym'=>true, 'Parking'=>'assigned', 'Laundry Room'=>true], $brief['enabledAmenities']);
+        $amenities['parking'] = 'firstCome';
+        self::assertSame(200, $this->call($details, $admin, 'PUT', json_encode([
+            'revision'=>2, 'amenities'=>$amenities,
+        ]))->getStatusCode());
+        self::assertSame('firstCome', json_decode($this->call($workspace, $admin)->getContent(), true)['condoParking']);
+        $tmp = tmpfile();
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($tmp)['uri'], \ZipArchive::OVERWRITE));
+        $zip->addFromString('enhanced/shared.png', $images[1]['enhanced']);
+        $zip->addFromString('metadata.json', json_encode(['version'=>2, 'condo'=>'Plaza', 'condoId'=>2,
+            'areas'=>[['name'=>'Gym','description'=>'Shared gym','descriptionEs'=>'Gimnasio compartido']],
+            'photos'=>[$text + ['room'=>'Gym', 'enhanced'=>'enhanced/shared.png', 'originalFilename'=>'gym.png',
+            'recommendation'=>['decision'=>'use', 'order'=>1, 'reason'=>'Wide view']]]]));
+        $zip->close();
+        $package = file_get_contents(stream_get_meta_data($tmp)['uri']);
+        fclose($tmp);
+        $sendShared = fn ($payload) => $this->call($shared.'/import', $admin, 'POST',
+            json_encode($payload)."\n".$package, 'application/octet-stream');
+        self::assertSame(400, $this->call($endpoint, $admin, 'POST', json_encode($preview)."\n".$package, 'application/octet-stream')->getStatusCode());
+        $review = json_decode($sendShared($preview)->getContent(), true);
+        self::assertFalse($review['photos'][0]['duplicate']);
+        $payload = ['action'=>'import', 'revision'=>$review['revision'], 'digest'=>$review['digest'], 'areas'=>[['key'=>'Gym'] + $review['areas'][0]]];
+        self::assertSame(400, $sendShared($payload + ['selected'=>[$text + ['division'=>'Security']]])->getStatusCode());
+        self::assertSame(200, $sendShared($payload + ['selected'=>[$text + ['division'=>'Gym']]])->getStatusCode());
+        $gallery = json_decode($this->call($shared, $admin)->getContent(), true);
+        self::assertSame('Gym', array_column($gallery['active'], 'division', 'originalFilename')['gym.png']);
+        self::assertSame('Gimnasio compartido', array_column($gallery['areas'], 'descriptionEs', 'key')['Gym']);
+        $gym = array_column($gallery['active'], null, 'originalFilename')['gym.png'];
+        self::assertSame('Wide view', $gym['recommendation']['reason']);
+        self::assertTrue(json_decode($sendShared($preview)->getContent(), true)['photos'][0]['duplicate']);
+        $change = ['revision'=>$gallery['revision'], 'action'=>'edit', 'division'=>'Gym', 'labels'=>[], 'caption'=>'Old'] + $text;
+        self::assertSame(204, $this->call($shared.'/'.$gym['id'], $admin, 'PATCH', json_encode($change))->getStatusCode());
+        $newReview = json_decode($sendShared($preview)->getContent(), true);
+        $candidate = $newReview['photos'][0];
+        $payload['revision'] = $newReview['revision'];
+        self::assertSame('Old', $candidate['previous']['caption']);
+        $update = $payload + ['selected'=>[$text + ['update'=>$candidate['update']]]];
+        self::assertSame(1, json_decode($sendShared($update)->getContent(), true)['updated']);
+        self::assertSame(409, $sendShared($update)->getStatusCode());
+        $after = json_decode($this->call($shared, $admin)->getContent(), true)['active'];
+        self::assertCount(count($gallery['active']), $after);
+        self::assertSame($text['caption'], array_column($after, 'caption', 'id')[$gym['id']]);
+        $ids = [$sharedId, $gym['id']];
+        $bulk = fn ($action, $archived, $area = null, $selection = null) => $this->call($shared, $admin, 'PATCH',
+            json_encode(['revision'=>$revision(), 'action'=>$action, 'archived'=>$archived, 'division'=>$area, 'ids'=>$selection ?? $ids]));
+        self::assertSame(403, $this->call($shared, $staff, 'PATCH', '{}')->getStatusCode());
+        self::assertSame(400, $bulk('move', false, 'Unknown')->getStatusCode());
+        self::assertSame(400, $bulk('delete', false, null, [$sharedId, $id])->getStatusCode());
+        self::assertSame(400, $bulk('archive', false, null, [$sharedId, $sharedId])->getStatusCode());
+        $beforeLink = $revision();
+        $db->update('unit', ['condo_id'=>2], ['id'=>5]);
+        self::assertSame(409, $deleteShared($beforeLink)->getStatusCode());
+        $otherWorkspace = $path.'/unit/5/workspace';
+        $other = json_decode($this->call($otherWorkspace, $admin)->getContent(), true);
+        $beforeSelection = $revision();
+        $selectShared = ['revision'=>$other['revision'], 'ids'=>[$sharedId], 'action'=>'bulk', 'add'=>['Airbnb']];
+        self::assertSame(200, $this->call($otherWorkspace, $admin, 'PATCH', json_encode($selectShared))->getStatusCode());
+        self::assertSame(409, $deleteShared($beforeSelection)->getStatusCode());
+        $impact = json_decode($this->call($shared, $admin)->getContent(), true);
+        self::assertSame('Elsewhere', $impact['linkedUnits'][5]);
+        self::assertSame('cover', $impact['usage'][$sharedId][5]['Airbnb']);
+        $other = json_decode($this->call($otherWorkspace, $admin)->getContent(), true);
+        $db->update('unit', ['condo_id'=>null], ['id'=>5]);
+        self::assertSame(409, $this->call($otherWorkspace, $admin, 'PATCH', json_encode([
+            'action'=>'cover','ids'=>[$sharedId],'channel'=>'Airbnb','revision'=>$other['revision'],
+        ]))->getStatusCode());
+        self::assertSame([], json_decode($this->call($otherWorkspace, $admin)->getContent(), true)['active']);
+        $db->update('unit', ['condo_id'=>2], ['id'=>5]);
+        $beforeMove = $revision();
+        $moved = json_decode($bulk('move', false, 'Other')->getContent(), true);
+        self::assertSame(409, $this->call($shared, $admin, 'PATCH', json_encode([
+            'revision'=>$beforeMove, 'action'=>'delete', 'archived'=>false, 'ids'=>$ids,
+        ]))->getStatusCode());
+        self::assertSame(['Other','Other'], array_column($moved['active'], 'division'));
+        self::assertSame($text['caption'], array_column($moved['active'], 'caption', 'id')[$gym['id']]);
+        self::assertCount(2, json_decode($bulk('archive', false)->getContent(), true)['archive']);
+        self::assertSame(400, $bulk('delete', false)->getStatusCode());
+        $restored = json_decode($bulk('restore', true, 'Gym')->getContent(), true);
+        self::assertSame(['Gym','Gym'], array_column($restored['active'], 'division'));
+        $other = json_decode($this->call($otherWorkspace, $admin)->getContent(), true);
+        self::assertSame($sharedId, $other['channels']['Airbnb']['main']);
+        $beforeDelete = $revision();
+        self::assertSame([], json_decode($bulk('delete', false)->getContent(), true)['active']);
+        $other = json_decode($this->call($otherWorkspace, $admin)->getContent(), true);
+        self::assertNull($other['channels']['Airbnb']['main']);
+        self::assertSame(409, $deleteShared($beforeDelete)->getStatusCode());
+        $this->kernel->shutdown();
+    }
+}
