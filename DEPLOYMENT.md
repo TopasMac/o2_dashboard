@@ -59,7 +59,7 @@ Even with website publishing deferred, the server receives the public POST route
 
 Both migrations preserve existing business tables and have irreversible down paths. Review and test them on an isolated snapshot before production. After deployment verify both ledger entries, all five tables, the checkpoint and the mail foreign key. Confirm Symfony registers POST `/api/public/website/inquiries`. Route registration alone does not authorize a submission.
 
-**Default while Wix is live** — verify effective hosted access is `closed` (the default for `HAUSIN_WEBSITE_ACCESS`). Keep `HAUSIN_WEBSITE_SEND` and `HAUSIN_GRAPH_IMPORT` unset or disabled. Do not provision credentials, schedule jobs, run delivery or Inbox commands, submit forms or change DNS as part of a normal server deployment. Check web and worker settings without logging secrets. Stop on unexpected activation. Any previously approved exception must be reviewed and preserved explicitly.
+**Preserve the approved production configuration.** New environments default to closed intake and disabled delivery. Production now serves the [connected preview](docs/website-inquiries.md#connected-preview) with public intake, worker-only Graph delivery and disabled Inbox import. Verify effective settings and timer health without displaying secrets. Stop on unexpected differences. Routine server releases must leave these settings intact. Do not submit forms, run delivery, schedule another worker, publish a site or change DNS without separate approval.
 
 ### Airbnb ratings backfill before the first ratings-only release
 
@@ -188,10 +188,10 @@ URL is `/`. Dashboard-host installations retain their prefixed launch URL.
 
 ## 3a. Astro website publishing (separate authorization)
 
-Keep Wix serving the existing domains until an explicitly approved cutover. A restricted Amplify preview, connected form test, email delivery, Inbox import, public launch and DNS changes are separate decisions. Skip this section entirely for a server or mobile release without website approval.
+Keep Wix serving the existing domains until an explicitly approved cutover. An Amplify preview, connected form test, email delivery, Inbox import, public launch and DNS changes are separate decisions. Skip this section entirely for a server or mobile release without website approval.
 
 1. Confirm the exact source SHA, intended mode, hosting account, application, branch and destination URL. Capture the previous artifact, hosting rules and access controls. Use a clean isolated checkout. Verify preview access restrictions independently of search indexing and the email allowlist.
-2. From the repository root, build the simulation preview locally with the website Node pin and lockfile. These commands do not publish anything.
+2. From the repository root, build a simulation only when requested with the website Node pin and lockfile. These commands do not publish anything.
 
    ```bash
    (
@@ -205,7 +205,7 @@ Keep Wix serving the existing domains until an explicitly approved cutover. A re
    ```
 
 3. Inspect the generated pages and assets. Package only the **contents** of `website/dist/` with `index.html` at the archive root. Record the artifact checksum, mode and source SHA. Publish the reviewed artifact only to the authorized hosting target. Keep it separate from Symfony `public/`, React `frontend/build/`, the mobile bucket and its CloudFront distribution.
-4. For a **connected restricted preview**, follow [website inquiries](docs/website-inquiries.md). Verify the migrated backend, restricted visitor address on web and worker, and exact POST forwarding before replacing simulation. Rebuild with `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` from `website/`. Verify JSON responses and actual status codes. An HTML fallback is a failure. Use only authorized synthetic submissions. Confirm queue counts and review pending jobs before separately authorized delivery. Keep Inbox import independent under the [communications procedure](docs/communications-inbox.md).
+4. For an approved **connected preview** build, use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` in place of the simulation build command above. Verify the exact API rewrite, web and worker access mode, and artifact against [website inquiries](docs/website-inquiries.md#connected-preview). Real submissions trigger production mail.
 5. For **public launch**, first approve content, privacy and retention, abuse controls, real delivery and replies, redirects, TLS, DNS and a tested return to Wix. Verify the live form and worker configuration plan. Only with launch approval use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build` and public inquiry access. Record prior DNS values and TTLs before any authorized switch. Verify both domains and indexing after cutover.
 
 ## 4. Verification
@@ -222,7 +222,7 @@ With explicit rollback authorization, restore only affected targets and check co
 
 - **Server:** restore the recorded pre-release revision and compatible dependencies, refresh Symfony caches, rebuild and publish the matching React assets, restart Nginx and repeat server checks. Do not use a script that pulls the latest main to restore an older revision. Review database recovery separately. For #214 stop affected workers under authorization and preserve the tables, messages, jobs and checkpoint. Never automatically reverse the migrations or restore a dump over newer business data.
 - **Mobile:** if published, restore the prior approved mobile release using S3 versioning or a reviewed rebuild as described in §3. Invalidate CloudFront and repeat device verification.
-- **Website:** restore the previous artifact and only the changed routing and access settings. For a failed connected preview, restore simulation and remove the preview forwarding rule. If a public cutover occurred, follow the approved DNS rollback plan and verify Wix and TLS after propagation. Preserve queued messages and review delivery state before resuming workers.
+- **Website:** restore the previous artifact and only the changed routing and access settings. For a return to simulation, preserve the pre-existing API rewrite. Restoring static files alone leaves production intake and delivery active. Follow the [separate pause procedure](docs/website-inquiries.md#rollback). If a public cutover occurred, follow the approved DNS rollback plan and verify Wix and TLS after propagation. Preserve queued messages and review delivery state before resuming workers.
 
 ## 6. After the release
 
