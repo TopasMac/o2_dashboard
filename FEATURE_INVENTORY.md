@@ -18,6 +18,15 @@ Snapshot basis:
 
 ## Critical integrations
 
+### HausIn public inquiries and communications — Connected preview active
+
+The Spanish and English proposal and message forms on Amplify use the production
+Symfony endpoint and durable queue from `d120ec3`. Valid visitor addresses are
+unrestricted. The scheduled worker sends staff and visitor mail through Microsoft
+Graph. Inbox storage is deployed but synchronization remains disabled. Wix still
+serves the main domains. See [website inquiries](docs/website-inquiries.md) and
+[Inbox operations](docs/communications-inbox.md).
+
 ### Airbnb booking email ingestion — Protect
 
 Observed application flow:

@@ -1,0 +1,51 @@
+---
+const t = (es: string, en: string) => Astro.props.english ? en : es;
+const fees = [
+  [t('Estudio','Studio'), '800'],
+  [t('1 recámara','1 bedroom'), '950'],
+  [t('2 recámaras','2 bedrooms'), '1,250'],
+  [t('3 recámaras','3 bedrooms'), '1,400'],
+];
+const reports = [
+  t('Detalle de reservas','Booking details'),
+  t('Gastos desglosados','Itemized expenses'),
+  t('Resultado neto','Net earnings'),
+  t('Pagos procesados','Processed payments'),
+];
+---
+<section id="pricing" class="wrap editorial" aria-label={t('Comisión y costos','Commission and costs')}>
+  <div class="commission">
+    <small>{t('Nuestra comisión','Our commission')}</small>
+    <h2>{t('Sencilla y','Simple and')} <em>{t('transparente','transparent')}</em></h2>
+    <div class="rate">
+      <strong>20%</strong>
+      <div class="formula">
+        <span>{t('Ingreso de la reserva','Booking revenue')}</span>
+        <span><b>−</b> {t('Impuestos','Taxes')}</span>
+        <strong><b>=</b> {t('Ingreso neto','Net income')}</strong>
+      </div>
+    </div>
+    <p class="rate-note">{t('Solo sobre los ingresos netos de cada reserva.','Only on net income from each booking.')}</p>
+    <div class="pricing-detail">
+      <h3>{t('Qué incluyen tus reportes','What your reports include')}</h3>
+      <ul>{reports.map(item => <li>{item}</li>)}</ul>
+    </div>
+  </div>
+  <div class="operations">
+    <small>{t('Gestión integral','Full-service management')}</small>
+    <div class="pricing-detail">
+      <h3>{t('Sistema compartido de blancos','Shared linen service')}</h3>
+      <p>{t('Compartimos blancos y toallas entre propiedades para garantizar estándares de calidad hotelera, agilizar la preparación de cada estancia y reducir costos operativos.','We share linens and towels across properties to ensure consistent hotel-quality standards, faster turnovers and lower operating costs.')}</p>
+    </div>
+    <div class="pricing-detail">
+      <h3>{t('Cuidado continuo de tu propiedad','Ongoing property care')}</h3>
+      <p>{t('Revisamos toda la unidad, coordinamos el mantenimiento preventivo y supervisamos su estado de forma continua.','We inspect the entire property, coordinate preventive maintenance and monitor its condition over time.')}</p>
+    </div>
+    <h3>{t('Costos operativos mensuales','Monthly operating fees')} (MXN)</h3>
+    <dl class="fees">
+      {fees.map(([unit, amount]) => (
+        <div><dt>{unit}</dt><dd>${amount}</dd></div>
+      ))}
+    </dl>
+  </div>
+</section>

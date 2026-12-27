@@ -1,0 +1,51 @@
+---
+import { live, routes } from './site';
+interface Props { english?: boolean; privacy?: boolean }
+const {english: en, privacy} = Astro.props;
+const t = (es:string, english:string) => en ? english : es;
+const title = privacy ? t('Aviso de privacidad | HausIn','Privacy notice | HausIn')
+  : t('Gestión de rentas vacacionales en Playa del Carmen y Tulum | HausIn',
+      'Vacation Rental Management in Playa del Carmen & Tulum | HausIn');
+const description = privacy
+  ? t('Conoce cómo HausIn usa tus datos cuando solicitas una propuesta o nos escribes y cómo ejercer tus derechos.',
+      'Learn how HausIn uses your information when you request a proposal or send a message and how to exercise your privacy rights.')
+  : t('Administramos tu renta vacacional en Playa del Carmen y Tulum. Precios dinámicos, atención a huéspedes y mantenimiento. Solicita tu propuesta gratuita.',
+      'We manage vacation rentals in Playa del Carmen and Tulum, from dynamic pricing and guest care to maintenance. Request a free proposal.');
+const absolute = (path:string) => new URL(path, Astro.site).href;
+const [esUrl,enUrl] = (privacy ? routes.privacy : routes.home).map(absolute);
+const canonical = en ? enUrl : esUrl;
+const image = absolute('/hero.jpg');
+const alt = t('Sala abierta a una terraza con alberca y palmeras','Living room overlooking a pool and palm trees');
+const organization = {
+  '@context':'https://schema.org', '@type':'Organization', name:'HausIn',
+  url:absolute('/'), logo:absolute('/logo.png'), image,
+  email:'contact@myhausin.com', telephone:'+529841663140',
+  areaServed:['Playa del Carmen','Tulum'],
+  contactPoint:{'@type':'ContactPoint',contactType:'customer service',email:'contact@myhausin.com',availableLanguage:['es','en']},
+};
+---
+<title>{title}</title>
+<meta name="description" content={description} />
+<meta name="robots" content={live ? 'index,follow,max-image-preview:large' : 'noindex,nofollow'} />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="canonical" href={canonical} />
+<link rel="alternate" hreflang="es-MX" href={esUrl} />
+<link rel="alternate" hreflang="en" href={enUrl} />
+<link rel="alternate" hreflang="x-default" href={esUrl} />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="HausIn" />
+<meta property="og:locale" content={t('es_MX','en_US')} />
+<meta property="og:locale:alternate" content={t('en_US','es_MX')} />
+<meta property="og:url" content={canonical} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="2000" />
+<meta property="og:image:height" content="1126" />
+<meta property="og:image:alt" content={alt} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={image} />
+<meta name="twitter:image:alt" content={alt} />
+{!privacy && <script type="application/ld+json" set:html={JSON.stringify(organization)} />}

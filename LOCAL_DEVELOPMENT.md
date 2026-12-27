@@ -101,6 +101,29 @@ O2_API_TARGET=http://127.0.0.1:8001 BROWSER=none npm start
 
 Open <http://localhost:3000>.
 
+## Public HausIn website
+
+The Astro site builds independently of Symfony, Docker and the React dashboard.
+From the repository root in a separate terminal, use the website's own Node pin.
+
+```bash
+cd website
+. "$HOME/.nvm/nvm.sh"
+nvm install
+npm ci
+npm run build
+```
+
+The static output stays in `website/dist/`. For an optional local preview of the
+build, run `npm run preview`. For live editing, run `npm run dev` instead.
+Both default to <http://127.0.0.1:4322>. The dashboard startup remains separate.
+For website integration only, after the usual Symfony safety and port checks,
+run `npm run backend` from `website/` for a separate listener on 127.0.0.1:8002.
+It shares the local database with the dashboard. Neither Astro command starts PHP.
+Both forms require the website migration and the PHP listener. The Astro proxy
+forwards only the inquiry endpoint. See [website inquiries](docs/website-inquiries.md)
+for synthetic tests and Mailpit delivery.
+
 ## Safety rules
 
 ### Local configuration bridge

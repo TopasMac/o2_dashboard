@@ -4,11 +4,23 @@ This is the single authoritative procedure for deploying to production. Read it 
 
 Production is read-only unless the user explicitly authorizes a precisely described action. Merging into `main` is not a deployment.
 
+## Choose the release targets
+
+Use one `main` branch. Compare the proposed SHA with the **last deployed SHA for each target**, including deferred changes from earlier PRs. Record each target as authorized, deferred or unaffected. A branch name alone cannot establish release scope.
+
+| Change | Server / desktop (§§1–2) | Mobile (§3) | Public website (§3a) |
+| --- | --- | --- | --- |
+| Dashboard-only React change | Deploy | Skip | Skip |
+| Mobile or shared React change affecting mobile | Build on EC2 through the server procedure | Publish when approved | Skip |
+| Static Astro pages and assets only | Skip | Skip | Publish only to the approved destination |
+| Symfony, dependencies, configuration or migrations | Deploy after review | Only for affected client changes | Only for affected site changes |
+| Documentation only | Skip | Skip | Skip |
+
+Combine rows for mixed releases. Check compatibility with every client that will remain live. If an API change would break an older client, stop and arrange a compatible rollout before deploying. Website-only publication can skip EC2 when its backend requirements are already satisfied or the preview uses simulation.
+
 ## Completion rule
 
-A frontend deployment affecting the mobile app is not complete until S3 publishing, CloudFront invalidation, and mobile verification are finished.
-
-`deploy.sh` ends with "Deployment complete!". That message covers the **server deployment only**. It does not publish the mobile app.
+`deploy.sh` completes only the server step. It publishes neither the mobile app nor the Astro website. Each authorized target needs its own verification and rollback point. When the owner defers mobile or website publishing, record the outstanding changes and keep the previous version live. A pending mobile rollout requires S3 publication, completed invalidation and device checks before it can be marked complete.
 
 ## Verified environment
 
@@ -33,7 +45,21 @@ These values were verified during the 2026-11-02 release (`9a39e7a`). Re-check t
 3. Confirm a current database backup, the exact target commit on `main`, and whether the release contains migrations (review the migration SQL).
 4. Create a patch and a direct archive of any modified or untracked files before using a stash. Never discard, reset, overwrite, or reapply a production stash without reviewing it.
 5. If a manual backup used `umask 077`, run it in a subshell or restore `umask 022` before deploying; otherwise new files can become unreadable by PHP-FPM or Nginx.
-6. Obtain explicit deployment authorization.
+6. Review the entire server diff, including website-related Symfony changes. Compare the production migration ledger with the target migration files. The current checkout alone cannot report migrations introduced by the target. Verify a fresh backup before schema changes and obtain explicit authorization for the exact SHA and pending migrations.
+7. Immediately before deployment verify `git ls-remote --exit-code origin refs/heads/main` matches the approved full SHA. The script pulls the current branch tip. Stop and reassess if it moved.
+
+### First server release containing website support (PR #214)
+
+Even with website publishing deferred, the server receives the public POST route and both migrations. Check the production database name, existing tables and migration ledger before proceeding. For unapplied versions expect the corresponding tables to be absent. Stop on partial or conflicting state.
+
+| Migration in execution order | Expected additions |
+| --- | --- |
+| `Version20261227000100` | `communications_checkpoint` with initial row ID 1 and revision 0, plus `communications_inbox` |
+| `Version20261227000200` | `website_inquiry`, `website_mail` linked to inquiries, and `website_throttle` |
+
+Both migrations preserve existing business tables and have irreversible down paths. Review and test them on an isolated snapshot before production. After deployment verify both ledger entries, all five tables, the checkpoint and the mail foreign key. Confirm Symfony registers POST `/api/public/website/inquiries`. Route registration alone does not authorize a submission.
+
+**Preserve the approved production configuration.** New environments default to closed intake and disabled delivery. Production now serves the [connected preview](docs/website-inquiries.md#connected-preview) with public intake, worker-only Graph delivery and disabled Inbox import. Verify effective settings and timer health without displaying secrets. Stop on unexpected differences. Routine server releases must leave these settings intact. Do not submit forms, run delivery, schedule another worker, publish a site or change DNS without separate approval.
 
 ### Airbnb ratings backfill before the first ratings-only release
 
@@ -67,9 +93,11 @@ git status --short --branch   # must be clean
 
 Use `bash deploy.sh`, not `./deploy.sh` (the file is not executable on the server; do not `chmod +x` it). The script pulls `main`, installs dependencies, runs migrations, builds the frontend, publishes it into Symfony's `public/` directory, and restarts Nginx. It stops at the first failure; if it fails partway, do not re-run it blindly.
 
-## 3. Mobile frontend publishing (required when the release changes the frontend)
+## 3. Mobile frontend publishing (only when approved)
 
 The mobile app is served from S3 behind CloudFront, not from the server's `public/` directory. Run these from the production checkout after step 2, with the new `frontend/build/` in place. Each production-writing step requires explicit authorization.
+
+If publishing was deferred, verify the build SHA, version and asset references again. A later server deployment may have replaced `frontend/build/`. Review all accumulated mobile changes and obtain approval for that exact build before uploading.
 
 1. Preview the supporting-file upload and review it:
 
@@ -158,18 +186,44 @@ URL is `/`. Dashboard-host installations retain their prefixed launch URL.
    then restore any changed edge configuration or root redirect from step 1,
    invalidate affected paths again and recheck the prior mobile launch and API.
 
+## 3a. Astro website publishing (separate authorization)
+
+Keep Wix serving the existing domains until an explicitly approved cutover. An Amplify preview, connected form test, email delivery, Inbox import, public launch and DNS changes are separate decisions. Skip this section entirely for a server or mobile release without website approval.
+
+1. Confirm the exact source SHA, intended mode, hosting account, application, branch and destination URL. Capture the previous artifact, hosting rules and access controls. Use a clean isolated checkout. Verify preview access restrictions independently of search indexing and the email allowlist.
+2. From the repository root, build a simulation only when requested with the website Node pin and lockfile. These commands do not publish anything.
+
+   ```bash
+   (
+     set -e
+     cd website
+     . "$HOME/.nvm/nvm.sh"
+     nvm use
+     npm ci
+     PUBLIC_FORM_DEMO=true HAUSIN_INDEX_SITE=false npm run build
+   )
+   ```
+
+3. Inspect the generated pages and assets. Package only the **contents** of `website/dist/` with `index.html` at the archive root. Record the artifact checksum, mode and source SHA. Publish the reviewed artifact only to the authorized hosting target. Keep it separate from Symfony `public/`, React `frontend/build/`, the mobile bucket and its CloudFront distribution.
+4. For an approved **connected preview** build, use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` in place of the simulation build command above. Verify the exact API rewrite, web and worker access mode, and artifact against [website inquiries](docs/website-inquiries.md#connected-preview). Real submissions trigger production mail.
+5. For **public launch**, first approve content, privacy and retention, abuse controls, real delivery and replies, redirects, TLS, DNS and a tested return to Wix. Verify the live form and worker configuration plan. Only with launch approval use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build` and public inquiry access. Record prior DNS values and TTLs before any authorized switch. Verify both domains and indexing after cutover.
+
 ## 4. Verification
 
-- Server revision equals the target commit and the checkout is clean.
-- Smoke-test the changed features, login, and API-backed functionality at `https://app.myhausin.com` and on the desktop app.
-- Check the installed Home Screen app as well as Safari.
+- **Server:** verify exact SHA, clean checkout, production Doctrine status including zero unexpected pending or unavailable versions, active Nginx, desktop login and affected workflows. Check compatibility with existing mobile and website clients when shared APIs change.
+- **Mobile:** verify the approved published build and completed invalidation. Smoke-test login, navigation, refresh and affected API workflows at `https://app.myhausin.com` in Safari and the installed Home Screen app.
+- **Website:** check direct navigation and refresh at `/`, `/en/`, `/aviso-de-privacidad/` and `/en/privacy/`, images, language links, forms and mobile layout. Verify preview pages contain `noindex` and simulation makes no submission. For connected tests use the approved checklist. Verify robots, sitemap and canonical URLs for the selected mode. Confirm Wix remains live during preview.
 
-Known limitation: after the last release, Safari showed the new version while the existing Home Screen app kept the old one; deleting and reinstalling the shortcut resolved it. The cause has not been investigated. Do not describe service-worker caching as confirmed, and do not make reinstalling the shortcut the normal update procedure.
+Historical observation from a previous mobile release — Safari showed the new version while the existing Home Screen app kept the old one; deleting and reinstalling the shortcut resolved it. The cause was unconfirmed. Do not describe service-worker caching as confirmed, and do not make reinstalling the shortcut the normal update procedure.
 
 ## 5. Rollback
 
-Roll back to the commit recorded in step 1.2: check it out on the server, rebuild and republish the frontend, restart Nginx, and repeat the S3 publishing and CloudFront invalidation if the mobile app changed. S3 versioning is enabled on the bucket. Migrations need a separate, reviewed rollback plan.
+With explicit rollback authorization, restore only affected targets and check compatibility before reverting shared code.
+
+- **Server:** restore the recorded pre-release revision and compatible dependencies, refresh Symfony caches, rebuild and publish the matching React assets, restart Nginx and repeat server checks. Do not use a script that pulls the latest main to restore an older revision. Review database recovery separately. For #214 stop affected workers under authorization and preserve the tables, messages, jobs and checkpoint. Never automatically reverse the migrations or restore a dump over newer business data.
+- **Mobile:** if published, restore the prior approved mobile release using S3 versioning or a reviewed rebuild as described in §3. Invalidate CloudFront and repeat device verification.
+- **Website:** restore the previous artifact and only the changed routing and access settings. For a return to simulation, preserve the pre-existing API rewrite. Restoring static files alone leaves production intake and delivery active. Follow the [separate pause procedure](docs/website-inquiries.md#rollback). If a public cutover occurred, follow the approved DNS rollback plan and verify Wix and TLS after propagation. Preserve queued messages and review delivery state before resuming workers.
 
 ## 6. After the release
 
-- Record the production commit and rollback point in `PROJECT_STATUS.md`, and update `FEATURE_INVENTORY.md` for kept, retired, or redesigned features.
+Record the verified SHA, rollback point, checks and any deferred work for each target in `PROJECT_STATUS.md`. Include migration and backup evidence, mobile build and invalidation ID, website artifact, destination and activation state where applicable. Keep secrets and personal data out of release records. Update `FEATURE_INVENTORY.md` for kept, retired or redesigned features. Follow the post-release procedures in `AGENTS.md` for documentation, local main synchronization and qualifying local database refreshes.

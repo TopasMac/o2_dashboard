@@ -77,6 +77,7 @@ security:
     access_control:
         - { path: ^/api/webhooks/stripe$, host: ^dashboard\.myhausin\.com$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/api/health$, roles: PUBLIC_ACCESS, methods: [GET, OPTIONS] }
+        - { path: ^/api/public/website/inquiries$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/api/public, roles: PUBLIC_ACCESS, methods: [GET, OPTIONS] }
         - { path: ^/api/contracts/preview/html, roles: PUBLIC_ACCESS }
         - { path: ^/api/contracts/preview$, roles: PUBLIC_ACCESS }
