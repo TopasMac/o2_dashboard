@@ -19,15 +19,15 @@ Simplify and improve the existing Owners2 property-management platform through i
 
 See `FEATURE_INVENTORY.md` for the evidence-based feature map and cleanup candidates.
 
-## Local property permissions review
+## Property management
 
-[Photo request limits](docs/operations/nginx/property-photos/README.md) and the [independent backup plan](docs/operations/property-photo-backup.md) are prepared locally. Production settings are unchanged. Hosted load checks and a matched restore are release gates.
+[Photo request limits](docs/operations/nginx/property-photos/README.md) are active on both desktop domains for photo POSTs only. Nginx uses a host and method filter and internal routes to preserve other limits. Verified 20 MiB single and 130 MiB import boundaries and the shared two-request cap. Full concurrent load testing remains outstanding. The [independent AWS backup plan](docs/operations/property-photo-backup.md) is deferred. Originals are kept in OneDrive. S3 expires noncurrent versions after 30 days. Database dumps contain metadata only.
 
-**Release hold.** Property versions now end in 00400 through 00600. The existing pilot ledger still uses IDs that overlap main. Preserve the website history and the local pilot. See the [production readiness review](docs/property-readiness.md) before integration.
+**Local pilot caution.** Production property migrations end in 00400 through 00600. The existing pilot ledger still uses IDs that overlap main. Preserve the website history and the local pilot. See the [production readiness review](docs/property-readiness.md) before integration.
 
 The [existing-data transfer](docs/property-release.md) passed an isolated local rehearsal. The production-only CLI defaults to preview and binds each apply to a reviewed target and plan. The transfer package and review files are private and ignored. Production counts, credentials and approval remain separate.
 
-The unit and condo management changes restrict full access to administrators. Admin-only management is confirmed. Ended management terms cannot be reopened until a history-preserving workflow is defined. The local shared gallery protects condo originals from unit edits and checks revisions before writes. Saved layouts supply development-only unit reads. Historical MySQL values are preserved. The [Phase 3B configuration bridge](docs/property-configuration.md) is active for the local pilot after an isolated rehearsal and local migration. Other worktrees remain opt-in. The [private photo pilot](docs/private-photo-storage.md) uses local MySQL metadata and development S3. The disabled production adapter uses MySQL and assumes a restricted media role from the verified EC2 session. The [IAM changes](docs/operations/property-media-iam/README.md) were applied and verified with a synthetic file on 2026-12-27. The administrator dashboard now supports that path behind disabled release switches. The [recovery journal](docs/property-media-recovery.md) passed an offline MySQL rehearsal. Matched backup rehearsal, worker scheduling and production activation remain pending.
+The unit and condo management changes restrict full access to administrators. Admin-only management is confirmed. Ended management terms cannot be reopened until a history-preserving workflow is defined. The local shared gallery protects condo originals from unit edits and checks revisions before writes. Saved layouts supply development-only unit reads. Historical MySQL values are preserved. The [Phase 3B configuration bridge](docs/property-configuration.md) is active for the local pilot after an isolated rehearsal and local migration. Other worktrees remain opt-in. The [private photo pilot](docs/private-photo-storage.md) uses local MySQL metadata and development S3. The active production adapter uses MySQL and assumes a restricted media role from the verified EC2 session. The [IAM changes](docs/operations/property-media-iam/README.md) were applied and verified with a synthetic file on 2026-12-27. The administrator dashboard now supports that path with both release switches enabled. The [recovery journal](docs/property-media-recovery.md) passed an offline MySQL rehearsal. Matched backup rehearsal and recovery worker scheduling remain pending.
 
 ## Critical operational flows
 
@@ -117,6 +117,10 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 Since #189, the [published review notification](docs/api/dashboard-notifications.md#permanent-ratings-on-featureconflicts) also saves permanent ratings. All review reports read from `reviews_airbnb_rating`.
 
 ## Current production release
+
+- **2026-12-27 · #218** — Deployed desktop and server `b94988f` from `d120ec3`. Both dashboard hosts verified, checkout clean, Nginx active, 273/273 migrations. No mobile or website publishing. Preserve the three additive migrations, private media and populated tables on code rollback.
+- Activated Admin property management with the production database guard, private role and desktop build switch. Imported unit 1 and condo 3, verified all 60 files for 20 photos, then added 27 suggested layouts and 24 unanswered condo profiles. Original unit and condo rows matched the baseline. Repeat preview complete, recovery queues empty, owner smoke tests passed. 23 suggestions need manual completion.
+- Verified S3 dumps `owners2_dashboard_2026-12-27-02-36.sql` before deployment and `owners2_dashboard_2026-12-27-03-04.sql` after backfill. The downloaded latter copy matched SHA-256. Local refresh deferred while development servers were active.
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
 - **Connected website preview and email delivery** — On 2026-12-27 the owner published the separate Amplify build from `d120ec3`. Both forms saved inquiries. Microsoft Graph accepted all four messages on the first attempt and the owner confirmed receipt in both mailboxes. Inbox synchronization remains disabled. See the [release record and rollback](docs/website-inquiries.md#connected-preview). No Wix, DNS or mobile changes.
