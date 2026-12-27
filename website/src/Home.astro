@@ -108,10 +108,10 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
                 <span>{t('Comentarios','Comments')}</span>
               </label>
             </div>
-            <PrivacySummary english={en} />
             {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
             <button disabled>{t('Solicitar propuesta','Request proposal')} <span>→</span></button>
             <output aria-live="polite"></output>
+            <PrivacySummary english={en} />
           </div>
           <Confirmation english={en} kind="proposal" />
         </form>
@@ -138,7 +138,7 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
       {benefits.map(([photo, title, text], index) => (
         <details name="benefits" open={index === 0} data-photo={`/images/${photo}.webp`}>
           <summary>{title}</summary>
-          <p>{text}</p>
+          <div class="benefit-body"><p>{text}</p></div>
         </details>
       ))}
     </div>
@@ -188,10 +188,10 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
             <span>{t('Comentarios','Comments')} *</span>
           </label>
         </div>
-        <PrivacySummary english={en} />
-            {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
-            <button disabled>{t('Enviar mensaje','Send message')} <span>→</span></button>
+        {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
+        <button disabled>{t('Enviar mensaje','Send message')} <span>→</span></button>
         <output aria-live="polite"></output>
+        <PrivacySummary english={en} />
       </div>
       <Confirmation english={en} kind="message" />
     </form>
@@ -199,22 +199,27 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
 </main>
 <footer><div class="wrap">
   <a href="#top"><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>
-  <a href="#about">{t('Nosotros','About us')}</a>
-  <a href="#services">{t('Servicios','Services')}</a>
-  <a href="#pricing">{t('Comisión','Commission')}</a>
-  <a href={routes.privacy[en ? 1 : 0]}>{t('Aviso de privacidad','Privacy notice')}</a>
+  <div class="footer-links">
+    <a href="#about">{t('Nosotros','About us')}</a>
+    <a href="#services">{t('Servicios','Services')}</a>
+    <a href="#pricing">{t('Comisión','Commission')}</a>
+    <a href={routes.privacy[en ? 1 : 0]}><span class="full-label">{t('Aviso de privacidad','Privacy notice')}</span><span class="short-label">{t('Privacidad','Privacy')}</span></a>
+  </div>
   <ContactIcons english={en} panelId="footer-phone" />
   <a href={en ? '/' : '/en/'}>{t('EN','ES')}</a>
 </div></footer>
 <script>
-  function bindPhotos(section: Element, inline = false) {
+  const stacked = matchMedia('(max-width: 900px)');
+  function bindPhotos(section: Element) {
     const frame = section.querySelector<HTMLElement>('.photo')!;
+    const terrace = section.querySelector('.terrace');
     const initial = frame.querySelector('img')!.getAttribute('src')!;
     let requested = initial;
 
     async function update() {
       const active = section.querySelector<HTMLDetailsElement>('details[open]');
-      if (inline && active && frame.parentElement !== active) active.append(frame);
+      const target = terrace && !stacked.matches ? terrace : active?.querySelector('.benefit-body') ?? active;
+      if (target && frame.parentElement !== target) target.append(frame);
       const source = active?.dataset.photo ?? initial;
       if (source === requested) return;
       requested = source;
@@ -239,11 +244,12 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
       if (frame.lastElementChild === next) frame.replaceChildren(next);
     }
     section.addEventListener('toggle', update, true);
+    if (terrace) stacked.addEventListener('change', update);
     update();
   }
 
   bindPhotos(document.querySelector('#about')!);
-  bindPhotos(document.querySelector('#services')!, true);
+  bindPhotos(document.querySelector('#services')!);
 
   const panels = document.querySelectorAll<HTMLDetailsElement>('#services details');
   function showLinkedService() {
@@ -260,10 +266,10 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
         event.preventDefault();
         return;
       }
-      if (panel.name !== 'services') return;
-      if (window.matchMedia('(max-width: 900px)').matches) {
-        requestAnimationFrame(() => panel.scrollIntoView({block:'start'}));
+      if (stacked.matches) {
+        requestAnimationFrame(() => panel.scrollIntoView({block:panel.name === 'services' ? 'start' : 'nearest'}));
       }
+      if (panel.name !== 'services') return;
       if (location.hash.startsWith('#service-')) history.replaceState(null, '', '#' + panel.id);
     });
   });

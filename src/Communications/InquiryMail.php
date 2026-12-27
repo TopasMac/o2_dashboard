@@ -46,7 +46,7 @@ final class InquiryMail
         }
         $html = '<!doctype html><html lang="'.$data['language'].'"><body style="margin:0;background:#faf6ef;padding:24px">'.
             '<div style="max-width:540px;margin:auto;background:white;border-top:4px solid #00867f;padding:32px;color:#093a3f;font:16px/1.6 Arial,sans-serif">'.
-            '<strong style="font-size:28px">Haus<span style="color:#00867f">In</span></strong>'.
+            '<img src="https://www.myhausin.com/logo.png" alt="HausIn" width="192" height="57" style="display:block;width:192px;max-width:100%;height:auto;border:0">'.
             '<h1 style="font:italic 30px Georgia,serif;color:#00746f">'.$subject.'</h1>'.$body.
             '<p style="border-top:1px solid #dbe8e6;padding-top:18px;font-size:13px">HausIn · Playa del Carmen &amp; Tulum<br>'.
             '<a style="color:#00746f" href="mailto:'.self::ADDRESS.'">'.self::ADDRESS.'</a></p></div></body></html>';

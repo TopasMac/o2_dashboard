@@ -43,6 +43,10 @@ final class WebsiteInquiryTest extends TestCase
                 self::assertStringNotContainsString('private',$visitor['html']);
                 self::assertStringNotContainsString('<b>',$visitor['html']);
                 $staff = InquiryMail::compose($data,'staff');
+                foreach ([$visitor, $staff] as $mail) {
+                    self::assertStringContainsString('<img src="https://www.myhausin.com/logo.png" alt="HausIn"', $mail['html']);
+                    self::assertStringNotContainsString('Haus<span', $mail['html']);
+                }
                 self::assertSame('contact@myhausin.com',$staff['to']);
                 self::assertSame($data['email'],$staff['reply']);
                 self::assertStringContainsString('&lt;script&gt;',$staff['html']);
