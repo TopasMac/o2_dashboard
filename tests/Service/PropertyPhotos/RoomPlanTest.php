@@ -45,7 +45,7 @@ final class RoomPlanTest extends TestCase
         $plan = $plans->read(1, $source);
         self::assertNull($plan['configuration']['layout']['cooking']);
         self::assertSame(['Bedroom 1','Bathroom','Living Room'], array_column($plan['rooms'],'name'));
-        self::assertSame(['Studio'], array_column($plans->read(2,['type'=>'Studio','baths'=>null])['rooms'],'name'));
+        self::assertSame(['Sleeping Area'], array_column($plans->read(2,['type'=>'Studio','baths'=>null])['rooms'],'name'));
         self::assertSame([], $plans->read(2,['type'=>null,'baths'=>null])['rooms']);
         $plan['rooms'][0]['beds'] = ['king'=>1,'single'=>2];
         $saved = $plans->save(1,$source,$plan);

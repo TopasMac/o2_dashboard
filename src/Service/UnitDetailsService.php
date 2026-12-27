@@ -74,6 +74,7 @@ class UnitDetailsService
             // access
             'access_type'     => $unit->getAccessType(),
             'access_code'     => $unit->getAccessCode(),
+            'common_area_code'=> $unit->getCommonAreaCode(),
             'backup_lockbox'  => $unit->getBackupLockbox(),
 
             // wifi

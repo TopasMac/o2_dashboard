@@ -29,7 +29,10 @@ final class UnitPictures
         }
         $view = ['condoId'=>$condo, 'active'=>[], 'archive'=>[]];
         $view['areas'] = $this->gallery->areas('unit', $unit);
-        $view['sharedAreas'] = $condo ? $this->gallery->areas('condo', $condo) : [];
+        // Condo Details groups both blank assignments and explicit Other under Other.
+        $assigned = static fn (string $area): bool => !in_array(strtolower(trim($area)), ['', 'other', 'unassigned'], true);
+        $view['sharedAreas'] = $condo ? array_values(array_filter($this->gallery->areas('condo', $condo),
+            static fn (array $area): bool => $assigned($area['key']))) : [];
         foreach (['unit'=>$unit, 'condo'=>$condo] as $type=>$owner) {
             if (!$owner) {
                 continue;
@@ -38,6 +41,7 @@ final class UnitPictures
                 if ($type === 'condo' && $group === 'archive') continue;
                 foreach ($this->gallery->photos($type, $owner, $group === 'archive') as $photo) {
                     if ($type === 'condo') {
+                        if (!$assigned($photo['division'])) continue;
                         // Condo library labels never opt every linked unit into a listing.
                         $photo['labels'] = array_values(array_filter(['Airbnb','HausIn'],
                             fn ($name) => isset($saved[$name][$photo['id']])));

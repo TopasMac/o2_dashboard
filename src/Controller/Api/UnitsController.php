@@ -314,6 +314,8 @@ class UnitsController extends AbstractController
     public function unitCard(int $id, string $card, Request $request, UnitDetailsService $details, EntityManagerInterface $em): JsonResponse
     {
         $fields = self::CARD_FIELDS[$card] ?? throw $this->createNotFoundException();
+        // This credential is only needed by the dedicated admin access card.
+        if ($card === 'access') $fields[] = 'common_area_code';
         if ($request->isMethod('GET')) {
             $extra = match ($card) {
                 'identity' => ['id','condo_name'],
@@ -332,6 +334,7 @@ class UnitsController extends AbstractController
         foreach ($data as $key=>$value) {
             $valid = match ($key) {
                 'client_id', 'condo_id' => $value === null || (is_int($value) && $value > 0),
+                'common_area_code' => $value === null || (is_string($value) && mb_strlen($value) <= 255),
                 'city' => $value === null || is_string($value),
                 'unit_name' => is_string($value) && trim($value) !== '',
                 'status' => in_array($value, ['Active','Onboarding','Alor','Inactive'], true),
@@ -363,6 +366,9 @@ class UnitsController extends AbstractController
         $data = json_decode($request->getContent() ?: '[]', true);
         if (!is_array($data)) {
             return $this->json(['error' => 'invalid_json'], Response::HTTP_BAD_REQUEST);
+        }
+        if (array_key_exists('common_area_code', $data)) {
+            return new JsonResponse(['error'=>'Use the Access & Connectivity card.'], 400);
         }
         // Older drawers default missing private fields to empty values after a server upgrade.
         if ($request->attributes->get('_route') === 'api_units_update'
@@ -473,6 +479,7 @@ class UnitsController extends AbstractController
         $setIfHas('unit_floor', fn($v) => $unit->setUnitFloor((string)$v));
         $setIfHas('access_type', fn($v) => $unit->setAccessType((string)$v));
         $setIfHas('access_code', fn($v) => $unit->setAccessCode((string)$v));
+        $setIfHas('common_area_code', fn($v) => $unit->setCommonAreaCode($v));
         $setIfHas('backup_lockbox', fn($v) => $unit->setBackupLockbox((string)$v));
         $setIfHas('wifi_name', fn($v) => $unit->setWifiName((string)$v));
         $setIfHas('wifi_password', fn($v) => $unit->setWifiPassword((string)$v));

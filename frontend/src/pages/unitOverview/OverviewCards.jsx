@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, IconButton, Snackbar } from '@mui/material';
+import { Link } from 'react-router-dom';
+import { Alert, IconButton } from '@mui/material';
 import {
-  AccountBalanceWalletOutlined, BoltOutlined, CancelOutlined, CheckCircleOutline, ChevronRight, ContentCopy, EditOutlined, HomeOutlined,
+  AccountBalanceWalletOutlined, BoltOutlined, CancelOutlined, CheckCircleOutline, ChevronRight, EditOutlined, HomeOutlined,
   LockOutlined, NotesOutlined, PlaceOutlined,
 } from '@mui/icons-material';
+import CopyValue from './CopyValue';
 import UnitThumbnail, { unitThumbnail } from './UnitThumbnail';
 import { blank, fieldValue, missingPhotoAreas } from './completion';
 import MapPreview, { mapUrl } from '../MapPreview';
@@ -29,24 +31,6 @@ function Card({ locked, title, icon: Icon, edit, action, rows, children }) {
   </section>;
 }
 
-function CopyValue({ value, label }) {
-  const [notice, setNotice] = useState('');
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(String(value));
-      setNotice(label + ' copied');
-    } catch {
-      setNotice('Unable to copy');
-    }
-  }
-  return <div className="uo-secret">
-    <span>{value}</span>
-    <IconButton size="small" aria-label={'Copy ' + label} onClick={copy}><ContentCopy /></IconButton>
-    <Snackbar open={!!notice} message={notice} autoHideDuration={2200} onClose={() => setNotice('')} />
-  </div>;
-}
-
 function AccessCard({ unit, edit, locked }) {
   const [access, setAccess] = useState(null);
   useEffect(() => {
@@ -56,11 +40,12 @@ function AccessCard({ unit, edit, locked }) {
       .catch(() => { if (live) setAccess(false); });
     return () => { live = false; };
   }, [unit.id]);
-  const copyable = (label, value, optional) => [label, blank(value) ? null : <CopyValue label={label} value={value} />, optional];
+  const copyable = (label, value, optional, truncate) => [label, blank(value) ? null : <CopyValue label={label} value={value} truncate={truncate} />, optional];
   return <Card title="Access & Connectivity" icon={LockOutlined} locked={locked} edit={() => edit('access')} rows={access && [
     ['Access type', access.access_type], copyable('Access code', access.access_code),
     copyable('Backup lockbox', access.backup_lockbox, true), copyable('Building code (condo)', access.door_code, !unit.condo_name),
-    ['Wi-Fi name', access.wifi_name], copyable('Wi-Fi password', access.wifi_password),
+    copyable('Common area code', access.common_area_code, true, true),
+    ['Wi-Fi name', access.wifi_name], copyable('Wi-Fi password', access.wifi_password, false, true),
   ]}>
     {access === null && 'Loading access details…'}
     {access === false && <Alert severity="error">Unable to load access details.</Alert>}
@@ -79,19 +64,26 @@ function assignedBeds(plan) {
   return Array.from(counts, ([type, count]) => count + ' ' + (plan.bedTypes[type] || type)).join('; ') || 'None';
 }
 
+function ownerName(name) {
+  const parts = name?.trim().split(/\s+/);
+  return parts?.length > 2 ? parts[0] + ' ' + parts[parts.length - 1] : name;
+}
+
 export function Summary({ unit, plan, library, viewAll, viewTour }) {
   const pin = library?.data?.condoLocation;
+  const condoId = library?.data?.condoId;
+  const condoName = unit.condo_name?.trim().replace(/(?:\s+Condo)?$/i, ' Condo');
   const layout = plan?.revision ? plan.configuration?.layout : null;
   const parking = {
     none: 'No',
-    firstCome: 'First come, first served',
+    firstCome: <span style={{ whiteSpace: 'nowrap' }}>First come</span>,
     assigned: ['No', 'Yes'][assignedParking(layout, unit.parking)],
   };
   const parkingMode = library?.data?.condoParking;
   const columns = [[
     ['Unit name', unit.unit_name],
-    ['Owner', unit.client_name],
-    ['Management start', managementDate(unit.date_started)],
+    ['Owner', ownerName(unit.client_name)],
+    ['Started', managementDate(unit.date_started)],
     ['Unit type', layout ? unitType(layout.bedroom) : unit.type],
     ['Guest capacity', layout ? layout.pax : unit.pax],
     ['Parking', parkingMode ? parking[parkingMode] : unit.parking],
@@ -126,7 +118,13 @@ export function Summary({ unit, plan, library, viewAll, viewTour }) {
     {pin && <Card title="Location" icon={PlaceOutlined}
       action={<a href={mapUrl(pin)} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>}>
       <MapPreview pin={pin} />
-      <div className="uo-location-caption"><PlaceOutlined fontSize="small" /><div><strong>{unit.city}</strong><br />{unit.condo_name?.trim().replace(/(?:\s+Condo)?$/i, ' Condo')}</div></div>
+      <div className="uo-location-caption">
+        <PlaceOutlined fontSize="small" />
+        <div>
+          <strong>{unit.city}</strong><br />
+          {condoId && condoName ? <Link to={`/condos/${condoId}/overview`}>{condoName}</Link> : condoName}
+        </div>
+      </div>
     </Card>}
   </div>;
 }

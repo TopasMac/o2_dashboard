@@ -188,6 +188,7 @@ export default function UnitCardDialog({ unit, card, close, saved }) {
             {field('access_code','Access code')}
             {field('backup_lockbox','Backup lockbox')}
             {field('door_code','Building code (condo)',readonly)}
+            {field('common_area_code','Common area code',{ sx: wide, inputProps: { maxLength: 255 }, autoComplete: 'off' })}
             {field('wifi_name','Wi-Fi name')}
             {field('wifi_password','Wi-Fi password')}
             <small style={wide}>The building code is managed in Condominiums.</small>

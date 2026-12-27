@@ -80,7 +80,9 @@ final class Gallery
         $bedroom = $mysql ? "CONCAT('Bedroom ',r.sequence)" : "'Bedroom ' || r.sequence";
         $rows = $this->db->fetchAllAssociative(
             "SELECT p.id, COALESCE(es.caption_es,'') AS captionEs, COALESCE(es.alt_es,'') AS altEs,
-                    $enhanced AS hasEnhanced, n.filename AS originalFilename, a.settings AS adjustments, t.position AS tourPosition, t.cover AS tourCover, r.id AS roomId, CASE WHEN r.type='bedroom' THEN $bedroom ELSE COALESCE(r.display_name,p.division) END AS division, p.caption, p.alt, p.labels, p.cover, f.created, o.width, o.height, o.size
+                    $enhanced AS hasEnhanced, n.filename AS originalFilename, a.settings AS adjustments, t.position AS tourPosition, t.cover AS tourCover, r.id AS roomId, CASE WHEN r.type='bedroom' THEN $bedroom
+                    WHEN r.type='studio' AND r.custom_name='' THEN 'Sleeping Area'
+                    ELSE COALESCE(r.display_name,p.division) END AS division, p.caption, p.alt, p.labels, p.cover, f.created, o.width, o.height, o.size
              FROM photos p JOIN files f ON f.id=p.id JOIN objects o ON o.file_id=p.id AND o.variant='original'
              LEFT JOIN photo_translations es ON es.photo_id=p.id
              LEFT JOIN photo_upload_names n ON n.photo_id=p.id

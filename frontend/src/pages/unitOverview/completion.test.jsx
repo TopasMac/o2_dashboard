@@ -1,5 +1,17 @@
 import { fieldValue, missingPhotoAreas } from './completion';
 
+import { matchRoom, matchDescription } from './importRooms';
+
+test('Sleeping Area matches the studio ZIP and needs its own active unit photo', () => {
+  const rooms = [{ id: 7, type: 'studio', name: 'Sleeping Area' }];
+  const data = { active: [{ type: 'unit', roomId: null }], archive: [{ type: 'unit', roomId: 7 }] };
+  expect(missingPhotoAreas(rooms, data)).toEqual(new Set([7]));
+  expect(matchDescription('Sleeping Area', rooms, rooms)).toBe(7);
+  expect(matchRoom('Bedroom 1', rooms)).toBeNull();
+  data.active[0].roomId = matchRoom('Sleeping Area', rooms);
+  expect(missingPhotoAreas(rooms, data).size).toBe(0);
+});
+
 test('optional blanks, zero and No are valid', () => {
   expect(fieldValue('  ', true)).toBe('—');
   expect(fieldValue(0)).toBe(0);

@@ -171,7 +171,7 @@ final class PropertyPhotosController extends AbstractController
         return $this->json(['id'=>$upload()], 200, self::HEADERS);
     }
 
-    #[Route('/condo/{owner}', methods: ['PATCH'])]
+    #[Route('/condo/{owner}', defaults: ['type'=>'condo'], methods: ['PATCH'])]
     public function changeShared(int $owner, Request $request, Gallery $gallery, PrivateFiles $files): Response
     {
         $this->checkOwner('condo', $owner);
