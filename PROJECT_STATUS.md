@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-27
 
 ## Objective
 
@@ -107,6 +107,9 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 ## Current production release
 
 - **Production checkout:** `/home/ubuntu/owners2_main`
+- **Server release including #214** — On 2026-12-27 EC2 deployed `d120ec3` on clean main. Both dashboard domains served the expected SHA and returned HTTP 200 on health checks. Nginx and PHP-FPM were active. The owner confirmed desktop smoke tests. React compiled with warnings. npm reported 74 findings including one critical.
+- Doctrine reached 270/270 after `Version20261227000100` and `Version20261227000200`. Verified all five tables, initial checkpoint, mail foreign key and POST route. Hosted intake defaults to closed. No Graph activation, mobile publication, website publication or Wix changes. Mobile remains on #211. For server rollback use `6489c5a` and preserve both migrations’ tables.
+- Verified S3 backups `owners2_dashboard_2026-12-27-00-28.sql` before deployment and `owners2_dashboard_2026-12-27-00-35.sql` afterward. The local post-release copy matched S3 by size and SHA-256. Docker refresh deferred because dashboard and website servers were running.
 - **Server and mobile release #211** — On 2026-12-23 (America/Cancun), EC2 deployed `6489c5a` on clean main. Both desktop domains served the build. Nginx and PHP-FPM were active. Migration `Version20261223000100` created both session tables before activation. Doctrine reported an implicit-commit deprecation. All four indexes and 268/268 migrations were verified. The frontend compiled with warnings.
 - Mobile **v2026.212** combined #207, #209 and #211. Supporting files preceded the no-cache index. CloudFront invalidation `I2TI5VH71FBPO8YSO9VGZC47NP` completed. Live routes and assets matched EC2. The owner confirmed desktop enrollment, mobile smoke tests, iPhone login persistence after reopening and the device listing in User Management.
 - Rollback points are server `23a9288` and mobile `e010973` (v2026.184). Retain both new tables and account for outstanding tokens as described in the [session runbook](docs/operations/device-sessions.md). The post-release backup was verified against S3. Local refresh was deferred because feature servers were running.

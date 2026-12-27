@@ -18,10 +18,10 @@ Snapshot basis:
 
 ## Critical integrations
 
-### HausIn public inquiries and communications — In development
+### HausIn public inquiries and communications — Backend deployed, activation pending
 
-The bilingual Astro site uses a dedicated Symfony inquiry endpoint and transactional
-email queue. Hosted submissions default to closed. Microsoft Graph delivery and
+Server release `d120ec3` deployed the Symfony inquiry endpoint, transactional
+email queue and Inbox storage. The Astro preview remains separate from Wix. Hosted submissions default to closed. Microsoft Graph delivery and
 read-only Inbox import require independent activation. Keep Wix active during
 preview testing. See docs/website-inquiries.md and docs/communications-inbox.md.
 
