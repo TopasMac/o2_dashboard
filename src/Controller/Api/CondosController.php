@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\HttpFoundation\Request;
 
+#[\Symfony\Component\Security\Http\Attribute\IsGranted('ROLE_ADMIN')]
 class CondosController extends AbstractController
 {
     #[Route('/api/condos-list', name: 'api_condos_list', methods: ['GET'])]
@@ -41,7 +42,7 @@ class CondosController extends AbstractController
             ];
         }, $condos);
 
-        return $this->json($data);
+        return $this->json($data, 200, ['Cache-Control'=>'private, no-store']);
     }
 
     #[Route('/api/condos', name: 'api_condos_create', methods: ['POST'])]

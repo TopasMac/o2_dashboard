@@ -90,7 +90,7 @@ export default function CondoContactEditDrawerForm({
       }
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.error('[CondoContactEditDrawerForm] submit failed', e);
+      console.error('[CondoContactEditDrawerForm] submit failed');
       const msg = e?.response?.data?.detail || e?.message || 'Failed to update contact.';
       setSubmitError(msg);
     } finally {
@@ -119,7 +119,7 @@ export default function CondoContactEditDrawerForm({
       }
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.error('[CondoContactEditDrawerForm] delete failed', e);
+      console.error('[CondoContactEditDrawerForm] delete failed');
       const msg = e?.response?.data?.detail || e?.message || 'Failed to delete contact.';
       setSubmitError(msg);
     } finally {

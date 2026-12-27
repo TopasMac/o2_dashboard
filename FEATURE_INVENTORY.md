@@ -157,15 +157,43 @@ remain unverified in production. See [the delivery contract](docs/api/completion
 
 ### Documents, S3, reports, and email — Protect external writes
 
+### Condo overview (development only)
+
+Desktop admins select a condo row for a profile with Google Maps, HOA details, active units, contacts and amenities. Existing MySQL condo and contact drawers remain available. The local SQLite amenity settings supply shared area options to condo galleries and linked unit tours. The Pictures tab groups the private source gallery by shared area, Other and Archived and supports local condo briefs and reviewed bilingual ZIP imports matched to enabled amenities. The condo Airbnb guide reads saved shared media and bilingual text, with optional reviewed updates for matching images. Unit Details combines private and shared recommendations into a separate Airbnb guide with an ordered export. The optional shared location is keyed by condo ID in local SQLite and can be entered manually or reviewed from a Maps link.
+
 ### Unit overview
 
 Select a unit row for a read-only summary and calendar link. Local admins edit through Configuration. The top four dialogs load their own fields and submit only changes to development-only admin endpoints. Saving updates the existing unit in owners2_dev. The overview response is limited to display fields. The original form endpoint remains unchanged.
 
-### Private property photo library (development only)
+### Property permissions (local release candidate)
 
-Local administrators can save layouts and sleeping arrangements independently in Unit Details → Configuration. The prototype stores layouts, ordered rooms and bed quantities in local SQLite. It reuses stable room IDs for picture assignments. The shared unit record and operational consumers remain unchanged.
+Unit and condo management, contacts, legacy media and private property details require ROLE_ADMIN. Employee-level staff keep operational unit lookups. Managers and admins also receive transaction fields from the generic unit API. Clients have no access through these management or staff lookup endpoints. Mobile V2's dedicated access endpoint keeps its existing scope.
 
-Use Unit Details → Pictures for local admin testing. Management → Property Photos remains the source library. Units reference shared condo originals and keep separate Internal, Airbnb and HausIn arrangements. Shared metadata and archival apply across linked units. `/api/admin/property-photos` uses a local registry and private image variants, independent of the existing public UnitMedia pipeline. Airbnb and HausIn are descriptive labels only. See LOCAL_DEVELOPMENT.md for storage, scope and verification. No production bucket, migration or publication is enabled.
+Admin drawers use separate display and edit projections. Access codes and Wi-Fi details remain visible to admins. The Airbnb password accepts replacements only. A blank edit keeps the stored value. The private calendar export link loads on Copy. Property responses use private, no-store caching. Existing credential storage and public calendar delivery are unchanged.
+
+Release the dashboard and API together and reload open tabs. Legacy full-form saves return 409 to protect omitted fields. Verify the manager workflow and housekeeping rate editing before rollout. The generic unit PATCH now requires admin access.
+
+### Unit management changes (local)
+
+The admin drawer submits changes only. The card and drawer share validation and relation handling. Unit.condo owns the existing condo_id column. The condoId response is derived from that association. Selecting a condo also sets the city. Invalid client or condo references reject the whole edit.
+
+Moving to Inactive records a missing end date and disables private iCal. Activation preserves the calendar setting unless explicitly changed. An existing end date blocks reopening pending a separate management-term workflow. Creation of a new active unit retains the existing calendar default. Changing payment type to CLIENT routes Airbnb payments to Client. Saving an unchanged payment type preserves the existing route.
+
+The regression test in tests/Controller/UnitLifecycleTest.php creates synthetic tables in memory and clears Doctrine between writes and reads. The same checks passed on a disposable local MySQL 8.0.43 schema. Production data and legacy historical terms still require preflight review.
+
+### Private property photo library (admin, production disabled)
+
+The [pilot transfer and existing-property backfill](docs/property-release.md) are explicit maintenance operations. A local rehearsal verifies the package and backfill while preserving legacy rows.
+
+[Media recovery](docs/property-media-recovery.md) records pending uploads and deletion progress. Queue reporting is read-only. File verification and retries require explicit targets. No scheduled worker is installed.
+
+The [MySQL dashboard integration](docs/private-photo-storage.md) uses request-local MySQL tables for editing and private S3 for image bytes. Tests use a disposable schema and private disk.
+
+The [MySQL configuration bridge](docs/property-configuration.md) is enabled for the local pilot. MySQL owns saved layouts, beds, amenities and pins. SQLite retains a revision-checked projection for the gallery and legacy readers. The separate production storage service uses MySQL directly and restricts S3 to the production role and prefix. Production routes remain closed.
+
+Local administrators can save layouts and sleeping arrangements independently in Unit Details → Configuration. The opted-in pilot projects MySQL rooms and bed quantities into SQLite. The development media bridge stores photo metadata in MySQL and verified private variants in development S3. See [storage and recovery](docs/private-photo-storage.md). It reuses stable room IDs for picture assignments. The first saved configuration becomes the local source for unit type, full bathrooms, capacity and assigned beds. The legacy drawer then links to Configuration. New units and units without saved layouts retain legacy entry. Condo parking rules take precedence. A development-only projection supplies Doctrine readers, the Units filter, calendar responses, Portfolio Performance and dashboard unit type options. It keeps original MySQL values intact. Direct database consumers still see the original columns. Do not deploy this local bridge as a migration.
+
+Unit Details → Pictures opens Photo Tour for local admins. Saved rooms, Unassigned and Other support direct uploads, bulk moves, room covers and independent ordering. All Photos retains the channel and shared condo controls. Open shared galleries in Condo Details → Pictures. The standalone Property Photos and Unit Media pages have been removed from navigation and routing. Legacy files and APIs remain intact. Units reference shared condo originals and keep separate Internal, Airbnb and HausIn arrangements. Archived sits outside All Photos and supports moving photos back to rooms. Confirmed single and bulk deletes remove all variants. Shared originals, metadata, area assignments and archive state are managed from condo galleries only. Unit selections, order and covers stay independent. Mixed batches cannot change or delete sources. Shared writes check a gallery revision including linked units and channel usage. Refresh stale galleries and repeat import previews after conflicts. Condo archive preserves listing references and deletion removes them across units. Import from ChatGPT accepts [unit photo packages](docs/PHOTO_PACKAGE.md) with final images, source filenames and English and Spanish captions and alt text. Only the enhanced file is stored at full resolution for new imports. Unit room descriptions and shared condo area descriptions are bilingual and independent of photos. The Airbnb export and selected-photo export provide room folders, a text guide and individual copy buttons. Import review preselects unique room matches separately for photos and descriptions and allows manual overrides. `/api/admin/property-photos` uses a local registry and private image variants, independent of the existing public UnitMedia pipeline. Airbnb and HausIn are descriptive labels only. See LOCAL_DEVELOPMENT.md for storage, scope and verification. No production bucket, migration or publication is enabled.
 
 ### Existing files and delivery
 

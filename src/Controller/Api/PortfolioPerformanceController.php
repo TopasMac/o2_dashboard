@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Service\PropertyPhotos\LayoutProjection;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
@@ -10,6 +11,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[\Symfony\Component\HttpKernel\Attribute\AsController]
 final class PortfolioPerformanceController
 {
+    public function __construct(private readonly ?LayoutProjection $layouts = null) {}
+
     #[Route('/api/portfolio-performance', methods: ['GET'])]
     #[IsGranted('ROLE_ADMIN')]
     public function __invoke(Connection $db): JsonResponse
@@ -22,6 +25,7 @@ SELECT u.id, u.unit_name AS name, u.city, u.type, UPPER(u.payment_type) AS payme
        u.cfe AS CFE, u.internet AS Internet, u.water AS Water, u.cfe_period AS cycle
 FROM unit u WHERE $eligible ORDER BY u.unit_name
 SQL);
+        $units = $this->layouts?->projectTypes($units) ?? $units;
         $stays = $db->fetchAllAssociative(<<<SQL
 SELECT b.unit_id, DATE(b.check_in) AS arrival, DATE(b.check_out) AS departure,
        CASE WHEN LOWER(TRIM(b.source)) = 'private' THEN 'Private' ELSE 'Airbnb' END AS channel,

@@ -16,6 +16,7 @@ use Doctrine\DBAL\Types\Types;
 #[ORM\Table(name: 'unit_media')]
 #[ORM\HasLifecycleCallbacks]
 #[ApiResource(
+    security: "is_granted('ROLE_ADMIN')",
     normalizationContext: ['groups' => ['unitMedia:read']],
     denormalizationContext: ['groups' => ['unitMedia:write']],
     operations: [

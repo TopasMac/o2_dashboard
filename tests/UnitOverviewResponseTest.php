@@ -10,6 +10,57 @@ use PHPUnit\Framework\TestCase;
 
 final class UnitOverviewResponseTest extends TestCase
 {
+    public function testAdminWorkspaceUsesTheDashboardGateInProduction(): void
+    {
+        foreach (['getAdminOverview','unitCard'] as $name) {
+            $method = new \ReflectionMethod(UnitsController::class, $name);
+            $route = $method->getAttributes(\Symfony\Component\Routing\Attribute\Route::class, \ReflectionAttribute::IS_INSTANCEOF)[0]->newInstance();
+            self::assertNull($route->getEnv());
+            self::assertSame("service('property_dashboard').enabled()", $route->getCondition());
+            $access = $method->getAttributes(\Symfony\Component\Security\Http\Attribute\IsGranted::class);
+            self::assertSame('ROLE_ADMIN', $access[0]->newInstance()->attribute);
+        }
+    }
+
+    public function testAdminDrawerAndCalendarAreSeparate(): void
+    {
+        $details = $this->createMock(UnitDetailsService::class);
+        $details->method('getDetails')->willReturn([
+            'unit_name'=>'Suite', 'access_code'=>'001', 'airbnb_pass'=>'secret', 'airbnb_ical'=>'private',
+            'private_ical_enabled'=>true, 'ical_export_token'=>'token', 'future_field'=>'private',
+        ]);
+        $controller = new UnitsController();
+        $drawer = $controller->getUnitDetails(42, $details);
+        self::assertTrue($drawer->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['unit_name'=>'Suite', 'access_code'=>'001'], json_decode($drawer->getContent(), true));
+        $edit = $controller->editData(42, $details);
+        self::assertTrue($edit->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['unit_name'=>'Suite', 'access_code'=>'001', 'airbnb_ical'=>'private',
+            'private_ical_enabled'=>true], json_decode($edit->getContent(), true));
+        $link = $controller->calendarLink(42, $details);
+        self::assertTrue($link->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['path'=>'/ical/export/unit/42.ics?token=token'], json_decode($link->getContent(), true));
+    }
+
+    public function testDisabledCalendarDoesNotReleaseAnExistingToken(): void
+    {
+        $details = $this->createMock(UnitDetailsService::class);
+        $details->method('getDetails')->willReturn(['private_ical_enabled'=>false, 'ical_export_token'=>'unused-token']);
+        $response = (new UnitsController())->calendarLink(42, $details);
+        self::assertSame(404, $response->getStatusCode());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertStringNotContainsString('unused-token', $response->getContent());
+    }
+
+    public function testOperationalRowsExcludeOwnerAndPrivateFields(): void
+    {
+        $visible = ['id'=>42, 'unit_name'=>'Suite', 'cleaning_fee'=>0];
+        self::assertSame([$visible], \App\Service\UnitListService::operationalRows([$visible + [
+            'client_id'=>1, 'client_name'=>'Owner', 'cc_email'=>'private', 'future_field'=>'private',
+            'wifi_password'=>'private', 'payment_type'=>'private', 'private_ical_enabled'=>true,
+        ]]));
+    }
+
     public function testOnlyDisplayFieldsAreReturned(): void
     {
         $expected = [

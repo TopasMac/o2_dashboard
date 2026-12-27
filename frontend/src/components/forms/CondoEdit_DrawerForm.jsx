@@ -146,7 +146,7 @@ export default function CondoEdit_DrawerForm({ open, onClose, condo, onUpdated }
       if (typeof onClose === 'function') onClose();
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.error('[CondoEdit_DrawerForm] update failed', e);
+      console.error('[CondoEdit_DrawerForm] update failed');
       const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to update condo.';
       alert(msg);
     } finally {

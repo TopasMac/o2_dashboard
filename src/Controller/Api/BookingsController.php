@@ -1672,11 +1672,13 @@ class BookingsController extends AbstractController
         return $this->json($b);
     }
     #[Route('/api/unit-list/active', name: 'api_unit_list_active', methods: ['GET'])]
+    #[\Symfony\Component\Security\Http\Attribute\IsGranted('ROLE_EMPLOYEE')]
     public function unitListActive(Request $request, UnitListService $unitListService): JsonResponse
     {
         // Ignore pagination-related query params like ?pagination=false
         // Return only active units via the dedicated service
         $units = $unitListService->getUnitList(['status' => 'Active']);
-        return $this->json($units);
+        return $this->json($this->isGranted('ROLE_ADMIN') ? $units : UnitListService::operationalRows($units),
+            200, ['Cache-Control'=>'private, no-store']);
     }
 }

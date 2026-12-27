@@ -4,7 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import { Configuration } from './Rooms';
 
-function mount(cooking = 'kitchen') {
+function mount(cooking = 'kitchen', condoParking) {
   const data = {
     source: { type: '1 Bdr' }, types: { living: { name: 'Living Room', sleep: true }, pool: { name: 'Private Pool' }, jacuzzi: { name: 'Jacuzzi' }, dining: { name: 'Dining Room' }, dining_area: { name: 'Dining area' }, office_area: { name: 'Office area' }, office: { name: 'Office' }, bathroom: { name: 'Bathroom' }, half_bath: { name: 'Half Bathroom' }, bedroom: { name: 'Bedroom', repeatable: true, sleep: true } },
     bedTypes: { crib: 'Crib', air_mattress: 'Air mattress', queen: 'Queen', sofa_bed: 'Sofa bed' }, revision: 0,
@@ -17,7 +17,7 @@ function mount(cooking = 'kitchen') {
   const plan = { data, save: jest.fn(async (rooms,layout) => ({ rooms, configuration: { layout } })) };
   function Harness() {
     const [dirty, setDirty] = React.useState(false);
-    return <Configuration plan={plan} dirty={dirty} setDirty={setDirty} setBusy={jest.fn()} onSaved={jest.fn()} />;
+    return <Configuration condoParking={condoParking} unitParking="No" plan={plan} dirty={dirty} setDirty={setDirty} setBusy={jest.fn()} onSaved={jest.fn()} />;
   }
   render(<ThemeProvider theme={theme}><Harness /></ThemeProvider>);
   fireEvent.click(screen.getByLabelText('Edit Property Layout'));
@@ -203,4 +203,17 @@ test('assigned beds use a compact add button for extra types', async () => {
   fireEvent.click(screen.getByText('Save Rooms'));
   await screen.findByText('Rooms saved');
   expect(plan.save.mock.calls[0][0][0].beds).toEqual({ queen: 1, sofa_bed: 1 });
+});
+
+test('assigned parking saves a unit answer without adding rooms', async () => {
+  const plan = mount('kitchen', 'assigned');
+  await select('Parking', 'Yes');
+  fireEvent.click(screen.getByText('Save Layout'));
+  expect(await screen.findByText('Layout saved')).toBeVisible();
+  expect(plan.save).toHaveBeenCalledWith(plan.data.rooms, expect.objectContaining({ parking: 1 }));
+});
+
+test.each(['firstCome', 'none'])('parking is inherited for %s', mode => {
+  mount('kitchen', mode);
+  expect(screen.queryByRole('combobox', { name: 'Parking' })).toBeNull();
 });

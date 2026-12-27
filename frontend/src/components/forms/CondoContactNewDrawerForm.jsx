@@ -77,7 +77,7 @@ export default function CondoContactNewDrawerForm({
       }
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.error('[CondoContactNewDrawerForm] submit failed', e);
+      console.error('[CondoContactNewDrawerForm] submit failed');
       const msg = e?.response?.data?.detail || e?.message || 'Failed to create contact.';
       setSubmitError(msg);
     } finally {

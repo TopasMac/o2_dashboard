@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { renderCopy } from './unitOverview/enhance';
 import { Box, CircularProgress } from '@mui/material';
 
 export const api = '/api/admin/property-photos';
@@ -28,7 +29,29 @@ export async function request(path, options = {}) {
   return response;
 }
 
-export function Photo({ path, alt, preview = false, fill = false }) {
+export function uploadPhoto(path, file) {
+  return request(path, {
+    method: 'POST', body: file, headers: { 'X-Upload-Filename': encodeURIComponent(file.name) },
+  });
+}
+
+export async function downloadPhoto(path, adjustments = null, variant = 'original') {
+  const response = await request(path + '/' + variant);
+  const header = response.headers.get('Content-Disposition') || '';
+  const name = /filename="([A-Za-z0-9_-]+\.(?:jpg|png|webp))"/i.exec(header)?.[1];
+  if (!name) throw new Error('Missing photo download name. Refresh and try again.');
+  const original = await response.blob();
+  const file = adjustments ? await renderCopy(original, adjustments) : original;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = adjustments ? name.replace(/\.[^.]+$/, '_enhanced.png') : name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+export function Photo({ path, alt, adjustments, preview = false, fill = false }) {
+  // Refreshing a gallery replaces photo objects, even when their settings did not change.
+  const recipe = adjustments ? JSON.stringify(adjustments) : '';
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -38,6 +61,7 @@ export function Photo({ path, alt, preview = false, fill = false }) {
     setFailed(false);
     request(path + (preview ? '/preview' : '/thumbnail'))
       .then(response => response.blob())
+      .then(blob => active && recipe ? renderCopy(blob, JSON.parse(recipe)) : blob)
       .then(blob => {
         if (active) {
           objectUrl = URL.createObjectURL(blob);
@@ -49,7 +73,7 @@ export function Photo({ path, alt, preview = false, fill = false }) {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path, preview]);
+  }, [path, preview, recipe]);
 
   return (
     <Box sx={{ bgcolor: 'grey.100', display: 'grid', placeItems: 'center', width: '100%',

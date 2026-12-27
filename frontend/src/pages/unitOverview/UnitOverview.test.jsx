@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import theme from '../../theme';
 import api from '../../api';
 import Units from '../Units';
+import { listingOrder } from '../CondoGuide';
+import { Summary } from './OverviewCards';
 import UnitOverview from './UnitOverview';
 
 jest.mock('react-router-dom', () => {
@@ -22,14 +24,22 @@ jest.mock('../UnitDetails', () => ({ unitId }) => <div>Drawer {unitId}</div>);
 const unit = { id: 42, cfe: 1, cfe_name: 'Example holder', cfe_reference: '00789', cfe_period: 'BiMonthly', cfe_payment_day: 10, cfe_starting_month: 3, internet: true, water: true, hoa: 0, notes: 'Check spare keys', cleaning_fee: 0, available: { access_code: true }, date_started: '2025-08-22', date_ended: '2026-01-09', baths: 0, pax: 5, unit_name: 'Suite_42', client_name: 'Test client', status: 'Active', city: 'Tulum', condo_name: 'Palms' };
 
 function mount(path = '/units', canManage = false, overview = unit) {
-  api.get.mockImplementation(async url => ({ data: url.endsWith('/cards/access') ? {
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/warnings') ? { 42: { sections: ['Sleeping Arrangements'], areas: 2, empty: false } }
+    : url.endsWith('/cards/access') ? {
     access_type: 'Lockbox', access_code: '0012', backup_lockbox: '1230', door_code: '4567', wifi_name: 'Test network', wifi_password: 'Sample pass',
   } : url === '/api/clients' ? [{ id: 33, name: 'Jane Example' }] : url === '/api/unit-list' ? [unit] : url === '/api/condos' ? [{ id: 7, condoName: 'Beach', city: 'Playa del Carmen' }] : overview }));
   render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/units" element={<Units />} />
+    <Route path="/units" element={<Units canManage={canManage} />} />
     <Route path="/units/:id/overview" element={<UnitOverview canManage={canManage} />} />
   </Routes></MemoryRouter></ThemeProvider>);
 }
+
+test('admin unit warnings point to configuration and pictures', async () => {
+  mount('/units', true);
+  expect(await screen.findByRole('link', { name: /Missing information · Sleeping Arrangements/ }))
+    .toHaveAttribute('href', '/units/42/overview?tab=configuration');
+  expect(screen.getByRole('link', { name: /2 areas missing photos/ })).toHaveAttribute('href', '/units/42/overview?tab=pictures');
+});
 
 test('table row opens the selected unit and navigation stays scoped to its ID', async () => {
   mount();
@@ -69,16 +79,18 @@ test('invalid unit never shows example pictures', async () => {
 
 describe('local admin workspace', () => {
   const original = global.fetch;
-  let edits;
+  let edits, configuredRooms;
   beforeEach(() => {
     edits = [];
+    configuredRooms = [];
     URL.createObjectURL = jest.fn(() => 'blob:preview');
     URL.revokeObjectURL = jest.fn();
     const picture = { division: 'Bedroom', caption: '', alt: 'Pillows', labels: ['Airbnb'], size: 2048, created: '2026-02-10' };
     const gallery = {
-      revision: 'v1', condoId: 9, archive: [],
+      sharedAreas: [{ key: 'Pool', configured: true, description: 'Shared pool', descriptionEs: 'Piscina compartida' }],
+      revision: 'v1', condoId: 9, condoLocation: { latitude: 20, longitude: -87 }, archive: [{ ...picture, id: 'old', type: 'unit', owner: 42 }],
       active: [{ ...picture, id: 'a', type: 'unit', owner: 42 },
-        { ...picture, id: 'b', type: 'condo', owner: 9, division: 'Pool', alt: 'Water' }],
+        { ...picture, id: 'b', type: 'condo', owner: 9, division: 'Pool', alt: 'Water', recommendation: { decision: 'use', order: 1, reason: 'Pool deck' } }],
       channels: {
         Internal: { order: ['a','b'], main: 'a' },
         Airbnb: { order: ['a','b'], main: 'b' },
@@ -87,14 +99,58 @@ describe('local admin workspace', () => {
     };
     global.fetch = jest.fn(async (path, options) => {
       if (path.endsWith('/rooms')) return { ok: true, json: async () => ({
-        revision: 0, rooms: [], source: {}, types: {}, bedTypes: {},
+        revision: configuredRooms.length ? 1 : 0, rooms: configuredRooms, source: {}, types: {}, bedTypes: {},
         configuration: { layout: { bedroom: null, pax: null } },
       }) };
+      if (options.method === 'POST') return { ok: true, json: async () => ({ id: options.body.name }) };
       if (options.method === 'PATCH') edits.push(JSON.parse(options.body));
       return { ok: true, json: async () => ({ ...gallery }), blob: async () => new Blob() };
     });
   });
   afterEach(() => { global.fetch = original; });
+
+  test('unit guide uses a private cover and exports the combined order without changing Airbnb', async () => {
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Guide' }));
+    expect(await screen.findByText('Recommended cover · Bedroom')).toBeVisible();
+    fireEvent.click(screen.getByText('Export recommended (2)'));
+    expect(await screen.findByText('001 · Bedroom')).toBeVisible();
+    expect(screen.getByText('002 · Shared · Pool')).toBeVisible();
+    expect(edits).toEqual([]);
+  });
+
+  test('preview navigation leaves the main picture unchanged and opens All Photos', async () => {
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByLabelText('Next photo'));
+    expect(await screen.findByAltText('Water')).toBeVisible();
+    fireEvent.click(screen.getByText('View All Photos (2)'));
+    expect(await screen.findByLabelText('Edit picture 1')).toBeVisible();
+    expect(edits).toEqual([]);
+  });
+
+  test('missing photos link to the tour and exclude special groups and covered shared areas', async () => {
+    configuredRooms = [{ id: 15, type: 'bedroom', name: 'Bedroom 1', beds: {} }];
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByRole('button', { name: /1 area missing photos/ }));
+    expect(await screen.findByText('Photo Tour')).toBeVisible();
+    expect(screen.getAllByText('Missing photo')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Bedroom 1 0 photos' })).toHaveTextContent('Missing photo');
+  });
+
+  test('a single overview thumbnail can change without editing listing covers', async () => {
+    mount('/units/42/overview', true);
+    const thumbnail = await screen.findByRole('button', { name: 'Choose unit thumbnail' });
+    expect(screen.getByRole('region', { name: 'Photo preview' })).toContainElement(thumbnail);
+    expect(screen.getByTitle('Condo location')).toHaveAttribute('src', expect.stringContaining('20%2C-87'));
+    expect(screen.queryByText('Unit Pictures')).toBeNull();
+    expect(screen.queryByAltText('Water')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Location' })).toHaveTextContent('Palms Condo');
+    fireEvent.click(thumbnail);
+    fireEvent.click(await screen.findByRole('button', { name: '2 · Shared · Pool' }));
+    fireEvent.click(screen.getByText('Set thumbnail'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(edits).toEqual([{ action: 'cover', channel: 'Internal', ids: ['b'], revision: 'v1' }]);
+  });
 
   test('configuration shows the layout inline and warns before losing edits', async () => {
     mount('/units/42/overview', true);
@@ -122,6 +178,10 @@ describe('local admin workspace', () => {
     for (const name of ['Unit Information','Management & Financial','Access & Connectivity','Services','Property Layout','Sleeping Arrangements','Internal Notes']) {
       expect(screen.getByRole('region', { name })).toBeVisible();
     }
+    const management = screen.getByRole('region', { name: 'Management & Financial' });
+    expect(management).toHaveTextContent('CC email—');
+    expect(management).toHaveTextContent('Cleaning fee0.00');
+    expect(management).toHaveTextContent('Payment typeMissing');
     const services = within(screen.getByRole('region', { name: 'Services' })).getAllByRole('listitem');
     expect(services).toHaveLength(4);
     const cfe = within(services[0]);
@@ -322,14 +382,115 @@ describe('local admin workspace', () => {
     expect(await screen.findByText('Property Layout')).toBeVisible();
   });
 
+  test('shared areas appear separately and Airbnb export starts with the listing cover', async () => {
+    mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Shared · Pool 1 photo' }));
+    expect(await screen.findByText('Shared pool')).toBeVisible();
+    fireEvent.click(screen.getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByText('Airbnb export (2)'));
+    expect(await screen.findByText('001 · Shared · Pool')).toBeVisible();
+    expect(screen.getAllByText('Visual description (Alt text)')).toHaveLength(2);
+    fireEvent.click(screen.getByText('ES'));
+    expect(screen.getAllByRole('button', { name: 'Copy Visual description (Alt text)' })).toHaveLength(2);
+    const copy = jest.fn().mockResolvedValue(undefined);
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+    try {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Area' })[0]);
+      await screen.findByText('Copied');
+      expect(copy).toHaveBeenCalledWith('Piscina compartida');
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+      else delete navigator.clipboard;
+    }
+  });
+
+  test('room descriptions can be saved without any photos', async () => {
+    configuredRooms = [{ id: 15, name: 'Bedroom 1' }];
+    mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bedroom 1 0 photos' }));
+    fireEvent.click(screen.getByText('Room description'));
+    fireEvent.change(screen.getByLabelText('Area description · ES'), { target: { value: 'Habitación' } });
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/unit/42/areas', expect.objectContaining({
+      method: 'PUT', body: JSON.stringify({ key: 15, description: '', descriptionEs: 'Habitación' }),
+    }));
+  });
+
+  test('Archived moves directly into a saved room', async () => {
+    configuredRooms = [{ id: 15, name: 'Bedroom 1' }];
+    mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Archived 1 photo' }));
+    fireEvent.click(screen.getByText('Select all'));
+    fireEvent.click(screen.getByText('Move to…'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bedroom 1' }));
+    await waitFor(() => expect(edits[0]).toMatchObject({ action: 'restore', roomId: 15, ids: ['old'] }));
+  });
+
+  test('single photo menu deletes only the chosen archived photo', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      mount('/units/42/overview?tab=pictures', true);
+      fireEvent.click(await screen.findByRole('button', { name: 'Archived 1 photo' }));
+      fireEvent.click(screen.getByLabelText('Picture 1 actions'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+      await waitFor(() => expect(edits[0]).toEqual({ action: 'delete', archived: true, ids: ['old'], revision: 'v1' }));
+    } finally { confirm.mockRestore(); }
+  });
+
+  test('mixed selections allow listing changes and protect shared sources', async () => {
+    mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByText('All Photos (2)'));
+    fireEvent.click(screen.getByText('Select all'));
+    expect(screen.queryByText('Delete selected')).toBeNull();
+    expect(screen.queryByText('Move to Archived')).toBeNull();
+    expect(await screen.findByText('+ HausIn')).toBeEnabled();
+    expect(edits).toEqual([]);
+  });
+
+  test('tour keeps condo photos separate and assigns selected unit photos by saved room ID', async () => {
+    configuredRooms = [{ id: 15, name: 'Bedroom 1' }];
+    mount('/units/42/overview?tab=pictures', true);
+    expect(await screen.findByRole('button', { name: 'Bedroom 1 0 photos' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Other 0 photos' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Unassigned 1 photo' }));
+    fireEvent.click(screen.getByText('Select all'));
+    fireEvent.click(screen.getByText('Move to…'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bedroom 1' }));
+    await waitFor(() => expect(screen.queryByText('Move to…')).toBeNull());
+    expect(edits).toEqual([{ action: 'bulk', ids: ['a'], roomId: 15, revision: 'v1' }]);
+    fireEvent.click(screen.getByText('Photo Tour'));
+    expect(await screen.findByText('All Photos (2)')).toBeVisible();
+  });
+
+  test.each([['tour', ''], ['Bedroom 1', '?roomId=15'], ['Other', '?roomId=other']])(
+    'multi-file uploads target %s', async (name, suffix) => {
+      configuredRooms = [{ id: 15, name: 'Bedroom 1' }];
+      mount('/units/42/overview?tab=pictures', true);
+      await screen.findByText('Bedroom 1');
+      if (name !== 'tour') fireEvent.click(screen.getByText(name));
+      const files = ['one','two'].map(n => new File([n], n + '.jpg', { type: 'image/jpeg' }));
+      fireEvent.change(screen.getByLabelText(name === 'tour' ? 'Upload to Unassigned' : 'Choose pictures'), { target: { files } });
+      await screen.findByText('2 added to unit pictures');
+      for (const file of files) {
+        expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/unit/42' + suffix, expect.objectContaining({ method: 'POST', body: file }));
+      }
+    }
+  );
+
   test('overview shortcut opens the scoped editor and saves condo labels for this unit', async () => {
     mount('/units/42/overview', true);
     fireEvent.click(await screen.findByRole('tab', { name: 'Pictures' }));
     expect(screen.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(await screen.findByText('All Photos (2)'));
     fireEvent.click(screen.getByText('Condo Pictures (1)'));
     fireEvent.click(screen.getByLabelText('Edit picture 1'));
     expect(screen.getByRole('dialog', { name: 'Edit picture' })).toBeVisible();
     expect(screen.getByText(/shared by all units/)).toBeVisible();
+    expect(screen.getByLabelText('Caption')).toBeDisabled();
+    expect(screen.queryByText('Delete')).toBeNull();
     fireEvent.click(screen.getByLabelText('HausIn', { selector: 'input' }));
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByText('Cancel'));
@@ -337,23 +498,26 @@ describe('local admin workspace', () => {
     confirm.mockRestore();
     fireEvent.click(screen.getByText('Save Changes'));
     await waitFor(() => expect(screen.queryByText('Save Changes')).not.toBeInTheDocument());
+    expect(edits[0]).not.toHaveProperty('caption');
+    expect(edits[0]).not.toHaveProperty('division');
     expect(edits[0]).toMatchObject({ ids: ['b'], action: 'edit', add: ['Airbnb','HausIn'], revision: 'v1' });
     expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/unit/42/workspace', expect.objectContaining({ method: 'PATCH' }));
   });
 
-  test('condo upload targets the shared album, not a listing or the unit itself', async () => {
+  test('shared photos are managed from the linked condo', async () => {
     mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByText('All Photos (2)'));
     fireEvent.click(await screen.findByText('Condo Pictures (1)'));
-    const file = new File(['test'], 'pool.jpg', { type: 'image/jpeg' });
-    fireEvent.change(screen.getByLabelText('Choose pictures'), { target: { files: [file] } });
-    expect(await screen.findByText('1 added to condo pictures')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/condo/9', expect.objectContaining({ method: 'POST', body: file }));
-    expect(edits).toEqual([]);
-    await waitFor(() => expect(screen.queryByText('1 added to condo pictures')).not.toBeInTheDocument(), { timeout: 4000 });
+    expect(screen.queryByText('Upload Condo Pictures')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Manage in Condo Details' })).toHaveAttribute('href', '/condos/9/overview?tab=pictures');
+    fireEvent.click(screen.getByLabelText('Picture 1 actions'));
+    expect(screen.queryByText('Delete')).toBeNull();
+    expect(screen.queryByText('Move to Archived')).toBeNull();
   });
 
   test('channel drag and bulk selection send separate scoped changes', async () => {
     mount('/units/42/overview?tab=pictures', true);
+    fireEvent.click(await screen.findByText('All Photos (2)'));
     fireEvent.click(await screen.findByText('Airbnb (2)'));
     expect(screen.getByText('Main · Airbnb')).toBeVisible();
     fireEvent.dragStart(screen.getByLabelText('Edit picture 1'), { dataTransfer: { setData: jest.fn() } });
@@ -365,4 +529,41 @@ describe('local admin workspace', () => {
     await waitFor(() => expect(screen.queryByText('+ HausIn')).not.toBeInTheDocument());
     expect(edits[1]).toMatchObject({ action: 'bulk', add: ['HausIn'], ids: ['a','b'] });
   });
+});
+
+test('highest ranked shared view comes third and alternates stay out of the shortlist', () => {
+  const photo = (type, order, decision = 'use') => ({ id: type + order, type, recommendation: { order, decision } });
+  const data = { channels: { Airbnb: { order: [] } }, active: [photo('condo', 2), photo('unit', 3),
+    photo('unit', 4, 'archive'), photo('condo', 1), photo('unit', 2), photo('unit', 1)] };
+  expect(listingOrder(data).filter(p => p.recommendation.decision === 'use').map(p => p.id))
+    .toEqual(['unit1', 'unit2', 'condo1', 'unit3', 'condo2']);
+});
+
+test('Overview totals beds and distinguishes private machines from shared laundry access', () => {
+  const layout = { bedroom: 2, bathroom: 1, half_bath: 0, laundry: 0, office: 2 };
+  const plan = { revision: 1, configuration: { layout }, bedTypes: { king: 'King', queen: 'Queen' },
+    rooms: [{ beds: { king: 1 } }, { beds: { king: 1, queen: 1 } }] };
+  const summary = sharedLaundry => <Summary unit={{ parking: 'No' }} plan={plan} library={{ data: { active: [], sharedLaundry } }} />;
+  const { rerender } = render(summary(true));
+  expect(screen.getByText('2 King; 1 Queen')).toBeTruthy();
+  expect(screen.getByText('Office Area')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Unit Information' })).toHaveTextContent('Laundry MachineNo');
+  expect(screen.getByRole('region', { name: 'Unit Information' })).toHaveTextContent('ParkingNo');
+  expect(screen.getByText('Shared Laundry Room')).toBeTruthy();
+  expect(screen.queryByText('Half-bathrooms')).toBeNull();
+  layout.half_bath = 1;
+  rerender(summary(false));
+  expect(screen.getByText('Half-bathrooms')).toBeTruthy();
+  expect(screen.queryByText('Shared Laundry Room')).toBeNull();
+});
+
+test('first-come parking overrides unit parking only while enabled', () => {
+  const plan = { revision: 1, rooms: [], configuration: { layout: { parking: 1 } } };
+  const summary = condoParking => <Summary plan={plan} unit={{ parking: 'No' }} library={{ data: { active: [], condoParking } }} />;
+  const { rerender } = render(summary('firstCome'));
+  expect(screen.getByText('First come, first served')).toBeVisible();
+  rerender(summary('none'));
+  expect(screen.getByText('No')).toBeVisible();
+  rerender(summary('assigned'));
+  expect(screen.getByText('Yes')).toBeVisible();
 });

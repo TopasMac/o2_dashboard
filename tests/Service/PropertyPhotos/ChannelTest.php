@@ -65,6 +65,10 @@ final class ChannelTest extends TestCase
         $first = $pictures->view(1, 8);
         foreach ([
             ['action'=>'bulk', 'ids'=>[$unit,$foreign], 'add'=>['Airbnb']],
+            ['action'=>'delete', 'ids'=>[$shared]],
+            ['action'=>'archive', 'ids'=>[$unit,$shared]],
+            ['action'=>'bulk', 'ids'=>[$shared], 'division'=>'Other'],
+            ['action'=>'edit', 'ids'=>[$shared], 'caption'=>'Changed'],
             ['action'=>'order', 'ids'=>[$unit]],
             ['action'=>'order', 'ids'=>[$unit,$unit]],
             ['action'=>'cover', 'channel'=>'HausIn', 'ids'=>[$shared]],
@@ -81,13 +85,11 @@ final class ChannelTest extends TestCase
         $pictures->update(2, 8, 1, [
             'revision'=>$other['revision'], 'action'=>'bulk', 'ids'=>[$shared], 'add'=>['HausIn'],
         ]);
-        $archived = $pictures->update(1, 8, 1, [
-            'revision'=>$first['revision'], 'action'=>'archive', 'ids'=>[$shared],
-        ]);
+        $gallery->change('condo', 8, 1, $shared, ['action'=>'archive']);
         self::assertSame([], $pictures->view(2, 8)['channels']['HausIn']['order']);
-        $restored = $pictures->update(1, 8, 1, [
-            'revision'=>$archived['revision'], 'action'=>'restore', 'ids'=>[$shared],
-        ]);
+        self::assertSame([], $pictures->view(1, 8)['archive']);
+        $gallery->change('condo', 8, 1, $shared, ['action'=>'restore']);
+        $restored = $pictures->view(1, 8);
         self::assertSame([], $restored['channels']['HausIn']['order']);
         self::assertSame([$shared], $pictures->view(2, 8)['channels']['HausIn']['order']);
     }

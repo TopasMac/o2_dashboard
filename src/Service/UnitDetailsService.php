@@ -58,6 +58,8 @@ class UnitDetailsService
         $row = [
             // base ids
             'id'              => $unit->getId(),
+            'configurationManaged' => !$unit->allowsLegacyLayoutChanges(['type']),
+            'parkingManaged' => !$unit->allowsLegacyLayoutChanges(['parking']),
             'unit_name'       => $unit->getUnitName(),
             'status'          => $unit->getStatus(),
             'client_id'       => $client?->getId(),
@@ -95,7 +97,6 @@ class UnitDetailsService
             'cleaning_fee'    => $unit->getCleaningFee(),
             'host_type'       => $unit->getHostType(),
             'airbnb_email'    => $unit->getAirbnbEmail(),
-            'airbnb_pass'     => $unit->getAirbnbPass(),
             'airbnb_id'       => $unit->getAirbnbId(),
             'airbnb_pay_route' => $unit->getAirbnbPayRoute(),
             'payment_type'    => $unit->getPaymentType(),

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
+import PropertyWarnings, { usePropertyWarnings } from './PropertyWarnings';
 import AppDrawer from '../components/common/AppDrawer';
 import UnitNewFormRHF from '../components/forms/UnitNewFormRHF';
 import UnitEditFormRHF from '../components/forms/UnitEditFormRHF';
@@ -29,7 +30,7 @@ const INITIAL_FILTERS = {
 
 const BOOLEAN_FILTER_KEYS = new Set(['hoa', 'cfe', 'internet', 'water']);
 
-const Units = () => {
+const Units = ({ canManage = false }) => {
   const navigate = useNavigate();
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
@@ -37,6 +38,7 @@ const Units = () => {
   const [selectedUnitId, setSelectedUnitId] = React.useState(null);
   // Raw rows from API (already filtered server-side for most filters)
   const [rows, setRows] = React.useState([]);
+  const warnings = usePropertyWarnings('unit', rows, canManage);
   const [filterValues, setFilterValues] = React.useState({ ...INITIAL_FILTERS });
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
@@ -146,12 +148,15 @@ const Units = () => {
               }}
             />
             <span style={{ display: 'flex', minWidth: 0, flexDirection: 'column', lineHeight: 1.25 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <span
                 data-row-action="" className="unit-link"
                 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 onClick={() => { setSelectedUnitId(u.id); setIsEditOpen(true); }}
               >
                 {u.unitName}
+              </span>
+              <PropertyWarnings warnings={warnings} id={u.id} type="unit" />
               </span>
               <span style={{ fontSize: 12, color: '#6b7280', display: 'flex', gap: 4 }}>
                 <span
@@ -255,7 +260,7 @@ const Units = () => {
         );
       },
     },
-  ], [selectOptions]);
+  ], [selectOptions, warnings]);
   const handleClearFilters = () => setFilterValues({ ...INITIAL_FILTERS });
 
   const stickyHeader = (

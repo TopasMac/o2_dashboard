@@ -28,7 +28,11 @@ final class GalleryTest extends TestCase
     {
         $controller = new \ReflectionClass(PropertyPhotosController::class);
         self::assertSame('ROLE_ADMIN', $controller->getAttributes(IsGranted::class)[0]->newInstance()->attribute);
-        self::assertSame('dev', $controller->getAttributes(Route::class)[0]->newInstance()->getEnv());
+        self::assertSame("service('property_dashboard').enabled()", $controller->getAttributes(Route::class)[0]->newInstance()->getCondition());
+        foreach ([['dev','0','',true],['prod','0','db',false],['prod','1','owners2_dev',false],
+            ['prod','1','',false],['test','1','db',false],['prod','1','db',true]] as [$env,$flag,$name,$enabled]) {
+            self::assertSame($enabled,(new \App\Service\Storage\PropertyDashboard($env,$flag,$name))->enabled());
+        }
     }
 
     public function testPrivateUploadEditOrderAndArchive(): void

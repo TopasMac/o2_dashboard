@@ -34,7 +34,20 @@ final class UnitLayout
     public static function validate(array $layout, array $rooms): void
     {
         $counts = array_count_values(array_column($rooms, 'type'));
+        foreach (self::roomCounts($layout) as $code=>$qty) {
+            if (($counts[$code] ?? 0) !== $qty) {
+                throw new BadRequestHttpException('Room counts do not match the layout.');
+            }
+        }
+    }
+
+    public static function roomCounts(array $layout): array
+    {
         $limits = ['bedroom'=>self::MAX_BEDROOMS, 'bathroom'=>50, 'half_bath'=>50, 'pax'=>999] + array_fill_keys(self::AREAS, 1);
+        // Older layouts have no assigned parking answer. Parking is never a room.
+        if (array_key_exists('parking', $layout)) {
+            $limits['parking'] = 1;
+        }
         $choices = ['pool'=>[0,1,2], 'dining'=>[0,2,1], 'office'=>[0,2,1], 'cooking'=>['kitchen','kitchenette'], 'outdoor'=>['none','balcony','terrace','both']];
         if (array_diff_key($layout, $limits + $choices) || array_diff_key($limits + $choices, $layout)) {
             throw new BadRequestHttpException('Invalid layout fields.');
@@ -52,11 +65,6 @@ final class UnitLayout
             'bedroom'=>$layout['bedroom'] ?? 0, 'studio'=>(int)($layout['bedroom'] === 0),
             'bathroom'=>$layout['bathroom'] ?? 0, 'half_bath'=>$layout['half_bath'] ?? 0,
         ];
-        foreach ($expected as $code=>$qty) {
-            if (($counts[$code] ?? 0) !== $qty) {
-                throw new BadRequestHttpException('Room counts do not match the layout.');
-            }
-        }
         $present = array_intersect_key($layout, array_flip(self::AREAS));
         $present['pool'] = $layout['pool'] === 1;
         $present['jacuzzi'] = $layout['pool'] === 2;
@@ -70,10 +78,6 @@ final class UnitLayout
         foreach (['balcony','terrace'] as $code) {
             $present[$code] = in_array($layout['outdoor'], [$code,'both'], true);
         }
-        foreach ($present as $code=>$enabled) {
-            if (isset($counts[$code]) !== (bool)$enabled) {
-                throw new BadRequestHttpException('Areas do not match the layout.');
-            }
-        }
+        return $expected + array_map('intval', $present);
     }
 }

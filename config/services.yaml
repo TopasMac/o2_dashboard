@@ -9,6 +9,8 @@ parameters:
     env(STRIPE_READ_ONLY_API_KEY): ''
     env(STRIPE_WEBHOOK_SECRET): ''
     env(DASHBOARD_NOTIFICATION_ADMIN_USER_ID): '0'
+    env(HAUSIN_PRODUCTION_MEDIA): "0"
+    env(HAUSIN_PROPERTY_DATABASE): ""
 
 services:
     # default configuration for services in *this* file

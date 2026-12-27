@@ -18,6 +18,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 class UnitsController extends AbstractController
 {
     #[Route('/api/unit-list', name: 'api_units_list', methods: ['GET'])]
+    #[IsGranted('ROLE_EMPLOYEE')]
     public function getUnitList(Request $request, UnitListService $unitListService): JsonResponse
     {
         // Collect filters directly from the query string
@@ -35,6 +36,9 @@ class UnitsController extends AbstractController
 
         // Fetch rows from service
         $rows = $unitListService->getUnitList($filters);
+        if (!$this->isGranted('ROLE_ADMIN')) {
+            $rows = UnitListService::operationalRows($rows);
+        }
 
         // Optional: support `fields` param to return only selected columns
         $requested = $request->query->get('fields');
@@ -43,7 +47,7 @@ class UnitsController extends AbstractController
             if (!empty($requested)) {
                 $allowed = [
                     'id', 'unit_name', 'status', 'client_id', 'date_started', 'type', 'city', 'condo_id',
-                    'listing_name', 'airbnb_ical', 'private_ical_enabled',
+                    'listing_name', 'private_ical_enabled',
                     'cleaning_fee', 'linens_fee', 'host_type', 'payment_type',
                     'cfe', 'internet', 'water', 'hoa', 'client_name', 'cc_email',
                     'pax', 'baths', 'beds',
@@ -63,9 +67,10 @@ class UnitsController extends AbstractController
             }
         }
 
-        return $this->json($rows);
+        return $this->json($rows, 200, self::PRIVATE_HEADERS);
     }
 
+    private const PRIVATE_HEADERS = ['Cache-Control'=>'private, no-store'];
     private const OVERVIEW_FIELDS = [
         'id', 'unit_name', 'status', 'client_name', 'date_started', 'type', 'city',
         'condo_name', 'unit_number', 'unit_floor', 'beds', 'baths', 'pax', 'parking',
@@ -73,12 +78,13 @@ class UnitsController extends AbstractController
     private const ACCESS_FIELDS = ['access_code', 'backup_lockbox', 'door_code', 'wifi_password'];
 
     #[Route('/api/unit-details/{id}/overview', name: 'api_unit_overview', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function getUnitOverview(int $id, UnitDetailsService $details): JsonResponse
     {
-        return new JsonResponse(array_intersect_key($details->getDetails($id), array_flip(self::OVERVIEW_FIELDS)));
+        return new JsonResponse(array_intersect_key($details->getDetails($id), array_flip(self::OVERVIEW_FIELDS)), 200, self::PRIVATE_HEADERS);
     }
 
-    #[Route('/api/unit-details/{id}/admin-overview', name: 'api_unit_admin_overview', methods: ['GET'], env: 'dev')]
+    #[Route('/api/unit-details/{id}/admin-overview', name: 'api_unit_admin_overview', methods: ['GET'], condition: "service('property_dashboard').enabled()")]
     #[IsGranted('ROLE_ADMIN')]
     public function getAdminOverview(int $id, UnitDetailsService $details, EntityManagerInterface $em): JsonResponse
     {
@@ -125,13 +131,39 @@ class UnitsController extends AbstractController
     }
 
     #[Route('/api/unit-details/{id}', name: 'api_unit_details', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function getUnitDetails(int $id, UnitDetailsService $unitDetailsService): JsonResponse
     {
-        $row = $unitDetailsService->getDetails($id);
-        return $this->json($row);
+        $fields = ['id','unit_name','type','condo_id','condo_name','unit_number','unit_floor',
+            'access_type','access_code','parking','wifi_name','wifi_password','notes'];
+        return new JsonResponse(array_intersect_key($unitDetailsService->getDetails($id), array_flip($fields)), 200, self::PRIVATE_HEADERS);
+    }
+
+    #[Route('/api/admin/units/{id}/edit', name: 'api_unit_edit_data', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function editData(int $id, UnitDetailsService $details): JsonResponse
+    {
+        $fields = [...self::OVERVIEW_FIELDS, ...self::CARD_FIELDS['identity'], ...self::CARD_FIELDS['management'],
+            ...self::CARD_FIELDS['access'], ...self::CARD_FIELDS['services'], 'door_code', 'bed_config', 'notes', 'configurationManaged', 'parkingManaged',
+            'listing_name', 'airbnb_link', 'airbnb_ical', 'airbnb_email', 'airbnb_id', 'airbnb_pay_route',
+            'private_ical_enabled', 'host_type', 'seo_short_description'];
+        return new JsonResponse(array_intersect_key($details->getDetails($id), array_flip($fields)), 200, self::PRIVATE_HEADERS);
+    }
+
+    #[Route('/api/admin/units/{id}/calendar-link', name: 'api_unit_calendar_link', methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function calendarLink(int $id, UnitDetailsService $details): JsonResponse
+    {
+        $row = $details->getDetails($id);
+        if (empty($row['private_ical_enabled']) || empty($row['ical_export_token'])) {
+            return new JsonResponse(['error'=>'Private calendar unavailable.'], 404, self::PRIVATE_HEADERS);
+        }
+        return new JsonResponse(['path'=>'/ical/export/unit/'.$id.'.ics?token='.rawurlencode($row['ical_export_token'])],
+            200, self::PRIVATE_HEADERS);
     }
 
     #[Route('/api/units', name: 'api_units_create', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function createUnit(
         Request $request,
         EntityManagerInterface $em
@@ -168,15 +200,9 @@ class UnitsController extends AbstractController
         $nf = static fn($v) => ($v === '' || $v === null) ? null : (is_numeric($v) ? 0 + $v : null);
         $ni = static fn($v) => ($v === '' || $v === null) ? null : ((is_numeric($v)) ? (int)$v : null);
 
-        // Relations
-        $clientId = $ni($data['client_id'] ?? null);
-        if ($clientId) {
-            $client = $em->getRepository(Client::class)->find($clientId);
-            $unit->setClient($client ?: null);
-        } else {
-            $unit->setClient(null);
+        if ($error = $this->assignRelations($unit, $data, $em)) {
+            return $error;
         }
-        $unit->setCondoId($ni($data['condo_id'] ?? null));
 
         // Dates
         if (!empty($data['date_started'])) {
@@ -283,7 +309,7 @@ class UnitsController extends AbstractController
         ],
     ];
 
-    #[Route('/api/unit-details/{id}/cards/{card}', name: 'api_unit_admin_card', methods: ['GET','PATCH'], env: 'dev')]
+    #[Route('/api/unit-details/{id}/cards/{card}', name: 'api_unit_admin_card', methods: ['GET','PATCH'], condition: "service('property_dashboard').enabled()")]
     #[IsGranted('ROLE_ADMIN')]
     public function unitCard(int $id, string $card, Request $request, UnitDetailsService $details, EntityManagerInterface $em): JsonResponse
     {
@@ -324,23 +350,12 @@ class UnitsController extends AbstractController
                 return new JsonResponse(['error'=>'Check the selected field values.'], 400);
             }
         }
-        foreach (['client_id'=>Client::class, 'condo_id'=>Condo::class] as $key=>$entity) {
-            if (!array_key_exists($key, $data)) continue;
-            $related = $data[$key] === null ? null : $em->find($entity, $data[$key]);
-            if ($data[$key] !== null && !$related) {
-                return new JsonResponse(['error'=>'Choose an existing client or condominium.'], 400);
-            }
-            if ($key === 'condo_id') {
-                $data['city'] = $related?->getCity();
-            }
-        }
-        if (($data['payment_type'] ?? null) === 'CLIENT') {
-            $data['airbnb_pay_route'] = 'Client';
-        }
-        return $this->applyUnitChanges($id, $data, $em, true);
+        return $this->applyUnitChanges($id, $data, $em);
     }
 
+    #[Route('/api/admin/units/{id}/edit', name: 'api_unit_edit_save', methods: ['PATCH'])]
     #[Route('/api/units/{id}', name: 'api_units_update', methods: ['PATCH'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function updateUnit(
         int $id,
         Request $request,
@@ -351,20 +366,68 @@ class UnitsController extends AbstractController
         if (!is_array($data)) {
             return $this->json(['error' => 'invalid_json'], Response::HTTP_BAD_REQUEST);
         }
-        return $this->applyUnitChanges($id, $data, $em, false);
+        // Older drawers default missing private fields to empty values after a server upgrade.
+        if ($request->attributes->get('_route') === 'api_units_update'
+            && array_key_exists('bed_config', $data) && array_key_exists('private_ical_enabled', $data)) {
+            return $this->json(['error' => 'reload_unit_editor'], Response::HTTP_CONFLICT);
+        }
+        return $this->applyUnitChanges($id, $data, $em);
     }
 
-    private function applyUnitChanges(int $id, array $data, EntityManagerInterface $em, bool $card): JsonResponse
+    private function assignRelations(Unit $unit, array $data, EntityManagerInterface $em): ?JsonResponse
+    {
+        $resolved = [];
+        foreach (['client_id'=>Client::class, 'condo_id'=>Condo::class] as $key=>$entity) {
+            if (!array_key_exists($key, $data)) continue;
+            $id = $data[$key];
+            if ($id === null || $id === '') {
+                $resolved[$key] = null;
+                continue;
+            }
+            if ((!is_int($id) && !is_string($id)) || !ctype_digit((string)$id) || (int)$id < 1
+                || !($resolved[$key] = $em->find($entity, (int)$id))) {
+                return new JsonResponse(['error'=>'Choose an existing client or condominium.'], 400);
+            }
+        }
+        if (array_key_exists('client_id', $resolved)) {
+            $unit->setClient($resolved['client_id']);
+        }
+        if (array_key_exists('condo_id', $resolved)) {
+            $condo = $resolved['condo_id'];
+            $unit->setCondo($condo);
+            $unit->setCity($condo ? $condo->getCity() : ($data['city'] ?? null));
+        } elseif (array_key_exists('city', $data)) {
+            $unit->setCity($unit->getCondo() ? $unit->getCondo()->getCity() : $data['city']);
+        }
+        return null;
+    }
+
+    private function applyUnitChanges(int $id, array $data, EntityManagerInterface $em): JsonResponse
     {
         $unit = $em->getRepository(Unit::class)->find($id);
         if (!$unit) {
             return $this->json(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
         }
 
-        // Track if private_ical_enabled was provided in payload
-        $privateIcalProvided = array_key_exists('private_ical_enabled', $data);
-        // Save original status for possible future use
-        $originalStatus = (string)$unit->getStatus();
+        if (!$unit->allowsLegacyLayoutChanges(array_keys($data))) {
+            return new JsonResponse(['error'=>'Layout or parking is managed in Configuration or Condo Amenities. Reload the unit.'], 409);
+        }
+        $status = $data['status'] ?? $unit->getStatus();
+        $transition = $status !== $unit->getStatus();
+        if (array_key_exists('status', $data) && !in_array($data['status'], ['Active','Onboarding','Inactive','Alor'], true)) {
+            return new JsonResponse(['error'=>'Choose a valid status.'], 400);
+        }
+        if ($transition && $status !== 'Inactive' && $unit->getDateEnded()) {
+            return new JsonResponse(['error'=>'Management has ended. Review the previous term before changing status.'], 409);
+        }
+        if (isset($data['payment_type']) && $data['payment_type'] !== $unit->getPaymentType()) {
+            if (!in_array($data['payment_type'], ['OWNERS2','CLIENT',''], true)) {
+                return new JsonResponse(['error'=>'Choose a valid payment type.'], 400);
+            }
+            if ($data['payment_type'] === 'CLIENT') {
+                $data['airbnb_pay_route'] = 'Client';
+            }
+        }
 
         // Helpers
         $setIfHas = function(string $key, callable $setter) use ($data) {
@@ -373,22 +436,26 @@ class UnitsController extends AbstractController
         $toBool = static fn($v) => is_bool($v) ? $v : (($v === 'yes' || $v === '1' || $v === 1 || $v === 'true') ? true : (($v === 'no' || $v === '0' || $v === 0 || $v === 'false') ? false : null));
         $toNum  = static fn($v) => ($v === '' || $v === null) ? null : (is_numeric($v) ? 0 + $v : null);
 
-        // Scalars
+        $feed = $toBool($data['private_ical_enabled'] ?? null);
+        $inactive = strtolower((string)$status) === 'inactive';
+        if ($feed && !$transition && ($inactive || $unit->getDateEnded())) {
+            return new JsonResponse(['error'=>'Private iCal is unavailable for ended management.'], 409);
+        }
+        if ($error = $this->assignRelations($unit, $data, $em)) {
+            return $error;
+        }
         $setIfHas('unit_name', fn($v) => $unit->setUnitName(trim((string)$v)));
-        $setIfHas('status', fn($v) => $unit->setStatus((string)$v));
-        // If status is explicitly set to Inactive, auto-set dateEnded and disable private iCal
-        if (array_key_exists('status', $data) && strtolower((string)$unit->getStatus()) === 'inactive') {
-            if (method_exists($unit, 'setDateEnded')) {
-                $cur = method_exists($unit, 'getDateEnded') ? $unit->getDateEnded() : null;
-                if (!$cur) {
-                    $unit->setDateEnded(new \DateTimeImmutable());
-                }
-            }
-            if (method_exists($unit, 'setPrivateIcalEnabled')) {
-                $unit->setPrivateIcalEnabled(false);
+        if ($transition) {
+            $unit->setStatus($status);
+            if ($inactive && !$unit->getDateEnded()) {
+                $unit->setDateEnded(new \DateTimeImmutable());
             }
         }
-        $setIfHas('city', fn($v) => $unit->setCity($card ? $v : (string)$v));
+        if ($inactive && ($transition || $feed !== null)) {
+            $unit->setPrivateIcalEnabled(false);
+        } elseif ($feed !== null) {
+            $unit->setPrivateIcalEnabled($feed);
+        }
         $setIfHas('type', fn($v) => $unit->setType((string)$v));
         $setIfHas('listing_name', fn($v) => $unit->setListingName((string)$v));
         $setIfHas('airbnb_link', fn($v) => $unit->setAirbnbLink(($v === '' || $v === null) ? null : trim((string)$v)));
@@ -405,7 +472,9 @@ class UnitsController extends AbstractController
         $setIfHas('notes', fn($v) => $unit->setNotes((string)$v));
         $setIfHas('seo_short_description', fn($v) => $unit->setSeoShortDescription((string)$v));
         $setIfHas('airbnb_email', fn($v) => $unit->setAirbnbEmail((string)$v));
-        $setIfHas('airbnb_pass', fn($v) => $unit->setAirbnbPass((string)$v));
+        if (is_string($data['airbnb_pass'] ?? null) && trim($data['airbnb_pass']) !== '') {
+            $unit->setAirbnbPass($data['airbnb_pass']);
+        }
         $setIfHas('airbnb_id', fn($v) => $unit->setAirbnbId(($v === '' || $v === null) ? null : (string)$v));
         $setIfHas('airbnb_pay_route', fn($v) => $unit->setAirbnbPayRoute(($v === '' || $v === null) ? null : (string)$v));
         $setIfHas('cfe_reference', fn($v) => $unit->setCfeReference((string)$v));
@@ -438,40 +507,10 @@ class UnitsController extends AbstractController
         $setIfHas('bed_config', fn($v) => $unit->setBedConfig(is_array($v) ? $v : null));
 
         // Booleans
-        $setIfHas('private_ical_enabled', fn($v) => ($tmp = $toBool($v)) !== null ? $unit->setPrivateIcalEnabled($tmp) : null);
-        // If status is Inactive, force private iCal disabled even if payload tried to set it
-        if (array_key_exists('status', $data) && strtolower((string)$unit->getStatus()) === 'inactive') {
-            if (method_exists($unit, 'setPrivateIcalEnabled')) {
-                $unit->setPrivateIcalEnabled(false);
-            }
-        }
         $setIfHas('cfe', fn($v) => ($tmp = $toBool($v)) !== null ? $unit->setCfe($tmp) : null);
         $setIfHas('internet', fn($v) => ($tmp = $toBool($v)) !== null ? $unit->setInternet($tmp) : null);
         $setIfHas('water', fn($v) => ($tmp = $toBool($v)) !== null ? $unit->setWater($tmp) : null);
         $setIfHas('hoa', fn($v) => ($tmp = $toBool($v)) !== null ? $unit->setHoa($tmp) : null);
-
-        // Relations
-        $setIfHas('client_id', function($v) use ($em, $unit) {
-            if ($v === '' || $v === null) { $unit->setClient(null); return; }
-            if (is_numeric($v)) {
-                $client = $em->getRepository(Client::class)->find((int)$v);
-                $unit->setClient($client ?: null);
-            }
-        });
-        $setIfHas('condo_id', fn($v) => $unit->setCondoId(($v === '' || $v === null) ? null : (is_numeric($v) ? (int)$v : null)));
-
-        // Auto-enable private iCal when status becomes Active, unless explicitly overridden in payload
-        if (
-            (!$card || (isset($data['status']) && $data['status'] !== $originalStatus)) &&
-            !$privateIcalProvided &&
-            method_exists($unit, 'getStatus') &&
-            method_exists($unit, 'setPrivateIcalEnabled')
-        ) {
-            $nowStatus = strtolower((string)$unit->getStatus());
-            if ($nowStatus === 'active') {
-                $unit->setPrivateIcalEnabled(true);
-            }
-        }
 
         $em->flush();
 
@@ -479,6 +518,7 @@ class UnitsController extends AbstractController
     }
 
     #[Route('/api/units/{id}', name: 'api_units_delete', methods: ['DELETE'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function deleteUnit(int $id, EntityManagerInterface $em): JsonResponse
     {
         $unit = $em->getRepository(Unit::class)->find($id);
@@ -490,6 +530,7 @@ class UnitsController extends AbstractController
         return $this->json(null, Response::HTTP_NO_CONTENT);
     }
     #[Route('/api/units/options', name: 'api_units_options', methods: ['GET'], priority: 100)]
+    #[IsGranted('ROLE_EMPLOYEE')]
     public function getUnitOptions(Request $request, EntityManagerInterface $em): JsonResponse
     {
         // Optional lightweight filters (e.g., by city or text search)
@@ -546,6 +587,6 @@ class UnitsController extends AbstractController
         }
 
         $rows = $qb->getQuery()->getArrayResult();
-        return $this->json($rows);
+        return $this->json($rows, 200, self::PRIVATE_HEADERS);
     }
 }

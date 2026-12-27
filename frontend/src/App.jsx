@@ -19,8 +19,7 @@ import SeeBookings from './pages/SeeBookings';
 import Units from './pages/Units';
 import UnitOverview from './pages/unitOverview/UnitOverview';
 import UnitDetails from './pages/UnitDetails';
-import PropertyPhotos from './pages/PropertyPhotos';
-import UnitMedia from './pages/UnitMedia';
+import { propertyDashboard } from './propertyDashboard';
 import EditClientForm from './components/forms/EditClientForm';
 import UnitTransactionNewFormRHF from './components/forms/UnitTransactionNewFormRHF';
 import EditUnitTransactionForm from './components/forms/UnitMonthlyReportPage/UnitMonthlyEditUnitTransactionForm';
@@ -29,6 +28,7 @@ import EditO2TransactionForm from './components/forms/EditO2TransactionForm';
 import O2Transactions from './pages/O2Transactions';
 import PortfolioPerformance from './pages/portfolio/PortfolioPerformance';
 import O2Results from './components/reports/O2Results';
+import CondoDetails from './pages/CondoDetails';
 import Condos from './pages/Condos';
 import Clients from './pages/Clients';
 import ServiceProviders from './pages/ServiceProviders';
@@ -269,21 +269,16 @@ function AppRoutes({ mobileHost }) {
           />
           <Route path="/clients/new" element={<ClientForm />} />
           <Route path="/clients/edit/:id" element={<EditClientForm />} />
-          <Route path="/units" element={<Units />} />
-          <Route path="/units/:id/overview" element={<UnitOverview canManage={process.env.NODE_ENV === 'development' && hasAnyRole(getUserRolesFromToken(getToken()), ['ROLE_ADMIN'])} />} />
-          <Route path="/units/:id" element={<UnitDetails />} />
-          {process.env.NODE_ENV === 'development' && (
-            <Route path="/property-photos" element={
-              <RoleRoute roles={['ROLE_ADMIN']} fallback="/">
-                <PropertyPhotos />
-              </RoleRoute>
-            } />
-          )}
-          <Route path="/units-media" element={<UnitMedia />} />
+          <Route path="/units" element={<RoleRoute roles={['ROLE_ADMIN']}><Units canManage={propertyDashboard} /></RoleRoute>} />
+          <Route path="/units/:id/overview" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitOverview canManage={propertyDashboard} /></RoleRoute>} />
+          <Route path="/units/:id" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitDetails /></RoleRoute>} />
           <Route path="/settings" element={<div>Settings Page</div>} />
-          <Route path="/condos" element={<Condos />} />
-          <Route path="/condos/edit/:id" element={<EditCondoForm />} />
-          <Route path="/condos/new" element={<NewCondoForm />} />
+          <Route path="/condos" element={<RoleRoute roles={['ROLE_ADMIN']}><Condos canOpenDetails={propertyDashboard} /></RoleRoute>} />
+          {propertyDashboard && (
+            <Route path="/condos/:id/overview" element={<RoleRoute roles={['ROLE_ADMIN']} fallback="/condos"><CondoDetails /></RoleRoute>} />
+          )}
+          <Route path="/condos/edit/:id" element={<RoleRoute roles={['ROLE_ADMIN']}><EditCondoForm /></RoleRoute>} />
+          <Route path="/condos/new" element={<RoleRoute roles={['ROLE_ADMIN']}><NewCondoForm /></RoleRoute>} />
           <Route path="/hk-transactions" element={<HKTransactions />} />
           <Route path="/hr-transactions" element={<HRTransactions />} />
           <Route

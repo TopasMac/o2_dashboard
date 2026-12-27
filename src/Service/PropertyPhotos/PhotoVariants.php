@@ -8,6 +8,18 @@ final class PhotoVariants
 {
     public const MAX_BYTES = 20 * 1024 * 1024;
 
+    public static function filename(?string $filename): ?string
+    {
+        if ($filename === null || $filename === '') return null;
+        // Browsers send a filename, never store a client directory or control characters.
+        $name = basename(str_replace('\\', '/', $filename));
+        if ($name === '' || strlen($name) > 1024 || !mb_check_encoding($name, 'UTF-8')
+            || preg_match('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $name)) {
+            throw new BadRequestHttpException('Invalid upload filename.');
+        }
+        return $name;
+    }
+
     public static function generate(string $bytes): array
     {
         if (strlen($bytes) > self::MAX_BYTES) {

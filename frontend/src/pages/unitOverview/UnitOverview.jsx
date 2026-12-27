@@ -14,14 +14,16 @@ import { usePictures } from './pictureWorkspace';
 import { Configuration, useRoomPlan } from './Rooms';
 import { ConfigurationCards, Status, Summary } from './OverviewCards';
 import UnitCardDialog from './UnitCardDialog';
+import { UnitGuide } from '../CondoGuide';
 import PictureManager from './PictureManager';
 import './UnitOverview.css';
 
 function Workspace({ unit, edit, canManage }) {
   const [params, setParams] = useSearchParams();
+  const [startAll, setStartAll] = useState(false);
   const [dirty, setDirty] = useState(false);
   const library = usePictures(unit.id, canManage);
-  const plan = useRoomPlan(unit.id, canManage);
+  const plan = useRoomPlan(unit.id, canManage, library.data);
   const [saving, setSaving] = useState(false);
   const manageRooms = () => setTab('Configuration', true);
   useEffect(() => {
@@ -30,8 +32,9 @@ function Workspace({ unit, edit, canManage }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, library.busy, saving]);
-  const tabs = canManage ? ['Overview', 'Configuration', 'Pictures'] : ['Overview'];
-  const tab = tabs.find(t => t.toLowerCase() === params.get('tab')) || 'Overview';
+  const tabs = canManage ? ['Overview', 'Configuration', 'Pictures', 'Airbnb Guide'] : ['Overview'];
+  const tabKey = name => name === 'Airbnb Guide' ? 'airbnb' : name.toLowerCase();
+  const tab = tabs.find(t => tabKey(t) === params.get('tab')) || 'Overview';
   const planReady = !!plan.data;
   useEffect(() => { setDirty(false); }, [tab]);
   useEffect(() => {
@@ -47,7 +50,7 @@ function Workspace({ unit, edit, canManage }) {
     setDirty(false);
     const query = new URLSearchParams(params);
     if (next === 'Overview') query.delete('tab');
-    else query.set('tab', next.toLowerCase());
+    else query.set('tab', tabKey(next));
     if (layout) query.set('section', 'layout');
     else query.delete('section');
     setParams(query);
@@ -67,21 +70,22 @@ function Workspace({ unit, edit, canManage }) {
           {tab === 'Configuration' && <Button disabled={saving || dirty} onClick={() => edit('basic')} variant="outlined" startIcon={<EditOutlined />}>Edit Unit</Button>}
         </div>
       </div>
-      <Tabs value={tab} onChange={(_, next) => setTab(next)} variant="scrollable" scrollButtons="auto" aria-label="Unit sections">
+      <Tabs value={tab} onChange={(_, next) => { setStartAll(false); setTab(next); }} variant="scrollable" scrollButtons="auto" aria-label="Unit sections">
         {tabs.map(name => <Tab key={name} label={name} value={name} id={'unit-tab-' + tabs.indexOf(name)} aria-controls="unit-panel" />)}
       </Tabs>
     </header>
     <div key={tab} id="unit-panel" role="tabpanel" aria-labelledby={'unit-tab-' + tabs.indexOf(tab)}>
       {plan.error && <Alert severity="error">{plan.error}</Alert>}
       {tab === 'Overview' ? (
-        <Summary unit={unit} plan={plan.data} library={canManage ? library : null} />
+        <Summary viewTour={() => { setStartAll(false); setTab('Pictures'); }} unit={unit} plan={plan.data} library={canManage ? library : null} viewAll={() => { setStartAll(true); setTab('Pictures'); }} />
       ) : tab === 'Configuration' ? (
         <ConfigurationCards unit={unit} edit={edit} locked={saving || dirty}>
-          {plan.data ? <Configuration plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
+          {plan.data ? <Configuration condoParking={library.data?.condoParking} unitParking={unit.parking} plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
             : !plan.error && <CircularProgress aria-label="Loading configuration" />}
         </ConfigurationCards>
       ) : (
-        library.data ? <PictureManager plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
+        library.data && tab === 'Airbnb Guide' ? <UnitGuide data={library.data} unit={unit} rooms={plan.options} />
+          : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
           : library.error ? <Alert severity="error" action={<Button onClick={library.refresh}>Retry</Button>}>{library.error}</Alert>
           : <CircularProgress aria-label="Loading pictures" />
       )}

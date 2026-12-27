@@ -11,7 +11,8 @@ class ApiExceptionListener
         $req = $event->getRequest();
         // Let Symfony preserve HTTP error statuses for these operational endpoints.
         $route = (string) $req->attributes->get('_route');
-        if (in_array($route, ['api_unit_overview', 'api_unit_admin_overview', 'api_unit_admin_access', 'api_unit_admin_card'], true)
+        if (PropertyPrivacyListener::supports($req->getPathInfo())
+            || in_array($route, ['api_unit_edit_data', 'api_unit_calendar_link', 'api_unit_list_active', 'api_condo_admin_map', 'api_condo_admin_details', 'api_unit_overview', 'api_unit_admin_overview', 'api_unit_admin_access', 'api_unit_admin_card'], true)
             || str_starts_with($route, 'app_api_device_') || str_starts_with($route, 'app_api_propertyphotos_')) {
             return;
         }

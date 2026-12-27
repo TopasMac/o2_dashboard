@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Alert, IconButton, Snackbar } from '@mui/material';
 import {
   AccountBalanceWalletOutlined, BoltOutlined, CancelOutlined, CheckCircleOutline, ChevronRight, ContentCopy, EditOutlined, HomeOutlined,
-  PhotoLibraryOutlined, LockOutlined, NotesOutlined,
+  LockOutlined, NotesOutlined, PlaceOutlined,
 } from '@mui/icons-material';
-import { Photo } from '../photoLibrary';
-import { filePath, orderedPhotos } from './pictureWorkspace';
+import UnitThumbnail, { unitThumbnail } from './UnitThumbnail';
+import { blank, fieldValue, missingPhotoAreas } from './completion';
+import MapPreview, { mapUrl } from '../MapPreview';
 import api from '../../api';
 import { managementDate, serviceLabels } from './UnitCardDialog';
-import { unitType } from './Rooms';
+import { assignedParking, unitType } from './Rooms';
 
 export function Status({ value }) {
   return <span className="uo-status" data-active={value?.toLowerCase() === 'active'}>{value || 'Unknown'}</span>;
@@ -21,8 +22,8 @@ function Card({ locked, title, icon: Icon, edit, action, rows, children }) {
       {edit && <IconButton size="small" disabled={locked} aria-label={'Edit ' + title} onClick={edit}><EditOutlined fontSize="small" /></IconButton>}
       {action}
     </div>
-    {rows && <dl>{rows.map(([label, value]) => <div key={label}>
-      <dt>{label}</dt><dd>{value == null || value === '' ? '—' : value}</dd>
+    {rows && <dl>{rows.map(([label, value, optional]) => <div key={label}>
+      <dt>{label}</dt><dd>{fieldValue(value, optional)}</dd>
     </div>)}</dl>}
     {children}
   </section>;
@@ -30,7 +31,7 @@ function Card({ locked, title, icon: Icon, edit, action, rows, children }) {
 
 function CopyValue({ value, label }) {
   const [notice, setNotice] = useState('');
-  if (value == null || value === '') return '—';
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(String(value));
@@ -55,10 +56,10 @@ function AccessCard({ unit, edit, locked }) {
       .catch(() => { if (live) setAccess(false); });
     return () => { live = false; };
   }, [unit.id]);
-  const copyable = (label, value) => [label, <CopyValue label={label} value={value} />];
+  const copyable = (label, value, optional) => [label, blank(value) ? null : <CopyValue label={label} value={value} />, optional];
   return <Card title="Access & Connectivity" icon={LockOutlined} locked={locked} edit={() => edit('access')} rows={access && [
     ['Access type', access.access_type], copyable('Access code', access.access_code),
-    copyable('Backup lockbox', access.backup_lockbox), copyable('Building code (condo)', access.door_code),
+    copyable('Backup lockbox', access.backup_lockbox, true), copyable('Building code (condo)', access.door_code, !unit.condo_name),
     ['Wi-Fi name', access.wifi_name], copyable('Wi-Fi password', access.wifi_password),
   ]}>
     {access === null && 'Loading access details…'}
@@ -66,88 +67,110 @@ function AccessCard({ unit, edit, locked }) {
   </Card>;
 }
 
-const fee = n => n == null || n === '' ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fee = n => blank(n) ? null : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function propertyRows(unit, plan) {
-  const layout = plan?.revision ? plan.configuration?.layout : null;
-  const beds = layout ? plan.rooms.reduce((sum, r) =>
-    sum + Object.values(r.beds).reduce((n, qty) => n + qty, 0), 0) : unit.beds;
-  const property = [
-    ['Unit type', layout ? unitType(layout.bedroom) : unit.type],
-    ['Bedrooms', layout ? layout.bedroom : unit.type === 'Studio' ? 0 : unit.type?.match(/^(\d+) Bdr/i)?.[1]],
-    ['Bathrooms', layout ? layout.bathroom : unit.baths],
-    ...(layout ? [['Half-bathrooms', layout.half_bath]] : []),
-    [layout ? 'Beds assigned' : 'Beds', beds],
-    ['Guest capacity', layout ? layout.pax : unit.pax],
-    ['Parking', unit.parking],
-  ];
-  if (layout) property.push(
-    ['Kitchen', { kitchen: 'Full kitchen', kitchenette: 'Kitchenette', none: 'None' }[layout.cooking]],
-    ['Outdoor space', { balcony: 'Balcony', terrace: 'Terrace', both: 'Balcony and terrace', none: 'None' }[layout.outdoor]]);
-  return property;
+function assignedBeds(plan) {
+  const counts = new Map();
+  for (const room of plan.rooms) {
+    for (const [type, quantity] of Object.entries(room.beds)) {
+      if (quantity > 0) counts.set(type, (counts.get(type) || 0) + Number(quantity));
+    }
+  }
+  return Array.from(counts, ([type, count]) => count + ' ' + (plan.bedTypes[type] || type)).join('; ') || 'None';
 }
 
-export function Summary({ unit, plan, library }) {
-  const rows = [
-    ['Owner', unit.client_name], ['Management start', managementDate(unit.date_started)], ['Internal unit name', unit.unit_name],
-    ...propertyRows(unit, plan),
-    ['Condominium', unit.condo_name], ['City', unit.city], ['Status', <Status value={unit.status} />],
-  ];
-  const pictures = orderedPhotos(library?.data, 'Internal');
-  const main = library?.data?.channels.Internal.main;
-  pictures.sort((a,b) => Number(b.id === main) - Number(a.id === main));
-  return <div className="uo-summary">
-    <Card title="Unit Information" icon={HomeOutlined} rows={rows} />
-    {library && <Card title="Unit Pictures" icon={PhotoLibraryOutlined} action={<span>{pictures.length}</span>}>
-      {pictures.length ? <div className="uo-preview">
-        {pictures.slice(0,4).map((picture,i) => <div key={picture.id}>
-          <Photo path={filePath(picture)} alt={picture.alt} fill preview={i === 0} />
-        </div>)}
-      </div> : <div className="uo-no-photo">{library.error || (library.data ? 'No pictures yet' : 'Loading pictures…')}</div>}
+export function Summary({ unit, plan, library, viewAll, viewTour }) {
+  const pin = library?.data?.condoLocation;
+  const layout = plan?.revision ? plan.configuration?.layout : null;
+  const parking = {
+    none: 'No',
+    firstCome: 'First come, first served',
+    assigned: ['No', 'Yes'][assignedParking(layout, unit.parking)],
+  };
+  const parkingMode = library?.data?.condoParking;
+  const columns = [[
+    ['Unit name', unit.unit_name],
+    ['Owner', unit.client_name],
+    ['Management start', managementDate(unit.date_started)],
+    ['Unit type', layout ? unitType(layout.bedroom) : unit.type],
+    ['Guest capacity', layout ? layout.pax : unit.pax],
+    ['Parking', parkingMode ? parking[parkingMode] : unit.parking],
+  ], [
+    ['Bedrooms', layout ? layout.bedroom : unit.type === 'Studio' ? 0 : unit.type?.match(/^(\d+) Bdr/i)?.[1]],
+    ['Bathrooms', layout ? layout.bathroom : unit.baths],
+    ...(layout?.half_bath > 0 ? [['Half-bathrooms', layout.half_bath]] : []),
+    ['Beds assigned', layout ? assignedBeds(plan) : unit.beds],
+    ['Outdoor space', { balcony: 'Balcony', terrace: 'Terrace', both: 'Balcony and terrace', none: 'None' }[layout?.outdoor]],
+    ['Office', { 0: 'No', 1: 'Office', 2: 'Office Area' }[layout?.office]],
+    ['Laundry Machine', { 0: 'No', 1: 'Yes' }[layout?.laundry]],
+    ...(library?.data?.sharedLaundry ? [['Shared Laundry Room', 'Yes']] : []),
+  ]];
+  const hasPhoto = !!unitThumbnail(library?.data);
+  const missing = plan ? missingPhotoAreas(plan.revision ? plan.rooms : [], library?.data).size : 0;
+  const warning = missing > 0 && <button type="button" className="uo-photo-warning" onClick={viewTour}>
+    <span>{missing} {missing === 1 ? 'area' : 'areas'} missing photos</span> View details →
+  </button>;
+  return <div className="uo-summary" data-photo={hasPhoto} data-map={!!pin}>
+    {hasPhoto ? <div className="uo-feature-stack">
+      <UnitThumbnail library={library} viewAll={viewAll} />
+      {warning}
+    </div> : warning}
+    <Card title="Unit Information" icon={HomeOutlined}>
+      <div className="uo-info-columns">
+        {columns.map((column, i) => <dl key={i}>
+          {column.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value == null || value === '' ? '—' : value}</dd></div>)}
+        </dl>)}
+      </div>
+      <div className="uo-info-status">Status <Status value={unit.status} /></div>
+    </Card>
+    {pin && <Card title="Location" icon={PlaceOutlined}
+      action={<a href={mapUrl(pin)} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>}>
+      <MapPreview pin={pin} />
+      <div className="uo-location-caption"><PlaceOutlined fontSize="small" /><div><strong>{unit.city}</strong><br />{unit.condo_name?.trim().replace(/(?:\s+Condo)?$/i, ' Condo')}</div></div>
     </Card>}
   </div>;
 }
 
 function CfeDetails({ unit }) {
   return <dl>
-    <div><dt>Account holder</dt><dd>{unit.cfe_name || '—'}</dd></div>
-    <div><dt>Reference</dt><dd>{unit.cfe_reference || '—'}</dd></div>
+    <div><dt>Account holder</dt><dd>{fieldValue(unit.cfe_name)}</dd></div>
+    <div><dt>Reference</dt><dd>{fieldValue(unit.cfe_reference)}</dd></div>
     <div className="uo-billing-row">
-      <dt>Period</dt><dd>{unit.cfe_period || '—'}</dd>
-      <dt>Day</dt><dd>{unit.cfe_payment_day || '—'}</dd>
-      <dt>Starting month</dt><dd>{unit.cfe_starting_month || '—'}</dd>
+      <dt>Period</dt><dd>{fieldValue(unit.cfe_period)}</dd>
+      <dt>Day</dt><dd>{fieldValue(unit.cfe_payment_day)}</dd>
+      <dt>Starting month</dt><dd>{fieldValue(unit.cfe_starting_month, unit.cfe_period !== 'BiMonthly')}</dd>
     </div>
   </dl>;
 }
 
 function HoaDetails({ unit }) {
   return <dl>
-    <div><dt>Amount</dt><dd>{fee(unit.hoa_amount)}</dd></div>
+    <div><dt>Amount</dt><dd>{fieldValue(fee(unit.hoa_amount))}</dd></div>
     <div className="uo-billing-row uo-billing-pair">
-      <dt>Bank</dt><dd>{unit.hoa_bank || '—'}</dd>
-      <dt>Holder</dt><dd>{unit.hoa_account_name || '—'}</dd>
+      <dt>Bank</dt><dd>{fieldValue(unit.hoa_bank)}</dd>
+      <dt>Holder</dt><dd>{fieldValue(unit.hoa_account_name)}</dd>
     </div>
-    <div><dt>CLABE</dt><dd>{unit.hoa_account_nr || '—'}</dd></div>
+    <div><dt>CLABE</dt><dd>{fieldValue(unit.hoa_account_nr)}</dd></div>
   </dl>;
 }
 
 function InternetDetails({ unit }) {
   return <dl>
-    <div><dt>ISP</dt><dd>{unit.internet_isp || '—'}</dd></div>
-    <div><dt>Client</dt><dd>{unit.internet_reference || '—'}</dd></div>
+    <div><dt>ISP</dt><dd>{fieldValue(unit.internet_isp)}</dd></div>
+    <div><dt>Client</dt><dd>{fieldValue(unit.internet_reference)}</dd></div>
     <div className="uo-billing-row uo-billing-pair">
-      <dt>Amount</dt><dd>{fee(unit.internet_cost)}</dd>
-      <dt>Deadline</dt><dd>{unit.internet_deadline ?? '—'}</dd>
+      <dt>Amount</dt><dd>{fieldValue(fee(unit.internet_cost))}</dd>
+      <dt>Deadline</dt><dd>{fieldValue(unit.internet_deadline)}</dd>
     </div>
-    <div><dt>Reference</dt><dd>{unit.internet_pago || '—'}</dd></div>
+    <div><dt>Reference</dt><dd>{fieldValue(unit.internet_pago)}</dd></div>
   </dl>;
 }
 
 function WaterDetails({ unit }) {
   return <dl>
     <div className="uo-billing-row uo-billing-pair">
-      <dt>Reference</dt><dd>{unit.water_reference || '—'}</dd>
-      <dt>Deadline</dt><dd>{unit.water_deadline ?? '—'}</dd>
+      <dt>Reference</dt><dd>{fieldValue(unit.water_reference)}</dd>
+      <dt>Deadline</dt><dd>{fieldValue(unit.water_deadline)}</dd>
     </div>
   </dl>;
 }
@@ -162,12 +185,12 @@ export function ConfigurationCards({ unit, edit, locked, children }) {
   return <div className="uo-settings">
     <Card title="Unit Information" icon={HomeOutlined} locked={locked} edit={() => edit('identity')} rows={[
       ['Unit name', unit.unit_name], ['City', unit.city], ['Condominium', unit.condo_name],
-      ['Unit number', unit.unit_number], ['Floor', unit.unit_floor], ['Status', <Status value={unit.status} />], ['Internal ID', unit.id],
+      ['Unit number', unit.unit_number], ['Floor', unit.unit_floor], ['Status', blank(unit.status) ? null : <Status value={unit.status} />], ['Internal ID', unit.id],
     ]} />
     <Card title="Management & Financial" icon={AccountBalanceWalletOutlined} locked={locked} edit={() => edit('management')} rows={[
       ['Client', unit.client_name], ['Management start', managementDate(unit.date_started)],
-      ['Management end', managementDate(unit.date_ended)], ['Payment type', unit.payment_type],
-        ['Cleaning fee', fee(unit.cleaning_fee)], ['Linens fee', fee(unit.linens_fee)], ['CC email', unit.cc_email],
+      ['Management end', managementDate(unit.date_ended), unit.status !== 'Inactive'], ['Payment type', unit.payment_type],
+        ['Cleaning fee', fee(unit.cleaning_fee)], ['Linens fee', fee(unit.linens_fee)], ['CC email', unit.cc_email, true],
     ]} />
     <AccessCard key={unit.id} unit={unit} edit={edit} locked={locked} />
     <Card title="Services" icon={BoltOutlined} locked={locked} edit={() => edit('services')}>
@@ -185,9 +208,11 @@ export function ConfigurationCards({ unit, edit, locked, children }) {
         </li>)}
       </ul>
     </Card>
-    <div className="uo-layout-row">{children}</div>
-    <Card title="Internal Notes" icon={NotesOutlined} locked={locked} edit={() => edit('notes')}>
-      <div className="uo-notes">{unit.notes?.trim() || 'No internal notes.'}</div>
-    </Card>
+    <div className="uo-layout-row">
+      {children}
+      <Card title="Internal Notes" icon={NotesOutlined} locked={locked} edit={() => edit('notes')}>
+        <div className="uo-notes">{unit.notes?.trim() || 'No internal notes.'}</div>
+      </Card>
+    </div>
   </div>;
 }

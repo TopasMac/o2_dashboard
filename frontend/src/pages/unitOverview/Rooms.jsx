@@ -1,3 +1,4 @@
+import { fieldValue } from './completion';
 import { isLegacyBedType } from '../../components/forms/bedTypes';
 import React, { useEffect, useState } from 'react';
 import {
@@ -7,7 +8,7 @@ import {
 import { Add, Close, EditOutlined } from '@mui/icons-material';
 import { api, request } from '../photoLibrary';
 
-export function useRoomPlan(unitId, enabled = true) {
+export function useRoomPlan(unitId, enabled = true, gallery = null) {
   const path = api + '/unit/' + unitId + '/rooms';
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -21,13 +22,22 @@ export function useRoomPlan(unitId, enabled = true) {
   async function save(rooms, layout) {
     const response = await request(path, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rooms, layout, revision: data.revision }),
+      body: JSON.stringify({ rooms, layout, revision: data.revision, sourceRevision: data.sourceRevision }),
     });
     const result = await response.json();
     setData(result);
     return result;
   }
-  return { data, error, save, options: data?.revision ? data.rooms : [] };
+  // Keep room deletion guards current after a move or upload in the Pictures tab.
+  const current = React.useMemo(() => {
+    if (!gallery || !data?.revision) return data;
+    const counts = new Map();
+    for (const photo of [...gallery.active, ...gallery.archive]) {
+      if (photo.type === 'unit' && photo.roomId) counts.set(photo.roomId, (counts.get(photo.roomId) || 0) + 1);
+    }
+    return { ...data, rooms: data.rooms.map(r => ({ ...r, pictures: counts.get(r.id) || 0 })) };
+  }, [data, gallery]);
+  return { data: current, error, save, options: current?.revision ? current.rooms : [] };
 }
 
 export function UnitRoomSelect({ plan, value, onChange, manage, disabled, legacy }) {
@@ -36,6 +46,7 @@ export function UnitRoomSelect({ plan, value, onChange, manage, disabled, legacy
     helperText={legacy || (!plan.data?.revision ? 'Review suggested rooms first.' : undefined)}>
     <MenuItem value="">Unassigned</MenuItem>
     {plan.options.map(room => <MenuItem value={room.id} key={room.id}>{room.name}</MenuItem>)}
+    <MenuItem value="other">Other</MenuItem>
     {manage && plan.data && <MenuItem value="manage" divider>Open Configuration…</MenuItem>}
   </TextField>;
 }
@@ -78,7 +89,7 @@ function BedEditor({ beds, types, roomType, update }) {
 
 const areas = {
   living: 'Living room', dining: 'Dining', pool: 'Private pool',
-  rooftop: 'Private rooftop', laundry: 'Laundry room', office: 'Office',
+  rooftop: 'Private rooftop', laundry: 'Laundry Machine', office: 'Office',
 };
 // Keep 1 for existing rooms and pools. Value 2 selects the alternate type.
 const alternateType = { pool: 'jacuzzi', dining: 'dining_area', office: 'office_area' };
@@ -108,7 +119,11 @@ function targets(layout) {
   return result;
 }
 
-export function Configuration({ plan, onSaved, dirty, setDirty, busy, setBusy }) {
+export function assignedParking(layout, legacy) {
+  return layout?.parking ?? ({ Assigned: 1, Yes: 1, No: 0, 'Not Assigned': 0 })[legacy];
+}
+
+export function Configuration({ condoParking, unitParking, plan, onSaved, dirty, setDirty, busy, setBusy }) {
   const { source, types, bedTypes, rooms: initial, configuration, revision } = plan.data;
   const [editor, setEditor] = useState(null);
   const editing = editor === 'layout';
@@ -198,12 +213,13 @@ export function Configuration({ plan, onSaved, dirty, setDirty, busy, setBusy })
   function select(key, label, options, numeric = false) {
     const field = key === 'type' ? 'bedroom' : key;
     const entries = spaceOptions[field] ?? Object.entries(options);
-    const value = field === 'cooking' && layout[field] === 'none' ? null : layout[field];
-    if (!editing) return <div key={key}><small>{label}</small><strong>{Object.fromEntries(entries)[value] ?? 'Unknown'}</strong></div>;
+    const value = field === 'parking' ? assignedParking(layout, unitParking)
+      : field === 'cooking' && layout[field] === 'none' ? null : layout[field];
+    if (!editing) return <div key={key}><small>{label}</small><strong>{fieldValue(Object.fromEntries(entries)[value])}</strong></div>;
     return <TextField key={key} select size="small" label={label} value={value ?? ''} disabled={busy}
-      InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true, ...(field === 'cooking' && value == null ? { renderValue: () => 'Unknown' } : {}) }}
+      InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true, ...(['cooking', 'laundry', 'parking'].includes(field) && value == null ? { renderValue: () => 'Unknown' } : {}) }}
       onChange={e => update(field, e.target.value === '' ? null : numeric ? Number(e.target.value) : e.target.value)}>
-      {key !== 'cooking' && <MenuItem value="">Unknown</MenuItem>}
+      {!['cooking', 'laundry', 'parking'].includes(key) && <MenuItem value="">Unknown</MenuItem>}
       {entries.map(([code, text]) => <MenuItem key={code} value={code}>{text}</MenuItem>)}
     </TextField>;
   }
@@ -242,15 +258,16 @@ export function Configuration({ plan, onSaved, dirty, setDirty, busy, setBusy })
       </div>
       {feedback('layout')}
       <Typography variant="body2" color="text.secondary">
-        Local only · {!revision ? 'Review suggested rooms and choose a kitchen type. ' : 'Unit records remain unchanged. '}
+        {!revision ? 'Review the suggestions. Saving either card makes Configuration the source for layout and beds.'
+          : 'Saved locally. Edit layout and beds here.'}
       </Typography>
       <div className="uo-fields">
         {select('type','Unit type',numbers(maxBedrooms).map((_, i) => unitType(i)),true)}
         {editing ? <TextField size="small" label="Guest capacity" error={invalidCapacity} helperText={invalidCapacity ? "Enter 1 to 999 guests" : null} type="number" disabled={busy} value={layout.pax ?? ''}
           inputProps={{ min: 1, max: 999 }} onChange={e => update('pax',e.target.value === '' ? null : Number(e.target.value))} />
-          : <div><small>Guest capacity</small><strong>{layout.pax ?? 'Unknown'}</strong></div>}
+          : <div><small>Guest capacity</small><strong>{fieldValue(layout.pax)}</strong></div>}
         {Object.entries(bathCounts).map(([key,label]) => {
-          if (!editing) return <div key={key}><small>{label}</small><strong>{layout[key] ?? 'Unknown'}</strong></div>;
+          if (!editing) return <div key={key}><small>{label}</small><strong>{fieldValue(layout[key])}</strong></div>;
           const value = key in bathDraft ? bathDraft[key] : layout[key];
           return <TextField key={key} size="small" label={label} type="number" disabled={busy}
             value={value ?? ''} placeholder="Unknown" InputLabelProps={{ shrink: true }}
@@ -277,6 +294,7 @@ export function Configuration({ plan, onSaved, dirty, setDirty, busy, setBusy })
         })}
         {select('cooking','Kitchen',choices.cooking)}
         {select('outdoor','Outdoor space',choices.outdoor)}
+        {condoParking === 'assigned' && select('parking', 'Parking', ['No', 'Yes'], true)}
         {Object.entries(areas).map(([k,label]) => select(k,label,['No','Yes'],true))}
       </div>
     </section>
@@ -289,16 +307,18 @@ export function Configuration({ plan, onSaved, dirty, setDirty, busy, setBusy })
         {actions('rooms')}
       </div>
       {feedback('rooms')}
-      {editingRooms && (legacy || source.beds != null) && <Typography variant="body2" color="text.secondary">
-        Unit record · Beds {source.beds ?? 'unknown'} {legacy && '(' + legacy + ')'}
+      {(editingRooms || (!revision && !bedCount)) && (legacy || source.beds != null) && <Typography variant="body2" color="text.secondary">
+        Original unit record · Beds {source.beds ?? 'unknown'} {legacy && '(' + legacy + ')'}
+        {!revision && !bedCount && ' · Assign beds to rooms manually. Unassigned beds are excluded after saving.'}
       </Typography>}
       {!sleeping.length && <Typography variant="body2" color="text.secondary">No sleeping spaces configured.</Typography>}
       <fieldset disabled={busy}>
         {sleeping.map(r => <div className="uo-room" role="group" aria-label={nameOf(r)} key={r.id ?? r.key ?? r.type + '-' + r.sequence}>
           <strong>{nameOf(r)}</strong>
+          {!editingRooms && r.type !== 'living' && !total(r) && <span className="uo-missing">Missing beds</span>}
           {editingRooms
             ? !!types[r.type].sleep && <BedEditor roomType={r.type} beds={r.beds} types={bedTypes} update={beds => replace(r,{ beds })} />
-            : <span>{Object.entries(r.beds).map(([key,n]) => n + ' × ' + bedTypes[key]).join(', ')}</span>}
+            : total(r) > 0 && <span>{Object.entries(r.beds).map(([key,n]) => n + ' × ' + bedTypes[key]).join(', ')}</span>}
         </div>)}
       </fieldset>
     </section>

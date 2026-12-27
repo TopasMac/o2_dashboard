@@ -13,14 +13,21 @@ function setMetaContent(selector, content) {
 function replaceIcons(isHausIn) {
   document.querySelectorAll('link[rel*="icon"]').forEach((link) => link.remove());
 
-  const icons = isHausIn
-    ? [16, 32, 48, 96, 192, 512].map((size) => ({
-        rel: 'icon',
-        type: 'image/png',
-        sizes: `${size}x${size}`,
-        href: `${HAUSIN_ICON_ROOT}/icon-${size}x${size}.png`,
-      }))
-    : [{ rel: 'icon', href: '/favicon.ico' }];
+  const environment = process.env.NODE_ENV === 'production' ? 'production' : 'development';
+  let icons = [{ rel: 'icon', href: '/favicon.ico' }];
+  if (isHausIn && isMobileHost()) {
+    icons = [16, 32, 48, 96, 192, 512].map((size) => ({
+      rel: 'icon',
+      type: 'image/png',
+      sizes: `${size}x${size}`,
+      href: `${HAUSIN_ICON_ROOT}/icon-${size}x${size}.png`,
+    }));
+  } else if (isHausIn) {
+    icons = [{
+      rel: 'icon', type: 'image/svg+xml', sizes: 'any',
+      href: `${HAUSIN_ICON_ROOT}/dashboard-${environment}.svg`,
+    }];
+  }
 
   const appleTouchIcon = {
     rel: 'apple-touch-icon',

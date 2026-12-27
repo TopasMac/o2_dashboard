@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, request } from '../photoLibrary';
+import { api, request, uploadPhoto } from '../photoLibrary';
 
 export const filePath = photo => [api, photo.type, photo.owner, photo.id].join('/');
 
@@ -7,6 +7,24 @@ export function orderedPhotos(data, channel) {
   if (!data) return [];
   const byId = new Map(data.active.map(photo => [photo.id, photo]));
   return data.channels[channel].order.map(id => byId.get(id));
+}
+
+export function sharedGroups(data) {
+  const groups = new Map();
+  for (const area of data.sharedAreas || []) {
+    const id = 'shared/' + area.key;
+    groups.set(id, { id, name: area.key, shared: true, area, photos: [] });
+  }
+  for (const p of data.active) {
+    if (p.type !== 'condo') continue;
+    const name = p.division || 'Unassigned';
+    const id = 'shared/' + name;
+    if (!groups.has(id)) groups.set(id, { id, name, shared: true, photos: [] });
+    const group = groups.get(id);
+    group.photos.push(p);
+    if (p.cover || !group.cover) group.cover = p;
+  }
+  return [...groups.values()];
 }
 
 export function usePictures(unitId, enabled) {
@@ -46,11 +64,12 @@ export function usePictures(unitId, enabled) {
     } finally { setBusy(false); }
   }
 
-  async function upload(files, type) {
+  async function upload(files, roomId = null) {
     if (!files.length || busy) return;
     setBusy(true);
     setError('');
-    const target = api + '/' + type + '/' + (type === 'unit' ? unitId : data.condoId);
+    const target = api + '/unit/' + unitId
+      + (roomId == null ? '' : '?roomId=' + encodeURIComponent(roomId));
     const known = new Set(data.active.map(p => p.id));
     const failures = [];
     let added = 0;
@@ -60,13 +79,13 @@ export function usePictures(unitId, enabled) {
         setNotice('Uploading ' + (i + 1) + ' of ' + files.length + '…');
         try {
           if (file.size > 20 * 1048576) throw new Error('Maximum size is 20 MB.');
-          const { id } = await (await request(target, { method: 'POST', body: file })).json();
+          const { id } = await (await uploadPhoto(target, file)).json();
           if (known.has(id)) duplicates++;
           else { added++; known.add(id); }
         } catch (e) { failures.push(file.name + ' — ' + e.message); }
       }
       await refresh();
-      setNotice(added + ' added to ' + type + ' pictures' + (duplicates ? ' · ' + duplicates + ' duplicates skipped' : ''));
+      setNotice(added + ' added to unit pictures' + (duplicates ? ' · ' + duplicates + ' duplicates skipped' : ''));
       if (failures.length) setError(previous => [previous, ...failures].filter(Boolean).join('\n'));
     } finally { setBusy(false); }
   }

@@ -157,7 +157,7 @@ export default function UnitCardDialog({ unit, card, close, saved }) {
             {field('unit_number','Unit number')}
             {field('unit_floor','Floor')}
             {changes.status === 'Inactive' && <Alert severity="info" sx={wide}>Making this unit inactive sets its end date if missing and disables private iCal.</Alert>}
-            {changes.status === 'Active' && <Alert severity="info" sx={wide}>Activating this unit also enables private iCal.</Alert>}
+            {changes.status === 'Active' && <Alert severity="info" sx={wide}>Activation keeps the current private iCal setting. Units with a management end date require review first.</Alert>}
           </Stack>}
           {card === 'management' && <Stack sx={grid}>
             <Relation kind="client" label="Client" original={original} change={change} />

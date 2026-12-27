@@ -28,11 +28,14 @@ final class UnitPictures
             $saved[$row['channel']][$row['file_id']] = (bool) $row['main'];
         }
         $view = ['condoId'=>$condo, 'active'=>[], 'archive'=>[]];
+        $view['areas'] = $this->gallery->areas('unit', $unit);
+        $view['sharedAreas'] = $condo ? $this->gallery->areas('condo', $condo) : [];
         foreach (['unit'=>$unit, 'condo'=>$condo] as $type=>$owner) {
             if (!$owner) {
                 continue;
             }
             foreach (['active','archive'] as $group) {
+                if ($type === 'condo' && $group === 'archive') continue;
                 foreach ($this->gallery->photos($type, $owner, $group === 'archive') as $photo) {
                     if ($type === 'condo') {
                         // Condo library labels never opt every linked unit into a listing.
@@ -71,7 +74,7 @@ final class UnitPictures
     public function update(int $unit, ?int $condo, int $actor, array $input): array
     {
         $db = $this->files->db;
-        return $db->transactional(function () use ($unit, $condo, $actor, $input, $db) {
+        return $this->files->write(function () use ($unit, $condo, $actor, $input, $db) {
             $db->executeStatement('UPDATE picture_channels SET position=position WHERE 0');
             $view = $this->snapshot($unit, $condo);
             if (($input['revision'] ?? null) !== $view['revision']) {
@@ -80,13 +83,38 @@ final class UnitPictures
             $action = $input['action'] ?? null;
             $channel = $input['channel'] ?? 'Internal';
             $ids = $input['ids'] ?? [];
-            $available = array_column($view[$action === 'restore' ? 'archive' : 'active'], null, 'id');
+            $archived = $action === 'restore' || ($action === 'delete' && ($input['archived'] ?? false) === true);
+            $available = array_column($view[$archived ? 'archive' : 'active'], null, 'id');
             if (!in_array($channel, self::CHANNELS, true) || !is_array($ids) || !array_is_list($ids)
                 || !$ids || count(array_filter($ids, 'is_string')) !== count($ids)
                 || count(array_unique($ids)) !== count($ids) || array_diff($ids, array_keys($available))) {
                 throw new BadRequestHttpException('Invalid selection.');
             }
-            if ($action === 'order' || $action === 'cover') {
+            // Validate the whole batch before writing any unit or shared selections.
+            foreach ($ids as $id) {
+                if ($available[$id]['type'] !== 'condo') continue;
+                if (in_array($action, ['order','cover'], true)) continue;
+                if (!in_array($action, ['edit','bulk'], true)
+                    || array_diff(array_keys($input), ['revision','ids','action','add','remove','channel'])) {
+                    throw new BadRequestHttpException('Manage shared photos in Condo Details.');
+                }
+            }
+            if ($action === 'tourOrder' || $action === 'tourCover') {
+                $room = $available[$ids[0]]['roomId'];
+                $members = array_filter($available, static fn ($p) => $p['type'] === 'unit' && $p['roomId'] === $room);
+                if (array_diff($ids, array_keys($members)) || count($ids) !== ($action === 'tourOrder' ? count($members) : 1)) {
+                    throw new BadRequestHttpException('Select pictures from one unit room.');
+                }
+                uasort($members, static fn ($a, $b) => ($a['tourPosition'] ?? PHP_INT_MAX) <=> ($b['tourPosition'] ?? PHP_INT_MAX));
+                $order = $action === 'tourOrder' ? $ids : array_keys($members);
+                $cover = $action === 'tourCover' ? $ids[0] : (array_key_first(array_filter($members,
+                    static fn ($p) => $p['tourCover'])) ?? array_key_first($members));
+                foreach ($order as $pos=>$id) {
+                    $db->executeStatement('REPLACE INTO tour_photo (photo_id,position,cover) VALUES (?,?,?)',
+                        [$id, $pos, (int) ($cover === $id)]);
+                }
+                $this->files->record($ids[0], $actor, "unit/$unit/$action");
+            } elseif ($action === 'order' || $action === 'cover') {
                 $current = $view['channels'][$channel];
                 if (array_diff($ids, $current['order']) || ($action === 'order'
                     ? count($ids) !== count($current['order']) : count($ids) !== 1)) {
@@ -96,9 +124,7 @@ final class UnitPictures
                 $main = $action === 'cover' ? $ids[0] : $current['main'];
                 $db->update('picture_channels', ['main'=>0], ['unit_id'=>$unit,'channel'=>$channel]);
                 foreach ($order as $position=>$id) {
-                    $db->executeStatement('INSERT INTO picture_channels (unit_id,channel,file_id,position,main)
-                        VALUES (?,?,?,?,?) ON CONFLICT(unit_id,channel,file_id) DO UPDATE SET
-                        position=excluded.position, main=excluded.main', [$unit,$channel,$id,$position,(int) ($id === $main)]);
+                    $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position,main) VALUES (?,?,?,?,?)', [$unit,$channel,$id,$position,(int) ($id === $main)]);
                 }
                 $this->files->record($ids[0], $actor, "unit/$unit/$channel/$action");
             } else {
@@ -115,8 +141,8 @@ final class UnitPictures
     {
         $action = $input['action'] ?? '';
         $id = $photo['id'];
-        if (in_array($action, ['archive','restore'], true)) {
-            $this->gallery->change($photo['type'], $photo['owner'], $actor, $id, ['action'=>$action]);
+        if (in_array($action, ['archive','restore','delete'], true)) {
+            $this->gallery->change($photo['type'], $photo['owner'], $actor, $id, $input);
             return;
         }
         if (!in_array($action, ['bulk','edit'], true) || ($action === 'edit' && count($input['ids']) !== 1)) {
@@ -134,7 +160,7 @@ final class UnitPictures
             }
         }
         $changes = array_intersect_key($input, $action === 'edit'
-            ? ['roomId'=>1,'division'=>1,'caption'=>1,'alt'=>1] : ['roomId'=>1,'division'=>1]);
+            ? ['roomId'=>1,'division'=>1,'captionEs'=>1,'altEs'=>1,'caption'=>1,'alt'=>1,'adjustments'=>1] : ['roomId'=>1,'division'=>1]);
         $labels = array_values(array_unique(array_diff(
             array_merge($photo['labels'], $input['add'] ?? []), $input['remove'] ?? []
         )));
@@ -145,21 +171,17 @@ final class UnitPictures
                 $db->delete('picture_channels', $key);
             } elseif (!in_array($name, $photo['labels'], true)) {
                 $position = $db->fetchOne('SELECT COALESCE(MAX(position),-1)+1 FROM picture_channels WHERE unit_id=? AND channel=?', [$unit,$name]);
-                $db->executeStatement('INSERT INTO picture_channels (unit_id,channel,file_id,position)
-                    VALUES (?,?,?,?) ON CONFLICT(unit_id,channel,file_id) DO NOTHING', [$unit, $name, $id, $position]);
+                $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position)
+                    VALUES (?,?,?,?)', [$unit, $name, $id, $position]);
             }
         }
         if ($photo['type'] === 'unit') {
             $changes['labels'] = $labels;
         } else {
             $this->files->record($id, $actor, "unit/$unit/selection");
-            // Only edit shared source metadata when explicitly requested.
-            if (!$changes) {
-                return;
-            }
-            $changes['labels'] = json_decode($db->fetchOne('SELECT labels FROM photos WHERE id=?', [$id]), true);
+            return;
         }
-        unset($photo['roomId']);
+        unset($photo['roomId'], $photo['adjustments']);
         $this->gallery->change($photo['type'], $photo['owner'], $actor, $id, ['action'=>'edit'] + $changes + $photo);
     }
 }

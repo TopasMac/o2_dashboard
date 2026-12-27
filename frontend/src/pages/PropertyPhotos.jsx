@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert, Autocomplete, Box, Button, Card, Checkbox, Chip, CircularProgress,
   Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton,
-  MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Menu, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
   ArrowBack, ArrowForward, CloudUploadOutlined, LockOutlined, PhotoLibraryOutlined,
@@ -10,31 +10,46 @@ import {
 } from '@mui/icons-material';
 import PageScaffold from '../components/layout/PageScaffold';
 
+import { missingAmenities } from './unitOverview/completion';
+import { TourCards } from './unitOverview/PhotoTour';
+import './unitOverview/PictureManager.css';
+import ChatGPTImport from './unitOverview/ChatGPTImport';
+import { AreaEditor } from './unitOverview/ListingTools';
 import { UnitRoomSelect, useRoomPlan } from './unitOverview/Rooms';
-import { api, labels, divisions, request, Photo } from './photoLibrary';
+import { api, labels, divisions, request, Photo, uploadPhoto, downloadPhoto } from './photoLibrary';
 
-function Editor({ plan, type, photo, path, archive, options, busy, close, change }) {
+function impactMessage(data, ids) {
+  const units = new Map(Object.entries(data.linkedUnits || {}).map(([id, name]) => [id, { name, uses: new Set() }]));
+  for (const photo of ids) {
+    for (const [id, channels] of Object.entries(data.usage?.[photo] || {})) {
+      if (!units.has(id)) units.set(id, { name: 'Former unit #' + id, uses: new Set() });
+      for (const [channel, use] of Object.entries(channels)) units.get(id).uses.add(channel + ' ' + use);
+    }
+  }
+  const lines = [...units.values()].map(({ name, uses }) => name + (uses.size ? ' — ' + [...uses].join(', ') : ''));
+  if (data.active.some(p => p.cover && ids.includes(p.id))) lines.unshift('Condo cover');
+  return lines.length ? '\n\n' + lines.join('\n') : '';
+}
+
+function Editor({ plan, type, photo, path, archive, options, busy, close, change, impact }) {
   const [draft, setDraft] = useState(photo);
   const [error, setError] = useState('');
   const field = (name, label, limit) => (
-    <TextField size="small" multiline minRows={2} label={label} value={draft[name]} disabled={archive || busy}
+    <TextField size="small" multiline minRows={2} label={label} value={draft[name] || ''} disabled={archive || busy}
       inputProps={{ maxLength: limit }} onChange={e => setDraft({ ...draft, [name]: e.target.value })} />
   );
   async function download() {
     try {
-      const blob = await (await request(path + '/original')).blob();
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = photo.id + '.' + blob.type.split('/')[1];
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      await downloadPhoto(path);
     } catch (e) { setError(e.message); }
   }
   async function apply(action) {
     setError('');
-    const { division, alt, caption, labels: selected } = draft;
-    if (type === 'condo' && action !== 'edit' && !window.confirm('This changes the shared gallery for all units in this condo. Continue?')) return;
-    const result = await change(photo, { action, division, alt, caption, labels: selected,
+    const { division, alt, caption, altEs, captionEs, labels: selected } = draft;
+    if (action === 'delete' && !window.confirm('Permanently delete this photo and all its files? This cannot be undone.' +
+      (type === 'condo' ? ' This affects ALL units in the condo.' + impact : ''))) return;
+    if (type === 'condo' && action !== 'edit' && action !== 'delete' && !window.confirm('This changes the shared gallery for all units in this condo. Continue?' + impact)) return;
+    const result = await change(photo, action === 'delete' ? { action, archived: archive } : { action, division, alt, caption, altEs, captionEs, labels: selected,
       ...(type === 'unit' && photo.roomId !== draft.roomId ? { roomId: draft.roomId } : {}) });
     if (result) setError(result);
     else close();
@@ -45,7 +60,11 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
       <DialogContent>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ pt: 1 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Photo path={path} alt={draft.alt} preview />
+            <Photo adjustments={draft.adjustments} path={path} alt={draft.alt} preview />
+            {!!(photo.hasEnhanced || photo.adjustments) && <Button disabled={busy}
+              onClick={() => downloadPhoto(path, photo.adjustments, photo.hasEnhanced ? 'enhanced' : 'original')
+                .catch(e => setError(e.message))}>Download enhanced</Button>}
+            <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>Uploaded filename · {photo.originalFilename || 'Not recorded'}</Typography>
             <Stack direction="row" alignItems="center" justifyContent="space-between">
               <Typography variant="caption">{photo.width} × {photo.height} · {(photo.size / 1048576).toFixed(2)} MB</Typography>
               <Button onClick={download}>Download original</Button>
@@ -62,6 +81,8 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
                 inputProps={{ ...params.inputProps, maxLength: 100 }} />} />}
             {field('alt', 'Alt text', 500)}
             {field('caption', 'Caption', 1000)}
+            {field('altEs', 'Alt text · ES', 500)}
+            {field('captionEs', 'Caption · ES', 1000)}
             {type === 'condo' ? <Alert severity="info">Details are shared. Set listing labels for each unit under Unit Details → Pictures.</Alert> : <Box>
               <Typography variant="subtitle2">Listing labels</Typography>
               {labels.map(label => (
@@ -77,6 +98,7 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
         </Stack>
       </DialogContent>
       <DialogActions>
+        <Button color="error" disabled={busy} onClick={() => apply('delete')}>Delete</Button>
         <Button color={archive ? 'primary' : 'warning'} disabled={busy} onClick={() => apply(archive ? 'restore' : 'archive')}>
           {archive ? 'Restore photo' : 'Archive photo'}
         </Button>
@@ -88,14 +110,89 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
   );
 }
 
-function Gallery({ path, type, name, onBusy, ownerId }) {
+function CondoImport({ data, ownerId, name, disabled, refresh }) {
+  const amenities = data?.enabledAmenities || {};
+  const options = Object.keys(amenities).map(key => ({ id: key, name: key }));
+  function downloadBrief() {
+    const brief = { condo: name, condoId: Number(ownerId), enabledAmenities: { ...amenities },
+      amenityNotes: { ...data.amenityNotes } };
+    const areas = (data.areas || []).filter(a => amenities[a.key] && (a.description || a.descriptionEs));
+    const photos = data.active.filter(p => amenities[p.division]).map(p => ({
+      originalFilename: p.originalFilename, room: p.division, caption: p.caption, captionEs: p.captionEs,
+      alt: p.alt, altEs: p.altEs, recommendation: p.recommendation,
+    }));
+    if (areas.length || photos.length) brief.currentGuide = { areas, photos };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(brief, null, 2)], { type: 'application/json' }));
+    link.download = 'HausIn-condo-' + ownerId + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return <>
+    <Tooltip title="Give this file to the photo chat with the shared photos. Includes the condo name, ID, enabled amenities, their notes and current guide text and filenames. Review notes for private details before sharing.">
+      <span><Button disabled={disabled} onClick={downloadBrief}>Download condo brief</Button></span>
+    </Tooltip>
+    <ChatGPTImport condo={{ id: ownerId, name }} areas={data?.areas} plan={{ options }}
+      refresh={refresh} disabled={disabled} />
+    {!disabled && !options.length && <Typography variant="caption">Enable amenities in Overview to match shared areas.</Typography>}
+  </>;
+}
+
+const condoArea = photo => photo.division || 'Other';
+
+function condoGroups(data) {
+  const names = new Set([...Object.keys(data.enabledAmenities || {}), ...(data.areas || []).map(a => a.key),
+    ...data.active.map(condoArea)]);
+  names.delete('Other');
+  const groups = [...names, 'Other'].map(name => ({
+    id: 'area/' + name, name, photos: data.active.filter(p => condoArea(p) === name),
+  }));
+  groups.push({ id: 'archive', name: 'Archived', photos: data.archive });
+  return groups.map(group => ({ ...group, cover: group.photos.find(p => p.cover) || group.photos[0] }));
+}
+
+function SharedActions({ count, archive, destinations, busy, apply, clear }) {
+  const [anchor, setAnchor] = useState(null);
+  return <Stack className="pm-bulk" direction="row" alignItems="center" gap={1} flexWrap="wrap"
+    sx={{ bgcolor: 'var(--wash, #edf5f4)' }}>
+    <strong>{count} selected</strong>
+    {!!destinations.length && <Button variant="contained" disabled={busy} aria-haspopup="menu"
+      onClick={e => setAnchor(e.currentTarget)}>Move to…</Button>}
+    <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+      {destinations.map(name => <MenuItem key={name} onClick={() => {
+        setAnchor(null);
+        apply(archive ? 'restore' : 'move', name);
+      }}>{name}</MenuItem>)}
+    </Menu>
+    <Button color="primary" disabled={busy} onClick={() => apply(archive ? 'restore' : 'archive')}>
+      {archive ? 'Restore selected' : 'Move to Archived'}</Button>
+    <Button color="error" disabled={busy} onClick={() => apply('delete')}>Delete selected</Button>
+    <Button sx={{ color: '#995C00' }} disabled={busy} onClick={clear}>Cancel</Button>
+  </Stack>;
+}
+
+export function Gallery({ path, type, name, onBusy, ownerId }) {
+  const input = React.useRef(null);
   const plan = useRoomPlan(ownerId, type === 'unit');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [archive, setArchive] = useState(false);
+  const [checked, setChecked] = useState([]);
+  const selecting = checked.length > 0;
+  const toggle = id => setChecked(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
+  const [view, setView] = useState(type === 'condo' ? 'tour' : 'all');
+  const tour = view === 'tour';
+  const archive = view === 'archive';
+  const area = view.startsWith('area/') ? view.slice(5) : '';
+  function openView(next) {
+    setChecked([]);
+    setView(next);
+    setRoom('');
+    setFilter('All labels');
+    setNotice('');
+  }
   const [filter, setFilter] = useState('All labels');
   const [room, setRoom] = useState('');
   const [reload, setReload] = useState(0);
@@ -109,13 +206,39 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
 
   const photos = data?.[archive ? 'archive' : 'active'] || [];
   const rooms = [...new Set(photos.map(p => p.division).filter(Boolean))].sort();
-  const shown = photos.filter(p => (!room || p.division === room) &&
+  const shown = photos.filter(p => (!area || condoArea(p) === area) && (!room || p.division === room) &&
     (filter === 'All labels' || (filter === 'Unlabeled' ? !p.labels.length : p.labels.includes(filter))));
-  const filtered = Boolean(room) || filter !== 'All labels';
+  const areaNames = [...new Set([...(type === 'condo' ? ['Other'] : []), ...divisions[type], ...rooms, ...(data?.areas || []).map(a => a.key)])];
+  const filtered = Boolean(area || room) || filter !== 'All labels';
 
   function working(value) {
     setBusy(value);
     onBusy(value);
+  }
+
+  async function applyShared(action, division) {
+    const count = checked.length;
+    const verb = { move: 'Move', archive: 'Archive', restore: 'Restore', delete: 'Permanently delete' }[action];
+    const target = division ? ' to ' + division : '';
+    const warning = action === 'delete' ? ' All files will be deleted. This cannot be undone.' : '';
+    if (!window.confirm(verb + ' ' + count + ' shared photo' + (count === 1 ? '' : 's') + target +
+      '? This affects ALL units in ' + name + '.' + warning + impactMessage(data, checked))) return;
+    working(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await request(path, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: data.revision, ids: checked, action, archived: archive, division }),
+      });
+      setData(await response.json());
+      setChecked([]);
+      setRoom('');
+      setFilter('All labels');
+      const result = { move: 'Moved', archive: 'Archived', restore: 'Restored', delete: 'Deleted' }[action];
+      setNotice(result + ' ' + count + ' shared photo' + (count === 1 ? '' : 's') + target);
+    } catch (e) { setError(e.message); }
+    finally { working(false); }
   }
 
   async function change(photo, payload) {
@@ -124,7 +247,7 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
     setNotice('');
     try {
       await request(path + '/' + photo.id, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, revision: data.revision }),
       });
       const next = await (await request(path)).json();
       setData(next);
@@ -143,6 +266,7 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
     setFilter('All labels');
     setRoom('');
     const failures = [];
+    let revision = data.revision;
     const known = new Set(data.active.map(p => p.id));
     let added = 0;
     let duplicates = 0;
@@ -151,7 +275,12 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
         setNotice('Uploading ' + (i + 1) + ' of ' + files.length + '…');
         try {
           if (file.size > 20 * 1048576) throw new Error('Maximum size is 20 MB.');
-          const { id } = await (await request(path, { method: 'POST', body: file })).json();
+          const query = new URLSearchParams();
+          if (area) query.set('area', area);
+          if (type === 'condo') query.set('revision', revision);
+          const uploaded = await (await uploadPhoto(query.toString() ? path + '?' + query : path, file)).json();
+          const { id } = uploaded;
+          revision = uploaded.revision;
           if (known.has(id)) duplicates++;
           else { added++; known.add(id); }
         } catch (e) { failures.push(file.name + ' — ' + e.message); }
@@ -165,11 +294,22 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
   return (
     <Stack spacing={2}>
       <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-        <ToggleButtonGroup exclusive size="small" value={archive ? 'archive' : 'active'} disabled={busy || !data}
-          onChange={(_, v) => { if (v) { setArchive(v === 'archive'); setFilter('All labels'); setRoom(''); } }}>
+        {type === 'condo' && (tour ? <>
+          <h2 style={{ margin: 0 }}>Photo Tour</h2>
+          <Button sx={{ ml: 'auto' }} variant="outlined" startIcon={<PhotoLibraryOutlined />}
+            disabled={busy || !data} onClick={() => openView('all')}>All Photos ({data?.active.length || 0})</Button>
+        </> : <>
+          <Button startIcon={<ArrowBack />} disabled={busy} onClick={() => openView('tour')}>Photo Tour</Button>
+          <Typography variant="h6">{area || (archive ? 'Archived' : 'All Photos')} ({shown.length})</Typography>
+        </>)}
+        {type === 'condo' && !archive && !selecting && <AreaEditor path={path} revision={data?.revision} areas={data?.areas} names={areaNames}
+          refresh={() => setReload(n => n + 1)} disabled={busy || !data} />}
+        {type === 'unit' && <ToggleButtonGroup exclusive size="small" value={archive ? 'archive' : 'active'} disabled={busy || !data}
+          onChange={(_, v) => { if (v) openView(v === 'archive' ? 'archive' : 'all'); }}>
           <ToggleButton value="active">Gallery ({data?.active.length || 0})</ToggleButton>
-          <ToggleButton value="archive">Archive ({data?.archive.length || 0})</ToggleButton>
-        </ToggleButtonGroup>
+          <ToggleButton value="archive">Archived ({data?.archive.length || 0})</ToggleButton>
+        </ToggleButtonGroup>}
+        {!tour && !area && !selecting && <>
         <TextField select label="Label" size="small" value={filter} disabled={busy} sx={{ minWidth: 145 }}
           onChange={e => setFilter(e.target.value)}>
           {['All labels', ...labels, 'Unlabeled'].map(item => <MenuItem value={item} key={item}>{item}</MenuItem>)}
@@ -179,33 +319,64 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
           <MenuItem value="">All rooms and areas</MenuItem>
           {rooms.map(item => <MenuItem value={item} key={item}>{item}</MenuItem>)}
         </TextField>
-        <Box sx={{ flex: 1 }} />
-        {!archive && <Button component="label" variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy || !data}>
-          Upload photos
-          <input hidden type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || !data}
+        </>}
+        {!tour && <Box sx={{ flex: 1 }} />}
+        {!selecting && !area && !archive && type === 'condo' && <CondoImport data={data} ownerId={ownerId} name={name}
+          disabled={busy || !data} refresh={() => { setRoom(''); setFilter('All labels'); setReload(n => n + 1); }} />}
+        {!selecting && !archive && <Button component="label" variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy || !data}>
+          {area ? 'Upload to ' + area : 'Upload photos'}
+          <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || !data}
             onChange={e => { upload(Array.from(e.target.files)); e.target.value = ''; }} />
         </Button>}
       </Stack>
-      {!archive && <Typography variant="body2" color="text.secondary">
+      {tour && data && <>
+        <Typography variant="body2" color="text.secondary">
+          {data.active.length ? 'Open an area to view or add photos. Unassigned photos appear in Other.' : 'Upload the first photos for ' + name + '.'}
+        </Typography>
+        <div className="pm" style={{ padding: 0 }}>
+          <TourCards rooms={condoGroups(data)} missing={new Set(missingAmenities(data).map(area => 'area/' + area))} busy={busy} onOpen={group => openView(group.id)}
+            photoPath={photo => path + '/' + photo.id} />
+          <button className="pm-drop" disabled={busy} onClick={() => input.current.click()}
+            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) upload(Array.from(e.dataTransfer.files)); }}>
+            <CloudUploadOutlined />Drop photos here or select files to add to Other
+            <small>Private · Admin only · JPEG, PNG or WebP · 20 MB and 32 MP maximum each</small>
+          </button>
+        </div>
+      </>}
+      {!tour && type === 'condo' && !!shown.length && <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+        <Button disabled={busy} onClick={() => setChecked(checked.length === shown.length ? [] : shown.map(p => p.id))}>
+          {checked.length === shown.length ? 'Deselect all' : 'Select all'}
+        </Button>
+        {selecting && <SharedActions count={checked.length} archive={archive} busy={busy}
+          destinations={[...new Set([...condoGroups(data).filter(g => g.id !== 'archive').map(g => g.name),
+            ...data.archive.map(p => p.division).filter(Boolean)])].filter(name => name !== area)}
+          apply={applyShared} clear={() => setChecked([])} />}
+      </Stack>}
+      {!selecting && !tour && !archive && <Typography variant="body2" color="text.secondary">
         JPEG, PNG or WebP · Up to 20 MB and 32 MP each. Select a photo to edit its details.
-        {filtered && ' Clear filters to reorder photos.'}
+        {area ? ' Open All Photos to reorder.' : filtered && ' Clear filters to reorder photos.'}
       </Typography>}
       {notice && <Alert severity="info">{notice}</Alert>}
       {error && <Alert severity="error" sx={{ whiteSpace: 'pre-line' }}
-        action={<Button onClick={() => { setError(''); setReload(n => n + 1); }}>Refresh</Button>}>{error}</Alert>}
+        action={<Button onClick={() => { setChecked([]); setError(''); setReload(n => n + 1); }}>Refresh</Button>}>{error}</Alert>}
       {!data && !error && <CircularProgress />}
-      {data && !shown.length && <Box sx={{ textAlign: 'center', p: 6, bgcolor: 'grey.50', borderRadius: 2 }}>
+      {!tour && data && !shown.length && <Box sx={{ textAlign: 'center', p: 6, bgcolor: 'grey.50', borderRadius: 2 }}>
         <PhotoLibraryOutlined color="primary" sx={{ fontSize: 40 }} />
         <Typography variant="h6">{filtered ? 'No matching photos' : archive ? 'Archive is empty' : 'No photos yet'}</Typography>
-        <Typography color="text.secondary">{filtered ? 'Try another room or label.' : archive
+        <Typography color="text.secondary">{area ? 'Upload photos to ' + area + '.' : filtered ? 'Try another room or label.' : archive
           ? 'Archived photos can be restored here.' : 'Upload the first photos for ' + name + '.'}</Typography>
       </Box>}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(245px,100%),1fr))', gap: 2 }}>
-        {shown.map((p, i) => (
-          <Card variant="outlined" key={p.id}>
+        {!tour && shown.map((p, i) => (
+          <Card variant="outlined" key={p.id} sx={{ position: 'relative',
+            ...(checked.includes(p.id) && { borderColor: 'primary.main', boxShadow: '0 0 0 1px currentColor' }) }}>
+            {type === 'condo' && <Checkbox size="small" disabled={busy} checked={checked.includes(p.id)}
+              inputProps={{ 'aria-label': 'Select picture ' + (i + 1) }} onChange={() => toggle(p.id)}
+              sx={{ position: 'absolute', right: 8, top: 8, zIndex: 1, bgcolor: 'white', p: .25,
+                borderRadius: 1, '&:hover': { bgcolor: 'white' } }} />}
             <Box component="button" type="button" disabled={busy} aria-label={'Open photo ' + (i + 1)}
-              onClick={() => setSelected(p)} sx={{ p: 0, border: 0, cursor: 'pointer', width: '100%', display: 'block' }}>
-              <Photo path={path + '/' + p.id} alt={p.alt} />
+              onClick={() => selecting ? toggle(p.id) : setSelected(p)} sx={{ p: 0, border: 0, cursor: 'pointer', width: '100%', display: 'block' }}>
+              <Photo adjustments={p.adjustments} path={path + '/' + p.id} alt={p.alt} />
             </Box>
             <Stack sx={{ p: 1.5 }} spacing={1}>
               <Typography variant="subtitle2" noWrap>{p.division || 'Unassigned area'}</Typography>
@@ -215,7 +386,7 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
                 {p.labels.map(label => <Chip key={label} size="small" label={label} />)}
                 {!p.labels.length && <Chip size="small" variant="outlined" label="Unlabeled" />}
               </Stack>
-              {!archive && <Stack direction="row" alignItems="center">
+              {!archive && !selecting && <Stack direction="row" alignItems="center">
                 <Tooltip title={p.cover ? 'Current cover' : 'Make cover'}><span>
                   <IconButton size="small" color="primary" aria-label="Make cover" disabled={busy || p.cover} onClick={() => change(p, { action: 'cover' })}>
                     {p.cover ? <Star /> : <StarBorder />}
@@ -229,8 +400,8 @@ function Gallery({ path, type, name, onBusy, ownerId }) {
           </Card>
         ))}
       </Box>
-      {selected && <Editor plan={plan} type={type} photo={selected} path={path + '/' + selected.id} archive={archive}
-        options={[...new Set([...divisions[type], ...rooms])]} busy={busy} close={() => setSelected(null)} change={change} />}
+      {selected && <Editor impact={impactMessage(data, [selected.id])} plan={plan} type={type} photo={selected} path={path + '/' + selected.id} archive={archive}
+        options={areaNames} busy={busy} close={() => setSelected(null)} change={change} />}
     </Stack>
   );
 }

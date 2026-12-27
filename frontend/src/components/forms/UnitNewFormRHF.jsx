@@ -208,7 +208,7 @@ export default function UnitNewFormRHF({ onSuccess }) {
       await api.post('/api/units', payload);
       if (onSuccess) onSuccess();
     } catch (err) {
-      console.error('Failed to create unit', err);
+      console.error('Failed to create unit');
       alert('Failed to create unit. Please check the fields and try again.');
     }
   };

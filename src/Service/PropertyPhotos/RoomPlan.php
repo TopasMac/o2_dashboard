@@ -111,7 +111,9 @@ final class RoomPlan
     public function save(int $unit, array $source, array $input): array
     {
         return $this->db->transactional(function (Connection $db) use ($unit, $source, $input) {
-            $db->executeStatement('INSERT OR IGNORE INTO room_plan VALUES (?,0)', [$unit]);
+            if (!$db->fetchOne('SELECT 1 FROM room_plan WHERE unit_id=?',[$unit])) {
+                $db->insert('room_plan',['unit_id'=>$unit,'revision'=>0]);
+            }
             $before = $this->read($unit, $source);
             if (($input['revision'] ?? null) !== $before['revision']) {
                 throw new ConflictHttpException('Rooms changed. Reopen the unit before saving.');
@@ -127,6 +129,14 @@ final class RoomPlan
                     'display_name'=>$room['name'],'custom_name'=>$room['customName'],
                     'is_primary'=>(int)($room['type'] === 'bedroom' && $room['sequence'] === 1),'active'=>1];
                 $id = $room['id'] ?? null;
+                foreach ($room['beds'] as $bed=>$qty) {
+                    $restricted = in_array($bed, ['crib','air_mattress'], true)
+                        || ($room['type'] === 'living' && $bed !== 'sofa_bed');
+                    $previous = is_int($id) ? ($existing[$id]['beds'][$bed] ?? 0) : 0;
+                    if ($restricted && $qty > $previous) {
+                        throw new BadRequestHttpException('Choose an available bed type for this room.');
+                    }
+                }
                 if ($id === null) {
                     $db->insert('unit_room', $fields);
                     $id = (int)$db->lastInsertId();
@@ -159,8 +169,7 @@ final class RoomPlan
                     throw new BadRequestHttpException('Invalid configuration.');
                 }
                 UnitLayout::validate($input['layout'], $rooms);
-                $db->executeStatement('INSERT INTO unit_configuration (unit_id,layout) VALUES (?,?)
-                    ON CONFLICT(unit_id) DO UPDATE SET layout=excluded.layout',
+                $db->executeStatement('REPLACE INTO unit_configuration (unit_id,layout) VALUES (?,?)',
                     [$unit, json_encode($input['layout'], JSON_THROW_ON_ERROR)]);
             } elseif ($db->fetchOne('SELECT 1 FROM unit_configuration WHERE unit_id=?', [$unit])) {
                 throw new BadRequestHttpException('Update the layout in Configuration.');
