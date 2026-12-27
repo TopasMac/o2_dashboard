@@ -40,9 +40,19 @@ final class WebsiteInquiryTest extends TestCase
                 self::assertSame($data['email'],$visitor['to']);
                 self::assertStringContainsString($language==='en'?'Thank you':'Gracias',$visitor['html']);
                 self::assertStringContainsString($kind==='proposal'?($language==='en'?'proposal':'propuesta'):($language==='en'?'message':'mensaje'),$visitor['subject']);
-                self::assertStringNotContainsString('private',$visitor['html']);
+                self::assertStringContainsString('private &lt;script&gt;', $visitor['html']);
+                self::assertStringContainsString('Ana &lt;b&gt;', $visitor['html']);
+                self::assertStringContainsString($language==='en'?'Your message':'Tu mensaje', $visitor['html']);
+                self::assertSame($kind==='proposal', str_contains($visitor['html'], 'Tulum'));
+                self::assertSame($kind==='proposal', str_contains($visitor['html'], $language==='en'?'Studio':'Estudio'));
+                self::assertStringContainsString('https://wa.me/529841663140', $visitor['html']);
+                self::assertStringContainsString('https://www.instagram.com/myhausin/', $visitor['html']);
+                self::assertStringContainsString('https://www.facebook.com/myhausin', $visitor['html']);
+                self::assertSame(InquiryMail::ADDRESS, $visitor['reply']);
+                self::assertStringNotContainsString($data['email'], $visitor['html']);
                 self::assertStringNotContainsString('<b>',$visitor['html']);
                 $staff = InquiryMail::compose($data,'staff');
+                self::assertArrayNotHasKey('icons', $staff);
                 foreach ([$visitor, $staff] as $mail) {
                     self::assertStringContainsString('<img src="https://www.myhausin.com/logo.png" alt="HausIn"', $mail['html']);
                     self::assertStringNotContainsString('Haus<span', $mail['html']);
@@ -132,12 +142,38 @@ final class WebsiteInquiryTest extends TestCase
         self::assertEqualsCanonicalizing(['ana@example.test',InquiryMail::ADDRESS],$sent);
     }
 
+    public function testOptionalProposalFieldsAndUntrustedText(): void
+    {
+        $data = array_replace(self::INPUT, ['kind'=>'proposal','location'=>'other','bedrooms'=>'5+',
+            'building'=>'A & B','comments'=>'','status'=>'']);
+        $html = InquiryMail::compose($data,'visitor')['html'];
+        self::assertStringNotContainsString('Your message', $html);
+        self::assertStringNotContainsString('Status', $html);
+        self::assertStringContainsString('A &amp; B', $html);
+        self::assertStringContainsString('5+', $html);
+        $withoutBuilding = InquiryMail::compose(array_replace($data, ['building'=>'','status'=>'pending']), 'visitor')['html'];
+        self::assertStringNotContainsString('Condominium', $withoutBuilding);
+        self::assertMatchesRegularExpression('~Location</span>.*?</tr>\s*<tr>.*?Bedrooms</span>.*?Status</span>~s', $withoutBuilding);
+        $data['comments'] = "First line\nhttps://example.org/test";
+        $html = InquiryMail::compose($data,'visitor')['html'];
+        self::assertStringContainsString('First line<br', $html);
+        self::assertStringNotContainsString('example.org', $html);
+        self::assertStringContainsString('example.org', InquiryMail::compose($data,'staff')['html']);
+    }
+
     public function testGraph(): void
     {
         $http = new MockHttpClient(function ($method,$url,$options) {
             self::assertSame('POST',$method);
             self::assertStringEndsWith('/9d9967c5-bacf-4950-b477-596ad97090cd/sendMail',$url);
             self::assertSame(0,$options['max_redirects']);
+            $message = json_decode($options['body'],true)['message'];
+            self::assertCount(4, $message['attachments']);
+            foreach ($message['attachments'] as $icon) {
+                self::assertTrue($icon['isInline']);
+                self::assertStringContainsString('cid:'.$icon['contentId'], $message['body']['content']);
+                self::assertStringStartsWith("\x89PNG", base64_decode($icon['contentBytes']));
+            }
             self::assertSame('ana@example.test',json_decode($options['body'],true)['message']['toRecipients'][0]['emailAddress']['address']);
             return new MockResponse('', ['http_code'=>202]);
         });

@@ -1,6 +1,8 @@
 <?php
 namespace App\Communications;
 
+use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class InquiryMail
@@ -36,13 +38,7 @@ final class InquiryMail
             $subject = $proposal
                 ? $t('Recibimos tu solicitud de propuesta','We received your proposal request')
                 : $t('Recibimos tu mensaje','We received your message');
-            $body = '<p>'.$t('Gracias por contactar a HausIn.','Thank you for contacting HausIn.').'</p><p>'.
-                ($proposal
-                    ? $t('Nuestro equipo revisará los detalles de tu propiedad y te contactará para preparar una propuesta personalizada.',
-                        'Our team will review your property details and contact you about a personalized proposal.')
-                    : $t('Nuestro equipo revisará tu mensaje y te responderá por correo electrónico.',
-                        'Our team will review your message and reply by email.')).
-                '</p><p>'.$t('Si quieres agregar algo, responde a este correo.','To add anything, just reply to this email.').'</p>';
+            return self::confirmation($data, $subject);
         }
         $html = '<!doctype html><html lang="'.$data['language'].'"><body style="margin:0;background:#faf6ef;padding:24px">'.
             '<div style="max-width:540px;margin:auto;background:white;border-top:4px solid #00867f;padding:32px;color:#093a3f;font:16px/1.6 Arial,sans-serif">'.
@@ -50,14 +46,72 @@ final class InquiryMail
             '<h1 style="font:italic 30px Georgia,serif;color:#00746f">'.$subject.'</h1>'.$body.
             '<p style="border-top:1px solid #dbe8e6;padding-top:18px;font-size:13px">HausIn · Playa del Carmen &amp; Tulum<br>'.
             '<a style="color:#00746f" href="mailto:'.self::ADDRESS.'">'.self::ADDRESS.'</a></p></div></body></html>';
-        return ['subject'=>'HausIn | '.$subject,'html'=>$html,'to'=>$staff ? self::ADDRESS : $data['email'],
-            'reply'=>$staff ? $data['email'] : self::ADDRESS];
+        return ['subject'=>'HausIn | '.$subject,'html'=>$html,'to'=>self::ADDRESS,
+            'reply'=>$data['email']];
+    }
+
+    private static function confirmation(array $data, string $subject): array
+    {
+        static $twig;
+        $twig ??= new Environment(new FilesystemLoader(dirname(__DIR__, 2).'/templates/communications'), [
+            'autoescape'=>'html', 'strict_variables'=>true,
+        ]);
+        $en = $data['language'] === 'en';
+        // A public form can be addressed to a third party. Don't relay submitted URLs.
+        foreach (['name','building','comments'] as $field) {
+            $data[$field] = preg_replace(
+                '~(?:https?://|www\.|(?<![\pL\pN-])[\pL\pN-]+\.[\pL]{2,}\b)\S*~iu',
+                $en ? '[link omitted]' : '[enlace omitido]', $data[$field] ?? ''
+            );
+        }
+        $fields = [];
+        if ($data['kind'] === 'proposal') {
+            $fields = [
+                ($en ? 'Location' : 'Ubicación') => $data['location'] === 'other' ? ($en ? 'Other' : 'Otra') : $data['location'],
+                ($en ? 'Condominium' : 'Condominio') => $data['building'],
+                ($en ? 'Bedrooms' : 'Recámaras') => $data['bedrooms'] === 'studio' ? ($en ? 'Studio' : 'Estudio') : $data['bedrooms'],
+                ($en ? 'Status' : 'Estado') => match ($data['status'] ?? '') {
+                    'operational' => $en ? 'Operational' : 'En operación',
+                    'pending' => $en ? 'To be delivered' : 'Por entregar',
+                    'other' => $en ? 'Other' : 'Otro',
+                    default => '',
+                },
+            ];
+        }
+        $icons = [];
+        $names = ['email','whatsapp','instagram','facebook'];
+        if ($fields) {
+            $names[] = 'home';
+        }
+        foreach ($names as $name) {
+            $png = file_get_contents(dirname(__DIR__, 2).'/assets/inquiry-mail/'.$name.'.png');
+            if (!$png) {
+                throw new \RuntimeException('Missing confirmation icon.');
+            }
+            $icons[$name.'@myhausin.com'] = $png;
+        }
+        return [
+            'subject'=>'HausIn | '.$subject, 'to'=>$data['email'], 'reply'=>self::ADDRESS, 'icons'=>$icons,
+            'html'=>$twig->render('confirmation.html.twig', [
+                'en'=>$en, 'fields'=>$fields, 'name'=>$data['name'], 'comments'=>$data['comments'],
+                'address'=>self::ADDRESS, 'subject'=>'HausIn | '.$subject,
+            ]),
+        ];
     }
 
     public static function graph(HttpClientInterface $http, #[\SensitiveParameter] string $token, array $mail): void
     {
+        $attachments = [];
+        foreach ($mail['icons'] ?? [] as $cid=>$png) {
+            $attachments[] = [
+                '@odata.type'=>'#microsoft.graph.fileAttachment', 'contentType'=>'image/png',
+                'name'=>strstr($cid, '@', true).'.png', 'contentId'=>$cid, 'isInline'=>true,
+                'contentBytes'=>base64_encode($png),
+            ];
+        }
         $response = $http->request('POST',ContactGraph::MAILBOX.'/sendMail',[
             'auth_bearer'=>$token,'max_redirects'=>0,'json'=>['message'=>[
+                ...($attachments ? ['attachments'=>$attachments] : []),
                 'subject'=>$mail['subject'],'body'=>['contentType'=>'HTML','content'=>$mail['html']],
                 'toRecipients'=>[['emailAddress'=>['address'=>$mail['to']]]],
                 'replyTo'=>[['emailAddress'=>['address'=>$mail['reply']]]],
