@@ -25,7 +25,7 @@ const money = { type: 'number', inputProps: { min: 0, step: '0.01' } };
 const day = { type: 'number', inputProps: { min: 1, max: 31 } };
 const readonly = { InputProps: { readOnly: true } };
 
-function Relation({ kind, label, original, change }) {
+function Relation({ kind, label, original, change, children }) {
   const condo = kind === 'condo';
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(() => original[kind + '_id']
@@ -59,9 +59,13 @@ function Relation({ kind, label, original, change }) {
     isOptionEqualToValue={(option, value) => option.id === value.id}
     getOptionLabel={option => option.name || ''}
     onInputChange={(_, text, reason) => setQuery(reason === 'input' ? text.trim() : '')}
-    onChange={(_, option) => { setSelected(option); change(kind + '_id', option?.id ?? null); }}
+    onChange={(_, option) => {
+      setSelected(option);
+      change(kind + '_id', option?.id ?? null);
+      if (condo) change('city', original.city);
+    }}
     renderInput={params => <TextField {...params} placeholder="Type to search" label={label} error={error} helperText={error ? 'Could not load choices.' : null} />} />
-    {kind === 'condo' && <TextField label="City" value={selected?.city ?? ''} {...readonly} />}
+    {condo && (selected ? <TextField label="City" value={selected.city ?? ''} {...readonly} /> : children)}
   </>;
 }
 
@@ -153,7 +157,9 @@ export default function UnitCardDialog({ unit, card, close, saved }) {
           {card === 'identity' && <Stack sx={grid}>
             {field('unit_name','Unit name',{ required: true, inputProps: { pattern: '.*\\S.*' } })}
             {select('status','Status',['Active','Onboarding','Alor','Inactive'])}
-            <Relation kind="condo" label="Condominium" original={original} change={change} />
+            <Relation kind="condo" label="Condominium" original={original} change={change}>
+              {select('city', 'City', ['Playa del Carmen', 'Tulum'])}
+            </Relation>
             {field('unit_number','Unit number')}
             {field('unit_floor','Floor')}
             {changes.status === 'Inactive' && <Alert severity="info" sx={wide}>Making this unit inactive sets its end date if missing and disables private iCal.</Alert>}

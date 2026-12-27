@@ -226,8 +226,25 @@ describe('local admin workspace', () => {
     });
   });
 
+  test.each([false, true])('detaching preserves city unless explicitly edited (edit: %s)', async editCity => {
+    mount('/units/42/overview?tab=configuration', true, { ...unit, condo_id: 6 });
+    fireEvent.click(await screen.findByLabelText('Edit Unit Information'));
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByDisplayValue('Palms');
+    fireEvent.click(dialog.getByTitle('Clear'));
+    const city = dialog.getByRole('combobox', { name: 'City' });
+    expect(city).toHaveTextContent('Tulum');
+    if (editCity) {
+      fireEvent.mouseDown(city);
+      fireEvent.click(await screen.findByRole('option', { name: 'Playa del Carmen' }));
+    }
+    fireEvent.click(dialog.getByText('Save'));
+    const expected = editCity ? { condo_id: null, city: 'Playa del Carmen' } : { condo_id: null };
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/unit-details/42/cards/identity', expected));
+  });
+
   test('city follows the condo and only the condo ID is submitted', async () => {
-    mount('/units/42/overview?tab=configuration', true);
+    mount('/units/42/overview?tab=configuration', true, { ...unit, condo_id: 6 });
     fireEvent.click(await screen.findByLabelText('Edit Unit Information'));
     const city = await screen.findByLabelText('City');
     expect(city).toHaveAttribute('readonly');

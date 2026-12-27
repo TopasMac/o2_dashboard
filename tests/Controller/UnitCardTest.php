@@ -45,7 +45,7 @@ final class UnitCardTest extends TestCase
         self::assertSame(200, $patch('identity', ['condo_id'=>7]));
         self::assertSame('Tulum', $unit->getCity());
         self::assertSame(200, $patch('identity', ['condo_id'=>null]));
-        self::assertNull($unit->getCity());
+        self::assertSame('Tulum', $unit->getCity());
         self::assertSame('3', $unit->getUnitFloor());
         self::assertEquals(123.50, $unit->getCleaningFee());
         self::assertSame('0007', $unit->getAccessCode());

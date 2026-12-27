@@ -372,7 +372,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
     api.get('/api/condos')
       .then(({ data }) => {
         if (cancelled) return;
-        const rows = Array.isArray(data) ? data : (data['hydra:member'] || data.items || data.rows || []);
+        const rows = Array.isArray(data) ? data : (data['hydra:member'] || data.member || data.items || data.rows || []);
         setCondoOpts(rows);
       })
       .catch(() => {});
@@ -413,7 +413,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
     api.get('/api/condos', { params: { q }})
       .then(({ data }) => {
         if (!cancelled) {
-          setCondoOpts(Array.isArray(data) ? data : (data['hydra:member'] || data.items || data.rows || []));
+          setCondoOpts(Array.isArray(data) ? data : (data['hydra:member'] || data.member || data.items || data.rows || []));
         }
       })
       .catch(() => {});
@@ -488,6 +488,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
       const after = Object.hasOwn(servicesEnabled, key) ? payload[key] : formValues[key];
       if (JSON.stringify(before ?? '') === JSON.stringify(after ?? '')) delete payload[key];
     }
+    if (formValues.condo_id) delete payload.city;
     if (baseline.current.configurationManaged) {
       for (const key of ['type','pax','beds','baths','bed_config','parking']) delete payload[key];
     }
@@ -623,7 +624,8 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0, alignItems: 'center' }}>
-              <RHFSelect name="city" label="City" options={["Playa del Carmen", "Tulum"]} />
+              <RHFSelect name="city" label="City" disabled={Boolean(values.condo_id)}
+                options={[...new Set(['Playa del Carmen', 'Tulum', baseline.current.city].filter(Boolean))]} />
 
               <RHFAutocomplete
                 name="condo_id"                                // store id in form state
@@ -641,6 +643,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
                 }}
                 onChange={(val, opt) => {
                   const label = opt ? (opt.condoName || opt.name || opt.condo_name || '') : '';
+                  methods.setValue('city', (opt ? opt.city : baseline.current.city) ?? '', { shouldDirty: true });
                   methods.setValue('condo_id', val ?? null, { shouldDirty: true });
                   methods.setValue('condo_name', label, { shouldDirty: true });
                   setValues((v) => ({ ...v, condo_id: val ?? null, condo_name: label }));

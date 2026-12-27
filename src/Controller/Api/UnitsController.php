@@ -299,7 +299,7 @@ class UnitsController extends AbstractController
     }
 
     private const CARD_FIELDS = [
-        'identity' => ['unit_name','condo_id','unit_number','unit_floor','status'],
+        'identity' => ['unit_name','condo_id','city','unit_number','unit_floor','status'],
         'management' => ['client_id','date_started','payment_type','cleaning_fee','linens_fee','cc_email'],
         'access' => ['access_type','access_code','backup_lockbox','wifi_name','wifi_password'],
         'services' => [
@@ -322,9 +322,6 @@ class UnitsController extends AbstractController
                 default => [],
             };
             $row = array_intersect_key($details->getDetails($id), array_flip([...$fields, ...$extra]));
-            if ($card === 'identity' && isset($row['condo_id'])) {
-                $row['city'] = $em->find(Condo::class, $row['condo_id'])?->getCity();
-            }
             return new JsonResponse($row, 200, ['Cache-Control'=>'private, no-store']);
         }
 
@@ -335,6 +332,7 @@ class UnitsController extends AbstractController
         foreach ($data as $key=>$value) {
             $valid = match ($key) {
                 'client_id', 'condo_id' => $value === null || (is_int($value) && $value > 0),
+                'city' => $value === null || is_string($value),
                 'unit_name' => is_string($value) && trim($value) !== '',
                 'status' => in_array($value, ['Active','Onboarding','Alor','Inactive'], true),
                 'date_started' => $value === null || (is_string($value) && preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $value, $date)
@@ -389,15 +387,25 @@ class UnitsController extends AbstractController
                 return new JsonResponse(['error'=>'Choose an existing client or condominium.'], 400);
             }
         }
+        $changeCondo = array_key_exists('condo_id', $resolved);
+        $condo = $changeCondo ? $resolved['condo_id'] : $unit->getCondo();
+        $city = $data['city'] ?? null;
+        $editCity = !$condo && $city !== null && $city !== '';
+        if ($editCity && !in_array($city, ['Playa del Carmen', 'Tulum'], true)) {
+            return new JsonResponse(['error'=>'Choose an operational city.'], 400);
+        }
         if (array_key_exists('client_id', $resolved)) {
             $unit->setClient($resolved['client_id']);
         }
-        if (array_key_exists('condo_id', $resolved)) {
-            $condo = $resolved['condo_id'];
+        if ($changeCondo) {
             $unit->setCondo($condo);
-            $unit->setCity($condo ? $condo->getCity() : ($data['city'] ?? null));
-        } elseif (array_key_exists('city', $data)) {
-            $unit->setCity($unit->getCondo() ? $unit->getCondo()->getCity() : $data['city']);
+            if ($condo) {
+                $unit->setCity($condo->getCity());
+            }
+        }
+        // Detaching alone retains the persisted city, even for older forms sending an empty value.
+        if ($editCity) {
+            $unit->setCity($city);
         }
         return null;
     }

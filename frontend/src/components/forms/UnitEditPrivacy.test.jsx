@@ -59,3 +59,33 @@ test('a denied prefill cannot open an empty edit form', async () => {
   expect(screen.queryByText('Airbnb Info')).toBeNull();
   expect(api.patch).not.toHaveBeenCalled();
 });
+
+test.each(['detach', 'switch', 'standalone'])('unit editor keeps the correct city on %s', async action => {
+  const condos = [{ id: 6, condoName: 'Palms', city: 'Tulum' }, { id: 7, condoName: 'Beach', city: 'Playa del Carmen' }];
+  api.get.mockImplementation(async path => ({ data: path === edit
+    ? { unit_name: 'Suite', city: 'Tulum', ...(action === 'standalone' ? {} : { condo_id: 6, condo_name: 'Palms' }) }
+    : path === '/api/condos' ? condos : [] }));
+  render(<><UnitEditFormRHF unitId={42} /><button form="unit-edit-form">Submit unit</button></>);
+  const city = await screen.findByRole('combobox', { name: 'City' });
+  expect(city).toHaveTextContent('Tulum');
+  if (action === 'standalone') {
+    fireEvent.mouseDown(city);
+    fireEvent.click(await screen.findByRole('option', { name: 'Playa del Carmen' }));
+  } else {
+    expect(city).toHaveAttribute('aria-disabled', 'true');
+    const condo = screen.getByLabelText('Condo');
+    await waitFor(() => expect(condo).toHaveValue('Palms'));
+    if (action === 'detach') {
+      fireEvent.click(condo.closest('.MuiAutocomplete-root').querySelector('[title="Clear"]'));
+      expect(city).not.toHaveAttribute('aria-disabled', 'true');
+      expect(city).toHaveTextContent('Tulum');
+    } else {
+      fireEvent.change(condo, { target: { value: 'Beach' } });
+      fireEvent.click(await screen.findByRole('option', { name: 'Beach' }));
+      expect(city).toHaveTextContent('Playa del Carmen');
+    }
+  }
+  fireEvent.click(screen.getByText('Submit unit'));
+  const expected = action === 'standalone' ? { city: 'Playa del Carmen' } : { condo_id: action === 'detach' ? null : 7 };
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(edit, expected));
+});

@@ -27,10 +27,13 @@ final class UnitLifecycleTest extends TestCase
         $config->setNamingStrategy(new \Doctrine\ORM\Mapping\UnderscoreNamingStrategy());
         $em = new EntityManager($connection, $config);
         (new SchemaTool($em))->createSchema(array_map($em->getClassMetadata(...), [Client::class, Condo::class, Unit::class]));
-        $controller = new UnitsController();
+        $controller = new class extends UnitsController {
+            protected function getUser(): ?\Symfony\Component\Security\Core\User\UserInterface { return null; }
+            protected function isGranted(mixed $attribute, mixed $subject = null): bool { return $attribute === 'ROLE_ADMIN'; }
+        };
         $controller->setContainer(new Container());
         $details = new UnitDetailsService($em);
-        $first = (new Condo())->setCondoName('A')->setCity('Playa');
+        $first = (new Condo())->setCondoName('A')->setCity('Playa del Carmen');
         $second = (new Condo())->setCondoName('B')->setCity('Tulum');
         $client = (new Client())->setClientCode('TEST')->setName('Example');
         $unit = (new Unit())->setUnitName('Suite')->setStatus('Onboarding')->setPrivateIcalEnabled(false)
@@ -49,7 +52,7 @@ final class UnitLifecycleTest extends TestCase
         };
         $unit = $patch('identity', ['condo_id'=>$first->getId(), 'status'=>'Active']);
         self::assertFalse($unit->isPrivateIcalEnabled());
-        self::assertSame('Playa', $unit->getCity());
+        self::assertSame('Playa del Carmen', $unit->getCity());
         self::assertSame('A', $unit->getCondo()->getCondoName());
         $unit = $patch(null, ['condo_id'=>$second->getId(), 'city'=>'Wrong']);
         self::assertSame($second->getId(), $unit->getCondoId());
@@ -65,10 +68,43 @@ final class UnitLifecycleTest extends TestCase
         self::assertSame($client->getId(), $patch(null, ['client_id'=>99999], 400)->getClient()->getId());
         $unit = $patch('identity', ['condo_id'=>null]);
         self::assertNull($unit->getCondo());
-        self::assertNull($unit->getCity());
+        self::assertSame('Tulum', $unit->getCity());
+        $options = static fn (string $city) => array_column(json_decode($controller->getUnitOptions(
+            Request::create('/', 'GET', ['city'=>$city]), $em
+        )->getContent(), true), 'id');
+        $identity = static fn () => json_decode($controller->unitCard(
+            $id, 'identity', Request::create('/'), $details, $em
+        )->getContent(), true);
+        self::assertSame([$id], $options('Tulum'));
+        self::assertSame('Tulum', $identity()['city']);
+        foreach (['identity', null] as $card) {
+            $unit = $patch($card, ['city'=>'Playa del Carmen']);
+            self::assertNull($unit->getCondo());
+            self::assertSame('Playa del Carmen', $unit->getCity());
+            self::assertSame([$id], $options('Playa del Carmen'));
+            self::assertSame([], $options('Tulum'));
+            $unit = $patch($card, ['condo_id'=>$second->getId()]);
+            self::assertSame('Tulum', $unit->getCity());
+            $unit = $patch($card, ['condo_id'=>$first->getId()]);
+            self::assertSame('Playa del Carmen', $unit->getCity());
+            $unit = $patch($card, ['unit_floor'=>'4']);
+            self::assertSame($first->getId(), $unit->getCondoId());
+            self::assertSame('Playa del Carmen', $unit->getCity());
+            self::assertSame($client->getId(), $unit->getClient()->getId());
+            self::assertSame('Playa del Carmen', $patch($card, ['city'=>'Tulum'])->getCity());
+            $unit = $patch($card, ['condo_id'=>null]);
+            self::assertNull($unit->getCondo());
+            self::assertSame('Playa del Carmen', $identity()['city']);
+            self::assertSame([$id], $options('Playa del Carmen'));
+            self::assertSame('Tulum', $patch($card, ['city'=>'Tulum'])->getCity());
+        }
+        $patch(null, ['condo_id'=>$second->getId()]);
+        self::assertSame('Tulum', $patch(null, ['condo_id'=>null, 'city'=>''])->getCity());
+        self::assertSame('Tulum', $patch('identity', ['unit_number'=>'10'])->getCity());
         self::assertTrue($patch(null, ['private_ical_enabled'=>true])->isPrivateIcalEnabled());
         $unit = $patch('identity', ['status'=>'Inactive']);
         self::assertFalse($unit->isPrivateIcalEnabled());
+        self::assertSame([], $options('Tulum'));
         $end = $unit->getDateEnded()->format('Y-m-d');
         self::assertFalse($patch(null, ['private_ical_enabled'=>true], 409)->isPrivateIcalEnabled());
         foreach (['identity', null] as $card) {

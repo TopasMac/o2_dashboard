@@ -1,5 +1,9 @@
 # HausIn UI Design-System Implementation Status
 
+## Unit city in both desktop editors
+
+Unit Information and the unit drawer show the saved city. Selecting a condo fills and locks City. Clearing the condo retains the saved city and enables the operational city selector. Only a deliberate standalone city change sends that field.
+
 ## Property permissions (local desktop)
 
 Units and Condos use admin-only navigation and route guards. The unit editor stays closed when prefill fails. The masked Airbnb replacement field starts empty. Copy requests the private calendar link on demand. The API independently enforces access. The drawer sends changed fields only. Activation keeps the existing private calendar setting and shows a review message for ended terms.
