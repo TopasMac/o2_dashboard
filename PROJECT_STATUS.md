@@ -10,6 +10,7 @@ Simplify and improve the existing Owners2 property-management platform through i
 
 - **Backend:** PHP 8.2+, Symfony 7.3, API Platform, Doctrine ORM/DBAL, MySQL, JWT authentication.
 - **Frontend:** React 19, React Admin 5, Material UI 7, Axios, Create React App/react-scripts 5.
+- **Public website:** `website/` contains an independent Astro static build in development. Wix remains live. The Spanish and English homepage drafts use noindex. Both forms use a Symfony inquiry endpoint and durable email queue. Before launch, follow docs/website-inquiries.md for storage, routing and delivery, verify the published figures and review indexing.
 - **Storage and integrations:** MySQL, AWS S3, email delivery, Airbnb email imports, Airbnb iCalendar feeds, PDF/report generation.
 - **Local infrastructure:** MySQL 8.0.43 and Mailpit run through `compose.dev.yaml`; PHP and Node run on the Mac.
 - **Repositories and documents:** this Git repository contains build/deploy source; supporting material may be stored in the OneDrive `HausIn_Portal` folder.

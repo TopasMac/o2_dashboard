@@ -1,0 +1,32 @@
+---
+interface Props { english?: boolean; kind: 'proposal' | 'message' }
+const { english, kind } = Astro.props;
+const t = (es: string, en: string) => english ? en : es;
+const proposal = kind === 'proposal';
+---
+<section class="confirmation" hidden>
+  {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Simulación · No se enviaron datos ni correos.','Simulation · No data or email was sent.')}</strong>}
+  <div class="progress" aria-hidden="true"></div>
+  <svg class="check" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <path d="m7 16 6 6L25 10" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h2 id={`${kind}-confirmation`} tabindex="-1" aria-describedby={`${kind}-description`}>
+    {proposal
+      ? <>{t('Recibimos tu','We received your')} <em>{t('solicitud.','request.')}</em></>
+      : <>{t('Gracias por','Thanks for')} <em>{t('escribirnos.','reaching out.')}</em></>}
+  </h2>
+  <p id={`${kind}-description`}>{t('Gracias','Thank you')}, <bdi data-person></bdi>.{" "}
+    {proposal
+      ? t('Revisaremos los detalles de tu propiedad y te contactaremos para preparar una propuesta personalizada.','Our team will review your property details and contact you about a personalized proposal.')
+      : t('Recibimos tu mensaje y te responderemos por correo electrónico.','We received your message and will reply by email.')}
+  </p>
+  <div class="email-line">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/>
+    </svg>
+    <span>{t('Correo de confirmación','Confirmation email')} · <bdi data-address></bdi></span>
+  </div>
+  {proposal && <a href="#services">{t('Explora nuestros servicios','Explore our services')} ↓</a>}
+  <button type="button" class="done">{t('Listo','Done')}</button>
+  <button type="button" class="edit">{t('Volver al formulario','Back to form')}</button>
+</section>

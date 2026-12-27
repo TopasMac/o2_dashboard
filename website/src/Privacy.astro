@@ -1,0 +1,60 @@
+---
+import Metadata from './Metadata.astro';
+import {address,controller,routes} from './site';
+const en = Astro.props.english;
+const t = (es:string,english:string) => en ? english : es;
+const home = routes.home[en ? 1 : 0];
+const sections = [
+  [t('Quién trata tus datos','Who handles your information'),
+   t(`${controller}, con domicilio en ${address}, es responsable de los datos que compartes al solicitar una propuesta o enviarnos un mensaje en este sitio.`,
+     `${controller}, located in ${address}, is responsible for the personal information you share when requesting a proposal or sending a message on this site.`)],
+  [t('Qué información recopilamos','What we collect'),
+   t('Recibimos tu nombre, correo electrónico, idioma del formulario y, si lo proporcionas, tu teléfono. El formulario de contacto incluye tu mensaje. Para una propuesta, pedimos ubicación y número de recámaras. Puedes añadir el edificio, el estado de la propiedad y comentarios. No necesitamos datos sensibles, documentos de identidad ni datos bancarios. Evita incluirlos en los comentarios.',
+     'We collect your name, email address, form language and optional phone number. The contact form includes your message. For proposals, we ask for the location and number of bedrooms. You can add the building, property status and comments. Please leave sensitive information, identification documents and banking details out of your message.')],
+  [t('Cómo usamos tus datos','How we use your information'),
+   t('Registramos tu solicitud para confirmar la recepción por correo, responder tus preguntas, preparar una propuesta y dar seguimiento a tu consulta. Usamos la dirección IP y el correo para limitar envíos automatizados mediante identificadores temporales. Estos formularios no te suscriben a publicidad ni instalan cookies publicitarias.',
+     'We record your inquiry to confirm receipt by email, answer questions, prepare a proposal and follow up with you. We use temporary identifiers derived from your IP address and email to limit automated submissions. These forms do not subscribe you to marketing or set advertising cookies.')],
+  [t('Almacenamiento y proveedores','Storage and service providers'),
+   t('Guardamos tu solicitud en nuestro sistema de gestión. Nuestro equipo recibe una copia por correo. Los proveedores de alojamiento y de correo, incluido Microsoft 365, pueden procesar los datos para prestar estos servicios, incluso fuera de México. No vendemos tus datos. Podemos comunicarlos cuando la ley lo exija.',
+     'We store your inquiry in our management system and email a copy to our team. Hosting and email providers, including Microsoft 365, may process information to provide these services, including outside Mexico. We do not sell your information. We may disclose it when required by law.')],
+  [t('Tus derechos y opciones','Your rights and choices'),
+   t('Puedes solicitar acceso, rectificación, cancelación u oposición al tratamiento de tus datos (derechos ARCO), revocar tu consentimiento o limitar el uso o divulgación de tu información. Escribe al correo indicado abajo con tu nombre, un medio para responder, la fecha aproximada de tu consulta y lo que solicitas. Te indicaremos cómo acreditar tu identidad o representación y responderemos dentro de los plazos legales. No envíes identificaciones en tu primer mensaje.',
+     'You can request access, correction or cancellation of your data, object to its processing (ARCO rights), withdraw consent or limit use or disclosure. Email us below with your name, a way to reach you, the approximate date of your inquiry and your request. We will explain how to verify your identity or authority to act for someone else and respond within applicable legal deadlines. Please do not attach ID to your initial message.')],
+  [t('Cambios al aviso','Updates to this notice'),
+   t('Publicaremos las modificaciones en esta página con la fecha de actualización.','We will publish changes on this page with the revision date.')],
+];
+---
+<!doctype html>
+<html lang={en ? 'en' : 'es-MX'}>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <Metadata english={en} privacy />
+</head>
+<body>
+  <nav><a href={home}><img src="/logo.png" width="166" alt="HausIn" /></a>
+    <a href={routes.privacy[en ? 0 : 1]} lang={en ? 'es' : 'en'}>{t('English','Español')}</a>
+  </nav>
+  <main>
+    <small>{t('Actualizado el 27 de diciembre de 2026','Updated December 27, 2026')}</small>
+    <h1>{t('Aviso de','Privacy')} <em>{t('privacidad','notice')}</em></h1>
+    {sections.map(([title,copy],i) => <section>
+      <h2>{title}</h2><p>{copy}</p>
+      {i===4 && <a href="mailto:contact@myhausin.com">contact@myhausin.com</a>}
+    </section>)}
+    <a href={home}>← {t('Volver al inicio','Back to home')}</a>
+  </main>
+</body>
+</html>
+<style>
+body { margin:0; background:linear-gradient(#faf6ef,white 440px); color:#093a3f; font:17px/1.65 'Avenir Next',Arial,sans-serif }
+nav { display:flex; justify-content:space-between; align-items:center; padding:26px 6% }
+main { width:min(88%,740px); margin:5vh auto 12vh }
+small { color:#167971; font-size:12px; text-transform:uppercase; letter-spacing:.12em }
+h1 { font-size:clamp(40px,6vw,64px); line-height:1.08; letter-spacing:-.045em; margin:12px 0 42px }
+em { font-family:Georgia,serif; font-weight:400; color:#00746f }
+section { padding:24px 0; border-top:1px solid #ccdcd9 }
+h2 { font-size:22px; line-height:1.25; margin:0 }
+p { margin:10px 0; color:#314e51 }
+a { color:#006e68; text-underline-offset:4px }
+</style>

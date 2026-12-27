@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>@media (prefers-color-scheme:dark){.house{stroke:white}}</style>
+  <path class="house" d="M2 31V13Q2 12 3 11L16 2 29 11Q30 12 30 13V31" stroke="#003b43" stroke-width="3.5" fill="none"/>
+  <path fill="#009b98" fill-rule="evenodd" d="M16 32C14 28 9 22 9 18a7 7 0 1 1 14 0c0 4-5 10-7 14Zm0-17a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>
+</svg>

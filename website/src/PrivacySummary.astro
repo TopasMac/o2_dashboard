@@ -1,0 +1,14 @@
+---
+import {address,controller,routes} from './site';
+const en = Astro.props.english;
+---
+<div class="privacy-summary">
+  {controller} · {address}.
+  {en ? ' We use your contact details, message and any property details to respond, confirm receipt and prepare proposals. We use your IP address to limit abuse. To restrict use, email contact@myhausin.com.'
+      : ' Usamos tus datos de contacto, mensaje y datos del inmueble para responder, confirmar la recepción y preparar propuestas. Usamos tu IP para prevenir abusos. Para limitar el uso, escribe a contact@myhausin.com.'}
+  <a href={routes.privacy[en ? 1 : 0]} target="_blank" rel="noopener">{en ? 'Full privacy notice' : 'Aviso de privacidad integral'} ↗</a>
+</div>
+<style>
+.privacy-summary { font-size:12px; line-height:1.45; margin:10px 0; color:#093a3f; background:#fffC; padding:8px 12px; border-radius:7px }
+a { color:inherit; font-weight:600; text-decoration:underline }
+</style>

@@ -18,6 +18,13 @@ Snapshot basis:
 
 ## Critical integrations
 
+### HausIn public inquiries and communications — In development
+
+The bilingual Astro site uses a dedicated Symfony inquiry endpoint and transactional
+email queue. Hosted submissions default to closed. Microsoft Graph delivery and
+read-only Inbox import require independent activation. Keep Wix active during
+preview testing. See docs/website-inquiries.md and docs/communications-inbox.md.
+
 ### Airbnb booking email ingestion — Protect
 
 Observed application flow:
