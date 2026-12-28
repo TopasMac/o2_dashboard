@@ -1,0 +1,269 @@
+---
+import GuestGallery from './GuestGallery.astro';
+import {routes} from './site';
+interface Props { english?: boolean }
+const {english: en} = Astro.props;
+const t = (es:string, english:string) => en ? english : es;
+const playa = 'Playa del Carmen';
+const lang = en ? 1 : 0;
+const amenities = {
+ ocean:['ocean',t('Vista al mar','Ocean view')],
+ rooftop:['pool',t('Alberca en azotea','Rooftop pool')],
+ privatePool:['pool',t('Alberca privada','Private pool')],
+ parking:['parking',t('Estacionamiento','Parking')],
+ garden:['leaf',t('Jardín','Garden')],
+ pets:['paw',t('Admite mascotas','Pet friendly')],
+ work:['desk',t('Área de trabajo','Workspace')],
+ terrace:['terrace',t('Terraza','Terrace')],
+};
+const homes = [
+  {name:'Casa Azul · Ipana',city:playa,photos:['condo', 'bedroom', 'pool', 'coffee', 'coast'],guests:4,rooms:2,baths:2,features:[amenities.ocean, amenities.rooftop, amenities.parking]},
+  {name:'Villa Palma',city:'Tulum',photos:['villa', 'terrace', 'home', 'bedroom', 'coffee'],guests:6,rooms:3,baths:3,features:[amenities.privatePool, amenities.garden, amenities.pets]},
+  {name:'Marena Loft',city:playa,photos:['bedroom', 'condo', 'coffee', 'pool', 'coast'],guests:2,rooms:1,baths:1,features:[amenities.rooftop, amenities.work]},
+  {name:'Casa Ceiba',city:'Tulum',photos:['terrace', 'home', 'bedroom', 'coffee', 'villa'],guests:4,rooms:2,baths:1,features:[amenities.terrace, amenities.garden, amenities.parking]},
+];
+const icons = {
+ ocean:'M7 12a5 5 0 0 1 10 0M12 2v2M4 5l2 2m14-2-2 2M2 15q2.5-2 5 0t5 0 5 0 5 0M2 20q2.5-2 5 0t5 0 5 0 5 0',
+ pool:'M6 15V5a2 2 0 0 1 4 0m4 10V5a2 2 0 0 1 4 0M6 8h8m-8 4h8M2 16q2.5-2 5 0t5 0 5 0 5 0M2 20q2.5-2 5 0t5 0 5 0 5 0',
+ parking:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M10 17V7h3a3 3 0 0 1 0 6h-3',
+ leaf:'M5 18C0 5 15 8 21 3c0 14-6 20-16 15ZM3 21l12-10',
+ paw:'M6 15q6-9 12 0c4 7-3 5-6 4s-10 3-6-4ZM5 9a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M11 5a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M17 5a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M22 9a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0',
+ desk:'M2 13h20M4 13v8m16-8v8M6 4h12v7H6z',
+ terrace:'M2 12h20M3 21h18M5 12v9m5-9v9m4-9v9m5-9v9M6 9V3h12v6M12 3v6',
+ pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ people:'M4 21v-2a6 5 0 0 1 12 0v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7M18 15q4 1 3 6',
+ 'search-icon':'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+ mail:'M2 5h20v14H2z M2 6l10 8 10-8',
+ globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+};
+---
+<!doctype html>
+<html lang={en?'en':'es'}>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/>
+<link rel="icon" href="/favicon.svg"/>
+<title>{t('Alojamientos en Playa del Carmen y Tulum','Stays in Playa del Carmen and Tulum')} | HausIn</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ {Object.entries(icons).map(([id,d])=><symbol id={id} viewBox="0 0 24 24"><path d={d}/></symbol>)}
+</svg>
+<header>
+ <div class="wrap bar">
+  <a href={routes.home[lang]}><img src="/logo.png" width="175" alt="HausIn"/></a>
+  <nav>
+   <a href={routes.home[lang]}>{t('Propietarios','For owners')}</a>
+   <a href="#search" aria-current="page">{t('Huéspedes','For guests')}</a>
+   <a href="mailto:contact@myhausin.com" aria-label={t('Contacto','Contact')}><svg><use href="#mail"/></svg></a>
+   <a href={en?'/huespedes/':'/guests/'}><svg><use href="#globe"/></svg>{en?'ES':'EN'}</a>
+  </nav>
+ </div>
+</header>
+<main>
+ <section class="hero">
+  <div class="wrap">
+   <small>Playa del Carmen &nbsp; / &nbsp; Tulum</small>
+   <h1>{t('Tu estancia','Find your stay')}<br/><em>{t('junto al mar.','by the sea.')}</em></h1>
+  </div>
+ </section>
+ <div class="wrap">
+  <form id="search">
+   <label><svg><use href="#pin"/></svg>{t('Ciudad','City')}
+    <select aria-label={t("Ciudad","City")} name="city"><option value="">{t('Todas','All cities')}</option><option>{playa}</option><option>Tulum</option></select>
+   </label>
+   <label>{t('Llegada','Check-in')}<input type="date" name="arrival"/></label>
+   <label>{t('Salida','Check-out')}<input type="date" name="departure"/></label>
+   <label><svg><use href="#people"/></svg>{t('Huéspedes','Guests')}
+    <select aria-label={t("Huéspedes","Guests")} name="count">{[1,2,3,4,5,6].map(n=><option value={n}>{n} {n===1?t('huésped','guest'):t('huéspedes','guests')}</option>)}</select>
+   </label>
+   <button><svg><use href="#search-icon"/></svg>{t('Buscar','Search')}</button>
+  </form>
+  <section id="results">
+   <div class="bar">
+    <h2>{t('Explora','Explore')} <em>{t('alojamientos','homes')}</em></h2>
+   </div>
+   <p class="note">{t('Vista previa con alojamientos y disponibilidad de ejemplo.','Preview with sample homes and availability.')}</p>
+   <p role="status"></p>
+   <div class="grid">
+    {homes.map((h,i)=><article data-city={h.city} data-count={h.guests} data-index={i}>
+      <GuestGallery name={h.name} photos={h.photos} english={en}/>
+      <div class="city"><svg><use href="#pin"/></svg>{h.city}</div>
+      <h3>{h.name}</h3>
+      <div>{h.guests} {t('huéspedes','guests')} · {h.rooms} {h.rooms===1?t('recámara','bedroom'):t('recámaras','bedrooms')} · {h.baths} {h.baths===1?t('baño','bath'):t('baños','baths')}</div>
+      <ul class="amenities">
+       {h.features.map(([icon,label])=><li><svg aria-hidden="true"><use href={'#'+icon}/></svg>{label}</li>)}
+      </ul>
+      <div class="stay-dates"></div>
+    </article>)}
+   </div>
+  </section>
+ </div>
+</main>
+<footer><div class="wrap bar"><img src="/logo.png" width="145" alt="HausIn"/><a href="mailto:contact@myhausin.com">contact@myhausin.com</a><a href={routes.privacy[lang]}>{t('Privacidad','Privacy')}</a></div></footer>
+<script>
+ import { setupPickers } from "./guestPickers";
+ const form = document.querySelector('form')!;
+ function updateStickyBar() {
+   form.classList.toggle('pinned', form.getBoundingClientRect().top <= 8);
+ }
+ window.addEventListener('scroll', updateStickyBar, {passive:true});
+ window.addEventListener('resize', updateStickyBar);
+ updateStickyBar();
+ const results = document.querySelector<HTMLElement>('#results')!;
+ new ResizeObserver(() => {
+   const height = (form.offsetHeight + 16) + 'px';
+   form.style.setProperty('--bar-height', height);
+   results.style.setProperty('--filter-offset', height);
+   updateStickyBar();
+ }).observe(form);
+ const arrival = form.querySelector<HTMLInputElement>('[name=arrival]')!;
+ const departure = form.querySelector<HTMLInputElement>('[name=departure]')!;
+ const grid = document.querySelector<HTMLElement>('.grid')!;
+ const cards = Array.from(grid.querySelectorAll('article'));
+ const en = document.documentElement.lang === 'en';
+ const day = 86400000;
+ const now = new Date();
+ const today = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+ const iso = (ts:number)=>new Date(ts).toISOString().slice(0,10);
+ arrival.min = iso(today);
+ function dates(){
+   departure.min = iso((arrival.valueAsNumber || today)+day);
+   arrival.required = !!departure.value;
+   departure.required = !!arrival.value;
+ }
+ form.addEventListener('input', dates);
+ dates();
+ setupPickers(form, arrival, departure, today);
+ form.onsubmit = event=>{
+   event.preventDefault();
+   const fields = new FormData(form);
+   const start = (arrival.valueAsNumber-today)/day;
+   const nights = (departure.valueAsNumber-arrival.valueAsNumber)/day || 0;
+   const limit = Number(fields.get('flexibility'));
+   const shifts = [0,-1,1,-2,2,-3,3].slice(0,1+2*limit);
+   const formatter = new Intl.DateTimeFormat(en?'en-US':'es-MX',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+   const matches: {card:HTMLElement, distance:number}[] = [];
+   for(const card of cards){
+     // Illustrative two-night holds, offset per sample home.
+     const blocked = 7 + Number(card.dataset.index)*5;
+     const shift = nights ? shifts.find(delta=>{
+       const checkIn = start+delta;
+       return checkIn>=0 && (checkIn+nights<=blocked || checkIn>=blocked+2);
+     }) : 0;
+     card.hidden = (!!fields.get('city') && fields.get('city')!==card.dataset.city)
+       || Number(fields.get('count'))>Number(card.dataset.count) || shift===undefined;
+     const summary = card.querySelector<HTMLElement>('.stay-dates')!;
+     summary.textContent = '';
+     if(card.hidden || shift===undefined) continue;
+     const distance = Math.abs(shift);
+     matches.push({card,distance});
+     if(nights){
+       const checkIn = arrival.valueAsNumber+shift*day;
+       const range = formatter.formatRange(new Date(checkIn),new Date(checkIn+nights*day));
+       const unit = en ? (distance===1?'day':'days') : (distance===1?'día':'días');
+       const direction = en ? (shift<0?'earlier':'later') : (shift<0?'antes':'después');
+       const note = distance ? [distance,unit,direction].join(' ') : (en?'Exact dates':'Fechas exactas');
+       summary.textContent = range + (limit ? ' · '+note : '');
+     }
+   }
+   matches.sort((a,b)=>a.distance-b.distance);
+   grid.append(...matches.map(match=>match.card));
+   document.querySelector('[role=status]')!.textContent = matches.length
+    ? (en?'Matching homes · ':'Alojamientos encontrados · ')+matches.length
+    : (en?'No matches. Try another city, date or guest count.':'Sin resultados. Prueba otra ciudad, otras fechas o menos huéspedes.');
+   results.scrollIntoView({block:'start'});
+ };
+</script>
+</body>
+</html>
+<style>
+ * {box-sizing:border-box}
+ body {margin:0;background:#fcf9f4;color:#093a3f;font:16px/1.45 'Avenir Next',Arial,sans-serif}
+ .wrap {width:min(91%,1330px);margin:auto}
+ .bar,nav,a,button,small,.city {display:flex;align-items:center;gap:10px}
+ .bar {justify-content:space-between}
+ header {position:absolute;inset:0 0 auto;background:linear-gradient(#fffaf2ed,transparent)}
+ header .bar {height:96px}
+ nav {gap:32px;font-weight:600}
+ a {color:inherit;text-decoration:none}
+ a:hover {color:#007970}
+ [aria-current] {box-shadow:0 3px #00857b;padding-block:6px}
+ svg {width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ .hero {padding:clamp(150px,13vw,215px) 0 130px;background:linear-gradient(0deg,#fcf9f4,transparent 23%),linear-gradient(95deg,#fcf9f4 2%,#fcf9f4ee 23%,#fcf9f488 44%,transparent 67%),url('/images/coast.webp') center 55%/cover}
+ small {font-size:12px;font-weight:bold;letter-spacing:.2em;text-transform:uppercase}
+ small:before {content:'';width:42px;height:2px;background:#00857b}
+ h1,h2 {font:normal clamp(66px,7vw,110px)/.98 Georgia,serif;letter-spacing:-.055em;margin:24px 0 0}
+ em,.city svg,label svg {color:#007d73}
+ form {width:min(100%,1120px);position:sticky;top:8px;z-index:2;max-height:75dvh;overflow:auto;margin:-72px auto 0;background:white;box-shadow:0 8px 26px #472e131a;border-radius:18px;padding:14px;display:grid;grid-template-columns:1.45fr 1fr 1fr 1.15fr .94fr;align-items:center}
+ form.pinned::before {pointer-events:none;content:'';position:fixed;inset:0 0 auto;height:var(--bar-height);background:white;box-shadow:0 4px 16px #093a3f14;z-index:-1}
+ form.pinned {box-shadow:none}
+ label {position:relative;min-width:0;padding:0 18px;font-size:13px;font-weight:600;border-right:1px solid #dfd8cf}
+ label:has(svg) {padding-left:53px}
+ label svg {position:absolute;left:18px;top:12px;width:26px;height:26px}
+ select,input,button {font-family:inherit;font-size:16px;font-weight:600;color:inherit;background:transparent;border:none;cursor:pointer;padding:0}
+ label select,input {display:block;width:100%;min-width:0;height:30px;text-align:left}
+ button {background:#007e73;color:white;justify-content:center;height:60px;border-radius:11px;margin-left:14px;font-size:18px}
+ button:hover {background:#065851}
+ #results {padding:60px 0 80px;scroll-margin-top:var(--filter-offset,110px)}
+ h2 {margin:0;font-size:clamp(34px,4vw,60px)}
+ .note {color:#526966;font-size:14px;margin:12px 0 25px}
+ .grid article {min-width:0}
+ .grid {display:grid;grid-template-columns:repeat(3,1fr);gap:38px 22px}
+ article img {width:100%;aspect-ratio:1.38;object-fit:cover;border-radius:15px;display:block}
+ .city {margin-top:16px;font-size:15px;gap:5px}
+ .city svg {width:18px}
+ h3 {font-size:25px;margin:4px 0;letter-spacing:-.035em}
+ .stay-dates:not(:empty) {margin-top:12px;color:#00746b;font-weight:600;font-size:15px}
+ .amenities {display:flex;flex-wrap:wrap;gap:7px 16px;margin:12px 0 0;padding:0;list-style:none;font-size:14px}
+ .amenities li {display:flex;align-items:center;gap:5px}
+ .amenities svg {width:19px;height:19px;color:#007d73}
+ footer {background:#093a3f;color:white;padding:32px 0}
+ footer img {filter:brightness(0) invert(1)}
+ @media(min-width:901px){
+   .hero {padding-block:clamp(89px,9vw - 36px,114px) clamp(211px,15vw + 36px,276px)}
+   h1 {font-size:clamp(58px,5.5vw,86px);margin-top:18px}
+   form {margin-top:clamp(-221px,-11vw - 36px,-151px)}
+ }
+ @media(max-width:1120px){
+ label:has(svg),label {padding:0 9px}
+ label svg {display:none}
+ .grid {grid-template-columns:repeat(2,1fr)}
+ }
+ @media(max-width:900px){
+ form {grid-template-columns:1fr 1fr;gap:14px}
+ label,label:has(svg) {border:1px solid #d6dfdb;border-radius:9px;padding:6px 10px}
+ label:first-child {order:-2}
+ label:last-of-type {order:-1}
+ button {grid-column:1/-1;margin:0;height:48px}
+ nav {gap:18px}
+ .hero {background-position:65% center;padding-block:138px 117px}
+ }
+ @media(max-width:680px){
+ header img {width:110px}
+ header .bar {height:70px}
+ nav {font-size:13px;gap:12px}
+ nav svg {display:none}
+ nav a[href^="mailto"] {display:none}
+ .hero {padding:106px 0 160px;background-image:linear-gradient(0deg,#fcf9f4,transparent 24%),linear-gradient(125deg,#fcf9f4 6%,#fcf9f4e6 34%,#fcf9f48c 62%,transparent 85%),url('/images/coast.webp')}
+ small {font-size:10px;letter-spacing:.12em}
+ h1 {font-size:13vw;margin-top:15px}
+ form {padding:10px;gap:8px;margin-top:-92px}
+ label,label:has(svg) {padding:6px}
+ .grid {grid-template-columns:1fr}
+ #results {padding:38px 0}
+ #results .bar {flex-wrap:wrap}
+ footer .bar {flex-direction:column}
+ }
+ @media(max-width:370px){header img{width:84px}nav{gap:8px}form{grid-template-columns:1fr}}
+ form.pinned {padding-block:2px;border-radius:0}
+ form.pinned button {height:44px;font-size:16px}
+ form.pinned label {font-size:12px}
+ form.pinned label svg {top:9px}
+ form.pinned :is(input,select) {height:26px}
+ @media(max-width:900px){
+   form.pinned {gap:5px;padding-inline:0}
+   form.pinned label {padding:1px 6px}
+ }
+</style>

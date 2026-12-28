@@ -1,0 +1,136 @@
+---
+interface Props { name:string; photos:string[]; english?:boolean }
+const {name, photos, english} = Astro.props;
+const t = (es:string,en:string)=>english?en:es;
+const descriptions:Record<string,string> = {
+  condo:t('Sala con vista al mar','Living room with ocean view'),
+  villa:t('Sala y alberca','Living room and pool'),
+  terrace:t('Comedor con terraza','Dining area and terrace'),
+  bedroom:t('Recámara','Bedroom'),
+  home:t('Rincón de lectura','Reading nook'),
+  pool:t('Alberca en la azotea','Rooftop pool'),
+  coast:t('Costa de la Riviera Maya','Riviera Maya coastline'),
+  coffee:t('Café','Coffee')
+};
+---
+<guest-gallery data-home={name} role="group" aria-label={name}>
+  <button class="expand" aria-label={t('Ampliar fotos','Enlarge photos')} aria-haspopup="dialog">
+    {photos.map((photo,i)=><img loading="lazy" src={photo==='villa'?'/hero.jpg':'/images/'+photo+'.webp'} alt={descriptions[photo]} data-active={String(i===0)}/>)}
+  </button>
+  <button class="save" aria-label={t('Guardar alojamiento','Save home')} aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.5 12.5C-2 6.5 6-1 12 5.5 18-1 26 6.5 20.5 12.5Z"/></svg>
+  </button>
+  <div class="dots" aria-hidden="true">{photos.map((_,i)=><i class:list={{selected:i===0}}/>)}</div>
+  { [false,true].map(full=>
+    <div class:list={['controls',{full}]}>
+      <button aria-label={t('Foto anterior','Previous photo')}>‹</button>
+      <button aria-label={t('Foto siguiente','Next photo')}>›</button>
+    </div>
+  )}
+  <span class="sr" aria-live="polite"></span>
+  <dialog aria-label={name}>
+    <button class="close" aria-label={t('Cerrar','Close')}>×</button>
+    <img alt=""/>
+    <div class="caption" aria-live="polite"></div>
+  </dialog>
+</guest-gallery>
+<script>
+ class GuestGallery extends HTMLElement {
+   connectedCallback(){
+     if(this.dataset.ready) return;
+     this.dataset.ready='true';
+     const slides = [...this.querySelectorAll<HTMLImageElement>('.expand img')];
+     const dots = this.querySelectorAll('i');
+     const dialog = this.querySelector('dialog')!;
+     dialog.append(this.querySelector('.full')!);
+     const large = dialog.querySelector('img')!;
+     const save = this.querySelector<HTMLButtonElement>('.save')!;
+     const key = 'hausin:preview:saved:'+this.dataset.home;
+     try { save.ariaPressed = String(localStorage.getItem(key)==='1'); } catch {}
+     save.onclick=()=>{
+       const saved = save.ariaPressed!=='true';
+       save.ariaPressed=String(saved);
+       try {
+         if(saved) localStorage.setItem(key,'1');
+         else localStorage.removeItem(key);
+       } catch { /* Keep the selection for this page when storage is blocked. */ }
+     };
+     let index=0;
+     const show=(delta:number)=>{
+       index=(index+delta+slides.length)%slides.length;
+       slides.forEach((image,i)=>{
+         image.dataset.active=String(i===index);
+         dots[i].classList.toggle('selected',i===index);
+       });
+       const current=slides[index];
+       const description=(index+1)+' / '+slides.length+' · '+current.alt;
+       this.querySelector('.sr')!.textContent=description;
+       if(dialog.open){
+         large.src=current.src;
+         large.alt=current.alt;
+         dialog.querySelector('.caption')!.textContent=this.dataset.home+' · '+description;
+       }
+     };
+     this.querySelectorAll<HTMLButtonElement>('.controls button').forEach((button,i)=>{
+       button.onclick=()=>show(i%2?1:-1);
+     });
+     this.onkeydown=event=>{
+       if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+         event.preventDefault();
+         show(event.key==='ArrowLeft'?-1:1);
+       }
+     };
+     const expand=this.querySelector<HTMLButtonElement>('.expand')!;
+     expand.onclick=()=>{dialog.showModal();show(0)};
+     dialog.querySelector('button.close')!.addEventListener('click',()=>dialog.close());
+     for(const surface of [expand,large]){
+       let start:Touch|undefined;
+       surface.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:undefined};
+       surface.ontouchend=e=>{
+         if(!start) return;
+         const dx=e.changedTouches[0].clientX-start.clientX;
+         const dy=e.changedTouches[0].clientY-start.clientY;
+         if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy)){
+           e.preventDefault();
+           show(dx<0?1:-1);
+         }
+         start=undefined;
+       };
+     }
+   }
+ }
+ customElements.define('guest-gallery',GuestGallery);
+</script>
+<style>
+ guest-gallery {display:block;position:relative;aspect-ratio:1.38;border-radius:15px;overflow:hidden;background:#e5eee9}
+ button {cursor:pointer;padding:0;border:none;color:#093a3f;background:white}
+ button:focus-visible {outline:3px solid #00857b;outline-offset:-3px}
+ .expand,.expand img,.expand:after {position:absolute;inset:0;width:100%;height:100%}
+ .expand {cursor:zoom-in}
+ .expand img {object-fit:cover;opacity:0;transition:opacity .32s}
+ .expand img[data-active=true] {opacity:1}
+ .expand:after {content:'';background:linear-gradient(transparent 78%,#001e254d)}
+ .expand:focus-visible:after {box-shadow:inset 0 0 0 3px #00857b}
+ .save,.close {position:absolute;top:9px;right:9px;width:44px;height:44px;background:transparent;color:white;filter:drop-shadow(0 1px 3px #0008)}
+ svg {width:26px;stroke:white;stroke-width:1.9;fill:#002c3433;stroke-linejoin:round}
+ .save[aria-pressed=true] svg {fill:#00857b}
+ .dots,.controls {display:flex;position:absolute;align-items:center;justify-content:center;pointer-events:none}
+ .dots {inset:auto 0 16px;gap:6px}
+ i {width:6px;height:6px;border-radius:50%;background:#fffa;box-shadow:0 1px 3px #0005}
+ .selected {background:white;transform:scale(1.4)}
+ .controls {inset:50% 12px auto;justify-content:space-between;transform:translateY(-50%)}
+ .controls button,.close {pointer-events:auto;font:30px/1 Arial,sans-serif}
+ .controls button {width:38px;height:38px;border-radius:50%;box-shadow:0 2px 9px #0002;padding-bottom:4px}
+ @media(hover:hover){
+   guest-gallery:not(:hover):not(:focus-within)>.controls {opacity:0}
+   .controls button:hover {background:#e5f5f1}
+ }
+ @media(hover:none){guest-gallery>.controls button {width:32px;height:32px;background:#ffffffcf}}
+ @media(prefers-reduced-motion:reduce){.expand img {transition:none}}
+ .sr {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ dialog {background:#052b30;color:white;border:0;border-radius:16px;padding:0;width:min(94vw,1100px);max-width:none;max-height:94dvh}
+ dialog::backdrop {background:#031c21d9}
+ dialog img {width:100%;height:min(74dvh,740px);object-fit:contain;display:block}
+ .caption {text-align:center;padding:12px;font:15px/1.4 'Avenir Next',Arial,sans-serif}
+ .expand,dialog img {touch-action:pan-y pinch-zoom}
+</style>
