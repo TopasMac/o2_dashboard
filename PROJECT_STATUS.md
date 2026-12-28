@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-27
 
 ## Objective
 
@@ -8,14 +8,26 @@ Simplify and improve the existing Owners2 property-management platform through i
 
 ## Architecture
 
+- **Local configuration and property photos** use SQLite by default. The opted-in pilot bridges configuration and media to local MySQL and stores media in private development S3. No public delivery is configured. Check LOCAL_DEVELOPMENT.md before refreshing or moving a worktree.
+
 - **Backend:** PHP 8.2+, Symfony 7.3, API Platform, Doctrine ORM/DBAL, MySQL, JWT authentication.
 - **Frontend:** React 19, React Admin 5, Material UI 7, Axios, Create React App/react-scripts 5.
-- **Public website:** `website/` contains an independent Astro static build in development. Wix remains live. The Spanish and English homepage drafts use noindex. Both forms use a Symfony inquiry endpoint and durable email queue. Before launch, follow docs/website-inquiries.md for storage, routing and delivery, verify the published figures and review indexing.
+- **Public website** — Wix still serves the main domains. The [Amplify preview](https://preview.d16mi1r492iouw.amplifyapp.com/) runs the bilingual Astro site with real submissions and email delivery. Anyone with the URL can use it. Review published figures and indexing before launch.
 - **Storage and integrations:** MySQL, AWS S3, email delivery, Airbnb email imports, Airbnb iCalendar feeds, PDF/report generation.
 - **Local infrastructure:** MySQL 8.0.43 and Mailpit run through `compose.dev.yaml`; PHP and Node run on the Mac.
 - **Repositories and documents:** this Git repository contains build/deploy source; supporting material may be stored in the OneDrive `HausIn_Portal` folder.
 
 See `FEATURE_INVENTORY.md` for the evidence-based feature map and cleanup candidates.
+
+## Property management
+
+[Photo request limits](docs/operations/nginx/property-photos/README.md) are active on both desktop domains for photo POSTs only. Nginx uses a host and method filter and internal routes to preserve other limits. Verified 20 MiB single and 130 MiB import boundaries and the shared two-request cap. Full concurrent load testing remains outstanding. The [independent AWS backup plan](docs/operations/property-photo-backup.md) is deferred. Originals are kept in OneDrive. S3 expires noncurrent versions after 30 days. Database dumps contain metadata only.
+
+**Local pilot caution.** Production property migrations end in 00400 through 00600. The existing pilot ledger still uses IDs that overlap main. Preserve the website history and the local pilot. See the [production readiness review](docs/property-readiness.md) before integration.
+
+The [existing-data transfer](docs/property-release.md) passed an isolated local rehearsal. The production-only CLI defaults to preview and binds each apply to a reviewed target and plan. The transfer package and review files are private and ignored. Production counts, credentials and approval remain separate.
+
+The unit and condo management changes restrict full access to administrators. Admin-only management is confirmed. Ended management terms cannot be reopened until a history-preserving workflow is defined. The local shared gallery protects condo originals from unit edits and checks revisions before writes. Saved layouts supply development-only unit reads. Historical MySQL values are preserved. The [Phase 3B configuration bridge](docs/property-configuration.md) is active for the local pilot after an isolated rehearsal and local migration. Other worktrees remain opt-in. The [private photo pilot](docs/private-photo-storage.md) uses local MySQL metadata and development S3. The active production adapter uses MySQL and assumes a restricted media role from the verified EC2 session. The [IAM changes](docs/operations/property-media-iam/README.md) were applied and verified with a synthetic file on 2026-12-27. The administrator dashboard now supports that path with both release switches enabled. The [recovery journal](docs/property-media-recovery.md) passed an offline MySQL rehearsal. Matched backup rehearsal and recovery worker scheduling remain pending.
 
 ## Critical operational flows
 
@@ -106,7 +118,19 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-27 · #221** — Server and desktop deployed at `9a670f2` from `b94988f`. Both dashboard login pages matched the build, session checks returned 401 without credentials, Nginx was active and the checkout was clean. Owner smoke tests passed. Build warnings remain, including 74 npm findings (one critical). Mobile and website publishing were skipped.
+- Doctrine reached 274/274 with `Version20261228000100`. Verified nullable `unit.common_area_code` (VARCHAR 255). For code rollback return to `b94988f` and preserve the column, saved codes and private media.
+- Verified S3 backups `owners2_dashboard_2026-12-27-18-52.sql` before deployment and `owners2_dashboard_2026-12-27-19-16.sql` after smoke tests. The downloaded post-release copy matched S3 by size and SHA-256.
+
+- **2026-12-27 · #218** — Deployed desktop and server `b94988f` from `d120ec3`. Both dashboard hosts verified, checkout clean, Nginx active, 273/273 migrations. No mobile or website publishing. Preserve the three additive migrations, private media and populated tables on code rollback.
+- Activated Admin property management with the production database guard, private role and desktop build switch. Imported unit 1 and condo 3, verified all 60 files for 20 photos, then added 27 suggested layouts and 24 unanswered condo profiles. Original unit and condo rows matched the baseline. Repeat preview complete, recovery queues empty, owner smoke tests passed. 23 suggestions need manual completion.
+- Verified S3 dumps `owners2_dashboard_2026-12-27-02-36.sql` before deployment and `owners2_dashboard_2026-12-27-03-04.sql` after backfill. The downloaded latter copy matched SHA-256. Local refresh deferred while development servers were active.
+
 - **Production checkout:** `/home/ubuntu/owners2_main`
+- **Connected website preview and email delivery** — On 2026-12-27 the owner published the separate Amplify build from `d120ec3`. Both forms saved inquiries. Microsoft Graph accepted all four messages on the first attempt and the owner confirmed receipt in both mailboxes. Inbox synchronization remains disabled. See the [release record and rollback](docs/website-inquiries.md#connected-preview). No Wix, DNS or mobile changes.
+- **Server release including #214** — On 2026-12-27 EC2 deployed `d120ec3` on clean main. Both dashboard domains served the expected SHA and returned HTTP 200 on health checks. Nginx and PHP-FPM were active. The owner confirmed desktop smoke tests. React compiled with warnings. npm reported 74 findings including one critical.
+- Doctrine reached 270/270 after `Version20261227000100` and `Version20261227000200`. Verified all five tables, initial checkpoint, mail foreign key and POST route. The initial server deployment left intake closed and omitted Graph activation, mobile and website publishing and Wix changes. Mobile remains on #211. For server rollback use `6489c5a` and preserve both migrations’ tables.
+- Verified S3 backups `owners2_dashboard_2026-12-27-00-28.sql` before deployment and `owners2_dashboard_2026-12-27-00-35.sql` afterward. The local post-release copy matched S3 by size and SHA-256. Docker refresh deferred because dashboard and website servers were running.
 - **Server and mobile release #211** — On 2026-12-23 (America/Cancun), EC2 deployed `6489c5a` on clean main. Both desktop domains served the build. Nginx and PHP-FPM were active. Migration `Version20261223000100` created both session tables before activation. Doctrine reported an implicit-commit deprecation. All four indexes and 268/268 migrations were verified. The frontend compiled with warnings.
 - Mobile **v2026.212** combined #207, #209 and #211. Supporting files preceded the no-cache index. CloudFront invalidation `I2TI5VH71FBPO8YSO9VGZC47NP` completed. Live routes and assets matched EC2. The owner confirmed desktop enrollment, mobile smoke tests, iPhone login persistence after reopening and the device listing in User Management.
 - Rollback points are server `23a9288` and mobile `e010973` (v2026.184). Retain both new tables and account for outstanding tokens as described in the [session runbook](docs/operations/device-sessions.md). The post-release backup was verified against S3. Local refresh was deferred because feature servers were running.

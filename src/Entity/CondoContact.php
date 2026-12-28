@@ -18,6 +18,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: CondoContactRepository::class)]
 #[ApiResource(
+    security: "is_granted('ROLE_ADMIN')",
     operations: [
         new Get(normalizationContext: ['groups' => ['condo_contact:read']]),
         new GetCollection(normalizationContext: ['groups' => ['condo_contact:read']]),

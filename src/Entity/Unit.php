@@ -19,12 +19,13 @@ use ApiPlatform\Doctrine\Orm\Filter\BooleanFilter;
 
 #[ApiResource(
     operations: [
-        new \ApiPlatform\Metadata\GetCollection(normalizationContext: ['groups' => ['unit:list']]),
-        new \ApiPlatform\Metadata\Get(normalizationContext: ['groups' => ['unit:item', 'unit:read']]),
-        new \ApiPlatform\Metadata\Put(),
-        new \ApiPlatform\Metadata\Delete(),
+        new \ApiPlatform\Metadata\GetCollection(),
+        new \ApiPlatform\Metadata\Get(),
+        new \ApiPlatform\Metadata\Put(security: "is_granted('ROLE_ADMIN')"),
+        new \ApiPlatform\Metadata\Delete(security: "is_granted('ROLE_ADMIN')"),
     ],
-    normalizationContext: ['groups' => ['unit:read']],
+    security: "is_granted('ROLE_EMPLOYEE')",
+    normalizationContext: ['groups' => ['unit:lookup']],
     denormalizationContext: ['groups' => ['unit:write']]
 )]
 #[ApiFilter(BooleanFilter::class, properties: ['hoa', 'cfe', 'internet', 'water'])]
@@ -44,25 +45,25 @@ class Unit
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: 'integer')]
-    #[Groups(['unit:list', 'unit:read', 'unit:write', 'hktransactions:read'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write', 'hktransactions:read'])]
     private int $id;
 
     #[ORM\Column(name: 'unit_name', type: 'string', unique: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write', 'unit_transaction:read', 'hktransactions:read'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write', 'unit_transaction:read', 'hktransactions:read'])]
     private ?string $unitName = null;
 
     #[ORM\Column(type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write', 'hktransactions:read'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'hktransactions:read'])]
     private ?string $city = null;
 
     // Indicates who handles payments: 'OWNERS2' or 'CLIENT' (or empty)
     #[ORM\Column(name: 'payment_type', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:transactions', 'unit:list', 'unit:read'])]
     #[Assert\Choice(choices: ['OWNERS2', 'CLIENT', ''], message: 'Choose either "OWNERS2", "CLIENT", or leave it empty.')]
     private ?string $paymentType = null;
 
     #[ORM\Column(name: 'listing_name', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?string $listingName = null;
 
     #[ORM\Column(name: 'airbnb_link', type: 'string', length: 512, nullable: true)]
@@ -70,14 +71,14 @@ class Unit
     private ?string $airbnbLink = null;
 
     #[ORM\Column(type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read'])]
     private ?string $status = null;
 
     #[ORM\Column(name: 'cc_email', type: 'string', length: 320, nullable: true)]
     #[Groups(['unit:list', 'unit:read', 'unit:write'])]
     private ?string $ccEmail = null;
 
-    // --- UNUSED FIELDS (kept for compatibility with Edit Unit and future use) ---
+    // The association owns condo_id. The serialized ID is derived from it.
     #[ORM\ManyToOne(targetEntity: \App\Entity\Condo::class)]
     #[Groups(['unit:read'])]
     #[ORM\JoinColumn(name: "condo_id", referencedColumnName: "id", nullable: true, onDelete: "SET NULL")]
@@ -86,7 +87,7 @@ class Unit
     #[ORM\ManyToOne(targetEntity: Client::class, inversedBy: 'units')]
     #[MaxDepth(1)]
     #[ORM\JoinColumn(name: 'client_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:transactions', 'unit:list', 'unit:read'])]
     private ?Client $client = null;
 
     #[ORM\Column(type: 'date', nullable: true)]
@@ -94,19 +95,15 @@ class Unit
     private ?\DateTimeInterface $dateStarted = null;
 
     #[ORM\Column(type: 'date', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:list', 'unit:read'])]
     private ?\DateTimeInterface $dateEnded = null;
 
     #[ORM\Column(type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?string $type = null;
 
-    #[ORM\Column(name: 'condo_id', type: 'integer', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
-    private ?int $condoId = null;
-
     #[ORM\Column(name: 'unit_number', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?string $unitNumber = null;
 
     #[ORM\Column(name: 'unit_floor', type: 'string', nullable: true)]
@@ -118,11 +115,15 @@ class Unit
     private ?string $accessType = null;
 
     #[ORM\Column(name: 'access_code', type: 'string', nullable: true)]
-    #[Groups(['unit:read', 'unit:write'])]
+    #[Groups(['unit:write'])]
     private ?string $accessCode = null;
 
+    #[ORM\Column(name: 'common_area_code', type: 'string', length: 255, nullable: true)]
+    #[\Symfony\Component\Serializer\Attribute\Ignore]
+    private ?string $commonAreaCode = null;
+
     #[ORM\Column(name: 'backup_lockbox', type: 'string', nullable: true)]
-    #[Groups(['unit:read', 'unit:write'])]
+    #[Groups(['unit:write'])]
     private ?string $backupLockbox = null;
 
     #[ORM\Column(name: 'wifi_name', type: 'string', nullable: true)]
@@ -130,7 +131,7 @@ class Unit
     private ?string $wifiName = null;
 
     #[ORM\Column(name: 'wifi_password', type: 'string', nullable: true)]
-    #[Groups(['unit:read', 'unit:write'])]
+    #[Groups(['unit:write'])]
     private ?string $wifiPassword = null;
 
     #[ORM\Column(type: 'string', nullable: true)]
@@ -138,19 +139,19 @@ class Unit
     private ?string $parking = null;
 
     #[ORM\Column(name: 'pax', type: 'integer', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?int $pax = null;
 
     #[ORM\Column(name: 'baths', type: 'integer', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?int $baths = null;
 
     #[ORM\Column(name: 'beds', type: 'integer', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?int $beds = null;
 
     #[ORM\Column(name: 'bed_config', type: 'json', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?array $bedConfig = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
@@ -162,15 +163,15 @@ class Unit
     private ?string $seoShortDescription = null;
 
     #[ORM\Column(name: 'cleaning_fee', type: 'float', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?float $cleaningFee = null;
 
     #[ORM\Column(name: 'linens_fee', type: 'float', nullable: true)]
-    #[Groups(['unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:read', 'unit:write'])]
     private ?float $linensFee = null;
 
     #[ORM\Column(name: 'host_type', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read', 'unit:write'])]
     private ?string $hostType = null;
 
     #[ORM\Column(name: 'airbnb_email', type: 'string', nullable: true)]
@@ -178,7 +179,7 @@ class Unit
     private ?string $airbnbEmail = null;
 
     #[ORM\Column(name: 'airbnb_pass', type: 'string', nullable: true)]
-    #[Groups(['unit:read', 'unit:write'])]
+    #[\Symfony\Component\Serializer\Attribute\Ignore]
     private ?string $airbnbPass = null;
 
     #[ORM\Column(name: 'airbnb_id', type: 'string', nullable: true)]
@@ -186,15 +187,15 @@ class Unit
     private ?string $airbnbId = null;
 
     #[ORM\Column(name: 'airbnb_ical', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:write'])]
     private ?string $airbnbIcal = null;
 
     #[ORM\Column(name: 'private_ical_enabled', type: 'boolean', options: ['default' => false])]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:list', 'unit:read'])]
     private bool $privateIcalEnabled = false;
 
     #[ORM\Column(name: 'ical_export_token', type: 'string', length: 64, nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[\Symfony\Component\Serializer\Attribute\Ignore]
     private ?string $icalExportToken = null;
 
     #[ORM\Column(type: 'boolean', nullable: true)]
@@ -234,7 +235,7 @@ class Unit
     private ?string $internetReference = null;
 
     #[ORM\Column(name: 'internet_cost', type: 'float', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:transactions', 'unit:list', 'unit:read', 'unit:write'])]
     private ?float $internetCost = null;
 
     #[ORM\Column(name: 'internet_pago', type: 'string', length: 64, nullable: true)]
@@ -262,7 +263,7 @@ class Unit
     private ?bool $hoa = null;
 
     #[ORM\Column(name: 'hoa_amount', type: 'float', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:transactions', 'unit:list', 'unit:read', 'unit:write'])]
     private ?float $hoaAmount = null;
 
     #[Groups(['unit:read', 'unit:write', 'unit_transaction:read', 'hktransactions:read'])]
@@ -398,9 +399,9 @@ class Unit
         return $this;
     }
 
-    public function setCondoId(?int $condoId): self
+    public function setCondo(?Condo $condo): self
     {
-        $this->condoId = $condoId;
+        $this->condo = $condo;
         return $this;
     }
 
@@ -425,6 +426,18 @@ class Unit
     public function setAccessCode(?string $accessCode): self
     {
         $this->accessCode = $accessCode;
+        return $this;
+    }
+
+    public function getCommonAreaCode(): ?string
+    {
+        return $this->commonAreaCode;
+    }
+
+    public function setCommonAreaCode(?string $code): self
+    {
+        $code = trim($code ?? '');
+        $this->commonAreaCode = $code === '' ? null : $code;
         return $this;
     }
 
@@ -471,9 +484,26 @@ class Unit
         return $this;
     }
 
+    // Transient compatibility values. Doctrine persists only the original columns.
+    private ?array $localLayout = null;
+    private ?string $localParking = null;
+
+    public function applyLocalLayout(?array $layout, ?string $parking): void
+    {
+        $this->localLayout = $layout;
+        $this->localParking = $parking;
+    }
+
+    public function allowsLegacyLayoutChanges(array $fields): bool
+    {
+        if ($this->localParking !== null && in_array('parking', $fields, true)) return false;
+        return $this->localLayout === null ||
+            !array_intersect($fields, ['type','pax','baths','beds','bed_config','bedConfig','parking']);
+    }
+
     public function getBedConfig(): ?array
     {
-        return $this->bedConfig;
+        return $this->localLayout !== null ? $this->localLayout['bedConfig'] : $this->bedConfig;
     }
 
     public function setBedConfig(?array $bedConfig): self
@@ -489,8 +519,9 @@ class Unit
     #[Groups(['unit:read'])]
     public function getBedConfigTotalBeds(): ?int
     {
+        if ($this->localLayout !== null) return $this->getBeds();
         if (empty($this->bedConfig) || !is_array($this->bedConfig)) {
-            return $this->beds;
+            return $this->localLayout !== null ? $this->localLayout['beds'] : $this->beds;
         }
 
         $total = 0;
@@ -677,12 +708,13 @@ class Unit
     #[Groups(['unit:list', 'unit:read'])]
     public function getType(): ?string
     {
-        return $this->type;
+        return $this->localLayout !== null ? $this->localLayout['type'] : $this->type;
     }
 
+    #[Groups(['unit:lookup', 'unit:list', 'unit:read'])]
     public function getCondoId(): ?int
     {
-        return $this->condoId;
+        return $this->condo?->getId();
     }
 
     public function getUnitNumber(): ?string
@@ -723,22 +755,22 @@ class Unit
 
     public function getParking(): ?string
     {
-        return $this->parking;
+        return $this->localParking ?? $this->parking;
     }
 
     public function getPax(): ?int
     {
-        return $this->pax;
+        return $this->localLayout !== null ? $this->localLayout['pax'] : $this->pax;
     }
 
     public function getBaths(): ?int
     {
-        return $this->baths;
+        return $this->localLayout !== null ? $this->localLayout['baths'] : $this->baths;
     }
 
     public function getBeds(): ?int
     {
-        return $this->beds;
+        return $this->localLayout !== null ? $this->localLayout['beds'] : $this->beds;
     }
 
 
@@ -789,7 +821,6 @@ class Unit
         return $this;
     }
 
-    #[Groups(['unit:list', 'unit:read'])]
     public function getIcalExportToken(): ?string
     {
         return $this->icalExportToken;
@@ -904,19 +935,19 @@ class Unit
     #[Groups(['unit:list', 'unit:read'])]
     public function getCondoName(): ?string
     {
-        return $this->condoId ? $this->condo?->getName() : null;
+        return $this->condo?->getName();
     }
 
     #[Groups(['unit:read'])]
     public function getCondoBuildingCode(): ?string
     {
-        return $this->condoId ? $this->condo?->getBuildingCode() : null;
+        return $this->condo?->getBuildingCode();
     }
 
     #[Groups(['unit:read'])]
     public function getCondoGoogleMaps(): ?string
     {
-        return $this->condoId ? $this->condo?->getGoogleMaps() : null;
+        return $this->condo?->getGoogleMaps();
     }
 
     #[Groups(['unit:read'])]
@@ -961,7 +992,7 @@ class Unit
     }
 
     #[ORM\Column(name: 'airbnb_pay_route', type: 'string', nullable: true)]
-    #[Groups(['unit:list', 'unit:read', 'unit:write'])]
+    #[Groups(['unit:list', 'unit:read'])]
     private ?string $airbnbPayRoute = null;
 
     public function getAirbnbPayRoute(): ?string

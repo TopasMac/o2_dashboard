@@ -1,6 +1,7 @@
 <?php
 namespace App\Controller;
 
+use App\Service\PropertyPhotos\LayoutProjection;
 use Doctrine\DBAL\Connection;
 use App\Repository\AllBookingsRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -24,7 +25,7 @@ class BookingsTimelineController extends AbstractController
 
     private Connection $conn;
 
-    public function __construct(Connection $conn)
+    public function __construct(Connection $conn, private readonly ?LayoutProjection $layouts = null)
     {
         $this->conn = $conn;
     }
@@ -114,6 +115,7 @@ class BookingsTimelineController extends AbstractController
             ORDER BY unit_name, check_in
         ";
         $rows = $this->conn->fetchAllAssociative($sql, $binds);
+        $rows = $this->layouts?->projectTypes($rows, 'unit_id', 'unit_type') ?? $rows;
 
         return new JsonResponse($rows);
     }
@@ -214,6 +216,7 @@ class BookingsTimelineController extends AbstractController
         ";
 
         $rows = $this->conn->fetchAllAssociative($sql, $binds);
+        $rows = $this->layouts?->projectTypes($rows, 'unit_id', 'unit_type') ?? $rows;
         return new JsonResponse($rows);
     }
 }

@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Tests\Service\PropertyPhotos;
+
+use App\Service\Storage\PrivateFiles;
+use App\Service\PropertyPhotos\RoomPlan;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+
+final class ConfigurationTest extends TestCase
+{
+    public function testPartialLayoutAndRevisionProtection(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $plans = new RoomPlan($files);
+        $source = ['type'=>'Studio','baths'=>null,'pax'=>2];
+        $initial = $plans->read(42, $source);
+        self::assertSame(['layout'], array_keys($initial['configuration']));
+        $input = ['revision'=>0, 'layout'=>$initial['configuration']['layout'], 'rooms'=>$initial['rooms']];
+        self::assertNull($input['layout']['bathroom']);
+        self::assertSame(0, $input['layout']['bedroom']);
+        $input['rooms'][0]['beds'] = ['queen'=>1];
+        $draft = $plans->save(42, $source, $input);
+        self::assertSame($draft, $plans->read(42, $source));
+        $input['revision'] = 1;
+        $input['rooms'] = $draft['rooms'];
+        $input['layout'] = array_map(fn($value) => $value ?? 0, $input['layout']);
+        $input['layout']['outdoor'] = 'none';
+        $input['layout']['cooking'] = 'kitchenette';
+        $input['rooms'][] = ['type'=>'kitchenette', 'beds'=>[], 'customName'=>''];
+        $saved = $plans->save(42, $source, $input);
+        self::assertSame($draft['rooms'][0], $saved['rooms'][0]);
+        self::assertSame('Kitchenette', $saved['rooms'][1]['name']);
+        $this->expectException(ConflictHttpException::class);
+        $plans->save(42, $source, $input);
+    }
+
+    public function testOfficeAreaKeepsItsIdWhenReclassified(): void
+    {
+        $plans = new RoomPlan(new PrivateFiles(':memory:'));
+        $layout = $plans->read(42, [])['configuration']['layout'];
+        self::assertNull($layout['office']);
+        $layout['office'] = 2;
+        $rooms = [['type'=>'office_area','beds'=>[],'customName'=>'']];
+        $draft = $plans->save(42, [], ['revision'=>0,'layout'=>$layout,'rooms'=>$rooms]);
+        $layout['office'] = 1;
+        $rooms = $draft['rooms'];
+        $rooms[0]['type'] = 'office';
+        $saved = $plans->save(42, [], ['revision'=>1,'layout'=>$layout,'rooms'=>$rooms]);
+        self::assertSame($rooms[0]['id'], $saved['rooms'][0]['id']);
+        self::assertSame('Office', $saved['rooms'][0]['name']);
+    }
+
+    public function testDiningAreaKeepsItsIdWhenReclassified(): void
+    {
+        $plans = new RoomPlan(new PrivateFiles(':memory:'));
+        $layout = $plans->read(42, [])['configuration']['layout'];
+        self::assertNull($layout['dining']);
+        $layout['dining'] = 2;
+        $rooms = [['type'=>'dining_area','beds'=>[],'customName'=>'']];
+        $draft = $plans->save(42, [], ['revision'=>0,'layout'=>$layout,'rooms'=>$rooms]);
+        $layout['dining'] = 1;
+        $rooms = $draft['rooms'];
+        $rooms[0]['type'] = 'dining';
+        $saved = $plans->save(42, [], ['revision'=>1,'layout'=>$layout,'rooms'=>$rooms]);
+        self::assertSame($rooms[0]['id'], $saved['rooms'][0]['id']);
+        self::assertSame('Dining Room', $saved['rooms'][0]['name']);
+    }
+
+    public function testJacuzziKeepsItsIdWhenReclassified(): void
+    {
+        $plans = new RoomPlan(new PrivateFiles(':memory:'));
+        $layout = $plans->read(42, [])['configuration']['layout'];
+        self::assertNull($layout['pool']);
+        $layout['pool'] = 2;
+        $rooms = [['type'=>'jacuzzi','beds'=>[],'customName'=>'']];
+        $draft = $plans->save(42, [], ['revision'=>0,'layout'=>$layout,'rooms'=>$rooms]);
+        $layout['pool'] = 1;
+        $rooms = $draft['rooms'];
+        $rooms[0]['type'] = 'pool';
+        $saved = $plans->save(42, [], ['revision'=>1,'layout'=>$layout,'rooms'=>$rooms]);
+        self::assertSame($rooms[0]['id'], $saved['rooms'][0]['id']);
+        self::assertSame('Private Pool', $saved['rooms'][0]['name']);
+    }
+
+    public function testMismatchedLayoutIsRejected(): void
+    {
+        $plans = new RoomPlan(new PrivateFiles(':memory:'));
+        $initial = $plans->read(42, ['type'=>'1 Bdr']);
+        $layout = $initial['configuration']['layout'];
+        $layout['bedroom'] = 2;
+        $this->expectException(BadRequestHttpException::class);
+        $plans->save(42, [], ['revision'=>0, 'layout'=>$layout, 'rooms'=>$initial['rooms']]);
+    }
+}

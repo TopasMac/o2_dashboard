@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api';
+import PropertyWarnings, { usePropertyWarnings } from './PropertyWarnings';
 import CondoContactsDrawer from '../components/drawers/CondoContactsDrawer';
 import CondoNewDrawerForm from '../components/forms/CondoNew_DrawerForm';
 import CondoEditDrawerForm from '../components/forms/CondoEdit_DrawerForm';
@@ -11,7 +13,8 @@ import PageScaffold from '../components/layout/PageScaffold';
 import TableLite from '../components/layout/TableLite';
 import { Button, Stack } from '@mui/material';
 
-const Condos = () => {
+const Condos = ({ canOpenDetails = false }) => {
+  const navigate = useNavigate();
   const [condos, setCondos] = useState([]);
   const [quickCity, setQuickCity] = useState(null); // null | 'Playa' | 'Tulum'
   const [filterKey, setFilterKey] = useState(0);
@@ -32,6 +35,7 @@ const Condos = () => {
   const [condoTab, setCondoTab] = useState('contacts'); // 'units' | 'contacts'
 
   const isMobile = useIsMobile();
+  const warnings = usePropertyWarnings('condo', condos, canOpenDetails && !isMobile);
 
   // Strip any residual ?focus=... parameter so navigation into Condos doesn’t persist it
   useEffect(() => {
@@ -72,7 +76,6 @@ const Condos = () => {
   const handleResetFilters = () => {
     api.get('/api/condos-list')
       .then(response => {
-        console.log('API condos response:', response.data);
         const data = Array.isArray(response.data)
           ? response.data
           : response.data.member || [];
@@ -88,7 +91,6 @@ const Condos = () => {
   useEffect(() => {
     api.get('/api/condos-list')
       .then(response => {
-        console.log('API condos response:', response.data);
         const data = Array.isArray(response.data)
           ? response.data
           : response.data.member || [];
@@ -201,6 +203,7 @@ const Condos = () => {
               >
                 {row?.condoName || '—'}
               </button>
+              <PropertyWarnings warnings={warnings} id={row.id} type="condo" />
               <button
                 onClick={() => {
                   setSelectedCondoId(row.id);
@@ -489,6 +492,7 @@ const Condos = () => {
         key={filterKey}
         columns={isMobile ? columnsMobile : columns}
         rows={filteredCondos}
+        onActivateRow={canOpenDetails && !isMobile ? row => navigate('/condos/' + row.id + '/overview') : undefined}
         loading={false}
         enableFilters={!isMobile}
         defaultStringTransform={null}

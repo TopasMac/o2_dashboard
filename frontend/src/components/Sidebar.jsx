@@ -22,7 +22,6 @@ import {
   FolderIcon,
   HomeModernIcon,
   CurrencyDollarIcon,
-  PhotoIcon,
   ClipboardDocumentListIcon
 } from '@heroicons/react/24/outline';
 
@@ -312,15 +311,6 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                         </li>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/units" label="Units" icon={BuildingOfficeIcon} active={location.pathname === '/units'} onClick={() => {}} />
-                        </li>
-                        <li style={{ marginBottom: '8px' }}>
-                          <PanelLink
-                            to="/units-media"
-                            label="Unit Media"
-                            icon={PhotoIcon}
-                            active={location.pathname === '/units-media'}
-                            onClick={() => {}}
-                          />
                         </li>
                         <li style={{ marginBottom: '8px' }}>
                           <PanelLink to="/condos" label="Condos" icon={BuildingOffice2Icon} active={location.pathname === '/condos'} onClick={() => {}} />

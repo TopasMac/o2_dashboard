@@ -58,9 +58,12 @@ class UnitDetailsService
         $row = [
             // base ids
             'id'              => $unit->getId(),
+            'configurationManaged' => !$unit->allowsLegacyLayoutChanges(['type']),
+            'parkingManaged' => !$unit->allowsLegacyLayoutChanges(['parking']),
             'unit_name'       => $unit->getUnitName(),
             'status'          => $unit->getStatus(),
             'client_id'       => $client?->getId(),
+            'date_ended'      => $unit->getDateEnded()?->format('Y-m-d'),
             'date_started'    => $date ? $date->format('Y-m-d') : null,
             'type'            => $unit->getType(),
             'city'            => $unit->getCity(),
@@ -71,6 +74,7 @@ class UnitDetailsService
             // access
             'access_type'     => $unit->getAccessType(),
             'access_code'     => $unit->getAccessCode(),
+            'common_area_code'=> $unit->getCommonAreaCode(),
             'backup_lockbox'  => $unit->getBackupLockbox(),
 
             // wifi
@@ -94,7 +98,6 @@ class UnitDetailsService
             'cleaning_fee'    => $unit->getCleaningFee(),
             'host_type'       => $unit->getHostType(),
             'airbnb_email'    => $unit->getAirbnbEmail(),
-            'airbnb_pass'     => $unit->getAirbnbPass(),
             'airbnb_id'       => $unit->getAirbnbId(),
             'airbnb_pay_route' => $unit->getAirbnbPayRoute(),
             'payment_type'    => $unit->getPaymentType(),

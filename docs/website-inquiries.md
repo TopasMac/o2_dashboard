@@ -35,11 +35,8 @@ Dev and test cannot select Graph. Each environment reads only its own jobs.
   The email quota is five per hour. Apply edge bot protection and request size
   limits. Keep request bodies and SQL parameters out of logs. Review the privacy
   notice, retention and staff access to inquiry data and backups.
-- Generate the separate production certificate on the production host as
-  described in communications-inbox.md. Configure only the delivery process with
-  HAUSIN_GRAPH_DIRECTORY and HAUSIN_WEBSITE_SEND=1. Keep debug off.
-  Schedule `php bin/console app:website:deliver --env=prod --no-debug` every
-  minute after authorization. No Power Automate flow is involved.
+- Verify the existing delivery timer and certificate described below. Do not
+  add a second scheduler. No Power Automate flow is involved.
 - Monitor nonzero exits, overdue jobs and jobs with eight attempts and no
   accepted_at. Investigate exhausted jobs before manually requeuing.
   Staff and visitor jobs retry independently. An ambiguous network failure
@@ -57,32 +54,58 @@ the approved public build set HAUSIN_INDEX_SITE=true. Serve /robots.txt,
 URLs and link previews after the public domain switches. Review old Wix links
 for redirects and submit the sitemap to search engines after launch.
 
-## Restricted hosted testing
+## Connected preview
 
-Set HAUSIN_WEBSITE_ACCESS on both the web application and delivery worker to the
-single approved visitor email address. Missing or invalid configuration closes
-hosted forms. Never place the address in Astro environment variables or the ZIP.
-Use PUBLIC_FORM_DEMO=false and HAUSIN_INDEX_SITE=false for the connected preview.
-Restrict preview access separately because the email filter alone does not
-authenticate the tester. Verify other addresses return 403 and no jobs are queued.
-After separate public launch authorization, change HAUSIN_WEBSITE_ACCESS to
-the literal public on both processes. To pause, set it to closed on both.
+On 2026-12-27 the owner manually published `HausIn-connected-d120ec3.zip` to
+[Amplify preview](https://preview.d16mi1r492iouw.amplifyapp.com/) on branch
+`preview` of `hausin-website-preview` (`d16mi1r492iouw`, `us-east-1`).
+Wix and DNS were unchanged. The preview has no password. Anyone can submit
+either form even though the pages request no indexing.
 
-### Amplify preview cutover
+- Source was the `website/` archive from `d120ec3`, Node 26.15.0, `npm ci` and
+  `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build`.
+  The ZIP contains the contents of `dist/` with `index.html` at its root.
+  SHA-256 was `cd12879181b80afa7e42b964ce6d3788c965460660c3db2d63a212f6a1106c46`.
+- Preserve the existing exact Amplify 200 rewrite from
+  `/api/public/website/inquiries` to
+  `https://dashboard.myhausin.com/api/public/website/inquiries` ahead of
+  the `/<*>` 404 fallback to `/index.html`. Do not forward other API paths.
+- Production `.env.prod.local` supplies `HAUSIN_WEBSITE_ACCESS=public` to
+  PHP-FPM and the worker. Both forms accept any valid visitor address subject
+  to validation and quotas. The optional single-address mode requires a
+  separate decision and matching web and worker settings.
 
-Keep the simulation deployed until the restricted backend is verified. Build from
-website/ with PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build.
-Archive only dist contents with index.html at the archive root. On the isolated
-preview app, preserve existing rules and add an exact 200 rewrite before any
-fallback from /api/public/website/inquiries to
-https://dashboard.myhausin.com/api/public/website/inquiries. Confirm POST bodies
-and response codes pass through before relying on the rewrite. A 200 HTML
-fallback is a failure. Do not expose the backend to other preview paths.
+### Delivery operations
 
-Check a synthetic unauthorized address first (403), then one approved submission
-per form and language (201). Replays of the same IDs should return 200. Confirm
-four records and eight jobs before authorizing delivery. For a controlled test,
-run the worker once with only the reviewed jobs pending, without installing cron.
-Confirm receipt separately in both mailboxes. Disable the worker and close access
-after testing. Restore the simulation ZIP and remove only the preview rewrite
-if the test needs to be rolled back. Leave Wix and domain records unchanged.
+The separate HausIn - Communications certificate expires **2027-12-27 at
+06:38:08 UTC**. Rotate before expiry. Only the public certificate was registered
+in Microsoft Entra. Keep the source in root-only `/etc/owners2/website-graph/`.
+Systemd supplies credentials via `LoadCredential`. The wrapper
+`/etc/owners2/website-delivery.sh` uses temporary mode 0600 copies on tmpfs.
+
+The enabled `owners2-website-delivery.timer` triggers the oneshot
+`owners2-website-delivery.service` every minute as `www-data`. It runs
+`app:website:deliver --env=prod --no-debug --no-interaction`. Keep
+`HAUSIN_WEBSITE_SEND=1` and `HAUSIN_GRAPH_DIRECTORY` confined to the worker.
+`HAUSIN_GRAPH_IMPORT=0` and no Inbox schedule was installed. The checkpoint
+remained at revision zero. Check timer activity and the last service result
+without running the worker manually or printing credentials.
+
+### Acceptance evidence
+
+All four HTML pages and the inquiry script matched the artifact. Pages retained
+noindex. Invalid payloads returned JSON with HTTP 422 through both the preview
+and direct endpoint. The owner submitted one proposal and one message. Two
+inquiries produced four jobs. Graph accepted both staff and visitor messages
+on the first attempt with no pending jobs. The owner confirmed receipt in both
+personal and business mailboxes. This did not test Inbox synchronization.
+
+## Rollback
+
+With approval, restore the prior simulation artifact or rebuild from the same
+revision using `PUBLIC_FORM_DEMO=true HAUSIN_INDEX_SITE=false`. Preserve the
+pre-existing rewrite and leave Wix and DNS unchanged. Simulation alone does
+not disable the API. To pause production separately with authorization, set
+`HAUSIN_WEBSITE_ACCESS=closed` for both processes, stop the timer, check for
+in-flight delivery and verify effective settings. Preserve records and review
+queued and accepted messages before resuming.

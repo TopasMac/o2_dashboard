@@ -2,6 +2,7 @@
 
 namespace App\Service\Reports;
 
+use App\Service\PropertyPhotos\LayoutProjection;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -24,6 +25,7 @@ class DashboardMonthSummaryService
     public function __construct(
         private Connection $db,
         private BookingMonthSliceMetricsService $bmsMetrics,
+        private readonly ?LayoutProjection $layouts = null,
     ) {}
 
     /**
@@ -260,8 +262,19 @@ class DashboardMonthSummaryService
                  ORDER BY city, unit_name",
                 ['start' => $start->format('Y-m-d'), 'end' => min($end, $today->modify('+1 day'))->format('Y-m-d')]
             ),
-            'unitTypes' => $this->db->fetchFirstColumn("SELECT DISTINCT type FROM unit u WHERE $eligible AND TRIM(type) <> '' ORDER BY type"),
+            'unitTypes' => $this->unitTypes($eligible),
         ];
+    }
+
+    private function unitTypes(string $eligible): array
+    {
+        if (!$this->layouts) {
+            return $this->db->fetchFirstColumn("SELECT DISTINCT type FROM unit u WHERE $eligible AND TRIM(type) <> '' ORDER BY type");
+        }
+        $rows = $this->layouts->projectTypes($this->db->fetchAllAssociative("SELECT id,type FROM unit u WHERE $eligible"));
+        $types = array_unique(array_filter(array_column($rows, 'type'), static fn ($type) => trim((string)$type) !== ''));
+        sort($types);
+        return $types;
     }
 
     private function meanOccupancy(array $values): ?float

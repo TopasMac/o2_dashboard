@@ -17,6 +17,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ApiResource(
+    security: "is_granted('ROLE_ADMIN')",
     normalizationContext: ['groups' => ['condo:read', 'condo:list']],
     denormalizationContext: ['groups' => ['condo:write']]
 )]

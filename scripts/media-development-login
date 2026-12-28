@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+umask 077
+cd "$(dirname "$0")/.."
+base="$PWD/var/private/media-auth"
+mkdir -p "$base/cache"
+export AWS_CONFIG_FILE="$base/config" AWS_LOGIN_CACHE_DIRECTORY="$base/cache"
+export AWS_SHARED_CREDENTIALS_FILE="$base/unused" AWS_EC2_METADATA_DISABLED=true AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
+if [ ! -f "$AWS_CONFIG_FILE" ]; then
+  printf '[profile hausin-media-source]\nregion = us-east-2\n' > "$AWS_CONFIG_FILE"
+fi
+case "$1" in
+  login|logout) exec var/private/aws-cli/aws "$1" --profile hausin-media-source --region us-east-2 ;;
+  test) exec php scripts/media-development-test.php ;;
+  *) exit 2 ;;
+esac

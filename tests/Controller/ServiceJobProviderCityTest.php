@@ -59,8 +59,7 @@ final class ServiceJobProviderCityTest extends TestCase
     {
         [$unit, $category, $provider] = $this->fixtures('Tulum', $area);
         $condo = (new \App\Entity\Condo())->setGoogleMaps('https://example.org/map');
-        $unit->setCondoId(7);
-        (new \ReflectionProperty($unit, 'condo'))->setValue($unit, $condo);
+        $unit->setCondo($condo);
         $category->setName('Shuttle');
         (new \ReflectionProperty($category, 'id'))->setValue($category, 23);
         $provider->setOccupation($occupation ?? '')->setIsActive($active);
@@ -86,9 +85,8 @@ final class ServiceJobProviderCityTest extends TestCase
     public function testAgendaOnlyIncludesTheCondoMapForShuttles(): void
     {
         [$unit, $category] = $this->fixtures('Tulum', 'Both');
-        $unit->setCondoId(7);
         $condo = (new \App\Entity\Condo())->setGoogleMaps('https://example.org/map');
-        (new \ReflectionProperty($unit, 'condo'))->setValue($unit, $condo);
+        $unit->setCondo($condo);
         $job = new ServiceJob($unit, $category, new \DateTimeImmutable('2027-01-12'), 'Synthetic', null);
         $row = new \ReflectionMethod(ServiceJobsController::class, 'activityRow');
         self::assertNull($row->invoke(null, $job)['googleMaps']);

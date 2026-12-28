@@ -1,0 +1,28 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyDirectPropertyMediaAccess",
+      "Effect": "Deny",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::hausin-property-media",
+        "arn:aws:s3:::hausin-property-media/*"
+      ]
+    },
+    {
+      "Sid": "AssumeProductionPropertyMedia",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": "arn:aws:iam::147997122630:role/HausInPropertyMedia-production",
+      "Condition": {
+        "StringEquals": {
+          "sts:RoleSessionName": "hausin-property-media"
+        },
+        "NumericEquals": {
+          "ec2:RoleDelivery": "2.0"
+        }
+      }
+    }
+  ]
+}
