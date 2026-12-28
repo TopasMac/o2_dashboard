@@ -141,7 +141,7 @@ footer { padding:38px 0; background:#093a3f; color:white }
   header .wrap { width:92%; height:70px }
   header img { width:min(45vw,160px) }
   nav { gap:14px; font-size:13px }
-  nav > a:first-child { display:none }
+  nav > a:not(.lang) { display:none }
   .lang { padding-left:12px; gap:4px }
   h1 { font-size:clamp(39px,11vw,56px) }
   small { font-size:10px; letter-spacing:.1em }
@@ -286,8 +286,11 @@ footer img { filter:brightness(0) invert(1) }
 @media(max-width:900px){
   #overview { width:100%; max-width:560px; margin:0 auto }
   .editorial,#services .editorial { grid-template-columns:1fr; gap:36px; max-width:640px }
-  .terrace { max-width:420px; margin-inline:auto; width:88% }
+  .terrace { margin:0; width:100% }
   .terrace > img { aspect-ratio:1.7 }
+  .benefit-body { display:flex; align-items:center; gap:16px; padding-bottom:18px }
+  .benefit-body p { flex:1; margin:0 }
+  .benefit-body .photo { position:relative; width:clamp(88px,28vw,144px); aspect-ratio:1; flex:none }
   #services .photo { position:relative; inset:auto; width:100%; aspect-ratio:1.6; height:auto; margin-bottom:18px }
   #pricing { gap:36px }
   .commission,.operations { padding:0; border:none }
@@ -299,20 +302,27 @@ footer img { filter:brightness(0) invert(1) }
   .stats li { font-size:14px }
   .editorial summary { font-size:16px; gap:8px }
   #services details p { margin-left:34px }
-  footer .wrap { gap:14px; justify-content:center }
-  footer .wrap > a:first-child { width:100% }
-  footer img { margin:auto }
 }
 
 .contact-icons {
   display:grid;
-  grid-template-columns:repeat(2,38px);
+  grid-template-columns:repeat(2,38px) 21px repeat(2,38px);
   column-gap:6px;
   grid-template-rows:38px;
   position:relative;
   margin-block:-8px;
 }
-.contact-icons button {
+.contact-icons::before {
+  content:"";
+  grid-area:1 / 3;
+  place-self:center;
+  width:1px;
+  height:20px;
+  background:currentColor;
+  opacity:.3;
+}
+.contact-icons > a { border-radius:8px }
+.contact-icons > a,.contact-icons button {
   display:grid;
   place-items:center;
   margin:0;
@@ -320,8 +330,14 @@ footer img { filter:brightness(0) invert(1) }
   color:inherit;
   background:transparent;
 }
+@media(width > 600px) {
+  .contact-icons .whatsapp { display:none }
+}
+@media(max-width:600px) {
+  .contact-icons button[aria-expanded],.contact-icons .phone-info { display:none }
+}
 .contact-icons svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round }
-.contact-icons button:hover,.contact-icons button[aria-expanded=true] { color:#00746f; background:#e2f2ef }
+.contact-icons > a:hover,.contact-icons > a:focus-visible,.contact-icons button:hover,.contact-icons button[aria-expanded=true] { color:#00746f; background:#e2f2ef }
 .phone-info {
   color:#093a3f;
   position:absolute;
@@ -339,15 +355,33 @@ footer img { filter:brightness(0) invert(1) }
 @media(max-width:420px) {
   nav { gap:6px }
   header img { width:34vw }
-  .contact-icons { grid-template-columns:repeat(2,34px) }
 }
 
+@media(max-width:900px) {
+  header .contact-icons::before,header .contact-icons .social { display:none }
+  header .contact-icons { grid-template-columns:repeat(2,38px) }
+}
+@media(max-width:420px) {
+  header .contact-icons { grid-template-columns:repeat(2,34px) }
+}
 footer .phone-info { top:auto; bottom:calc(100% + 12px) }
-@media(max-width:740px) {
-  footer .wrap { display:grid; grid-template-columns:repeat(3,auto); text-align:center }
-  footer .wrap > a:first-child { grid-column:1/-1 }
-  footer .contact-icons { grid-column:1/3; justify-self:end; margin-block:0 }
-  footer .phone-info { right:50%; transform:translateX(50%) }
+footer .footer-links { display:contents }
+footer .short-label { display:none }
+@media(max-width:1080px) {
+  footer { padding:18px 0 12px; font-size:14px }
+  footer .wrap { gap:8px 14px }
+  footer img { width:clamp(128px,37vw,160px) }
+  footer .contact-icons { margin-block:0 }
+  footer .wrap > a:last-child { min-width:28px; text-align:center; font-weight:600; line-height:38px }
+  footer .footer-links { order:1; flex:0 0 100%; display:flex; justify-content:space-between; font-size:clamp(12px,3.4vw,14px) }
+  footer .footer-links a { padding:8px 0 }
+}
+@media(max-width:480px) {
+  footer .wrap { column-gap:4px }
+  footer .contact-icons { --icon-width:clamp(32px,9vw,38px); grid-template-columns:repeat(2,var(--icon-width)) 13px repeat(2,var(--icon-width)); column-gap:0 }
+  footer img { width:min(32vw,160px) }
+  footer .full-label { display:none }
+  footer .short-label { display:inline }
 }
 
 .confirmation { overflow-wrap:anywhere; padding-block:10px }

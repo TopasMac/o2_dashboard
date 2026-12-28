@@ -2,13 +2,38 @@
 import {address,controller,routes} from './site';
 const en = Astro.props.english;
 ---
-<div class="privacy-summary">
+<details class="privacy-summary">
+  <summary>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+    </svg>
+    <span>
+      <strong>{en ? 'Your privacy matters to us.' : 'Tu privacidad es importante para nosotros.'}</strong>
+      {en ? 'See how we protect your personal data.' : 'Consulta cómo protegemos tus datos personales.'}
+    </span>
+    <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <path d="m3 6 5 5 5-5" />
+    </svg>
+  </summary>
+  <div class="notice">
   {controller} · {address}.
   {en ? ' We use your contact details, message and any property details to respond, confirm receipt and prepare proposals. We use your IP address to limit abuse. To restrict use, email contact@myhausin.com.'
       : ' Usamos tus datos de contacto, mensaje y datos del inmueble para responder, confirmar la recepción y preparar propuestas. Usamos tu IP para prevenir abusos. Para limitar el uso, escribe a contact@myhausin.com.'}
   <a href={routes.privacy[en ? 1 : 0]} target="_blank" rel="noopener">{en ? 'Full privacy notice' : 'Aviso de privacidad integral'} ↗</a>
-</div>
+  </div>
+</details>
 <style>
-.privacy-summary { font-size:12px; line-height:1.45; margin:10px 0; color:#093a3f; background:#fffC; padding:8px 12px; border-radius:7px }
+.privacy-summary { font-size:13px; line-height:1.45; margin-top:10px; color:#093a3f }
+summary { display:flex; align-items:center; gap:9px; padding:5px 0; cursor:pointer; list-style:none }
+summary strong { display:block; font-weight:600 }
+summary:hover strong { text-decoration:underline; text-underline-offset:3px }
+svg { flex:none; color:#006b65 }
+.chevron { margin-left:auto }
+details[open] .chevron { transform:rotate(180deg) }
+@media (prefers-reduced-motion:no-preference) {
+  .chevron { transition:transform .2s ease }
+}
+.notice { margin:5px 0 0 26px; overflow-wrap:anywhere }
 a { color:inherit; font-weight:600; text-decoration:underline }
 </style>

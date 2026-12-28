@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="{{ en ? 'en' : 'es' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ subject }}</title>
+  <style>
+    @media only screen and (max-width:540px) {
+      .outer { padding:10px !important }
+      .card { padding:22px 16px !important }
+      .headline { font-size:29px !important }
+      .panel { padding:16px !important }
+      .property { font-size:15px !important }
+      .contact { display:block !important; margin-bottom:10px !important }
+    }
+  </style>
+</head>
+<body style="margin:0;background:#faf6ef">
+<div class="outer" style="padding:24px 12px">
+  <div class="card" style="max-width:540px;margin:auto;background:#ffffff;border-top:5px solid #00867f;border-radius:14px;padding:32px;color:#093a3f;font:16px/1.5 Arial,sans-serif;overflow-wrap:anywhere;word-wrap:break-word">
+    <img src="https://www.myhausin.com/logo.png" alt="HausIn" width="192" height="57" style="display:block;width:192px;max-width:100%;height:auto;border:0">
+    <h1 class="headline" style="margin:22px 0 14px;font:bold 36px/1.15 Arial,sans-serif;letter-spacing:-1px;color:#082d31">
+      {{ en ? 'We received your' : 'Recibimos tu' }}
+      <em style="font-family:Georgia,serif;color:#00746f">{{ proposal ? (en ? 'request.' : 'solicitud.') : (en ? 'message.' : 'mensaje.') }}</em>
+    </h1>
+    <p style="margin:0 0 18px">{{ en ? 'Thank you for contacting HausIn.' : 'Gracias por contactar a HausIn.' }}
+      {% if proposal %}
+        {{ en ? 'We’ll review your property details and get in touch with you shortly.' : 'Revisaremos los datos de tu propiedad y nos pondremos en contacto contigo en breve.' }}
+      {% else %}
+        {{ en ? 'We’ll review your message and get in touch with you shortly.' : 'Revisaremos tu mensaje y nos pondremos en contacto contigo en breve.' }}
+      {% endif %}
+    </p>
+    {% if fields %}
+    <div class="panel" style="background:#e4f7f3;border-radius:14px;padding:22px">
+        <h2 style="margin:0 0 12px;font-size:21px;line-height:1.3"><img src="cid:home@myhausin.com" alt="" width="23" height="23" style="vertical-align:middle;border:0;margin-right:6px"> {{ en ? 'Your property' : 'Tu propiedad' }}</h2>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;color:#093a3f">
+          {% for row in fields|batch(2, null, true) %}
+            <tr>
+              {% for label, value in row %}
+                <td class="property" width="50%" colspan="{{ row|length == 1 ? 2 : 1 }}" valign="top" style="padding:0 0 10px;font:16px/1.4 Arial,sans-serif;word-break:break-word">
+                  <div style="padding-right:8px"><span style="font-size:14px;color:#405957">{{ label }}</span><br><strong>{{ value }}</strong></div>
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </table>
+    </div>
+    {% endif %}
+    <p style="margin:18px 0 14px">{{ en ? 'Want to add anything? Reply to this email.' : '¿Quieres agregar algo? Responde a este correo.' }}</p>
+    <a href="mailto:{{ address }}?subject={{ ('Re: ' ~ subject)|url_encode }}" style="display:inline-block;background:#005953;border:12px solid #005953;border-width:12px 22px;border-radius:9px;color:#fff;font:bold 16px/1.3 Arial,sans-serif;text-decoration:none">{{ en ? 'Reply to HausIn' : 'Responder a HausIn' }}</a>
+    <div style="margin-top:22px;border-top:1px solid #d2e1de;padding-top:15px;font:13px/1.6 Arial,sans-serif">
+      <strong style="font-size:14px">{{ en ? 'HausIn Team' : 'Equipo HausIn' }}</strong>
+      <div style="margin-top:7px">
+        <a class="contact" href="mailto:{{ address }}" style="display:inline-block;margin-right:14px;text-decoration:none;color:#093a3f;white-space:nowrap"><img src="cid:email@myhausin.com" alt="" width="18" height="18" style="vertical-align:middle;border:0"> {{ address }}</a>
+        <a class="contact" href="https://wa.me/529841663140" style="display:inline-block;margin-right:14px;text-decoration:none;color:#093a3f;white-space:nowrap"><img src="cid:whatsapp@myhausin.com" alt="WhatsApp" width="18" height="18" style="vertical-align:middle;border:0"> +52 984 166 3140</a>
+        <span style="white-space:nowrap">
+          <a href="https://www.instagram.com/myhausin/" style="text-decoration:none;color:#00746f;margin-right:12px"><img src="cid:instagram@myhausin.com" alt="Instagram" width="20" height="20" style="vertical-align:middle;border:0"></a>
+          <a href="https://www.facebook.com/myhausin" style="text-decoration:none;color:#00746f"><img src="cid:facebook@myhausin.com" alt="Facebook" width="20" height="20" style="vertical-align:middle;border:0"></a>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
