@@ -958,3 +958,34 @@ Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-perf
 ## Device sessions — deployed in #211
 
 The existing HR / Employees page hosts an Admin-only User Management dialog for persistent devices and confirmed remote logout. The desktop login form includes a collapsed one-time browser enrollment field. These are page-specific additions. The employee table and mobile login layout remain unchanged.
+
+## Cancun Gas notifications (local pilot)
+
+Cancun Gas receipts have High priority. The Admin card and bell show High below the icon in a 72 px row with the property and supplier in the title.
+View receipt, Pay receipt and Archive share the second line. The contract number
+remains in the payload and Mobile V2 displays it above the actions.
+Links open externally with no referrer. Replay, read and archive use the existing notification
+store. See the [development pilot](../api/dashboard-notifications.md#cancun-gas-local-pilot).
+
+## Totalplay notifications (local pilot)
+
+Totalplay and GigNet use three lines in the 72 px High priority row. The first shows
+provider · unit, the second shows amount · Due: DD/MM, and the third links to the
+statement or payment page beside Archive. Mobile stacks the same details. Legacy
+Totalplay rows without a discount deadline display a dash.
+
+Unmapped utility bills use (Unknown) in place of the property and add the contract or account
+number to the compact row. Resolving a mapping restores the standard row on the next sync.
+
+CFE uses one High utility row per service with a lightning icon and View PDF action.
+Unmapped rows show the service number. No XML action is displayed.
+
+GigNet follows the compact internet bill layout with the MXN amount, payment deadline
+and Link de pago action. The invoice link is omitted.
+
+## Front desk booking notifications
+
+Manual rows show New Booking · Unit, then first and last name with pax, then dates.
+Automated Xifra rows show New Booking · Unit, then name, pax and dates, and finally
+delivery status in place of Copy. A teal check indicates Mailpit success or Graph acceptance. The Graph label says “Email accepted by Microsoft” because final delivery is unverified.
+Success remains visible with normal priority and the usual archive controls.

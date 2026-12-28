@@ -576,3 +576,168 @@ check_in and check_out (calendar dates). Receipt time is the internal event time
 No historical backfill, edit refresh, cancellation withdrawal or WhatsApp delivery
 is performed. The listener uses the existing booking transaction and logs failures
 without guest details. There is no automatic retry for a missing recipient.
+
+### Xifra reception mail
+
+Production defaults to manual Copy. Deploy with XIFRA_SEND_ENABLED=0. Verify the
+dashboard admin recipient and provision XIFRA_CERTIFICATE_DIR outside the web root
+(private.pem restricted to the service user and certificate.pem for HausIn - Email
+Notifications). Verify the mailbox scope and separately authorize a controlled
+test before enabling. The automatic sender always targets reception, so never
+enable it for a smoke test. After the test, set XIFRA_ACTIVATED_AT to the actual
+cutover instant in UTC (YYYY-MM-DDTHH:MM:SSZ) and XIFRA_SEND_ENABLED=1, then
+reload the production configuration. Never backdate this timestamp. To pause,
+set the flag to 0 and reload. Use a fresh cutoff on reactivation.
+
+Only newly inserted notification events for Xifra units with a source time
+strictly after cutover and no later than now qualify. Legacy Airbnb uses explicit
+receivedDate (must represent original receipt), structured Airbnb and private
+creation use explicit booking dates, and a newly confirmed hold uses confirmedAt.
+Date-only values use Cancun midnight. Missing evidence, same-day ambiguous dates,
+and hydration of existing calendar placeholders stay manual. No historical scan.
+The post-commit sender checks the live booking against the notification and
+claims it once. Graph sends from notifications@myhausin.com with replies to
+admin@myhausin.com and saves a Sent Items copy. HTTP 202 means accepted for
+processing. Check Sent Items and bounce messages before manually handling an
+uncertain result. No automatic retry or production resend command.
+
+#### Local verification
+
+In dev, new front desk events for IDs 53 (4C), 46 (5A) and 54 (5C) queue a
+Nueva Reserva email for local Mailpit. The verified local admin ID 1 is the dev
+fallback if the notification recipient setting is zero. The listener queues only
+newly inserted events. At HTTP or console termination, it checks the committed
+booking again before sending to 127.0.0.1:1025. No backfill, alteration or
+cancellation emails. Development never uses the Graph sender.
+
+Successful delivery leaves a normal-priority confirmation in the active inbox with
+the submitted message and timestamp for each attempt. The existing read and archive
+state survives a resend. Xifra mail and booking rows use first and last names,
+while the manual Spanish copy action for other properties retains the full name. Missing guest details and SMTP failures leave High alerts.
+Inspect Mailpit before retrying an uncertain send. A process interrupted before
+termination can leave a New Booking alert. An interrupted Sending claim requires
+manual review and is never automatically retried.
+
+Use `php bin/console app:dev:xifra-mail BOOKING_ID` for status, append
+`--retry` after resolving a failure or `--resend` to send a fresh copy of
+a previous success using the current booking details. All actions stay in Mailpit.
+The synthetic SQLite integration test uses `XIFRA_MAILPIT_TEST=1 php vendor/bin/phpunit tests/Service/XifraMailTest.php`
+only after verifying the loopback Mailpit instance has no forwarding.
+
+## Cancun Gas and Totalplay local pilot
+
+In dev-only file mode the command reads an HTML email using Python 3's standard MIME parser.
+File mode never contacts Outlook or the supplier. Put a private mapping file in the ignored
+`var/private/cancun-gas.json`, mapping contract numbers to local unit IDs for display only. Synthetic example:
+
+```json
+{"forwarder":"test@example.org","contracts":{"10000000001":10,"10000000002":11},"totalplay":{"0000000001":1}}
+```
+
+```sh
+php bin/console app:dev:cancun-gas /path/to/forwarded.eml
+DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1 php bin/console app:dev:cancun-gas /path/to/forwarded.eml --apply
+```
+
+Preview is the default. Use the verified local Admin ID for writes to 127.0.0.1:3308/owners2_dev.
+A single unambiguous contract and matching numeric IDs on both supplier paths are required.
+The receipt requires HTTPS. Only the exact supplier payment path accepts the original HTTP or HTTPS scheme. HTTP provides no transport protection.
+An event is unique by contract and receipt ID. Replaying it leaves recipient state alone.
+The command uses the outer Date as the offline receipt timestamp. The notification contains
+the contract and receipt URLs, never the email body. Keep samples, IDs and URLs out of Git and logs.
+
+Sender and embedded text checks classify mail but cannot authenticate a forwarded message.
+The pilot never opens supplier links, posts an expense, sends mail or initiates payment.
+No public import route or production schedule is enabled.
+
+### Administration folder verification
+
+With explicit authorization for live metadata access, run `php scripts/verify_administration.php`.
+It uses only the development email automation certificate under
+`~/.config/hausin/email-automation/`, authenticates the dedicated app, and resolves
+Accounting then Utilities under the fixed Administration mailbox. The check requests
+only folder IDs. It does not fetch messages, change Outlook, import data or schedule polling.
+Exchange Application Mail.Read applies to the mailbox as a whole. Verify the single-mailbox
+scope with Test-ServicePrincipalAuthorization and check Entra separately for additive grants.
+Keep private keys and tokens outside the repository, logs and OneDrive.
+
+### Administration receipt polling (development only)
+
+Only with explicit mailbox authorization, use the same private mapping and certificate:
+```sh
+APP_ENV=dev APP_DEBUG=0 php bin/console app:dev:cancun-gas --no-debug --utilities
+APP_ENV=dev APP_DEBUG=0 DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1 php bin/console app:dev:cancun-gas --no-debug --utilities --apply
+```
+
+The first command previews eligible messages without advancing a checkpoint. The second imports
+for the verified local Admin using [message delta](https://learn.microsoft.com/en-us/graph/delta-query-messages).
+Both environments use the mailbox received time, starting 28 December 2026 at 00:00
+America/Cancun (05:00 UTC), inclusive. The boundary covers Cancun Gas, both Totalplay
+formats, CFE and GigNet. Moving old mail into Utilities does not change its received time.
+Offline dev file tests remain separate. No previous notifications are removed.
+The first apply scans eligible Accounting/Utilities headers. Later applies request changes since the last
+successful run. Only candidate messages need a body fetch. Removals leave notifications intact.
+A locked run saves the private Graph URL atomically to `var/private/utilities-delta-{dev,prod}.json` after
+the final page, successful imports and any requested read acknowledgements. Never share or log this file. Errors leave the previous
+checkpoint in place for idempotent retry. Expired tokens, folder changes and mapping changes
+(including enabled unit references) trigger a fresh scan. After a local database replacement,
+move the checkpoint aside while paused and verify the unit and recipient IDs before resuming.
+Eligible bills absent from the replacement can be reimported. Dev never changes Outlook.
+Keep the production checkpoint directory private, writable and persistent across releases. Changing acknowledgement mode starts a fresh eligible scan.
+
+The optional `totalplay` map uses ten-digit string keys including leading zeros. The same
+six-hour job and command retain their original Cancun Gas names. Only statements from
+`avisos@campaign.totalplay.com.mx` with subject `Estado De Cuenta Totalplay` are supported.
+Both providers create High alerts for valid unmapped contracts with a null unit ID and the contract number.
+Replaying after configuration resolves the existing row by its stable provider key, preserving read and archive state. The parser keeps the cutoff for deduplication. It requires the early payment
+price, one valid discount deadline following “Ahorra pagando antes del” and a single HTTPS statement link on click.campaign.totalplay.com.mx. It never opens the link.
+
+For this macOS feature worktree, `python3 scripts/install_cancun_gas_dev.py --admin-id 1`
+creates a private per-user launch agent and runs it immediately then every six hours (21,600 seconds).
+It runs only on feature/emailAutomation, while logged in and awake with local MySQL available.
+The installer refuses to overwrite an existing plist. Check the last exit code with
+`launchctl print gui/$(id -u)/com.myhausin.dev.cancun-gas`. A nonzero result requires review.
+After local service definition changes, clear the no-debug dev cache before retrying.
+
+Pause before local database replacement or worktree cleanup:
+```sh
+job="$HOME/Library/LaunchAgents/com.myhausin.dev.cancun-gas.plist"
+launchctl bootout "gui/$(id -u)" "$job"
+```
+Move the plist outside LaunchAgents to prevent loading on next login if retiring this worktree.
+To resume with the existing plist, use `launchctl bootstrap "gui/$(id -u)" "$job"`.
+
+### Production utility acknowledgement (pending deployment)
+
+The command is now named `app:utilities:sync`. The dev launch agent retains its old alias.
+No production schedule is installed. Before activation verify the private mapping file, recipient,
+certificate and mailbox-scoped Exchange Application Mail.ReadWrite access. This permission applies
+to the entire Administration mailbox. Keep development read-only and review additive grants.
+Use `--utilities --no-debug` for preview. Only production with both `--apply --mark-read`
+can PATCH isRead to true. With those flags the Utilities query also includes the secondary
+Totalplay sender informacion@totalplay.com.mx with subject Estado de Cuenta TOTALPLAY.
+This format is acknowledged without an import. Mapped bills are acknowledged after successful
+import or replay, including retry after a failed PATCH. This only includes messages received on or after activation, even during a cursor reset. Unknown and rejected bills receive no PATCH.
+Removing --mark-read disables mailbox writes and the secondary sender query.
+
+### CFE invoices
+
+The Utilities check also accepts Aviso de Factura from cfecontigo@cfe.mx. Each service row
+creates one High alert keyed by service, series and folio. The PDF column must resolve to
+the CFE invoice endpoint with the same RPU and ta=1. The parser unwraps the known tracking
+link locally and never requests the document. XML is ignored.
+CFE references come from units with cfe enabled, ignoring whitespace. Set the private
+`cfe` object in the same settings file to override ambiguous references or skip retired
+services, e.g. `{"000000000001":11,"000000000002":false}`. Transfer these exceptions
+before enabling production. Absent or ambiguous references produce Unknown alerts.
+A mixed message is eligible for production acknowledgement only after all included rows
+are mapped and successfully imported or deduplicated. Malformed rows reject the message.
+
+### GigNet invoices
+
+For mail addressed to the registration alias, route subjects containing `Factura GigNet -`
+to Utilities before the Registrations rule. The private `gignet` object maps the subject
+reference (for example `12345RF`) to a unit ID. Both query modes accept no_reply@gignetmexico.com.
+Use the account and CXC invoice number for replay protection. Extract Monto a pagar,
+Fecha límite de pago and only the Link de pago anchor. The importer validates the
+provider's HTTPS tracking host and path without following the redirect.

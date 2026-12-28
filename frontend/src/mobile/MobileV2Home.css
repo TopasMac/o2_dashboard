@@ -167,6 +167,10 @@ main:has(> .admin-agenda .agenda-controls.pinned),
 .notification-filters { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:6px; border-bottom:1px solid var(--agenda-border); }
 .notification-filters button { min-height:44px; border-radius:8px; font-weight:600; }
 .mobile-notification-body { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; }
+.mobile-notification-body:is([data-type="totalplay_statement"],[data-type="gignet_invoice"]) .mobile-notification-action a { max-width:none; margin-right:auto; padding-left:0; }
+.mobile-notification-body[data-type="gignet_invoice"],
+.mobile-notification-body[data-type="totalplay_statement"],
+.mobile-notification-body[data-type="gas_receipt"] { grid-template-columns: minmax(0, 1fr); }
 .mobile-notification-action { display:flex; align-items:center; justify-content:flex-end; }
 .mobile-notification-action :is(a,button) { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:44px; min-width:44px; padding:0 5px; color:var(--agenda-teal); font-weight:600; font-size:13px; text-decoration:none; }
 .mobile-notification-action a { max-width:84px; }

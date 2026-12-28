@@ -320,6 +320,7 @@ class BookingAggregatorService
         $booking->setUnitId($unit->getId());
         $booking->setUnitName($unit->getUnitName());
         $booking->setBookingDate($reservation->getBookingDate() ?? new \DateTime());
+        BookingOrigin::copy($reservation, $booking);
 
         // Special logic for Owner guest type
         if (strtolower($reservation->getGuestType()) === 'owner') {

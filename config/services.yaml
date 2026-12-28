@@ -4,6 +4,9 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    env(XIFRA_SEND_ENABLED): '0'
+    env(XIFRA_ACTIVATED_AT): ''
+    env(XIFRA_CERTIFICATE_DIR): ''
     env(HAUSIN_WEBSITE_ACCESS): 'closed'
     env(TRUSTED_DESKTOP_USER_ID): "0"
     env(TRUSTED_DESKTOP_CODE_SHA256): ""

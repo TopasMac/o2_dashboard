@@ -850,6 +850,7 @@ class BookingsController extends AbstractController
         }
 
         $reservation = new PrivateReservation();
+        \App\Service\BookingOrigin::record($reservation, $data['booking_date'] ?? $data['bookingDate'] ?? null);
         // Prefer explicit booking_date, else fall back to check_in, else today
         $bookingDateStr = $data['booking_date'] ?? $data['bookingDate'] ?? ($data['check_in'] ?? $data['checkIn'] ?? null);
         $bookingDate = $parseYMD($bookingDateStr) ?: new \DateTimeImmutable('today');

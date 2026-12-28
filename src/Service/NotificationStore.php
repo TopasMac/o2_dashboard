@@ -33,6 +33,17 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $gas = $payload['source'] === 'cancun_gas' && $payload['notification_type'] === 'gas_receipt';
+                $totalplay = $payload['source'] === 'totalplay' && $payload['notification_type'] === 'totalplay_statement';
+                $cfe = $payload['source'] === 'cfe' && $payload['notification_type'] === 'cfe_invoice';
+                $gigNet = $payload['source'] === 'gignet' && $payload['notification_type'] === 'gignet_invoice';
+                $unit = '(Unknown)';
+                if (($gas || $cfe || $gigNet || $totalplay) && $payload['unit_id'] !== null) {
+                    $unit = $this->db->fetchOne('SELECT unit_name FROM unit WHERE id = ?', [$payload['unit_id']]);
+                    if (!$unit) {
+                        return [422, ['status' => 'unknown_unit', 'persisted' => false]];
+                    }
+                }
                 $frontDesk = $payload['source'] === 'owners2' && $payload['notification_type'] === 'front_desk_booking';
                 $stripePayment = $payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received';
                 $moneySent = $payload['notification_type'] === 'money_sent';
@@ -41,6 +52,10 @@ final class NotificationStore
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
                     'title' => match (true) {
+                        $gigNet => 'GigNet · '.$unit,
+                        $totalplay => 'Totalplay · '.$unit,
+                        $cfe => $unit.' · CFE',
+                        $gas => $unit.' · Cancun Gas',
                         $frontDesk => 'New Booking',
                         $stripePayment => 'Payment received · '.$payload['formatted_amount'],
                         $change => 'Reservation change requested',
@@ -49,6 +64,9 @@ final class NotificationStore
                         default => 'Guest wrote a review',
                     },
                     'message' => match (true) {
+                        $gigNet, $totalplay => $payload['amount_label'].' · '.$payload['due_label'],
+                        $cfe => $payload['unit_id'] === null ? 'Service '.$payload['contract'] : 'Electricity invoice',
+                        $gas => 'Contract '.$payload['contract'],
                         $frontDesk => $payload['unit_name'].' · '.$payload['guest_name'],
                         $stripePayment => $payload['description'] ?: 'Stripe payment',
                         $change => $payload['guest_name'].' requested a reservation change.',
@@ -56,9 +74,13 @@ final class NotificationStore
                         $published => ($payload['guest_name'] ?? 'A guest').' left a '.$payload['rating'].'-star review.',
                         default => $payload['guest_name'].' has written you a review.',
                     },
-                    'priority' => $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
+                    'priority' => $gas || $cfe || $gigNet || $totalplay || $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
                     'action_url' => $frontDesk ? '' : $payload['action_url'],
                     'action_label' => match (true) {
+                        $gigNet => 'Link de pago',
+                        $totalplay => 'Ver estado de cuenta',
+                        $cfe => 'View PDF',
+                        $gas => 'View receipt',
                         $frontDesk => 'Copy',
                         $stripePayment => 'View payment in Stripe',
                         $change => 'Review',
@@ -108,8 +130,30 @@ final class NotificationStore
 
     private function duplicate(array $existing, array $payload): array
     {
-        // Stripe can send separate success events for the same payment, with different event timestamps.
-        if ($payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received') {
+        $gas = $payload['source'] === 'cancun_gas' && $payload['notification_type'] === 'gas_receipt';
+        $totalplay = $payload['source'] === 'totalplay' && $payload['notification_type'] === 'totalplay_statement';
+        $cfe = $payload['source'] === 'cfe' && $payload['notification_type'] === 'cfe_invoice';
+        $gigNet = $payload['source'] === 'gignet' && $payload['notification_type'] === 'gignet_invoice';
+        if (($gas || $cfe || $gigNet || $totalplay) && isset($payload['unit_id'])) {
+            $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
+            if (!isset($original['unit_id'])) {
+                $unit = $this->db->fetchOne('SELECT unit_name FROM unit WHERE id = ?', [$payload['unit_id']]);
+                if (!$unit) {
+                    return [422, ['status' => 'unknown_unit', 'persisted' => false]];
+                }
+                $original['unit_id'] = $payload['unit_id'];
+                if ($gigNet || $totalplay) unset($original['contract']);
+                $this->db->update('notification', [
+                    'title' => match (true) { $gas => $unit.' · Cancun Gas', $cfe => $unit.' · CFE', $gigNet => 'GigNet · '.$unit, default => 'Totalplay · '.$unit },
+                    ...($cfe ? ['message' => 'Electricity invoice'] : []),
+                    'payload' => json_encode($original, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ], ['id' => $existing['id']]);
+                return [200, ['status' => 'resolved', 'persisted' => true, 'id' => (int) $existing['id']]];
+            }
+        }
+        // Forwarding the same receipt or retrying a Stripe payment can change the timestamp.
+        if (($payload['source'] === 'stripe' && $payload['notification_type'] === 'payment_received')
+            || $gas || $cfe || $gigNet || $totalplay) {
             return [200, ['status' => 'duplicate', 'persisted' => false, 'id' => (int) $existing['id']]];
         }
         // JSON key order is not meaningful, but every submitted normalized value is.
