@@ -26,10 +26,7 @@ final class NotificationStore
                     $result = $this->duplicate($existing, $payload);
                     return $this->withPublishedRating($payload, $result);
                 }
-                // Do not guess which administrator should receive incoming events.
-                $recipient = $this->db->fetchAssociative('SELECT roles, is_enabled FROM user WHERE id = ?', [$recipientId]);
-                $roles = $recipient ? json_decode($recipient['roles'], true, flags: JSON_THROW_ON_ERROR) : [];
-                if (!$recipient || !$recipient['is_enabled'] || !in_array('ROLE_ADMIN', $roles, true) || in_array('ROLE_POWER_AUTOMATE', $roles, true)) {
+                if (!$this->validRecipient($recipientId)) {
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
@@ -39,7 +36,7 @@ final class NotificationStore
                 $gigNet = $payload['source'] === 'gignet' && $payload['notification_type'] === 'gignet_invoice';
                 $unit = '(Unknown)';
                 if (($gas || $cfe || $gigNet || $totalplay) && $payload['unit_id'] !== null) {
-                    $unit = $this->db->fetchOne('SELECT unit_name FROM unit WHERE id = ?', [$payload['unit_id']]);
+                    $unit = $this->unitName($payload);
                     if (!$unit) {
                         return [422, ['status' => 'unknown_unit', 'persisted' => false]];
                     }
@@ -122,6 +119,36 @@ final class NotificationStore
             && in_array($payload['rating'] ?? null, [1, 2, 3], true);
     }
 
+    private function validRecipient(int $recipientId): bool
+    {
+        $recipient = $this->db->fetchAssociative('SELECT roles, is_enabled FROM user WHERE id = ?', [$recipientId]);
+        $roles = $recipient ? json_decode($recipient['roles'], true, flags: JSON_THROW_ON_ERROR) : [];
+        return $recipient && $recipient['is_enabled'] && in_array('ROLE_ADMIN', $roles, true)
+            && !in_array('ROLE_POWER_AUTOMATE', $roles, true);
+    }
+
+    private function unitName(array $payload): string|false|null
+    {
+        return $this->db->fetchOne('SELECT unit_name FROM unit WHERE id = ?', [$payload['unit_id']]);
+    }
+
+    private function unresolved(array $existing, array $payload): ?array
+    {
+        if (!isset($payload['unit_id'])) return null;
+        $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
+        return isset($original['unit_id']) ? null : $original;
+    }
+
+    /** Read-only equivalent of import for a parsed utility event. Never calls inbox (which can archive). */
+    public function previewUtility(array $payload, int $recipientId): string
+    {
+        $existing = $this->existing($payload);
+        if ($existing && $this->unresolved($existing, $payload) === null) return 'duplicate';
+        if (!$existing && !$this->validRecipient($recipientId)) return 'blocked';
+        if (isset($payload['unit_id']) && !$this->unitName($payload)) return 'blocked';
+        return $existing ? 'resolved' : 'new';
+    }
+
     private function existing(array $payload): array|false
     {
         return $this->db->fetchAssociative('SELECT id, payload FROM notification WHERE source = ? AND notification_type = ? AND external_id = ?',
@@ -134,10 +161,10 @@ final class NotificationStore
         $totalplay = $payload['source'] === 'totalplay' && $payload['notification_type'] === 'totalplay_statement';
         $cfe = $payload['source'] === 'cfe' && $payload['notification_type'] === 'cfe_invoice';
         $gigNet = $payload['source'] === 'gignet' && $payload['notification_type'] === 'gignet_invoice';
-        if (($gas || $cfe || $gigNet || $totalplay) && isset($payload['unit_id'])) {
-            $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
-            if (!isset($original['unit_id'])) {
-                $unit = $this->db->fetchOne('SELECT unit_name FROM unit WHERE id = ?', [$payload['unit_id']]);
+        if ($gas || $cfe || $gigNet || $totalplay) {
+            $original = $this->unresolved($existing, $payload);
+            if ($original !== null) {
+                $unit = $this->unitName($payload);
                 if (!$unit) {
                     return [422, ['status' => 'unknown_unit', 'persisted' => false]];
                 }

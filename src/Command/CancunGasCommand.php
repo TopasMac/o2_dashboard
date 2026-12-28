@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Communications\{AdministrationGraph, UtilitiesDelta};
-use App\Service\{CancunGas, Cfe, GigNet, NotificationStore, Totalplay};
+use App\Service\{CancunGas, Cfe, GigNet, NotificationStore, Totalplay, UtilityPreview};
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -34,7 +34,7 @@ final class CancunGasCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('eml', InputArgument::OPTIONAL, 'Local .eml file')
-            ->addOption('utilities', null, InputOption::VALUE_NONE, 'Read Cancun Gas, CFE, GigNet and Totalplay messages from Administration/Accounting/Utilities')
+            ->addOption('utilities', null, InputOption::VALUE_NONE, 'Preview all eligible utility imports and production read decisions unless --apply is specified')
             ->addOption('apply', null, InputOption::VALUE_NONE, 'Import notifications')
             ->addOption('mark-read', null, InputOption::VALUE_NONE, 'Production only: acknowledge processed mail');
     }
@@ -124,6 +124,34 @@ final class CancunGasCommand extends Command
         };
     }
 
+    private static function acknowledgementOnly(array $mail): bool
+    {
+        return strtolower($mail['from']) === Totalplay::SECOND_SENDER
+            && !strcasecmp($mail['subject'], 'Estado de Cuenta TOTALPLAY');
+    }
+
+    private function previewMailbox(
+        \Symfony\Contracts\HttpClient\HttpClientInterface $http,
+        #[\SensitiveParameter] string $token, array $settings, OutputInterface $output,
+    ): int {
+        // Request the same candidates and isRead metadata as production, starting at activation.
+        // No state file, write lock, import, or acknowledgement path is reachable here.
+        $folder = AdministrationGraph::utilities($http, $token);
+        $messages = UtilitiesDelta::changes($http, $token, $folder, $settings['forwarder'], null, true);
+        $preview = new UtilityPreview($this->store, $this->recipient);
+        foreach ($messages as $mail) {
+            try {
+                $events = self::acknowledgementOnly($mail) ? [] : $this->parse($mail, $settings);
+            } catch (\InvalidArgumentException) {
+                $events = null;
+            }
+            $preview->record($mail, $events);
+        }
+        $report = $preview->report();
+        $output->writeln(json_encode($report, JSON_THROW_ON_ERROR));
+        return $report['total']['rejected'] || $report['total']['blocked'] ? self::FAILURE : self::SUCCESS;
+    }
+
     private function sync(array $settings, bool $apply, bool $markRead, OutputInterface $output): int
     {
         try {
@@ -150,6 +178,7 @@ final class CancunGasCommand extends Command
         #[\SensitiveParameter] string $token,
         array $settings, bool $apply, bool $markRead, OutputInterface $output, ?string $statePath = null,
     ): int {
+        if (!$apply) return $this->previewMailbox($http, $token, $settings, $output);
         $markRead = $markRead && $apply && $this->environment === 'prod' && !$this->debug;
         $counts = ['matched' => 0, 'created' => 0, 'duplicate' => 0, 'resolved' => 0, 'ignored' => 0, 'rejected' => 0];
         $units = [];
@@ -167,8 +196,7 @@ final class CancunGasCommand extends Command
         }
         foreach ($messages as $mail) {
             ++$counts['matched'];
-            if ($markRead && strtolower($mail['from']) === Totalplay::SECOND_SENDER
-                && !strcasecmp($mail['subject'], 'Estado de Cuenta TOTALPLAY')) {
+            if ($markRead && self::acknowledgementOnly($mail)) {
                 ++$counts['ignored'];
                 if ($mail['isRead'] === false) $pending[] = ['folder' => $mail['folder'], 'id' => $mail['id'], 'isRead' => false];
                 continue;

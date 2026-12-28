@@ -657,7 +657,7 @@ It uses only the development email automation certificate under
 `~/.config/hausin/email-automation/`, authenticates the dedicated app, and resolves
 Accounting then Utilities under the fixed Administration mailbox. The check requests
 only folder IDs. It does not fetch messages, change Outlook, import data or schedule polling.
-Exchange Application Mail.Read applies to the mailbox as a whole. Verify the single-mailbox
+Exchange application mail permissions apply to the mailbox as a whole. Verify the single-mailbox
 scope with Test-ServicePrincipalAuthorization and check Entra separately for additive grants.
 Keep private keys and tokens outside the repository, logs and OneDrive.
 
@@ -707,6 +707,75 @@ launchctl bootout "gui/$(id -u)" "$job"
 Move the plist outside LaunchAgents to prevent loading on next login if retiring this worktree.
 To resume with the existing plist, use `launchctl bootstrap "gui/$(id -u)" "$job"`.
 
+### Production utility preview
+
+Run from the deployed application root as the intended job user, with its private
+mapping, Graph certificate and dashboard admin recipient already configured.
+
+```sh
+APP_ENV=prod APP_DEBUG=0 php bin/console app:utilities:sync --utilities --no-debug --no-interaction
+```
+
+With neither write flag, this is a full read-only simulation of production import
+and acknowledgement. It uses the same delta filters and message detail reads as
+an initial production run, including both Totalplay senders and read status.
+The inclusive boundary is 2026-12-28 05:00 UTC (midnight in Cancun). Preview
+always starts there, regardless of saved progress. It never reads or writes a
+checkpoint, imports notifications, sends mail or changes Outlook. It does require
+live mailbox read access. Development previews simulate the same decisions
+against the guarded development database.
+
+The command prints one JSON summary. This synthetic example shows the same
+fields formatted for readability.
+
+```json
+{
+  "preview": true,
+  "providers": {
+    "cancun_gas": {"emails":2,"rejected":0,"secondary":0,"new":1,"duplicate":1,"resolved":0,"unknown":0,"blocked":0,"mark_processed":2,"mark_only":0,"remain_unread":0,"already_read":0},
+    "cfe": {"emails":2,"rejected":1,"secondary":0,"new":2,"duplicate":0,"resolved":0,"unknown":1,"blocked":0,"mark_processed":0,"mark_only":0,"remain_unread":2,"already_read":0},
+    "gignet": {"emails":1,"rejected":0,"secondary":0,"new":0,"duplicate":1,"resolved":0,"unknown":0,"blocked":0,"mark_processed":0,"mark_only":0,"remain_unread":0,"already_read":1},
+    "totalplay": {"emails":3,"rejected":0,"secondary":2,"new":0,"duplicate":0,"resolved":1,"unknown":0,"blocked":0,"mark_processed":1,"mark_only":1,"remain_unread":0,"already_read":1}
+  },
+  "total": {"emails":8,"rejected":1,"secondary":2,"new":3,"duplicate":2,"resolved":1,"unknown":1,"blocked":0,"mark_processed":3,"mark_only":1,"remain_unread":2,"already_read":2}
+}
+```
+
+- `emails` counts matching messages. `secondary` counts the acknowledgement-only
+  Totalplay format, including those already read. `rejected` counts messages the
+  provider parser could not validate. They produce no notifications.
+- Notification decisions are `new` (insert), `duplicate` (existing or repeated
+  earlier in this scan), `resolved` (update a previously unknown unit in place),
+  or `blocked` (invalid recipient or mapped unit). `unknown` overlaps these counts
+  and flags notification rows needing manual mapping. A CFE email can produce
+  multiple decisions. Excluded services contribute none.
+- Four mutually exclusive email outcomes sum to `emails`. `mark_processed` covers
+  unread messages with successfully mapped events, including duplicate replays.
+  `mark_only` covers unread messages with no notification events, including
+  secondary Totalplay and CFE with only excluded rows. `remain_unread` includes
+  rejected or partially unmapped mail. `already_read` requires no Outlook change
+  even if the email produces a new notification.
+- Rejections and blocked imports return failure. A rejection prevents checkpoint
+  advancement but other eligible messages can still be acknowledged. A blocked
+  import aborts apply before any acknowledgements, so preview reports all unread
+  mail as remaining unread. In this case notification counts describe candidates
+  across the full scan, even beyond the first blocker. A failed Graph or database
+  query can stop preview without a complete summary. Never treat missing output
+  as zero. Changes between runs and remote write failures cannot be predicted.
+
+Recommended activation sequence, subject to separate production approval at each write step
+
+1. Verify the mailbox scope, recipient, mappings, activation boundary and private
+   checkpoint directory. Pause overlapping processing before cutover.
+2. Run the preview above. Investigate rejections, blockers and unknowns, correct
+   mappings and repeat. Review both mark counts before permitting Outlook changes.
+3. Append `--apply` alone for import without mailbox writes. This writes
+   notifications and a checkpoint. Verify the dashboard and preview again.
+   Imported events should now be duplicates.
+4. Only after approval append **both** `--apply --mark-read`. The change of
+   mode starts a fresh eligible scan. Verify mailbox results and checkpoint
+   success before enabling the separately managed recurring job.
+
 ### Production utility acknowledgement (pending deployment)
 
 The command is now named `app:utilities:sync`. The dev launch agent retains its old alias.
@@ -718,7 +787,7 @@ can PATCH isRead to true. With those flags the Utilities query also includes the
 Totalplay sender informacion@totalplay.com.mx with subject Estado de Cuenta TOTALPLAY.
 This format is acknowledged without an import. Mapped bills are acknowledged after successful
 import or replay, including retry after a failed PATCH. This only includes messages received on or after activation, even during a cursor reset. Unknown and rejected bills receive no PATCH.
-Removing --mark-read disables mailbox writes and the secondary sender query.
+During import, omitting --mark-read disables mailbox writes and the secondary sender query. Preview always includes the secondary format.
 
 ### CFE invoices
 
