@@ -8,7 +8,7 @@ import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
 import { notificationStayLabel } from './notificationStayLabel';
 import FrontDeskBooking, { frontDeskText } from './FrontDeskBooking';
 import PublishedReviewDetails from './PublishedReviewDetails';
-import { notificationAction, notificationPresentation } from './notificationPresentation';
+import { notificationActions, notificationPresentation } from './notificationPresentation';
 
 export { notificationActionUrl } from './notificationPresentation';
 
@@ -141,10 +141,10 @@ export default function NotificationList({ controller, inline = false, highOnly 
         </Typography>}
         <Box sx={inline ? { display: 'grid', gridAutoRows: '1fr' } : undefined}>
         {visibleItems.map((item) => {
-          const { Icon, title: presentationTitle, key: iconKey } = notificationPresentation(item);
+          const { Icon, title: presentationTitle, key: iconKey, status: mailStatus, sent, bill } = notificationPresentation(item);
           const booking = item.notification_type === 'front_desk_booking';
-          const action = notificationAction(item);
-          const href = action?.href;
+          const actions = notificationActions(item);
+          const hasActions = actions.length > 0;
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
@@ -152,9 +152,14 @@ export default function NotificationList({ controller, inline = false, highOnly 
           const changeRequest = item.notification_type === 'reservation_change_requested';
           const changes = item.payload || {};
           const stripePayment = item.notification_type === 'payment_received';
+          const cfe = item.notification_type === 'cfe_invoice';
+          const utility = cfe || bill || item.notification_type === 'gas_receipt';
+          const unknown = utility && item.payload?.unit_id === null && item.payload.contract;
+          const priorityUnderIcon = inline || booking || utility;
+          const fixedHeight = booking || utility || stripePayment;
           const compactDetails = booking || publishedReview || moneySent || stripePayment || (inline && changeRequest);
           const receivedReview = item.notification_type === 'review_received';
-          const title = stripePayment ? stripePaymentTitle(item.payload) : moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
+          const title = booking || bill ? presentationTitle : stripePayment ? stripePaymentTitle(item.payload) : moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
           const reviewContext = [item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
           const context = [item.payload?.guest_name, item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
           return <Box component="article" key={item.id} data-notification-id={item.id} aria-label={title}
@@ -163,44 +168,51 @@ export default function NotificationList({ controller, inline = false, highOnly 
             onClick={inline ? (event) => {
               if (!event.target.closest('button')) selectRow(item.id);
             } : undefined}
-            sx={{ bgcolor: inline && item.id === selectedId ? colors.subtle : undefined, cursor: inline ? 'pointer' : undefined, minHeight: 72, ...(stripePayment ? { height: 72, boxSizing: 'border-box' } : {}), px: 2, py: 1, display: 'flex', alignItems: 'flex-start', gap: 1.25, borderBottom: `1px solid ${colors.subtle}` }}>
+            sx={{ bgcolor: inline && item.id === selectedId ? colors.subtle : undefined, cursor: inline ? 'pointer' : undefined, minHeight: 72, ...(fixedHeight ? { height: 72, boxSizing: 'border-box' } : {}), px: 2, py: unknown || bill ? 0.5 : 1, display: 'flex', alignItems: 'flex-start', gap: 1.25, borderBottom: `1px solid ${colors.subtle}` }}>
             <Box sx={{ flexShrink: 0, textAlign: 'center' }}>
             <Box sx={{ mt: 0.25, flexShrink: 0, width: 32, height: 32, display: 'grid', placeItems: 'center', bgcolor: colors.subtle, borderRadius: '8px', color: iconColor }}>
               <Icon width={20} height={20} data-testid={`notification-icon-${iconKey}`} aria-hidden="true" />
             </Box>
-            {(inline || booking) && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
+            {priorityUnderIcon && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
             </Box>
             <Box sx={{ minWidth: 0, flex: 1, ...(compactDetails ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(compactDetails ? { gridColumn: '1 / -1' } : {}) }}>
-                <Typography component="h3" noWrap={stripePayment} title={stripePayment ? title : undefined} sx={{ flex: 1, fontSize: 14, lineHeight: '20px', fontWeight: inline && !item.read_at ? 700 : 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>
+                <Typography component="h3" noWrap={fixedHeight} title={fixedHeight ? title : undefined} sx={{ flex: 1, fontSize: 14, lineHeight: '20px', fontWeight: inline && !item.read_at ? 700 : 600, color: colors.textPrimary, overflowWrap: 'anywhere' }}>
                   {stripePayment && item.payload?.product_name ? <>Stripe payment<Box component="span" sx={{ fontWeight: 400 }}> · {item.payload.product_name}</Box></> : title}
                 </Typography>
-                <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>{receivedLabel(item.received_at, false)}</Typography>
+                {!bill && <Typography component="time" dateTime={item.received_at} sx={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>{receivedLabel(item.received_at, false)}</Typography>}
                 {!item.read_at && <Box component="span" aria-label="Unread" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors.primaryTeal, flexShrink: 0 }} />}
               </Box>
+              {bill && <Box sx={{ fontSize: 13, lineHeight: '18px', color: colors.textSecondary, whiteSpace: 'nowrap' }}>
+                <Box component="strong" sx={{ color: colors.textPrimary }}>{bill.amount}</Box> · {bill.due}
+                {unknown && <Box component="span" sx={{ fontSize: 12 }}> · {unknown}</Box>}
+              </Box>}
+              {unknown && !bill && <Typography sx={{ fontSize: 12, lineHeight: '15px', color: colors.textSecondary }}>
+                {cfe ? 'Service' : 'Contract'} {item.payload.contract}
+              </Typography>}
               {changeRequest && <Box sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>
                 <div>{context}</div>
                 {changes.has_date_change && <div>Dates: {notificationStayLabel(changes.original_dates)} → {notificationStayLabel(changes.requested_dates)}</div>}
                 {changes.has_guest_change && <div>Guests: {changes.original_guests} → {changes.requested_guests}</div>}
               </Box>}
-              {booking ? <FrontDeskBooking payload={item.payload} /> : stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
-                : !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
-              {!inline && !booking && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+              {booking ? <FrontDeskBooking payload={item.payload} status={mailStatus} sent={sent} /> : stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
+                : !utility && !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
+              {!priorityUnderIcon && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: utility ? 'nowrap' : 'wrap', gap: utility ? 0.5 : 1, mt: unknown || bill ? 0 : 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: mailStatus || stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
-                {booking && <Button sx={actionStyle} onClick={() => copyText(item, true)}>
+                {booking && !mailStatus && <Button sx={actionStyle} onClick={() => copyText(item, true)}>
                   Copy<ClipboardDocumentIcon width={15} height={15} aria-hidden="true" />
                 </Button>}
-                {href && <Button component="a" href={href} target="_blank" rel="noopener noreferrer"
+                {actions.map(action => <Button key={action.label} component="a" href={action.href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyText(item); } : undefined}
-                  title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
+                  title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(bill ? { whiteSpace: 'nowrap', px: 0, py: 0 } : {}), ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>
                   {action.label}<ArrowTopRightOnSquareIcon width={13} height={13} aria-hidden="true" />
-                </Button>}
-                {(booking || href) && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
+                </Button>)}
+                {((booking && !mailStatus) || hasActions) && <Box aria-hidden="true" sx={{ width: '1px', height: 16, bgcolor: colors.border, flexShrink: 0, ml: !compactDetails && !receivedReview ? 'auto' : 0 }} />}
                 <Button disabled={busy.includes(item.id)} onClick={() => changeArchive(item.id, 'archive')}
                   aria-label={`Archive notification ${item.id}`}
                   title="Archive"
-                  sx={{ ...actionStyle, ml: booking || href ? 0 : 'auto', color: colors.textSecondary, width: 28, height: 28, flexShrink: 0 }}>
+                  sx={{ ...actionStyle, ml: booking || hasActions ? 0 : 'auto', color: colors.textSecondary, width: 28, height: bill ? 24 : 28, flexShrink: 0 }}>
                   <ArchiveBoxIcon width={15} height={15} aria-hidden="true" />
 
                 </Button>

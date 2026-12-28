@@ -90,8 +90,8 @@ test.each([true, false])('front desk booking copies only the Spanish message (in
   try {
     render(<ThemeProvider theme={theme}><NotificationList controller={controller} inline={inline} active={false} /></ThemeProvider>);
     expect(screen.getByTestId('notification-icon-front_desk_booking')).toBeInTheDocument();
-    expect(screen.getByText('Synthetic Guest')).toHaveAttribute('title', 'Synthetic Middle Guest');
-    expect(screen.getByText('IT_001').parentElement).toHaveTextContent('IT_001 · Synthetic Guest · 3 pax');
+    expect(screen.getByText('New Booking · IT_001')).toBeVisible();
+    expect(screen.getByText('Synthetic Guest').parentElement).toHaveTextContent('Synthetic Guest · 3 pax');
     expect(screen.getByText('22 Nov – 2 Dec')).toHaveStyle({ lineHeight: '16px' });
     expect(screen.getByRole('button', { name: 'Copy' }).parentElement).toHaveStyle({ gridColumn: '2', gridRow: '2', alignSelf: 'start' });
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
@@ -103,4 +103,105 @@ test.each([true, false])('front desk booking copies only the Spanish message (in
     if (original) Object.defineProperty(navigator, 'clipboard', original);
     else delete navigator.clipboard;
   }
+});
+
+test.each([true, false])('gas receipt has separate safe actions (inline=%s)', inline => {
+  const base = 'https://www.cancungas.com/gas_ferozo/';
+  const item = { ...items[0], source: 'cancun_gas', notification_type: 'gas_receipt',
+    title: 'Sunrise · Cancun Gas', priority: 'high', message: 'Contract 10000000001',
+    action_label: 'View receipt', action_url: base + 'recibo_buscar_vista_impresion.php?id=123456',
+    payload: { payment_url: 'http://www.cancungas.com/gas_ferozo/zona_clientes/welcome_correo.php?id_recibo=123456' } };
+  const list = data => <ThemeProvider theme={theme}><NotificationList inline={inline}
+    controller={{ items: [data], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>;
+  const { rerender } = render(list(item));
+  expect(screen.queryByText(item.message)).not.toBeInTheDocument();
+  expect(screen.getByText('High')).toBeVisible();
+  expect(screen.getByRole('article', { name: item.title })).toHaveStyle({ height: '72px' });
+  expect(screen.getByRole('link', { name: 'View receipt' })).toHaveAttribute('href', item.action_url);
+  const pay = screen.getByRole('link', { name: 'Pay receipt' });
+  expect(pay).toHaveAttribute('href', item.payload.payment_url);
+  expect(pay).toHaveAttribute('rel', 'noopener noreferrer');
+  rerender(list({ ...item, payload: { payment_url: item.payload.payment_url.replace('123456', '654321') } }));
+  expect(screen.queryByRole('link', { name: 'Pay receipt' })).toBeNull();
+  rerender(list({ ...item, payload: { payment_url: 'https://untrusted.example/pay' } }));
+  expect(screen.queryByRole('link', { name: 'Pay receipt' })).toBeNull();
+});
+
+test.each([true, false])('Totalplay shows the early price and discount deadline in the compact row (inline=%s)', inline => {
+  const item = { ...items[0], source: 'totalplay', notification_type: 'totalplay_statement',
+    title: 'Test unit · Totalplay', priority: 'high', message: 'Corte 10 dic 2026 · $669 MXN',
+    action_label: 'Ver estado de cuenta', action_url: 'https://click.campaign.totalplay.com.mx/?qs=test',
+    payload: { due_date: '2027-01-05', cutoff: '2026-12-10', amount_cents: 66900, amount_label: '$669', cutoff_label: 'Corte 10 dic 2026' } };
+  render(<ThemeProvider theme={theme}><NotificationList inline={inline}
+    controller={{ items: [item], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>);
+  const row = screen.getByRole('article', { name: 'Totalplay · Test unit' });
+  expect(row).toHaveStyle({ height: '72px' });
+  expect(within(row).getByText('High')).toBeVisible();
+  expect(row).toHaveTextContent('$669 · Due: 05/01');
+  expect(row).not.toHaveTextContent('Corte');
+  expect(within(row).getByRole('link', { name: item.action_label })).toHaveAttribute('href', item.action_url);
+});
+
+test.each(['gas_receipt', 'totalplay_statement'])('unmapped %s shows its identifier until resolved', type => {
+  const item = { ...items[0], notification_type: type, priority: 'high', title: '(Unknown) · Supplier',
+    payload: { unit_id: null, contract: '0000000001', amount_label: '$669', cutoff_label: 'Corte 10 dic 2026' } };
+  const view = data => <ThemeProvider theme={theme}><NotificationList inline
+    controller={{ items: [data], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>;
+  const { rerender } = render(view(item));
+  expect(screen.getByText(/0000000001/)).toBeVisible();
+  rerender(view({ ...item, payload: { ...item.payload, unit_id: 1 } }));
+  expect(screen.queryByText(/0000000001/)).toBeNull();
+});
+
+test('CFE offers a single PDF action and rejects XML', () => {
+  const item = { ...items[0], source: 'cfe', notification_type: 'cfe_invoice', priority: 'high',
+    title: '(Unknown) · CFE', payload: { unit_id: null, contract: '000000000001' },
+    action_label: 'View PDF', action_url: 'https://app.cfe.mx/Aplicaciones/OTROS/ConfirmacionAccesoServicios/DescargaFacturas.aspx?rpu=000000000001&ta=1' };
+  const view = data => <ThemeProvider theme={theme}><NotificationList inline
+    controller={{ items: [data], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>;
+  const { rerender } = render(view(item));
+  expect(screen.getByText('Service 000000000001')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'View PDF' })).toHaveAttribute('href', item.action_url);
+  rerender(view({ ...item, action_url: item.action_url.replace('ta=1', 'ta=2') }));
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('GigNet shows only the payment link and amount in a compact row', () => {
+  const item = { ...items[0], source: 'gignet', notification_type: 'gignet_invoice',
+    title: 'GigNet · Test', priority: 'high', payload: { amount_label: '$599.00', unit_id: 1, due_date: '2026-12-11', due_label: 'Vence 11 dic 2026' },
+    action_label: 'Link de pago', action_url: 'https://u111759153.ct.sendgrid.net/ls/click?upn=test.abc' };
+  const view = data => <ThemeProvider theme={theme}><NotificationList inline
+    controller={{ items: [data], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>;
+  const { rerender } = render(view(item));
+  const row = screen.getByRole('article', { name: item.title });
+  expect(row).toHaveStyle({ height: '72px' });
+  expect(row).toHaveTextContent('$599.00 · Due: 11/12');
+  expect(screen.getByRole('link', { name: 'Link de pago' })).toHaveAttribute('href', item.action_url);
+  rerender(view({ ...item, action_url: item.action_url.replace('sendgrid.net', 'example.org') }));
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test.each([true, false])('Xifra shows Mailpit confirmation instead of Copy (inline=%s)', inline => {
+  const item = { ...items[0], title: 'Xifra · Sent to Mailpit', priority: 'normal', notification_type: 'front_desk_booking',
+    payload: { unit_name: 'Xifra_5C', guest_name: 'John Paul Cottrell', guests: 2, check_in: '2027-11-19',
+      check_out: '2027-12-17', xifra_mailpit: true, deliveries: [{ sent_at: '2026-12-28T00:00:00Z' }] } };
+  render(<ThemeProvider theme={theme}><NotificationList inline={inline}
+    controller={{ items: [item], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>);
+  expect(screen.getByText('New Booking · Xifra_5C')).toBeVisible();
+  expect(screen.getByRole('article')).toHaveTextContent('John Cottrell · 2 pax · 19 Nov – 17 Dec');
+  expect(screen.getByText('Email sent to Mailpit')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+});
+
+test.each([
+  ['Xifra · Accepted', 'Email accepted by Microsoft'],
+  ['Xifra · Check delivery', 'Check email delivery'],
+])('Graph status for %s', (title, label) => {
+  const item = { ...items[0], title, notification_type: 'front_desk_booking',
+    payload: { unit_name: 'Xifra_5C', guest_name: 'Synthetic Guest', guests: 2, check_in: '2027-11-19',
+      check_out: '2027-12-17', xifra_graph: true, deliveries: title.endsWith('Accepted') ? [{}] : [] } };
+  render(<ThemeProvider theme={theme}><NotificationList inline
+    controller={{ items: [item], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>);
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
 });

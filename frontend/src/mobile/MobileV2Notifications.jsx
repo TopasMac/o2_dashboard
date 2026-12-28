@@ -9,7 +9,7 @@ import { frontDeskText } from '../components/notifications/FrontDeskBooking';
 import { buildReviewText } from '../utils/airbnbReviewDraft';
 import { copyText } from './unitsModel';
 import { notificationStayLabel } from '../components/notifications/notificationStayLabel';
-import { notificationAction, notificationPresentation } from '../components/notifications/notificationPresentation';
+import { bookingGuest, notificationActions, notificationPresentation } from '../components/notifications/notificationPresentation';
 import useNotifications from '../components/notifications/useNotifications';
 import { mobilePath } from './mobileRoutes';
 import './MobileV2Home.css';
@@ -37,13 +37,13 @@ function notificationStay(payload) {
   return `${start.padStart(2, '0')}${month} - ${end.padStart(2, '0')} ${endMonth}`;
 }
 
-function BookingDetails({ payload, message }) {
-  const names = payload.guest_name?.replace(/\s+\([^()]*\)$/, '').trim().split(/\s+/);
-  const guest = names?.length > 1 ? `${names[0]} ${names.at(-1)}` : names?.[0];
+function BookingDetails({ payload, status, sent }) {
+  const guest = bookingGuest(payload.guest_name);
   const stay = bookingStay(payload.check_in, payload.check_out);
+  const summary = guest + ' · ' + (payload.guests || 'X') + ' pax';
   return <>
-    <div>{[payload.unit_name, guest].filter(Boolean).join(' · ') || message}</div>
-    <div>{[payload.guests && `${payload.guests} pax`, stay].filter(Boolean).join(' · ')}</div>
+    <div>{status ? summary + ' · ' + stay : summary}</div>
+    {status ? <div style={{ color: sent ? 'var(--agenda-teal)' : 'inherit' }}>{sent && '✓ '}{status}</div> : <div>{stay}</div>}
   </>;
 }
 
@@ -59,9 +59,10 @@ function ReviewDetails({ payload }) {
 function NotificationAction({ item, setFeedback }) {
   if (item.notification_type === 'payment_received') return null;
   const booking = item.notification_type === 'front_desk_booking';
+  if (booking && (item.payload?.xifra_mailpit || item.payload?.xifra_graph)) return null;
   const review = item.notification_type === 'review_received';
-  const action = notificationAction(item);
-  if (!action && !(booking && item.payload?.check_in && item.payload?.check_out)) return null;
+  const actions = notificationActions(item);
+  if (!actions.length && !(booking && item.payload?.check_in && item.payload?.check_out)) return null;
 
   async function copy() {
     try {
@@ -74,16 +75,16 @@ function NotificationAction({ item, setFeedback }) {
 
   return booking ? <button type="button" onClick={copy}>
       Copy<ClipboardDocumentIcon width={16} height={16} aria-hidden="true" />
-    </button> : <a href={action.href} target="_blank" rel="noopener noreferrer"
+    </button> : actions.map(action => <a key={action.label} href={action.href} target="_blank" rel="noopener noreferrer"
       onClick={review ? copy : undefined} title={review ? 'Copiar texto de reseña y abrir Airbnb' : undefined}>
       {action.label}<ArrowTopRightOnSquareIcon width={15} height={15} aria-hidden="true" />
-    </a>;
+    </a>);
 }
 
 function NotificationRow({ item, busy, changeArchive, onRead }) {
   const [feedback, setFeedback] = useState('');
   const colors = useTheme().hausin.colors;
-  const { Icon, title } = notificationPresentation(item);
+  const { Icon, title, status, sent, bill } = notificationPresentation(item);
   const booking = item.notification_type === 'front_desk_booking' && item.payload;
   const review = item.notification_type === 'review_published' && item.payload;
   const guestReview = item.notification_type === 'review_received' && item.payload;
@@ -94,7 +95,7 @@ function NotificationRow({ item, busy, changeArchive, onRead }) {
   const heading = guestReview
     ? `${guestReview.guest_name?.trim().split(/\s+/)[0] || 'Guest'} wrote a review`
     : moneySent ? moneySentTitle(moneySent)
-    : review ? 'New Airbnb Review' : booking ? title : item.title || title;
+    : review ? 'New Airbnb Review' : booking || bill ? title : item.title || title;
   return <li onClick={item.read_at ? undefined : () => onRead(item.id)}>
     {item.priority === 'high' ? (
       <div className="notification-high" style={{ color: colors.warningAccent }}>
@@ -105,18 +106,20 @@ function NotificationRow({ item, busy, changeArchive, onRead }) {
     <div>
       <div className="notification-heading">
         <strong>{heading}</strong>
-        {Number.isFinite(receivedAt) && <time dateTime={item.received_at}>{received.format(receivedAt)}</time>}
+        {!bill && Number.isFinite(receivedAt) && <time dateTime={item.received_at}>{received.format(receivedAt)}</time>}
         {!item.read_at && <button type="button" aria-label="Sin leer" title="Marcar como leída" />}
       </div>
-      <div className="mobile-notification-body">
+      <div className="mobile-notification-body" data-type={item.notification_type}>
         <div>
+          {bill && <div><strong>{bill.amount}</strong> · {bill.due}
+            {item.payload?.unit_id === null && ' · ' + item.payload.contract}</div>}
           {review && <ReviewDetails payload={review} />}
-          {booking && <BookingDetails payload={booking} message={item.message} />}
+          {booking && <BookingDetails payload={booking} status={status} sent={sent} />}
           {stayDetails && <>
             <div>{stayDetails.unit_name}</div>
             {stay && <div>{stay}</div>}
           </>}
-          {!booking && !review && !stayDetails && item.message && <div>{item.message}</div>}
+          {!bill && !booking && !review && !stayDetails && item.message && <div>{item.message}</div>}
         </div>
         <div className="mobile-notification-action">
           <NotificationAction item={item} setFeedback={setFeedback} />

@@ -256,9 +256,9 @@ test.each([
   };
   api.get.mockResolvedValue({ data: { items: [booking], total: 1, unread_count: 1, high_count: 1 } });
   render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Notifications /></MemoryRouter></ThemeProvider>);
-  expect(await screen.findByText('New Booking')).toBeVisible();
-  expect(screen.getByText('Sunrise · Ana Lopez')).toBeVisible();
-  expect(screen.getByText(`3 pax · ${stay}`)).toBeVisible();
+  expect(await screen.findByText('New Booking · Sunrise')).toBeVisible();
+  expect(screen.getByText('Ana Lopez · 3 pax')).toBeVisible();
+  expect(screen.getByText(stay)).toBeVisible();
   expect(screen.queryByText('Original summary')).toBeNull();
 });
 
@@ -524,4 +524,16 @@ test('Hoy and Vencidas prioritize high tasks only within each action date', asyn
   fireEvent.click(screen.getByText('Vencidas (4)'));
   await screen.findByText('Earlier');
   expect(order()).toEqual(['Completar Earlier', ...expected]);
+});
+
+test('an administrator can open both Cancun Gas actions on mobile', async () => {
+  const base = 'https://www.cancungas.com/gas_ferozo/';
+  const gas = { id: 41, title: 'Cancun Gas · New receipt', source: 'cancun_gas', notification_type: 'gas_receipt',
+    message: 'Contract 10000000002', action_label: 'View receipt', action_url: base + 'recibo_buscar_vista_impresion.php?id=654321',
+    payload: { payment_url: base + 'zona_clientes/welcome_correo.php?id_recibo=654321' } };
+  api.get.mockResolvedValue({ data: { total: 1, unread_count: 1, items: [gas] } });
+  render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Notifications /></MemoryRouter></ThemeProvider>);
+  expect(await screen.findByText(gas.message)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'View receipt' })).toHaveAttribute('href', gas.action_url);
+  expect(screen.getByRole('link', { name: 'Pay receipt' })).toHaveAttribute('href', gas.payload.payment_url);
 });
