@@ -21,38 +21,31 @@
     <img src="https://www.myhausin.com/logo.png" alt="HausIn" width="192" height="57" style="display:block;width:192px;max-width:100%;height:auto;border:0">
     <h1 class="headline" style="margin:22px 0 14px;font:bold 36px/1.15 Arial,sans-serif;letter-spacing:-1px;color:#082d31">
       {{ en ? 'We received your' : 'Recibimos tu' }}
-      <em style="font-family:Georgia,serif;color:#00746f">{{ fields ? (en ? 'request.' : 'solicitud.') : (en ? 'message.' : 'mensaje.') }}</em>
+      <em style="font-family:Georgia,serif;color:#00746f">{{ proposal ? (en ? 'request.' : 'solicitud.') : (en ? 'message.' : 'mensaje.') }}</em>
     </h1>
-    <p style="margin:0 0 10px;font-size:18px">{{ en ? 'Hello' : 'Hola,' }} <strong>{{ name }}</strong>{{ en ? ',' : ':' }}</p>
     <p style="margin:0 0 18px">{{ en ? 'Thank you for contacting HausIn.' : 'Gracias por contactar a HausIn.' }}
-      {% if fields %}
+      {% if proposal %}
         {{ en ? 'We’ll review your property details and get in touch with you shortly.' : 'Revisaremos los datos de tu propiedad y nos pondremos en contacto contigo en breve.' }}
       {% else %}
         {{ en ? 'We’ll review your message and get in touch with you shortly.' : 'Revisaremos tu mensaje y nos pondremos en contacto contigo en breve.' }}
       {% endif %}
     </p>
+    {% if fields %}
     <div class="panel" style="background:#e4f7f3;border-radius:14px;padding:22px">
-      {% if fields %}
         <h2 style="margin:0 0 12px;font-size:21px;line-height:1.3"><img src="cid:home@myhausin.com" alt="" width="23" height="23" style="vertical-align:middle;border:0;margin-right:6px"> {{ en ? 'Your property' : 'Tu propiedad' }}</h2>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;color:#093a3f">
           {% for row in fields|batch(2, null, true) %}
             <tr>
               {% for label, value in row %}
-                <td class="property" width="50%" valign="top" style="padding:0 0 10px;font:16px/1.4 Arial,sans-serif;word-break:break-word">
-                  {% if value is not same as('') %}
-                    <div style="padding-right:8px"><span style="font-size:14px;color:#405957">{{ label }}</span><br><strong>{{ value }}</strong></div>
-                  {% endif %}
+                <td class="property" width="50%" colspan="{{ row|length == 1 ? 2 : 1 }}" valign="top" style="padding:0 0 10px;font:16px/1.4 Arial,sans-serif;word-break:break-word">
+                  <div style="padding-right:8px"><span style="font-size:14px;color:#405957">{{ label }}</span><br><strong>{{ value }}</strong></div>
                 </td>
               {% endfor %}
             </tr>
           {% endfor %}
         </table>
-      {% endif %}
-      {% if comments is not same as('') %}
-        <h2 style="margin:0 0 6px;font-size:19px;line-height:1.3;{% if fields %}border-top:1px solid #abcfc9;padding-top:14px;{% endif %}">{{ en ? 'Your message' : 'Tu mensaje' }}</h2>
-        <p style="margin:0;word-break:break-word" dir="auto">{{ comments|nl2br }}</p>
-      {% endif %}
     </div>
+    {% endif %}
     <p style="margin:18px 0 14px">{{ en ? 'Want to add anything? Reply to this email.' : '¿Quieres agregar algo? Responde a este correo.' }}</p>
     <a href="mailto:{{ address }}?subject={{ ('Re: ' ~ subject)|url_encode }}" style="display:inline-block;background:#005953;border:12px solid #005953;border-width:12px 22px;border-radius:9px;color:#fff;font:bold 16px/1.3 Arial,sans-serif;text-decoration:none">{{ en ? 'Reply to HausIn' : 'Responder a HausIn' }}</a>
     <div style="margin-top:22px;border-top:1px solid #d2e1de;padding-top:15px;font:13px/1.6 Arial,sans-serif">

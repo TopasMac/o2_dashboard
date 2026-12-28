@@ -57,26 +57,29 @@ final class InquiryMail
             'autoescape'=>'html', 'strict_variables'=>true,
         ]);
         $en = $data['language'] === 'en';
-        // A public form can be addressed to a third party. Don't relay submitted URLs.
-        foreach (['name','building','comments'] as $field) {
-            $data[$field] = preg_replace(
-                '~(?:https?://|www\.|(?<![\pL\pN-])[\pL\pN-]+\.[\pL]{2,}\b)\S*~iu',
-                $en ? '[link omitted]' : '[enlace omitido]', $data[$field] ?? ''
-            );
-        }
+        // The recipient is unverified. Only fixed labels and allowlisted choices may reach the template.
+        $proposal = $data['kind'] === 'proposal';
         $fields = [];
-        if ($data['kind'] === 'proposal') {
-            $fields = [
-                ($en ? 'Location' : 'Ubicación') => $data['location'] === 'other' ? ($en ? 'Other' : 'Otra') : $data['location'],
-                ($en ? 'Condominium' : 'Condominio') => $data['building'],
-                ($en ? 'Bedrooms' : 'Recámaras') => $data['bedrooms'] === 'studio' ? ($en ? 'Studio' : 'Estudio') : $data['bedrooms'],
+        if ($proposal) {
+            $fields = array_filter([
+                ($en ? 'Location' : 'Ubicación') => match ($data['location'] ?? '') {
+                    'Playa del Carmen' => 'Playa del Carmen',
+                    'Tulum' => 'Tulum',
+                    'other' => $en ? 'Other' : 'Otra',
+                    default => '',
+                },
+                ($en ? 'Bedrooms' : 'Recámaras') => match ($data['bedrooms'] ?? '') {
+                    'studio' => $en ? 'Studio' : 'Estudio',
+                    '1', '2', '3', '4', '5+' => $data['bedrooms'],
+                    default => '',
+                },
                 ($en ? 'Status' : 'Estado') => match ($data['status'] ?? '') {
                     'operational' => $en ? 'Operational' : 'En operación',
                     'pending' => $en ? 'To be delivered' : 'Por entregar',
                     'other' => $en ? 'Other' : 'Otro',
                     default => '',
                 },
-            ];
+            ]);
         }
         $icons = [];
         $names = ['email','whatsapp','instagram','facebook'];
@@ -93,7 +96,7 @@ final class InquiryMail
         return [
             'subject'=>'HausIn | '.$subject, 'to'=>$data['email'], 'reply'=>self::ADDRESS, 'icons'=>$icons,
             'html'=>$twig->render('confirmation.html.twig', [
-                'en'=>$en, 'fields'=>$fields, 'name'=>$data['name'], 'comments'=>$data['comments'],
+                'en'=>$en, 'proposal'=>$proposal, 'fields'=>$fields,
                 'address'=>self::ADDRESS, 'subject'=>'HausIn | '.$subject,
             ]),
         ];

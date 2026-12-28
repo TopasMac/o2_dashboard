@@ -40,9 +40,16 @@ final class WebsiteInquiryTest extends TestCase
                 self::assertSame($data['email'],$visitor['to']);
                 self::assertStringContainsString($language==='en'?'Thank you':'Gracias',$visitor['html']);
                 self::assertStringContainsString($kind==='proposal'?($language==='en'?'proposal':'propuesta'):($language==='en'?'message':'mensaje'),$visitor['subject']);
-                self::assertStringContainsString('private &lt;script&gt;', $visitor['html']);
-                self::assertStringContainsString('Ana &lt;b&gt;', $visitor['html']);
-                self::assertStringContainsString($language==='en'?'Your message':'Tu mensaje', $visitor['html']);
+                self::assertStringNotContainsString('private', $visitor['html']);
+                self::assertStringNotContainsString('Ana', $visitor['html']);
+                self::assertStringNotContainsString($language==='en'?'Your message':'Tu mensaje', $visitor['html']);
+                self::assertSame($kind==='proposal', str_contains($visitor['html'], 'class="panel"'));
+                self::assertSame($kind==='proposal', str_contains($visitor['html'], $language==='en'?'To be delivered':'Por entregar'));
+                self::assertCount($kind==='proposal'?5:4, $visitor['icons']);
+                foreach ($visitor['icons'] as $cid=>$png) {
+                    self::assertStringContainsString('cid:'.$cid, $visitor['html']);
+                    self::assertStringStartsWith("\x89PNG", $png);
+                }
                 self::assertSame($kind==='proposal', str_contains($visitor['html'], 'Tulum'));
                 self::assertSame($kind==='proposal', str_contains($visitor['html'], $language==='en'?'Studio':'Estudio'));
                 self::assertStringContainsString('https://wa.me/529841663140', $visitor['html']);
@@ -142,23 +149,61 @@ final class WebsiteInquiryTest extends TestCase
         self::assertEqualsCanonicalizing(['ana@example.test',InquiryMail::ADDRESS],$sent);
     }
 
-    public function testOptionalProposalFieldsAndUntrustedText(): void
+    public function testFreeTextStaysInStaffMailAndStorageOnly(): void
+    {
+        foreach (['en','es'] as $language) {
+            foreach (['message','proposal'] as $kind) {
+                $data = array_replace(self::INPUT, [
+                    'id'=>substr(self::INPUT['id'],0,-1).$this->countRows(),
+                    'kind'=>$kind, 'language'=>$language, 'email'=>'visitor@example.org',
+                    'name'=>'Call 5550100 for payment', 'phone'=>'5550101999',
+                    'comments'=>"Transfer funds to TEST123\nhttps://example.org/pay <script>",
+                ]);
+                if ($kind === 'proposal') {
+                    $data += ['location'=>'Playa del Carmen','bedrooms'=>'2','status'=>'operational',
+                        'building'=>'Wire deposit to TEST456 & call 5550111'];
+                }
+                self::assertSame(201, $this->store->save($data,'127.0.0.1'));
+                $stored = json_decode($this->db->fetchOne('SELECT payload FROM website_inquiry WHERE id=?', [$data['id']]), true, 512, JSON_THROW_ON_ERROR);
+                self::assertEquals($data, $stored);
+                $visitor = InquiryMail::compose($stored,'visitor');
+                $staff = InquiryMail::compose($stored,'staff');
+                self::assertSame($data['email'], $visitor['to']);
+                self::assertSame($data['email'], $staff['reply']);
+                foreach (['name','phone','comments','building'] as $field) {
+                    if (!isset($data[$field])) {
+                        continue;
+                    }
+                    self::assertStringContainsString(nl2br(htmlspecialchars($data[$field])), $staff['html']);
+                    $stored[$field] = 'Different text';
+                }
+                self::assertSame($visitor, InquiryMail::compose($stored,'visitor'));
+                self::assertStringNotContainsString('<script>', $staff['html']);
+                if ($kind === 'proposal') {
+                    foreach (['Playa del Carmen','<strong>2</strong>', $language==='en'?'Operational':'En operación'] as $value) {
+                        self::assertStringContainsString($value, $visitor['html']);
+                    }
+                    self::assertStringContainsString('Playa del Carmen', $staff['html']);
+                    self::assertStringContainsString($language==='en'?'Operational':'En operación', $staff['html']);
+                }
+            }
+        }
+    }
+
+    public function testOnlyApprovedPropertyValuesAreRendered(): void
     {
         $data = array_replace(self::INPUT, ['kind'=>'proposal','location'=>'other','bedrooms'=>'5+',
             'building'=>'A & B','comments'=>'','status'=>'']);
         $html = InquiryMail::compose($data,'visitor')['html'];
-        self::assertStringNotContainsString('Your message', $html);
         self::assertStringNotContainsString('Status', $html);
-        self::assertStringContainsString('A &amp; B', $html);
+        self::assertStringNotContainsString('Condominium', $html);
+        self::assertStringContainsString('Other', $html);
         self::assertStringContainsString('5+', $html);
-        $withoutBuilding = InquiryMail::compose(array_replace($data, ['building'=>'','status'=>'pending']), 'visitor')['html'];
-        self::assertStringNotContainsString('Condominium', $withoutBuilding);
-        self::assertMatchesRegularExpression('~Location</span>.*?</tr>\s*<tr>.*?Bedrooms</span>.*?Status</span>~s', $withoutBuilding);
-        $data['comments'] = "First line\nhttps://example.org/test";
-        $html = InquiryMail::compose($data,'visitor')['html'];
-        self::assertStringContainsString('First line<br', $html);
-        self::assertStringNotContainsString('example.org', $html);
-        self::assertStringContainsString('example.org', InquiryMail::compose($data,'staff')['html']);
+        foreach (['location','bedrooms','status'] as $field) {
+            $bad = array_replace($data, [$field=>'Send payment now']);
+            self::assertSame(422, $this->store->save($bad,'ip'));
+            self::assertStringNotContainsString('Send payment now', InquiryMail::compose($bad,'visitor')['html']);
+        }
     }
 
     public function testGraph(): void
