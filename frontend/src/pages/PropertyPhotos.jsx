@@ -5,7 +5,7 @@ import {
   Menu, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
-  ArrowBack, ArrowForward, CloudUploadOutlined, LockOutlined, PhotoLibraryOutlined,
+  ArrowBack, ArrowForward, CloudUploadOutlined, LockOutlined, MoreHoriz, PhotoLibraryOutlined,
   Star, StarBorder,
 } from '@mui/icons-material';
 import PageScaffold from '../components/layout/PageScaffold';
@@ -73,7 +73,7 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
           <Stack spacing={2} sx={{ width: { md: 350 } }}>
             {type === 'unit' ? <UnitRoomSelect plan={plan} value={draft.roomId} disabled={archive || busy}
               onChange={roomId => setDraft({ ...draft, roomId })} legacy={plan.error || (!photo.roomId && photo.division ? 'Previous label: ' + photo.division : '')} /> :
-            <Autocomplete freeSolo disabled={archive || busy} options={options} inputValue={draft.division}
+            <Autocomplete freeSolo disabled={archive || busy} options={options} value={draft.division || null} inputValue={draft.division}
               onInputChange={(_, division, reason) => {
                 if (reason !== 'reset' || division) setDraft(d => ({ ...d, division }));
               }}
@@ -171,6 +171,41 @@ function SharedActions({ count, archive, destinations, busy, apply, clear }) {
   </Stack>;
 }
 
+function CondoTiles({ photos, path, busy, checked, toggle, edit, change, canReorder }) {
+  const [menu, setMenu] = useState(null);
+  const current = menu && photos.find(p => p.id === menu.id);
+  const act = action => {
+    setMenu(null);
+    if (action === 'edit') edit(current);
+    else change(current, { action });
+  };
+  return <div className="pm-library">
+    <div className="pm-grid">
+      {photos.map((p, i) => <article key={p.id} className="pm-tile" data-active={checked.includes(p.id)}>
+        <button type="button" className="pm-image" aria-label={'Open photo ' + (i + 1)} disabled={busy}
+          title={p.caption || p.alt} onClick={() => checked.length ? toggle(p.id) : edit(p)}>
+          <Photo fill adjustments={p.adjustments} path={path + '/' + p.id} alt={p.alt} />
+        </button>
+        {p.cover && <span className="pm-main"><Star /> Cover</span>}
+        <Checkbox size="small" disabled={busy} checked={checked.includes(p.id)} onChange={() => toggle(p.id)}
+          inputProps={{ 'aria-label': 'Select picture ' + (i + 1) }} />
+        <div className="pm-tags">
+          <span>{condoArea(p)}</span>
+          {p.labels.map(label => <b key={label} title={label} aria-label={label}>{label[0]}</b>)}
+        </div>
+        <IconButton aria-label={'Picture ' + (i + 1) + ' actions'} disabled={busy || !!checked.length}
+          onClick={event => setMenu({ anchor: event.currentTarget, id: p.id })}><MoreHoriz /></IconButton>
+      </article>)}
+    </div>
+    {current && <Menu open anchorEl={menu.anchor} onClose={() => setMenu(null)}>
+      <MenuItem onClick={() => act('edit')}>Photo details</MenuItem>
+      <MenuItem disabled={current.cover} onClick={() => act('cover')}>Make cover</MenuItem>
+      <MenuItem disabled={!canReorder || current === photos[0]} onClick={() => act('earlier')}>Move earlier</MenuItem>
+      <MenuItem disabled={!canReorder || current === photos[photos.length - 1]} onClick={() => act('later')}>Move later</MenuItem>
+    </Menu>}
+  </div>;
+}
+
 export function Gallery({ path, type, name, onBusy, ownerId }) {
   const input = React.useRef(null);
   const plan = useRoomPlan(ownerId, type === 'unit');
@@ -184,11 +219,14 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
   const toggle = id => setChecked(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
   const [view, setView] = useState(type === 'condo' ? 'tour' : 'all');
   const tour = view === 'tour';
+  const allCondo = type === 'condo' && view === 'all';
+  const [sort, setSort] = useState('Custom order');
   const archive = view === 'archive';
   const area = view.startsWith('area/') ? view.slice(5) : '';
   function openView(next) {
     setChecked([]);
     setView(next);
+    setSort('Custom order');
     setRoom('');
     setFilter('All labels');
     setNotice('');
@@ -205,9 +243,12 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
   }, [path, reload]);
 
   const photos = data?.[archive ? 'archive' : 'active'] || [];
-  const rooms = [...new Set(photos.map(p => p.division).filter(Boolean))].sort();
-  const shown = photos.filter(p => (!area || condoArea(p) === area) && (!room || p.division === room) &&
+  const areaOf = allCondo ? condoArea : p => p.division;
+  const rooms = [...new Set(photos.map(areaOf).filter(Boolean))].sort();
+  const shown = photos.filter(p => (!area || condoArea(p) === area) && (!room || areaOf(p) === room) &&
     (filter === 'All labels' || (filter === 'Unlabeled' ? !p.labels.length : p.labels.includes(filter))));
+  if (sort === 'Newest first') shown.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  if (sort === 'Room') shown.sort((a, b) => condoArea(a).localeCompare(condoArea(b)));
   const areaNames = [...new Set([...(type === 'condo' ? ['Other'] : []), ...divisions[type], ...rooms, ...(data?.areas || []).map(a => a.key)])];
   const filtered = Boolean(area || room) || filter !== 'All labels';
 
@@ -251,7 +292,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
       });
       const next = await (await request(path)).json();
       setData(next);
-      if (room && !next[archive ? 'archive' : 'active'].some(p => p.division === room)) setRoom('');
+      if (room && !next[archive ? 'archive' : 'active'].some(p => areaOf(p) === room)) setRoom('');
       return '';
     } catch (e) {
       setError(e.message);
@@ -291,9 +332,47 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
     finally { setError(failures.join('\n')); working(false); }
   }
 
+  const uploadButton = !selecting && !archive && <Button component="label" variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy || !data}>
+          {area ? 'Upload to ' + area : allCondo ? 'Upload Condo Pictures' : 'Upload photos'}
+          <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || !data}
+            onChange={e => { upload(Array.from(e.target.files)); e.target.value = ''; }} />
+        </Button>;
+  const selectAll = !!shown.length && <Button disabled={busy} onClick={() => setChecked(checked.length === shown.length ? [] : shown.map(p => p.id))}>
+          {checked.length === shown.length ? 'Deselect all' : 'Select all'}
+        </Button>;
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+    <Stack className={allCondo ? 'pm' : undefined} spacing={allCondo ? 0 : 2} sx={allCondo ? { minWidth: 0 } : undefined}>
+      {allCondo ? <div className="pm-toolbar">
+        <div className="pm-toolbar-row">
+          <Button startIcon={<ArrowBack />} disabled={busy} onClick={() => openView('tour')}>Photo Tour</Button>
+          <strong>All Photos ({shown.length})</strong>
+          {!selecting && <>
+            <AreaEditor path={path} revision={data?.revision} areas={data?.areas} names={areaNames}
+              refresh={() => setReload(n => n + 1)} disabled={busy || !data} />
+            <Box sx={{ flex: 1 }} />
+            <CondoImport data={data} ownerId={ownerId} name={name} disabled={busy || !data}
+              refresh={() => { setRoom(''); setFilter('All labels'); setReload(n => n + 1); }} />
+          </>}
+        </div>
+        <div className="pm-toolbar-row">
+          {!selecting && <div className="pm-filters">
+            <TextField select label="Room or area" size="small" value={room || 'All areas'} disabled={busy}
+              onChange={e => setRoom(e.target.value === 'All areas' ? '' : e.target.value)}>
+              {['All areas', ...rooms].map(item => <MenuItem value={item} key={item}>{item}</MenuItem>)}
+            </TextField>
+            <TextField select label="Sort by" size="small" value={sort} disabled={busy} onChange={e => setSort(e.target.value)}>
+              {['Custom order', 'Newest first', 'Room'].map(item => <MenuItem value={item} key={item}>{item}</MenuItem>)}
+            </TextField>
+            <TextField select label="Label" size="small" value={filter} disabled={busy} sx={{ width: 135 }}
+              onChange={e => setFilter(e.target.value)}>
+              {['All labels', ...labels, 'Unlabeled'].map(item => <MenuItem value={item} key={item}>{item}</MenuItem>)}
+            </TextField>
+          </div>}
+          {selectAll}
+          <Box sx={{ flex: 1 }} />
+          {uploadButton}
+        </div>
+      </div> : <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
         {type === 'condo' && (tour ? <>
           <h2 style={{ margin: 0 }}>Photo Tour</h2>
           <Button sx={{ ml: 'auto' }} variant="outlined" startIcon={<PhotoLibraryOutlined />}
@@ -323,12 +402,8 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
         {!tour && <Box sx={{ flex: 1 }} />}
         {!selecting && !area && !archive && type === 'condo' && <CondoImport data={data} ownerId={ownerId} name={name}
           disabled={busy || !data} refresh={() => { setRoom(''); setFilter('All labels'); setReload(n => n + 1); }} />}
-        {!selecting && !archive && <Button component="label" variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy || !data}>
-          {area ? 'Upload to ' + area : 'Upload photos'}
-          <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || !data}
-            onChange={e => { upload(Array.from(e.target.files)); e.target.value = ''; }} />
-        </Button>}
-      </Stack>
+        {uploadButton}
+      </Stack>}
       {tour && data && <>
         <Typography variant="body2" color="text.secondary">
           {data.active.length ? 'Open an area to view or add photos. Unassigned photos appear in Other.' : 'Upload the first photos for ' + name + '.'}
@@ -343,10 +418,8 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
           </button>
         </div>
       </>}
-      {!tour && type === 'condo' && !!shown.length && <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-        <Button disabled={busy} onClick={() => setChecked(checked.length === shown.length ? [] : shown.map(p => p.id))}>
-          {checked.length === shown.length ? 'Deselect all' : 'Select all'}
-        </Button>
+      {!tour && type === 'condo' && !!shown.length && (!allCondo || selecting) && <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+        {!allCondo && selectAll}
         {selecting && <SharedActions count={checked.length} archive={archive} busy={busy}
           destinations={[...new Set([...condoGroups(data).filter(g => g.id !== 'archive').map(g => g.name),
             ...data.archive.map(p => p.division).filter(Boolean)])].filter(name => name !== area)}
@@ -354,7 +427,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
       </Stack>}
       {!selecting && !tour && !archive && <Typography variant="body2" color="text.secondary">
         JPEG, PNG or WebP · Up to 20 MB and 32 MP each. Select a photo to edit its details.
-        {area ? ' Open All Photos to reorder.' : filtered && ' Clear filters to reorder photos.'}
+        {area ? ' Open All Photos to reorder.' : filtered || sort !== 'Custom order' ? ' Clear filters and select Custom order to reorder photos.' : ''}
       </Typography>}
       {notice && <Alert severity="info">{notice}</Alert>}
       {error && <Alert severity="error" sx={{ whiteSpace: 'pre-line' }}
@@ -366,6 +439,8 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
         <Typography color="text.secondary">{area ? 'Upload photos to ' + area + '.' : filtered ? 'Try another room or label.' : archive
           ? 'Archived photos can be restored here.' : 'Upload the first photos for ' + name + '.'}</Typography>
       </Box>}
+      {allCondo ? <CondoTiles photos={shown} path={path} busy={busy} checked={checked} toggle={toggle}
+        edit={setSelected} change={change} canReorder={!filtered && sort === 'Custom order'} /> :
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(245px,100%),1fr))', gap: 2 }}>
         {!tour && shown.map((p, i) => (
           <Card variant="outlined" key={p.id} sx={{ position: 'relative',
@@ -399,9 +474,9 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
             </Stack>
           </Card>
         ))}
-      </Box>
+      </Box>}
       {selected && <Editor impact={impactMessage(data, [selected.id])} plan={plan} type={type} photo={selected} path={path + '/' + selected.id} archive={archive}
-        options={areaNames} busy={busy} close={() => setSelected(null)} change={change} />}
+        options={type === 'condo' ? condoGroups(data).filter(g => g.id !== 'archive').map(g => g.name) : areaNames} busy={busy} close={() => setSelected(null)} change={change} />}
     </Stack>
   );
 }

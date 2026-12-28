@@ -20,7 +20,7 @@ final class ChannelTest extends TestCase
         imagepng(imagecreatetruecolor(50, 50));
         $image = ob_get_clean();
         $a = $gallery->upload('unit', 1, 7, $image);
-        $b = $gallery->upload('condo', 9, 7, $image);
+        $b = $gallery->upload('condo', 9, 7, $image, area: 'Gym');
         $view = $pictures->view(1, 9);
         $apply = function (array $patch) use ($pictures, &$view) {
             $view = $pictures->update(1, 9, 7, $patch + ['revision'=>$view['revision']]);
@@ -60,7 +60,7 @@ final class ChannelTest extends TestCase
         imagepng(imagecreatetruecolor(20, 30));
         $image = ob_get_clean();
         $unit = $gallery->upload('unit', 1, 1, $image);
-        $shared = $gallery->upload('condo', 8, 1, $image);
+        $shared = $gallery->upload('condo', 8, 1, $image, area: 'Gym');
         $foreign = $gallery->upload('condo', 9, 1, $image);
         $first = $pictures->view(1, 8);
         foreach ([
@@ -92,6 +92,34 @@ final class ChannelTest extends TestCase
         $restored = $pictures->view(1, 8);
         self::assertSame([], $restored['channels']['HausIn']['order']);
         self::assertSame([$shared], $pictures->view(2, 8)['channels']['HausIn']['order']);
+    }
+
+    public function testUnassignedCondoPhotosStayInCondoUntilAssigned(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        $pictures = new UnitPictures($files, $gallery);
+        ob_start();
+        imagepng(imagecreatetruecolor(24, 24));
+        $image = ob_get_clean();
+        $unit = $gallery->upload('unit', 1, 1, $image);
+        $shared = $gallery->upload('condo', 8, 1, $image);
+        self::assertSame([$unit], array_column($pictures->view(1, 8)['active'], 'id'));
+        $assign = fn ($area) => $gallery->change('condo', 8, 1, $shared, [
+            'action'=>'edit', 'division'=>$area, 'labels'=>[], 'caption'=>'', 'alt'=>'',
+        ]);
+        $assign('Gym');
+        $view = $pictures->view(1, 8);
+        $pictures->update(1, 8, 1, ['revision'=>$view['revision'], 'action'=>'bulk',
+            'ids'=>[$shared], 'add'=>['Airbnb','HausIn']]);
+        $assign('Other');
+        $view = $pictures->view(1, 8);
+        self::assertSame([$unit], $view['channels']['Internal']['order']);
+        self::assertNull($view['channels']['Airbnb']['main']);
+        self::assertSame([], $view['channels']['HausIn']['order']);
+        self::assertSame([$shared], array_column($gallery->photos('condo', 8), 'id'));
+        $assign('Pool');
+        self::assertSame([$shared], $pictures->view(1, 8)['channels']['Airbnb']['order']);
     }
 
     public function testStaleRevision(): void

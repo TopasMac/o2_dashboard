@@ -62,7 +62,7 @@ final class MysqlWorkspace
             }
             $db->executeStatement("INSERT INTO room_type (code,name,repeatable,sleep) VALUES
                 ('bedroom','Bedroom',1,1),('bathroom','Bathroom',1,0),('half_bath','Half Bathroom',1,0),
-                ('studio','Studio',0,1),('living','Living Room',1,1),('dining','Dining Room',1,0),
+                ('studio','Sleeping Area',0,1),('living','Living Room',1,1),('dining','Dining Room',1,0),
                 ('kitchen','Kitchen',0,0),('kitchenette','Kitchenette',0,0),('balcony','Balcony',1,0),
                 ('terrace','Terrace',1,0),('rooftop','Rooftop',1,0),('laundry','Laundry Room',1,0),
                 ('pool','Private Pool',1,0),('entrance','Entrance',0,0),('other','Other',1,1),

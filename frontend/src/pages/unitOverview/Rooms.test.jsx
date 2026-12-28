@@ -6,7 +6,7 @@ import { Configuration } from './Rooms';
 
 function mount(cooking = 'kitchen', condoParking) {
   const data = {
-    source: { type: '1 Bdr' }, types: { living: { name: 'Living Room', sleep: true }, pool: { name: 'Private Pool' }, jacuzzi: { name: 'Jacuzzi' }, dining: { name: 'Dining Room' }, dining_area: { name: 'Dining area' }, office_area: { name: 'Office area' }, office: { name: 'Office' }, bathroom: { name: 'Bathroom' }, half_bath: { name: 'Half Bathroom' }, bedroom: { name: 'Bedroom', repeatable: true, sleep: true } },
+    source: { type: '1 Bdr' }, types: { studio: { name: 'Sleeping Area', sleep: true }, living: { name: 'Living Room', sleep: true }, pool: { name: 'Private Pool' }, jacuzzi: { name: 'Jacuzzi' }, dining: { name: 'Dining Room' }, dining_area: { name: 'Dining area' }, office_area: { name: 'Office area' }, office: { name: 'Office' }, bathroom: { name: 'Bathroom' }, half_bath: { name: 'Half Bathroom' }, bedroom: { name: 'Bedroom', repeatable: true, sleep: true } },
     bedTypes: { crib: 'Crib', air_mattress: 'Air mattress', queen: 'Queen', sofa_bed: 'Sofa bed' }, revision: 0,
     rooms: [{ type: 'bedroom', customName: '', beds: [] }],
     configuration: { layout: {
@@ -56,6 +56,22 @@ test('unit type updates bedrooms, bed quantities persist with unanswered fields'
   expect(rooms.map(r => r.beds)).toEqual([{ queen: 2 }, {}, {}, {}]);
   expect(layout).toMatchObject({ bedroom: 4, office: null, pax: 4 });
   expect(plan.save.mock.calls[0]).toHaveLength(2);
+});
+
+test('Studio creates one Sleeping Area and accepts beds without a separate bedroom', async () => {
+  const plan = mount();
+  await select(/Unit type/, 'Studio');
+  fireEvent.click(screen.getByText('Remove selected'));
+  expect(screen.getByRole('group', { name: 'Sleeping Area' })).toBeVisible();
+  expect(screen.queryByText('Bedroom 1')).toBeNull();
+  fireEvent.click(screen.getByText('Save Layout'));
+  await screen.findByText('Layout saved');
+  fireEvent.click(screen.getByLabelText('Edit Sleeping Arrangements'));
+  await select(/Add bed type/, 'Queen');
+  fireEvent.click(screen.getByText('Save Rooms'));
+  await screen.findByText('Rooms saved');
+  expect(plan.save).toHaveBeenLastCalledWith([expect.objectContaining({ type: 'studio', beds: { queen: 1 } })],
+    expect.objectContaining({ bedroom: 0 }));
 });
 
 test('reducing bedrooms requires choosing which room to remove', async () => {

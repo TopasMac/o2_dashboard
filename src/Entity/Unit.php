@@ -118,6 +118,10 @@ class Unit
     #[Groups(['unit:write'])]
     private ?string $accessCode = null;
 
+    #[ORM\Column(name: 'common_area_code', type: 'string', length: 255, nullable: true)]
+    #[\Symfony\Component\Serializer\Attribute\Ignore]
+    private ?string $commonAreaCode = null;
+
     #[ORM\Column(name: 'backup_lockbox', type: 'string', nullable: true)]
     #[Groups(['unit:write'])]
     private ?string $backupLockbox = null;
@@ -422,6 +426,18 @@ class Unit
     public function setAccessCode(?string $accessCode): self
     {
         $this->accessCode = $accessCode;
+        return $this;
+    }
+
+    public function getCommonAreaCode(): ?string
+    {
+        return $this->commonAreaCode;
+    }
+
+    public function setCommonAreaCode(?string $code): self
+    {
+        $code = trim($code ?? '');
+        $this->commonAreaCode = $code === '' ? null : $code;
         return $this;
     }
 

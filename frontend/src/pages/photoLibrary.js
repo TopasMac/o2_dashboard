@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { acquirePhoto, clearPhotoCache } from './photoCache';
 import { renderCopy } from './unitOverview/enhance';
 import { Box, CircularProgress } from '@mui/material';
 
@@ -19,6 +20,7 @@ export async function request(path, options = {}) {
     },
   });
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) clearPhotoCache();
     const body = await response.json().catch(() => ({}));
     const message = response.status === 401 ? 'Sign in again to access photos.'
       : response.status === 403 ? 'Administrator access required.'
@@ -52,16 +54,39 @@ export async function downloadPhoto(path, adjustments = null, variant = 'origina
 export function Photo({ path, alt, adjustments, preview = false, fill = false }) {
   // Refreshing a gallery replaces photo objects, even when their settings did not change.
   const recipe = adjustments ? JSON.stringify(adjustments) : '';
+  const element = useRef(null);
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
+  const [near, setNear] = useState(() => !window.IntersectionObserver);
   useEffect(() => {
-    let active = true;
-    let objectUrl;
+    if (!window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => setNear(entries[entries.length - 1].isIntersecting),
+      { rootMargin: '300px 0px' });
+    observer.observe(element.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     setUrl('');
     setFailed(false);
-    request(path + (preview ? '/preview' : '/thumbnail'))
-      .then(response => response.blob())
-      .then(blob => active && recipe ? renderCopy(blob, JSON.parse(recipe)) : blob)
+    if (!near) return;
+    let active = true;
+    let objectUrl;
+    const key = path + (preview ? '/preview' : '/thumbnail');
+    const device = localStorage.getItem('deviceSession');
+    const token = localStorage.getItem('token');
+    const acquire = () => acquirePhoto(key, signal => request(key, { signal }).then(response => response.blob()));
+    let image = acquire();
+    image.result.catch(error => {
+      // A background renewal can invalidate an in-flight request. Retry once with fresh authorization.
+      const renewed = localStorage.getItem('token');
+      if (!active || !device || device !== localStorage.getItem('deviceSession') || !renewed || token === renewed) {
+        throw error;
+      }
+      image.release();
+      image = acquire();
+      return image.result;
+    }).then(blob => active && recipe ? renderCopy(blob, JSON.parse(recipe)) : blob)
       .then(blob => {
         if (active) {
           objectUrl = URL.createObjectURL(blob);
@@ -69,18 +94,27 @@ export function Photo({ path, alt, adjustments, preview = false, fill = false })
         }
       })
       .catch(() => { if (active) setFailed(true); });
-    return () => {
+    function hide() {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+      setUrl('');
+    }
+    window.addEventListener('hausin:hide-photos', hide);
+    return () => {
+      window.removeEventListener('hausin:hide-photos', hide);
+      active = false;
+      image.release();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path, preview, recipe]);
+  }, [path, preview, recipe, near]);
 
   return (
-    <Box sx={{ bgcolor: 'grey.100', display: 'grid', placeItems: 'center', width: '100%',
+    <Box ref={element} sx={{ bgcolor: 'grey.100', display: 'grid', placeItems: 'center', width: '100%',
       ...(fill ? { height: '100%' } : preview ? { height: 'min(55vh, 540px)' } : { aspectRatio: '4/3' }) }}>
       {url ? <Box component="img" src={url} alt={alt} sx={{ width: '100%', height: '100%', minHeight: 0,
         objectFit: preview ? 'contain' : 'cover' }} />
-        : failed ? 'Preview unavailable' : <CircularProgress size={22} />}
+        : failed ? 'Preview unavailable' : near && <CircularProgress size={22} />}
     </Box>
   );
 }

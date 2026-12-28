@@ -17,6 +17,7 @@ import ContactEdit from '../components/forms/CondoContactEditDrawerForm';
 import MapPreview, { mapUrl } from './MapPreview';
 import CondoGuide from './CondoGuide';
 import { Gallery } from './PropertyPhotos';
+import CopyValue from './unitOverview/CopyValue';
 import { blank, fieldValue, missingAmenities } from './unitOverview/completion';
 import { api as photos, request } from './photoLibrary';
 import './unitOverview/UnitOverview.css';
@@ -98,6 +99,11 @@ function MapLink({ url }) {
   return <a href={url.trim()} target="_blank" rel="noopener noreferrer">Open in Google Maps <OpenInNew fontSize="inherit" /></a>;
 }
 
+function coordinate(raw) {
+  const value = String(raw ?? '').trim().replace(',', '.');
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+}
+
 function LocationCard({ profile, saved }) {
   const { condo, location } = profile;
   const url = endpoint(condo.id) + '/map';
@@ -107,7 +113,7 @@ function LocationCard({ profile, saved }) {
   const [error, setError] = useState('');
   const close = () => { setDraft(null); setPreview(null); setError(''); };
   const edit = () => setDraft(location || { latitude: '', longitude: '' });
-  const pin = { latitude: Number(draft?.latitude), longitude: Number(draft?.longitude) };
+  const pin = { latitude: coordinate(draft?.latitude), longitude: coordinate(draft?.longitude) };
   const valid = draft && draft.latitude !== '' && draft.longitude !== '' &&
     Math.abs(pin.latitude) <= 90 && Math.abs(pin.longitude) <= 180;
 
@@ -160,14 +166,19 @@ function LocationCard({ profile, saved }) {
             <Box sx={{ display: 'flex', gap: 2 }}>
               {['latitude', 'longitude'].map((key, i) => {
                 const max = i ? 180 : 90;
-                return <TextField key={key} fullWidth required disabled={busy} type="number" label={i ? 'Longitude' : 'Latitude'}
-                  inputProps={{ min: -max, max, step: 'any' }} value={draft[key]}
+                const invalid = draft[key] !== '' && !(Math.abs(pin[key]) <= max);
+                return <TextField key={key} fullWidth required disabled={busy} error={invalid}
+                  helperText={invalid ? 'Enter a number between ' + -max + ' and ' + max : undefined} label={i ? 'Longitude' : 'Latitude'}
+                  inputProps={{ inputMode: 'decimal' }} value={draft[key]}
                   onChange={e => { setDraft({ ...draft, [key]: e.target.value }); setPreview(null); setError(''); }} />;
               })}
             </Box>
             <div>
               {condo.googleMaps && <Button disabled={busy} onClick={lookup}>Get pin from Google Maps link</Button>}
-              <Button disabled={busy || !valid} onClick={() => setPreview(pin)}>Preview on Google Maps</Button>
+              <Button disabled={busy || !valid} href={valid && !busy ? mapUrl(pin) : undefined}
+                target="_blank" rel="noopener noreferrer" endIcon={<OpenInNew />} onClick={() => setPreview(pin)}>
+                Preview on Google Maps
+              </Button>
               {location && <Button disabled={busy} color="error" onClick={() => setDraft({ clear: true })}>Remove pin</Button>}
             </div>
             {preview && <MapPreview pin={preview} />}
@@ -210,7 +221,7 @@ function Overview({ profile, edit, saved }) {
     </Card>
     <Card icon={<AccountBalanceOutlined />} title="HOA Payments" action={pencil('HOA payments', 'condo')}>
       <Details rows={[['Bank', c.hoaBank], ['Account name', c.hoaAccountName], ['CLABE', c.hoaAccountNr],
-        ['Payment day', c.hoaDueDay], ['Email', c.hoaEmail]]} />
+        ['Payment day', c.hoaDueDay], ['Email', blank(c.hoaEmail) ? null : <CopyValue label="HOA email" value={c.hoaEmail} truncate />]]} />
     </Card>
     <Card icon={<HomeOutlined />} title={'Active Units (' + units.length + ')'}>
       {!units.length ? 'No active units.' : <div className="condo-units">

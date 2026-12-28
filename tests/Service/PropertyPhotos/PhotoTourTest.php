@@ -9,6 +9,29 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 final class PhotoTourTest extends TestCase
 {
+    public function testExistingStudioKeepsBedsPhotoAndDescription(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $plans = new RoomPlan($files);
+        $gallery = new Gallery($files);
+        $source = ['type'=>'Studio'];
+        $plan = $plans->read(1, $source);
+        $plan['rooms'][0]['beds'] = ['king'=>1];
+        $saved = $plans->save(1, $source, $plan);
+        $id = $saved['rooms'][0]['id'];
+        $files->db->update('unit_room', ['display_name'=>'Studio'], ['id'=>$id]);
+        $gallery->saveArea('unit', 1, ['key'=>$id,'description'=>'King bed','descriptionEs'=>'Cama king']);
+        $gallery->upload('unit', 1, 7, $this->image(38), $id);
+        $read = $plans->read(1, $source);
+        self::assertSame(0, $read['configuration']['layout']['bedroom']);
+        self::assertSame(['Sleeping Area'], array_column($read['rooms'], 'name'));
+        self::assertSame(['king'=>1], $read['rooms'][0]['beds']);
+        self::assertSame($id, $gallery->areas('unit', 1)[0]['key']);
+        $photo = $gallery->photos('unit', 1)[0];
+        self::assertSame($id, $photo['roomId']);
+        self::assertSame('Sleeping Area', $photo['division']);
+    }
+
     private function image(int $width): string
     {
         ob_start();
@@ -23,7 +46,7 @@ final class PhotoTourTest extends TestCase
         $pictures = new UnitPictures($files, $gallery);
         $a = $gallery->upload('unit', 1, 7, $this->image(21), 'other', 'a.png');
         $b = $gallery->upload('unit', 1, 7, $this->image(22));
-        $c = $gallery->upload('condo', 9, 7, $this->image(23));
+        $c = $gallery->upload('condo', 9, 7, $this->image(23), area: 'Gym');
         $view = $pictures->view(1, 9);
         $apply = function ($action, $ids, $extra = []) use (&$view, $pictures) {
             $view = $pictures->update(1, 9, 7, compact('action', 'ids') + ['revision'=>$view['revision']] + $extra);

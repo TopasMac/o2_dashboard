@@ -26,7 +26,7 @@ const unit = { id: 42, cfe: 1, cfe_name: 'Example holder', cfe_reference: '00789
 function mount(path = '/units', canManage = false, overview = unit) {
   api.get.mockImplementation(async url => ({ data: url.endsWith('/warnings') ? { 42: { sections: ['Sleeping Arrangements'], areas: 2, empty: false } }
     : url.endsWith('/cards/access') ? {
-    access_type: 'Lockbox', access_code: '0012', backup_lockbox: '1230', door_code: '4567', wifi_name: 'Test network', wifi_password: 'Sample pass',
+    access_type: 'Lockbox', access_code: '0012', backup_lockbox: '1230', door_code: '4567', wifi_name: 'Test network', wifi_password: 'Long-synthetic-password-without-any-spaces-12345',
   } : url === '/api/clients' ? [{ id: 33, name: 'Jane Example' }] : url === '/api/unit-list' ? [unit] : url === '/api/condos' ? [{ id: 7, condoName: 'Beach', city: 'Playa del Carmen' }] : overview }));
   render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/units" element={<Units canManage={canManage} />} />
@@ -144,7 +144,9 @@ describe('local admin workspace', () => {
     expect(screen.getByTitle('Condo location')).toHaveAttribute('src', expect.stringContaining('20%2C-87'));
     expect(screen.queryByText('Unit Pictures')).toBeNull();
     expect(screen.queryByAltText('Water')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Location' })).toHaveTextContent('Palms Condo');
+    const location = within(screen.getByRole('region', { name: 'Location' }));
+    expect(location.getByRole('link', { name: 'Palms Condo' })).toHaveAttribute('href', '/condos/9/overview');
+    expect(location.getByRole('link', { name: /Open in Google Maps/ })).toHaveAttribute('target', '_blank');
     fireEvent.click(thumbnail);
     fireEvent.click(await screen.findByRole('button', { name: '2 · Shared · Pool' }));
     fireEvent.click(screen.getByText('Set thumbnail'));
@@ -198,10 +200,23 @@ describe('local admin workspace', () => {
     });
     expect(screen.getByText('0.00')).toBeVisible();
     const access = within(screen.getByRole('region', { name: 'Access & Connectivity' }));
-    for (const value of ['Lockbox', '0012', '1230', '4567', 'Test network', 'Sample pass']) {
+    for (const value of ['Lockbox', '0012', '1230', '4567', 'Test network', 'Long-synthetic-password-without-any-spaces-12345']) {
       expect(await access.findByText(value)).toBeVisible();
     }
     expect(access.getByLabelText('Copy Access code')).toBeVisible();
+    const password = 'Long-synthetic-password-without-any-spaces-12345';
+    expect(access.getByText(password)).toHaveClass('uo-truncate');
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      fireEvent.click(access.getByLabelText('Copy Wi-Fi password'));
+      expect(await screen.findByText('Wi-Fi password copied')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith(password);
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else delete navigator.clipboard;
+    }
     for (const [title, section] of [['Unit Information','identity'], ['Management & Financial','management'], ['Access & Connectivity','access'], ['Services','services']]) {
       fireEvent.click(screen.getByLabelText('Edit ' + title));
       expect(await screen.findByRole('dialog')).toHaveTextContent(title);
@@ -370,7 +385,7 @@ describe('local admin workspace', () => {
     mount('/units/42/overview?tab=configuration', true);
     fireEvent.click(await screen.findByLabelText('Edit Access & Connectivity'));
     const dialog = within(await screen.findByRole('dialog'));
-    for (const value of ['0012', '1230', '4567', 'Sample pass']) {
+    for (const value of ['0012', '1230', '4567', 'Long-synthetic-password-without-any-spaces-12345']) {
       expect(await dialog.findByDisplayValue(value)).toHaveAttribute('type', 'text');
     }
     expect(dialog.queryByRole('button', { name: /Reveal|Hide/ })).toBeNull();
@@ -385,6 +400,7 @@ describe('local admin workspace', () => {
   test.each([
     ['Unit Information','identity','Floor','3',{ unit_floor: '3' }],
     ['Management & Financial','management','Cleaning fee','12.50',{ cleaning_fee: 12.5 }],
+    ['Access & Connectivity','access','Common area code','0017#',{ common_area_code: '0017#' }],
     ['Access & Connectivity','access','Access code','0017',{ access_code: '0017' }],
     ['Services','services','Payment reference','00123',{ internet_pago: '00123' }],
   ])('%s saves only edited fields', async (title, card, label, value, expected) => {
@@ -578,9 +594,20 @@ test('first-come parking overrides unit parking only while enabled', () => {
   const plan = { revision: 1, rooms: [], configuration: { layout: { parking: 1 } } };
   const summary = condoParking => <Summary plan={plan} unit={{ parking: 'No' }} library={{ data: { active: [], condoParking } }} />;
   const { rerender } = render(summary('firstCome'));
-  expect(screen.getByText('First come, first served')).toBeVisible();
+  expect(screen.getByText('First come')).not.toHaveAttribute('title');
+  expect(screen.getByText('First come')).toHaveStyle({ whiteSpace: 'nowrap' });
   rerender(summary('none'));
   expect(screen.getByText('No')).toBeVisible();
   rerender(summary('assigned'));
   expect(screen.getByText('Yes')).toBeVisible();
+});
+
+test.each([
+  ['Alex Taylor Morgan', 'Alex Morgan'],
+  ['Alex  Lee Taylor Morgan', 'Alex Morgan'],
+  ['Alex Morgan', 'Alex Morgan'],
+  ['Alex', 'Alex'],
+])('overview shows first and last words for owner %s', (name, expected) => {
+  render(<Summary unit={{ client_name: name }} library={{ data: { active: [] } }} />);
+  expect(within(screen.getByRole('region', { name: 'Unit Information' })).getByText(expected)).toBeVisible();
 });

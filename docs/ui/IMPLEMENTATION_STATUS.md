@@ -20,6 +20,16 @@ Local admins select a Condos table row or press Enter on the focused row to open
 
 ## Unit Details overview and Pictures
 
+The optional Common area code is specific to a unit and edited through the admin Access & Connectivity card. The building code still comes from the condo. Long codes, Wi-Fi passwords and condo HOA email addresses use a single line with an ellipsis. Copy always uses the full value.
+
+Condo All Photos uses the compact two-row photo toolbar and responsive unit photo tiles. Condo-specific actions include shared area descriptions, brief download and import. The location editor opens the current valid draft coordinates in a new Google Maps tab without saving.
+
+Unit and condo galleries request private thumbnails and previews within 300 pixels of the viewport. The tab shares matching requests and caches the returned image bytes for up to three minutes or token expiry, with limits of 100 entries and 32 MiB. This does not cache original downloads or gallery metadata.
+
+Studio units have zero separate bedrooms. Their existing studio room appears as Sleeping Area in Sleeping Arrangements, the photo tour, photo assignment, import matching and the Airbnb guide. It requires an active unit photo just like any other configured room.
+
+Shared condo pictures appear in Unit Details only after assignment to a named area. Blank, Unassigned and Other stay in Condo Details. Unit-owned pictures retain their own Unassigned and Other groups. The condo photo editor opens with all available area choices, including configured amenities without photos.
+
 Select a Units table row or focus it and press Enter to open `/units/:id/overview`. The list icon still opens the compact drawer, the name opens Edit Unit and the city, condo and host controls retain their existing behavior. The legacy `/units/:id` page remains available. There is no permanent navigation entry for the overview.
 
 Unit Details fills the shared PageScaffold white card. The header and tabs stay fixed through the teal divider. Only the active tab panel scrolls vertically. Overview sections use light borders without separate shadows. The compact header combines the breadcrumb and unit title, with status, location and actions on the same line when space permits. Tabs sit directly below. The overview uses `/api/unit-details/{id}/overview` for identity, owner, management start, location, type, status, bathrooms, beds and capacity. Missing values display a dash. Bedroom counts come from unit type until a local room plan is saved. Overview groups beds by type, always shows parking and only shows positive half-bath counts. Laundry Machine describes the unit. Enabling Laundry Room in condo amenities adds shared access to each linked unit on load. First-come parking applies to every linked unit. With assigned parking, Property Layout offers a unit-level Yes/No choice. Condo parking set to None overrides all unit answers without erasing them. View Calendar opens the timeline calendar and Edit Unit reuses the existing drawer. Unfinished sections and sample records are hidden. Local development admins also see Pictures and Airbnb Guide. The guide combines private and shared recommendations with a private cover and a separate ordered ZIP export. Future performance work should reuse Portfolio Performance.

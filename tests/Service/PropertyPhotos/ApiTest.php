@@ -56,6 +56,9 @@ final class ApiTest extends TestCase
         $request = Request::create($path, $method, [], [], [], $headers, $content);
         $response = $this->kernel->handle($request);
         $this->kernel->terminate($request, $response);
+        if ($method === 'PATCH' && preg_match('~/property-photos/condo/[0-9]+$~', $path) && $response->isSuccessful()) {
+            self::assertSame('condo', $request->attributes->get('type'), 'Production workspace scope for bulk changes');
+        }
 
         return $response;
     }
@@ -109,6 +112,7 @@ final class ApiTest extends TestCase
             self::assertSame(403, $this->call($endpoint, $staff)->getStatusCode());
         }
         foreach ([
+            ['/api/unit-details/1/cards/access', 'GET'], ['/api/unit-details/1/cards/access', 'PATCH'],
             ['/api/unit-details/1', 'GET'], ['/api/unit-details/1/overview', 'GET'],
             ['/api/admin/units/1/edit', 'GET'], ['/api/admin/units/1/edit', 'PATCH'], ['/api/admin/units/1/calendar-link', 'GET'],
             ['/api/units', 'POST'], ['/api/units/1', 'PATCH'], ['/api/units/1', 'DELETE'],

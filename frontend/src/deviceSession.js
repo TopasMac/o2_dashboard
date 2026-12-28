@@ -19,6 +19,7 @@ function request(action, id, active = false) {
 export function clearLogin() {
   for (const item of [key, 'token', 'name', 'roles']) localStorage.removeItem(item);
   sessionStorage.removeItem('token');
+  window.dispatchEvent(new Event('hausin:logout'));
 }
 
 export async function signOut() {

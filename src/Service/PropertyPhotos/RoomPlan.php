@@ -44,6 +44,8 @@ final class RoomPlan
     {
         return $this->db->transactional(function () use ($unit, $source) {
             $types = $this->db->fetchAllAssociativeIndexed('SELECT code,name,repeatable,sleep FROM room_type ORDER BY rowid');
+            // Keep the studio room ID and beds even for older workspaces seeded with "Studio".
+            $types['studio']['name'] = 'Sleeping Area';
             $revision = (int)$this->db->fetchOne('SELECT revision FROM room_plan WHERE unit_id=?', [$unit]);
             $rooms = $revision ? $this->db->fetchAllAssociative(
                 'SELECT r.id,r.type,r.custom_name AS customName,

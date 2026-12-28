@@ -55,6 +55,7 @@ test('row opens the matching condo, its map, active units and contacts', async (
   expect(screen.getByRole('region', { name: 'Amenities' })).toHaveTextContent('Regular pools0Rooftop poolsMissing');
   expect(screen.getByRole('region', { name: 'Condo Information' })).toHaveTextContent('Notes—');
   expect(screen.getByRole('region', { name: 'HOA Payments' })).toHaveTextContent('BankMissing');
+  expect(screen.queryByLabelText('Copy HOA email')).toBeNull();
   expect(screen.getByText('Weekends')).toBeVisible();
   expect(screen.getByText('Open in Google Maps')).toHaveAttribute('href', condo.googleMaps);
   expect(screen.getByRole('link', { name: /Garden_2/ })).toHaveAttribute('href', '/units/45/overview');
@@ -122,12 +123,30 @@ test('reviews the Google pin and saves only the corrected coordinates', async ()
   fireEvent.click(screen.getByText('Get pin from Google Maps link'));
   expect(await screen.findByTitle('Condo location')).toHaveAttribute('src', expect.stringContaining('20%2C-87'));
   expect(api.put).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('spinbutton', { name: /Latitude/ }), { target: { value: '20.12' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /Latitude/ }), { target: { value: '20.12' } });
   fireEvent.click(screen.getByText('Save'));
   await screen.findByText('Open saved pin ↗');
   expect(api.put).toHaveBeenCalledWith('/api/admin/condo-details/7/map', { ...location, revision: 3 });
   expect(screen.queryByText('Show map')).toBeNull();
   expect(screen.getByTitle('Condo location')).toHaveAttribute('src', expect.stringContaining('20.12%2C-87'));
+});
+
+test('map preview links to the unsaved decimal-comma pin in a new tab', async () => {
+  api.put.mockClear();
+  mount();
+  fireEvent.click(await screen.findByLabelText('Edit coordinates'));
+  const latitude = screen.getByRole('textbox', { name: /Latitude/ });
+  fireEvent.change(latitude, { target: { value: '20,2107413' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /Longitude/ }), { target: { value: '-87,4528118' } });
+  const link = screen.getByRole('link', { name: /Preview on Google Maps/ });
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(link).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=20.2107413%2C-87.4528118');
+  fireEvent.click(link);
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.change(latitude, { target: { value: '91' } });
+  expect(screen.queryByRole('link', { name: /Preview on Google Maps/ })).toBeNull();
+  expect(screen.getByText('Save')).toBeDisabled();
 });
 
 test('Airbnb guide reads the latest shared selection and bilingual text', async () => {
@@ -180,6 +199,18 @@ test('condo tour separates amenities, Other and archived photos', async () => {
     expect(screen.getByText('Gym')).toBeVisible();
     await open('Photo Tour');
     await open('All Photos (2)');
+    expect(screen.getByText('Upload Condo Pictures')).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
+    expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(1);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All areas' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort by' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Room' }));
+    await open('Picture 1 actions');
+    expect(await screen.findByRole('menuitem', { name: 'Move later' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(2);
     await waitFor(() => expect(screen.queryAllByRole('progressbar')).toHaveLength(0));
   } finally { global.fetch = old; }
@@ -218,4 +249,49 @@ test('shared gallery selects by checkbox and photo, cancels deletion and moves b
     expect(edits).toEqual([{ revision: 'r1', ids: ['a','b'], action: 'move', archived: false, division: 'Pool' }]);
     expect(screen.queryByText('2 selected')).toBeNull();
   } finally { confirm.mockRestore(); global.fetch = old; }
+});
+
+test('assigned shared photo can switch to an empty configured area without clearing first', async () => {
+  const old = global.fetch;
+  const gallery = { enabledAmenities: { 'Rooftop Pool': 1, Gym: true }, archive: [], revision: 'r1',
+    active: [{ id: 'a', division: 'Rooftop Pool', labels: [], alt: '', caption: '' }] };
+  try {
+    global.fetch = jest.fn(async (_, options) => {
+      if (options.method === 'PATCH') {
+        gallery.active = [{ ...gallery.active[0], division: JSON.parse(options.body).division }];
+      }
+      return { ok: true, json: async () => gallery };
+    });
+    mount('/condos/7/overview?tab=pictures');
+    fireEvent.click(await screen.findByRole('button', { name: 'Rooftop Pool 1 photo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open photo 1' }));
+    const input = await screen.findByRole('combobox', { name: /Room or area/ });
+    expect(input).toHaveValue('Rooftop Pool');
+    fireEvent.mouseDown(input);
+    fireEvent.click(await screen.findByRole('option', { name: 'Gym' }));
+    expect(input).toHaveValue('Gym');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('No matching photos')).toBeVisible();
+    const patch = fetch.mock.calls.find(([, options]) => options.method === 'PATCH');
+    expect(JSON.parse(patch[1].body).division).toBe('Gym');
+  } finally { global.fetch = old; }
+});
+
+test('HOA Payments truncates long addresses visually and copies the entire email', async () => {
+  const email = 'long-hoa-payments-address@example.invalid';
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn();
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    api.get.mockResolvedValueOnce({ data: { ...profile, condo: { ...condo, hoaEmail: email } } });
+    mount();
+    expect(await screen.findByText(email)).toHaveClass('uo-truncate');
+    fireEvent.click(screen.getByLabelText('Copy HOA email'));
+    expect(await screen.findByText('HOA email copied')).toBeVisible();
+    expect(writeText).toHaveBeenCalledWith(email);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+    else delete navigator.clipboard;
+  }
 });

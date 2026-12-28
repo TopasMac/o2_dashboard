@@ -118,6 +118,8 @@
 .uo-summary a { color: var(--teal); font-size: .81rem; text-decoration: none; }
 .uo-summary a:hover { text-decoration: underline; }
 .uo-location-caption, .uo-info-status { display: flex; gap: 10px; align-items: center; font-size: .82rem; padding-top: 12px; }
+.uo-location-caption a { color: var(--teal); text-decoration: none; }
+.uo-location-caption a:hover, .uo-location-caption a:focus-visible { text-decoration: underline; }
 .uo-location-caption svg { color: var(--teal); }
 .uo-info-status { border-top: 1px solid var(--line); margin-top: 12px; font-weight: 600; gap: 20px; }
 .uo-info-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5%; flex: 1; }
@@ -154,7 +156,8 @@
 .uo-settings .uo-heading > svg { font-size: 21px; }
 .uo-notes { white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; }
 .uo-secret { display: flex; align-items: center; gap: 3px; }
-.uo-secret span { flex: 1; min-width: 0; }
+.uo-secret > .uo-truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uo-secret > span { flex: 1; min-width: 0; }
 .uo-secret svg { font-size: 16px; }
 @container (max-width: 790px) {
   .uo-settings, .uo-summary { grid-template-columns: minmax(0, 1fr); }
