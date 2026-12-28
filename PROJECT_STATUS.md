@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Objective
 
@@ -117,6 +117,10 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 Since #189, the [published review notification](docs/api/dashboard-notifications.md#permanent-ratings-on-featureconflicts) also saves permanent ratings. All review reports read from `reviews_airbnb_rating`.
 
 ## Current production release
+
+- **2026-12-28 · #223** — Deployed server and dashboard `c5def69` from `9a670f2`. Clean checkout, active Nginx, both login pages matched the build and unauthenticated session checks returned HTTP 401. The delivery timer was active and its last run succeeded. All four visitor variants rendered as the worker user without submitted free text. The owner confirmed smoke tests. npm reported 74 findings including one critical.
+- Doctrine remained at 274/274. No migration, backfill or local refresh. Latest verified backup at preflight was `owners2_dashboard_2026-12-27-19-16.sql`. For rollback restore `9a670f2` and preserve the queue and delivery credentials.
+- No mobile or website publication. Before deployment all 27 Amplify files matched the indexing-enabled website build. The preview allowed indexing at review time.
 
 - **2026-12-27 · #221** — Server and desktop deployed at `9a670f2` from `b94988f`. Both dashboard login pages matched the build, session checks returned 401 without credentials, Nginx was active and the checkout was clean. Owner smoke tests passed. Build warnings remain, including 74 npm findings (one critical). Mobile and website publishing were skipped.
 - Doctrine reached 274/274 with `Version20261228000100`. Verified nullable `unit.common_area_code` (VARCHAR 255). For code rollback return to `b94988f` and preserve the column, saved codes and private media.
