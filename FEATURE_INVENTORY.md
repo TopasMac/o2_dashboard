@@ -23,7 +23,10 @@ Snapshot basis:
 The Spanish and English proposal and message forms on Amplify use the production
 Symfony endpoint and durable queue from `d120ec3`. Valid visitor addresses are
 unrestricted. The scheduled worker sends staff and visitor mail through Microsoft
-Graph. Inbox storage is deployed but synchronization remains disabled. Wix still
+Graph. Since `c5def69`, bilingual visitor confirmations omit names, comments and
+building names. Proposal summaries include only approved location, bedroom and
+status values. Staff notifications and stored inquiries retain the full submission.
+Inbox storage is deployed but synchronization remains disabled. Wix still
 serves the main domains. See [website inquiries](docs/website-inquiries.md) and
 [Inbox operations](docs/communications-inbox.md).
 
