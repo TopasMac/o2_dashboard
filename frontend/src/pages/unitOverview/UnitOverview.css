@@ -188,6 +188,29 @@
   grid-template-columns: minmax(0, 36fr) minmax(295px, 22fr) minmax(0, 42fr);
   gap: var(--gap);
 }
+.uo-layout-row.uo-with-amenities {
+  grid-template-columns: minmax(0, 36fr) minmax(0, 42fr) minmax(295px, 22fr);
+}
+.uo-with-amenities .uo-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap);
+  min-width: 0;
+}
+.uo-with-amenities .uo-config fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.uo-with-amenities .uo-room {
+  flex: 1 1 100px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 5px;
+}
+.uo-with-amenities .uo-room:has(.uo-beds) { flex-basis: 150px; }
 .uo-config > .uo-card { container-type: inline-size; }
 .uo-config > .uo-card:last-child { box-sizing: border-box; width: 100%; padding-inline: 12px; }
 .uo-config .uo-sleep-heading { justify-content: space-between; }
@@ -228,11 +251,14 @@
   overflow-wrap: anywhere;
 }
 @container (max-width: 1080px) {
-  .uo-layout-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .uo-layout-row > .uo-card { grid-column: 1 / -1; }
+  .uo-layout-row, .uo-layout-row.uo-with-amenities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .uo-layout-row > .uo-card:last-child { grid-column: 1 / -1; }
 }
 @container (max-width: 790px) {
-  .uo-layout-row { grid-template-columns: minmax(0, 1fr); }
+  .uo-layout-row, .uo-layout-row.uo-with-amenities { grid-template-columns: minmax(0, 1fr); }
+}
+@container (min-width: 460px) {
+  .uo-fields:not(:has(.MuiFormControl-root)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (max-width: 275px) {
   .uo-room { grid-template-columns: minmax(0, 1fr); gap: 4px; }

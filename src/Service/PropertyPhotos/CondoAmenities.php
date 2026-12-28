@@ -12,6 +12,8 @@ final class CondoAmenities
         'pool'=>'Pool', 'rooftopPool'=>'Rooftop Pool', 'work'=>'Working Area',
         'gym'=>'Gym', 'kids'=>"Kids' Club", 'spa'=>'Spa', 'parking'=>'Parking',
         'security'=>'Security', 'frontDesk'=>'Front Desk', 'laundryRoom'=>'Laundry Room',
+        'exterior'=>'Exterior', 'gameRoom'=>'Game Room', 'garage'=>'Garage', 'hotTub'=>'Hot Tub',
+        'movieTheater'=>'Movie Theater', 'rooftop'=>'Rooftop', 'patio'=>'Patio',
     ];
 
     public static function read(Connection $db, int $id): array

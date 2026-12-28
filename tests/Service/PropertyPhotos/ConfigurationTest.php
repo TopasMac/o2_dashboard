@@ -10,6 +10,23 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class ConfigurationTest extends TestCase
 {
+    public function testPatioAndSharedAreasStayScoped(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $plan = new RoomPlan($files);
+        $layout = $plan->read(1, [])['configuration']['layout'];
+        $layout['outdoor'] = 'patio';
+        $saved = $plan->save(1, [], ['revision'=>0, 'layout'=>$layout,
+            'rooms'=>[['type'=>'patio','beds'=>[], 'customName'=>'']]]);
+        self::assertSame('Patio', $saved['rooms'][0]['name']);
+        self::assertArrayNotHasKey('gym', $saved['types']);
+        $amenities = ['gym'=>true, 'exterior'=>true, 'gameRoom'=>true, 'movieTheater'=>true];
+        \App\Service\PropertyPhotos\CondoAmenities::save($files->db, 1, compact('amenities') + ['revision'=>0]);
+        self::assertContains('Exterior', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
+        $this->expectException(BadRequestHttpException::class);
+        \App\Service\PropertyPhotos\CondoAmenities::validateSettings(['amenities'=>['living'=>true], 'revision'=>1]);
+    }
+
     public function testPartialLayoutAndRevisionProtection(): void
     {
         $files = new PrivateFiles(':memory:');

@@ -955,6 +955,55 @@ Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-perf
 - Reservation Channel Analysis shows total unit revenue and owner earnings for the filtered period. Unit Revenue Mix % uses each channel’s share of filtered room revenue and displays a dash when total revenue is zero.
 - Individual Unit Comparison always uses recorded commission base less commission, independently of projection controls. After utilities deducts each available service’s average over covered active months, using the unit’s own bills regardless of current management flags. A dagger identifies missing services. No bills means no estimate. Missing results display a dash and sort last.
 
+## Airbnb listing preparation (local preview)
+
+Configuration groups Property Layout and Sleeping Arrangements beside Unit
+Amenities and Internal Notes. Edit amenities per saved room. The Unit Brief
+includes the saved layout, beds, room amenities and condo context. Download
+the brief and import the English listing ZIP under Title & description.
+Imported suggestions stay read-only alongside editable, individually saved
+fields. Review the title (50 characters) and summary (500 including markup).
+Condo Details retains bilingual shared copy and location information.
+
+Public drafts and amenities are local to the browser profile and survive
+logout. Keep private data out of drafts. The dashboard has no publishing
+connection to Airbnb. Existing production photo management stays available.
+
+Arrival guide follows Title & description. Public listing copy and custom
+links exclude condo names and unit numbers without per-unit overrides. Use hausin-{public-alias}-tulum or
+hausin-{public-alias}-playa based on the unit city. The local editor suggests
+a link only. Check availability and set it manually on Airbnb.
+
+Review title, descriptions and links for restricted identifiers before use.
+The editor suppresses copying for detected matches, including shared
+Guest access. Detection uses
+known names, unit numbers and normalized spelling. Review aliases, indirect
+identifiers, photos and external outputs separately. These local safeguards
+do not change Airbnb, source records or existing photo exports.
+
+Unit Details → Airbnb Listing → Photos (local preview) shows the saved Airbnb
+selection with its cover and four supporting photos. Label images in Pictures
+and order them independently per unit in Photos. The external HTML guide groups
+recommendations by room while preserving overall positions. The final ZIP
+uses full-size files in listing order with room names and an HTML copy guide.
+
+Arrival guide (local preview) reads access details only while open. The shared
+English house manual is editable under HausIn templates in this browser. Access
+codes and Wi-Fi details stay outside drafts and exports. Directions use the
+saved Google Maps link with the condo pin as fallback.
+
+Setup & Checklist manages host type, payment type and payment route.
+Configuration keeps fees and management dates. Saving a numeric listing URL or
+Airbnb calendar URL derives the listing ID. Conflicting IDs block saving.
+The overview badge shows the sync switch. Check import history separately.
+Airbnb connection controls both calendar directions. Incoming sync completion
+requires a successful import for the current feed. Outgoing confirmation is
+manual. Remaining checklist flags are stored per unit in this browser.
+Check each calendar direction independently. Changing the configured cleaning
+fee requires rechecking the amount. No calendar URLs or credentials are saved
+in the checklist. The hosted Unit Edit copy action now prefers the HausIn
+dashboard domain. Local links keep their development origin.
+
 ## Device sessions — deployed in #211
 
 The existing HR / Employees page hosts an Admin-only User Management dialog for persistent devices and confirmed remote logout. The desktop login form includes a collapsed one-time browser enrollment field. These are page-specific additions. The employee table and mobile login layout remain unchanged.

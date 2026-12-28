@@ -192,7 +192,8 @@ test('condo tour separates amenities, Other and archived photos', async () => {
     await open('Rooftop Pool 0 photos');
     expect(screen.getByText('Upload to Rooftop Pool')).toBeVisible();
     await open('Photo Tour');
-    await open('Other 1 photo');
+    expect(screen.getByRole('button', { name: 'Other 0 photos' })).toBeVisible();
+    await open('Unassigned 1 photo');
     expect(screen.getByText('Unassigned area')).toBeVisible();
     await open('Photo Tour');
     await open('Archived 1 photo');
@@ -201,7 +202,7 @@ test('condo tour separates amenities, Other and archived photos', async () => {
     await open('All Photos (2)');
     expect(screen.getByText('Upload Condo Pictures')).toBeVisible();
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Unassigned' }));
     expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(1);
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
     fireEvent.click(await screen.findByRole('option', { name: 'All areas' }));
@@ -266,10 +267,10 @@ test('assigned shared photo can switch to an empty configured area without clear
     fireEvent.click(await screen.findByRole('button', { name: 'Rooftop Pool 1 photo' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Open photo 1' }));
     const input = await screen.findByRole('combobox', { name: /Room or area/ });
-    expect(input).toHaveValue('Rooftop Pool');
+    expect(input).toHaveTextContent('Rooftop Pool');
     fireEvent.mouseDown(input);
     fireEvent.click(await screen.findByRole('option', { name: 'Gym' }));
-    expect(input).toHaveValue('Gym');
+    expect(input).toHaveTextContent('Gym');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('No matching photos')).toBeVisible();
@@ -294,4 +295,18 @@ test('HOA Payments truncates long addresses visually and copies the entire email
     if (previous) Object.defineProperty(navigator, 'clipboard', previous);
     else delete navigator.clipboard;
   }
+});
+
+test('condo location deep link prepares guest access only from enabled shared amenities and hours', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ active: [], areas: [] }) }));
+  api.get.mockResolvedValueOnce({ data: {
+    ...profile, amenities: { gym: true, pool: 0, rooftopPool: 2, frontDesk: true, parking: 'assigned' },
+    amenityNotes: { gym: '09:00 to 21:00', frontDesk: 'Staff contact only' },
+  } });
+  mount('/condos/7/overview?tab=airbnb&content=location');
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Condo descriptions · Garden' }));
+  expect(screen.getByLabelText('Guest access · English')).toHaveValue(
+    '✨ Shared amenities\n• 2 rooftop pools\n• Gym · 09:00 to 21:00\n• Front desk');
+  expect(screen.getByLabelText('Guest access · Español (México)')).toHaveValue('');
+  fireEvent.click(screen.getByText('Cancel'));
 });

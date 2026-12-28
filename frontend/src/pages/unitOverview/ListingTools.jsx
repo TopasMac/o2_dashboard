@@ -96,7 +96,7 @@ export function SharedArea({ group, close }) {
   </Dialog>;
 }
 
-export function ListingExport({ unit, data, selection, disabled, guideOrder }) {
+export function ListingExport({ unit, data, selection, disabled, guideOrder, guideLabel = 'Export recommended' }) {
   const [open, setOpen] = useState(false);
   const [lang, setLang] = useState('EN');
   const [busy, setBusy] = useState(false);
@@ -125,15 +125,15 @@ export function ListingExport({ unit, data, selection, disabled, guideOrder }) {
   }
   return <>
     <Button variant="outlined" disabled={disabled} onClick={() => { setError(''); setOpen(true); }}>
-      {guideOrder ? 'Export recommended (' + photos.length + ')' : selection ? 'Export selected' : 'Airbnb export (' + photos.length + ')'}
+      {guideOrder ? guideLabel + ' (' + photos.length + ')' : selection ? 'Export selected' : 'Airbnb export (' + photos.length + ')'}
     </Button>
     {open && <Dialog open fullWidth maxWidth="md" onClose={busy ? undefined : () => setOpen(false)}>
       <DialogTitle>Airbnb · {unit.unit_name} · {photos.length} photos</DialogTitle>
       <DialogContent dividers>
         <Stack direction="row" gap={2} alignItems="center">
-          <ToggleButtonGroup size="small" exclusive value={lang} onChange={(_, value) => value && setLang(value)}>
+          {!guideOrder && <ToggleButtonGroup size="small" exclusive value={lang} onChange={(_, value) => value && setLang(value)}>
             <ToggleButton value="EN">EN</ToggleButton><ToggleButton value="ES">ES</ToggleButton>
-          </ToggleButtonGroup>
+          </ToggleButtonGroup>}
           <Typography variant="body2">{photos.length
             ? 'Copy text below or download full-size photos by area with both languages in Descriptions.txt. Nothing is published.'
             : 'In All Photos, select pictures and choose + Airbnb or Export selected.'}</Typography>

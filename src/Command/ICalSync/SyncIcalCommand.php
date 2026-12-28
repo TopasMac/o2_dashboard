@@ -3,6 +3,7 @@
 namespace App\Command\ICalSync;
 
 use App\Service\ICal\IcalUnitPolicy;
+use App\Service\ICal\UnitSyncReceipt;
 use App\Repository\UnitRepository;
 use App\Service\ICal\IcalSyncService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -10,7 +11,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'app:sync-ical', description: 'Sync iCal feeds for units with an Airbnb iCal URL, excluding inactive units')]
+#[AsCommand(name: 'app:sync-ical', description: 'Sync enabled iCal feeds for units with an Airbnb iCal URL, excluding inactive units')]
 class SyncIcalCommand extends Command
 {
     public function __construct(
@@ -37,12 +38,16 @@ class SyncIcalCommand extends Command
             return Command::SUCCESS;
         }
 
+        $receipts = new UnitSyncReceipt();
         foreach ($units as $unit) {
             $output->writeln(sprintf('<info>Syncing Unit #%d (%s)</info>', $unit->getId(), $unit->getUnitName() ?? 'Unnamed'));
 
             try {
                 $res = $this->icalSyncService->syncUnit($unit);
                 if ($res['ok'] ?? false) {
+                    if (!isset($res['reason'])) {
+                        $receipts->record($unit->getId(), (string)$unit->getAirbnbIcal());
+                    }
                     $count = $res['count'] ?? 0;
                     $updatedTotal += (int) $count;
                     $output->writeln(sprintf(' → OK: %d events updated', $count));

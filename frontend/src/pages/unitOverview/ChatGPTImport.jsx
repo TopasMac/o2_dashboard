@@ -94,7 +94,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
       } })}>
       <DialogTitle id="import-title">Import from ChatGPT · {condo ? condo.name : unit.unit_name}</DialogTitle>
       {!!rows.length && <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
-        {condo && <Typography variant="body2">Shared with all linked units. Only enabled amenities can be matched.</Typography>}
+        {condo && <Typography variant="body2">Enabled amenities and Other are shared with all linked units. Unassigned stays in this condo.</Typography>}
         <Tabs value={tab} onChange={(_, next) => setTab(next)} aria-label="Import review">
           <Tab id="import-areas" aria-controls="review-areas" value="areas" label={areaLabel + ' (' + drafts.length + ')'} />
           <Tab id="import-photos" aria-controls="review-photos" value="photos" label={'Photos (' + rows.length + ')'} />

@@ -60,7 +60,7 @@ function PhotoGuide({ data, photos, unit, photoPath, rooms }) {
       <Typography variant="body2" sx={{ flex: 1 }}>{unit ? unit.unit_name + ' · Suggested upload order. Your saved listing stays unchanged.' :
         'Shared photos only. Choose the final order and cover in each unit’s Pictures tab.'}</Typography>
       {cover && <ListingExport unit={unit} data={data} guideOrder={picks.map(p => p.id)} />}
-      <Button onClick={() => setEs(!es)}>{es ? 'English' : 'Español'}</Button>
+      {!unit && <Button onClick={() => setEs(!es)}>{es ? 'English' : 'Español'}</Button>}
     </Stack>
     {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
     {unit && !cover && <Alert severity="info">Add a private unit photo to recommend a listing cover.</Alert>}

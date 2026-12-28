@@ -73,12 +73,10 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
           <Stack spacing={2} sx={{ width: { md: 350 } }}>
             {type === 'unit' ? <UnitRoomSelect plan={plan} value={draft.roomId} disabled={archive || busy}
               onChange={roomId => setDraft({ ...draft, roomId })} legacy={plan.error || (!photo.roomId && photo.division ? 'Previous label: ' + photo.division : '')} /> :
-            <Autocomplete freeSolo disabled={archive || busy} options={options} value={draft.division || null} inputValue={draft.division}
-              onInputChange={(_, division, reason) => {
-                if (reason !== 'reset' || division) setDraft(d => ({ ...d, division }));
-              }}
-              renderInput={params => <TextField {...params} label="Room or area" placeholder="Choose or type a name" size="small"
-                inputProps={{ ...params.inputProps, maxLength: 100 }} />} />}
+            <TextField select disabled={archive || busy} label="Room or area" size="small"
+              value={condoArea(draft)} onChange={e => setDraft({ ...draft, division: e.target.value })}>
+              {options.map(name => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+            </TextField>}
             {field('alt', 'Alt text', 500)}
             {field('caption', 'Caption', 1000)}
             {field('altEs', 'Alt text · ES', 500)}
@@ -111,7 +109,7 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
 }
 
 function CondoImport({ data, ownerId, name, disabled, refresh }) {
-  const amenities = data?.enabledAmenities || {};
+  const amenities = { ...data?.enabledAmenities, Other: true };
   const options = Object.keys(amenities).map(key => ({ id: key, name: key }));
   function downloadBrief() {
     const brief = { condo: name, condoId: Number(ownerId), enabledAmenities: { ...amenities },
@@ -134,17 +132,17 @@ function CondoImport({ data, ownerId, name, disabled, refresh }) {
     </Tooltip>
     <ChatGPTImport condo={{ id: ownerId, name }} areas={data?.areas} plan={{ options }}
       refresh={refresh} disabled={disabled} />
-    {!disabled && !options.length && <Typography variant="caption">Enable amenities in Overview to match shared areas.</Typography>}
+
   </>;
 }
 
-const condoArea = photo => photo.division || 'Other';
+const condoArea = ({ division }) => division?.trim() || 'Unassigned';
 
 function condoGroups(data) {
   const names = new Set([...Object.keys(data.enabledAmenities || {}), ...(data.areas || []).map(a => a.key),
     ...data.active.map(condoArea)]);
-  names.delete('Other');
-  const groups = [...names, 'Other'].map(name => ({
+  for (const reserved of ['Other', 'Unassigned']) names.delete(reserved);
+  const groups = [...names, 'Unassigned', 'Other'].map(name => ({
     id: 'area/' + name, name, photos: data.active.filter(p => condoArea(p) === name),
   }));
   groups.push({ id: 'archive', name: 'Archived', photos: data.archive });
@@ -317,7 +315,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
         try {
           if (file.size > 20 * 1048576) throw new Error('Maximum size is 20 MB.');
           const query = new URLSearchParams();
-          if (area) query.set('area', area);
+          if (area && area !== 'Unassigned') query.set('area', area);
           if (type === 'condo') query.set('revision', revision);
           const uploaded = await (await uploadPhoto(query.toString() ? path + '?' + query : path, file)).json();
           const { id } = uploaded;
@@ -406,14 +404,14 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
       </Stack>}
       {tour && data && <>
         <Typography variant="body2" color="text.secondary">
-          {data.active.length ? 'Open an area to view or add photos. Unassigned photos appear in Other.' : 'Upload the first photos for ' + name + '.'}
+          {data.active.length ? 'Open an area to view or add photos. Move reviewed extras to Other for shared Additional photos.' : 'Upload the first photos for ' + name + '.'}
         </Typography>
         <div className="pm" style={{ padding: 0 }}>
           <TourCards rooms={condoGroups(data)} missing={new Set(missingAmenities(data).map(area => 'area/' + area))} busy={busy} onOpen={group => openView(group.id)}
             photoPath={photo => path + '/' + photo.id} />
           <button className="pm-drop" disabled={busy} onClick={() => input.current.click()}
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) upload(Array.from(e.dataTransfer.files)); }}>
-            <CloudUploadOutlined />Drop photos here or select files to add to Other
+            <CloudUploadOutlined />Drop photos here or select files to add to Unassigned
             <small>Private · Admin only · JPEG, PNG or WebP · 20 MB and 32 MP maximum each</small>
           </button>
         </div>
@@ -422,7 +420,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
         {!allCondo && selectAll}
         {selecting && <SharedActions count={checked.length} archive={archive} busy={busy}
           destinations={[...new Set([...condoGroups(data).filter(g => g.id !== 'archive').map(g => g.name),
-            ...data.archive.map(p => p.division).filter(Boolean)])].filter(name => name !== area)}
+            ...data.archive.map(condoArea)])].filter(name => name !== area)}
           apply={applyShared} clear={() => setChecked([])} />}
       </Stack>}
       {!selecting && !tour && !archive && <Typography variant="body2" color="text.secondary">

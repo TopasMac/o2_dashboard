@@ -29,8 +29,8 @@ final class UnitPictures
         }
         $view = ['condoId'=>$condo, 'active'=>[], 'archive'=>[]];
         $view['areas'] = $this->gallery->areas('unit', $unit);
-        // Condo Details groups both blank assignments and explicit Other under Other.
-        $assigned = static fn (string $area): bool => !in_array(strtolower(trim($area)), ['', 'other', 'unassigned'], true);
+        // Other is a deliberate assignment. Never expose pending uploads.
+        $assigned = static fn (string $area): bool => !in_array(strtolower(trim($area)), ['', 'unassigned', 'archived'], true);
         $view['sharedAreas'] = $condo ? array_values(array_filter($this->gallery->areas('condo', $condo),
             static fn (array $area): bool => $assigned($area['key']))) : [];
         foreach (['unit'=>$unit, 'condo'=>$condo] as $type=>$owner) {
@@ -86,18 +86,22 @@ final class UnitPictures
             }
             $action = $input['action'] ?? null;
             $channel = $input['channel'] ?? 'Internal';
+            $listing = $action === 'airbnbSelection';
+            if ($listing && (!isset($input['ids']) || array_diff(array_keys($input), ['revision','ids','action']))) {
+                throw new BadRequestHttpException('Invalid Airbnb selection.');
+            }
             $ids = $input['ids'] ?? [];
             $archived = $action === 'restore' || ($action === 'delete' && ($input['archived'] ?? false) === true);
             $available = array_column($view[$archived ? 'archive' : 'active'], null, 'id');
             if (!in_array($channel, self::CHANNELS, true) || !is_array($ids) || !array_is_list($ids)
-                || !$ids || count(array_filter($ids, 'is_string')) !== count($ids)
+                || (!$ids && !$listing) || count(array_filter($ids, 'is_string')) !== count($ids)
                 || count(array_unique($ids)) !== count($ids) || array_diff($ids, array_keys($available))) {
                 throw new BadRequestHttpException('Invalid selection.');
             }
             // Validate the whole batch before writing any unit or shared selections.
             foreach ($ids as $id) {
                 if ($available[$id]['type'] !== 'condo') continue;
-                if (in_array($action, ['order','cover'], true)) continue;
+                if ($listing || in_array($action, ['order','cover'], true)) continue;
                 if (!in_array($action, ['edit','bulk'], true)
                     || array_diff(array_keys($input), ['revision','ids','action','add','remove','channel'])) {
                     throw new BadRequestHttpException('Manage shared photos in Condo Details.');
@@ -118,19 +122,31 @@ final class UnitPictures
                         [$id, $pos, (int) ($cover === $id)]);
                 }
                 $this->files->record($ids[0], $actor, "unit/$unit/$action");
-            } elseif ($action === 'order' || $action === 'cover') {
-                $current = $view['channels'][$channel];
-                if (array_diff($ids, $current['order']) || ($action === 'order'
-                    ? count($ids) !== count($current['order']) : count($ids) !== 1)) {
-                    throw new BadRequestHttpException('Invalid channel selection.');
+            } elseif ($listing || $action === 'order' || $action === 'cover') {
+                if ($listing) {
+                    $channel = 'Airbnb';
+                    $previous = $view['channels'][$channel]['order'];
+                    foreach (['remove'=>array_diff($previous, $ids), 'add'=>array_diff($ids, $previous)] as $key=>$changed) {
+                        foreach ($changed as $id) {
+                            $this->apply($unit, $actor, $available[$id], ['action'=>'bulk','ids'=>[$id],$key=>[$channel]]);
+                        }
+                    }
+                    $order = $ids;
+                    $main = $ids[0] ?? null;
+                } else {
+                    $current = $view['channels'][$channel];
+                    if (array_diff($ids, $current['order']) || ($action === 'order'
+                        ? count($ids) !== count($current['order']) : count($ids) !== 1)) {
+                        throw new BadRequestHttpException('Invalid channel selection.');
+                    }
+                    $order = $action === 'order' ? $ids : $current['order'];
+                    $main = $action === 'cover' ? $ids[0] : $current['main'];
                 }
-                $order = $action === 'order' ? $ids : $current['order'];
-                $main = $action === 'cover' ? $ids[0] : $current['main'];
                 $db->update('picture_channels', ['main'=>0], ['unit_id'=>$unit,'channel'=>$channel]);
                 foreach ($order as $position=>$id) {
                     $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position,main) VALUES (?,?,?,?,?)', [$unit,$channel,$id,$position,(int) ($id === $main)]);
                 }
-                $this->files->record($ids[0], $actor, "unit/$unit/$channel/$action");
+                if ($ids) $this->files->record($ids[0], $actor, "unit/$unit/$channel/$action");
             } else {
                 foreach ($ids as $id) {
                     $this->apply($unit, $actor, $available[$id], $input);

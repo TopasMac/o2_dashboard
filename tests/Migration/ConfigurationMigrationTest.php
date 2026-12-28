@@ -9,6 +9,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\AbortMigration;
 use DoctrineMigrations\Version20261227000400;
 use PHPUnit\Framework\TestCase;
+use DoctrineMigrations\Version20261229000100;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -39,8 +40,9 @@ final class ConfigurationMigrationTest extends TestCase
             throw new \LogicException('Expected an empty disposable database.');
         }
         require_once dirname(__DIR__, 2).'/migrations/Version20261227000400.php';
-        $run = static function (string $direction) use ($db): void {
-            $migration = new Version20261227000400($db, new NullLogger());
+        require_once dirname(__DIR__, 2).'/migrations/Version20261229000100.php';
+        $run = static function (string $direction, string $version = Version20261227000400::class) use ($db): void {
+            $migration = new $version($db, new NullLogger());
             $migration->$direction(new Schema());
             foreach ($migration->getSql() as $sql) {
                 $db->executeStatement($sql->getStatement(), $sql->getParameters(), $sql->getTypes());
@@ -56,6 +58,9 @@ final class ConfigurationMigrationTest extends TestCase
         $run('down');
         self::assertCount(2, $db->fetchFirstColumn('SHOW TABLES'));
         $run('up');
+        foreach (['up', 'down', 'up'] as $direction) {
+            $run($direction, Version20261229000100::class);
+        }
         $store = new ConfigurationStore($db);
         $seed = new LayoutSuggestions($db, $store);
         self::assertSame([1], $seed->run()['eligible']);

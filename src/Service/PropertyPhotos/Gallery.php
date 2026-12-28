@@ -247,7 +247,7 @@ final class Gallery
             }
             $move = $action === 'move' || ($action === 'restore' && $area !== null);
             if ($move) {
-                $areas = array_merge(['Other'], array_column($this->areas('condo', $owner), 'key'),
+                $areas = array_merge(['Other','Unassigned'], array_column($this->areas('condo', $owner), 'key'),
                     array_column($active, 'division'), array_column($archive, 'division'));
                 if (!is_string($area) || !trim($area) || !in_array($area, $areas, true)) {
                     throw new BadRequestHttpException('Choose a shared area.');

@@ -25,6 +25,7 @@ final class UnitLayout
             'outdoor' => isset($counts['balcony'], $counts['terrace']) ? 'both'
                 : (isset($counts['balcony']) ? 'balcony' : (isset($counts['terrace']) ? 'terrace' : null)),
         ];
+        if (isset($counts['patio'])) $layout['outdoor'] = 'patio';
         foreach (self::AREAS as $code) {
             $layout[$code] = isset($counts[$code]) ? 1 : null;
         }
@@ -48,7 +49,7 @@ final class UnitLayout
         if (array_key_exists('parking', $layout)) {
             $limits['parking'] = 1;
         }
-        $choices = ['pool'=>[0,1,2], 'dining'=>[0,2,1], 'office'=>[0,2,1], 'cooking'=>['kitchen','kitchenette'], 'outdoor'=>['none','balcony','terrace','both']];
+        $choices = ['pool'=>[0,1,2], 'dining'=>[0,2,1], 'office'=>[0,2,1], 'cooking'=>['kitchen','kitchenette'], 'outdoor'=>['none','balcony','terrace','both','patio']];
         if (array_diff_key($layout, $limits + $choices) || array_diff_key($limits + $choices, $layout)) {
             throw new BadRequestHttpException('Invalid layout fields.');
         }
@@ -75,6 +76,7 @@ final class UnitLayout
         foreach (['kitchen','kitchenette'] as $code) {
             $present[$code] = $layout['cooking'] === $code;
         }
+        $present['patio'] = $layout['outdoor'] === 'patio';
         foreach (['balcony','terrace'] as $code) {
             $present[$code] = in_array($layout['outdoor'], [$code,'both'], true);
         }

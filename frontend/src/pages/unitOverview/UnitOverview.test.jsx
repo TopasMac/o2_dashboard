@@ -109,13 +109,46 @@ describe('local admin workspace', () => {
   });
   afterEach(() => { global.fetch = original; });
 
-  test('unit guide uses a private cover and exports the combined order without changing Airbnb', async () => {
+  test.each([
+    [false, true, Date.now(), 'Sync off'],
+    [true, false, null, 'Sync on'],
+    [true, true, null, 'Sync on'],
+    [true, true, Date.now(), 'Sync on'],
+    [true, true, Date.now() - 7200000, 'Sync on'],
+  ])('calendar status for enabled=%s configured=%s last=%s', async (enabled, configured, time, label) => {
+    mount('/units/42/overview', true, { ...unit, calendar_sync: {
+      enabled, configured, last_success: time ? new Date(time).toISOString() : null,
+    } });
+    expect(await screen.findAllByText('Airbnb · ' + label)).toHaveLength(2);
+    expect(api.get).not.toHaveBeenCalledWith('/api/unit-details/42/cards/setup');
+  });
+
+  test('arrival uses private configuration only while open and never stores access data', async () => {
+    mount('/units/42/overview', true, { ...unit, unit_number: '010', unit_floor: 0 });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Arrival guide' }));
+    expect(await screen.findByText(/Enter 4567.*floor 0, unit 010.*code 0012/)).toBeVisible();
+    expect(screen.getByText('Test network')).toBeVisible();
+    expect(screen.getByText(/Beach towel: 300 pesos/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /google.com/ })).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=20%2C-87');
+    fireEvent.click(screen.getByRole('tab', { name: 'House rules' }));
+    expect(screen.queryByText('Test network')).toBeNull();
+    expect(JSON.stringify(localStorage)).not.toContain('Long-synthetic-password');
+  });
+
+  test('Airbnb listing uses the tagged cover and order without changing labels', async () => {
     mount('/units/42/overview', true);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Guide' }));
-    expect(await screen.findByText('Recommended cover · Bedroom')).toBeVisible();
-    fireEvent.click(screen.getByText('Export recommended (2)'));
-    expect(await screen.findByText('001 · Bedroom')).toBeVisible();
-    expect(screen.getByText('002 · Shared · Pool')).toBeVisible();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Download Unit Brief')).toBeEnabled());
+    expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByText('Download Unit Brief'));
+    expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByLabelText('Import listing ZIP'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Photos' }));
+    expect(screen.queryByText('Español')).toBeNull();
+    expect(await screen.findByText('1 · Shared · Pool')).toBeVisible();
+    expect(screen.getByText('2 · Bedroom')).toBeVisible();
+    expect(screen.getByText('Export Airbnb Photos')).toBeEnabled();
+    expect(screen.getByText('Download Unit Brief')).not.toBeVisible();
     expect(edits).toEqual([]);
   });
 
@@ -173,6 +206,28 @@ describe('local admin workspace', () => {
     confirm.mockRestore();
   });
 
+  test('Airbnb setup keeps host and payment controls separate from unit fees', async () => {
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Setup & Checklist' }));
+    const card = within(await screen.findByRole('region', { name: 'Management & Financial' }));
+    const missing = card.getAllByText('Missing');
+    expect(missing).toHaveLength(3);
+    missing.forEach(value => expect(value).toHaveClass('uo-missing'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    for (const label of ['Host type', 'Payment type', 'Payment route']) {
+      expect(await dialog.findByLabelText(label)).toBeVisible();
+    }
+    expect(dialog.queryByLabelText('Cleaning fee')).toBeNull();
+  });
+
+  test('management end is hidden until a date is recorded', async () => {
+    mount('/units/42/overview', true, { ...unit, date_ended: null });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Configuration' }));
+    expect(await screen.findByRole('region', { name: 'Management & Financial' })).not.toHaveTextContent('Management end');
+  });
+
   test('configuration cards open scoped dialogs, notes retain the drawer and access is visible', async () => {
     mount('/units/42/overview', true);
     fireEvent.click(await screen.findByRole('tab', { name: 'Configuration' }));
@@ -181,9 +236,10 @@ describe('local admin workspace', () => {
       expect(screen.getByRole('region', { name })).toBeVisible();
     }
     const management = screen.getByRole('region', { name: 'Management & Financial' });
+    expect(management).toHaveTextContent('Management end09-01-2026');
     expect(management).toHaveTextContent('CC email—');
     expect(management).toHaveTextContent('Cleaning fee0.00');
-    expect(management).toHaveTextContent('Payment typeMissing');
+    expect(management).not.toHaveTextContent(/Host type|Payment type|Payment route/);
     const services = within(screen.getByRole('region', { name: 'Services' })).getAllByRole('listitem');
     expect(services).toHaveLength(4);
     const cfe = within(services[0]);
@@ -393,6 +449,7 @@ describe('local admin workspace', () => {
     fireEvent.click(screen.getByText('Cancel'));
     fireEvent.click(screen.getByLabelText('Edit Management & Financial'));
     expect(await screen.findByLabelText('Management end')).toHaveAttribute('readonly');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Host type|Payment type|Payment route/);
     expect(screen.getByLabelText('Management end')).toHaveValue('09-01-2026');
     expect(screen.getByDisplayValue('22-08-2025')).toBeInTheDocument();
   });

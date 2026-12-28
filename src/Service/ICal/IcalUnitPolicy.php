@@ -7,8 +7,8 @@ use Doctrine\ORM\QueryBuilder;
 
 final class IcalUnitPolicy
 {
-    // Exclude only Inactive. Preserve Onboarding and legacy null statuses.
-    public const ELIGIBLE = "icalUnit.status IS NULL OR LOWER(TRIM(icalUnit.status)) <> 'inactive'";
+    // Calendar sync requires an explicit opt-in, independently of email ingestion.
+    public const ELIGIBLE = "icalUnit.privateIcalEnabled = true AND (icalUnit.status IS NULL OR LOWER(TRIM(icalUnit.status)) <> 'inactive')";
 
     public static function isInactive(Unit $unit): bool
     {

@@ -143,6 +143,7 @@ final class ConfigurationStore
             $this->write('condo_configuration', 'condo_id', $id, $revision,
                 ['latitude'=>$coordinates[0] ?? null,'longitude'=>$coordinates[1] ?? null]);
             foreach (CondoAmenities::NAMES as $code=>$label) {
+                if (!array_key_exists($code, $settings) && !isset($settings['_notes'][$code])) continue;
                 $value = $settings[$code] ?? null;
                 $answer = is_bool($value) ? (int)$value : $value;
                 $note = $settings['_notes'][$code] ?? null;

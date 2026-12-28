@@ -20,8 +20,12 @@ final class ListingExport
             throw new ConflictHttpException('Refresh the gallery before exporting.');
         }
         $available = array_column($view['active'], null, 'id');
-        $ids = $input['ids'] ?? [];
-        if (!is_array($ids) || !array_is_list($ids) || !$ids || count($ids) > 100
+        $format = $input['format'] ?? 'legacy';
+        $brief = $format === 'brief';
+        $listing = $format === 'listing';
+        $photos = [];
+        $ids = $brief || $listing ? AirbnbPackage::ids($view, $brief) : ($input['ids'] ?? []);
+        if (!is_array($ids) || !array_is_list($ids) || (!$brief && !$ids) || (!$brief && !$listing && count($ids) > 100)
             || count(array_filter($ids, 'is_string')) !== count($ids)
             || count(array_unique($ids)) !== count($ids) || array_diff($ids, array_keys($available))) {
             throw new BadRequestHttpException('Select 1–100 active photos from this unit.');
@@ -45,7 +49,7 @@ final class ListingExport
                 $key = $shared ? $photo['division'] : $photo['roomId'];
                 $name = ($shared ? 'Shared · ' : '').($photo['division'] ?: 'Unassigned');
                 $group = $type.'|'.($key ?? 'unassigned').'|'.$name;
-                if (!isset($folders[$group])) {
+                if (!$brief && !$listing && !isset($folders[$group])) {
                     $area = $areas[$type][$key] ?? [];
                     $slug = substr((string) $slugger->slug($name, '_'), 0, 80) ?: 'Area';
                     $folders[$group] = sprintf('%02d_%s', count($folders) + 1, $slug);
@@ -54,11 +58,23 @@ final class ListingExport
                     $guide[] = 'Área ES: '.($area['descriptionEs'] ?? '');
                     $guide[] = '';
                 }
-                $image = $this->gallery->read($type, $photo['owner'], $id, $photo['hasEnhanced'] ? 'enhanced' : 'original');
+                $image = $this->gallery->read($type, $photo['owner'], $id, $brief ? 'preview' : ($photo['hasEnhanced'] ? 'enhanced' : 'original'));
                 $ext = match ($image['mime']) {
                     'image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp',
                 };
-                $entry = sprintf('%s/%03d_%s.%s', $folders[$group], $index + 1, substr($folders[$group], 3), $ext);
+                if ($brief || $listing) {
+                    $room = AirbnbPackage::name($photo['division'] ?? '');
+                    $entry = $brief ? sprintf('photos/%04d.%s', $index + 1, $ext)
+                        : sprintf('%0*d_%s.%s', max(2, strlen((string) count($ids))), $index + 1, str_replace(' ', '_', $room), $ext);
+                    $photos[] = ['file'=>$entry, 'source'=>$type, 'area'=>$photo['division'] ?: 'Unassigned',
+                        'space'=>match ($room) {
+                            'Rooftop Pool'=>'Pool', 'Sleeping Area'=>'Additional Photos', default=>$room,
+                        }, 'description'=>$areas[$type][$key]['description'] ?? '',
+                        'originalFilename'=>$photo['originalFilename'] ?? null,
+                        'caption'=>$photo['caption'] ?? '', 'alt'=>$photo['alt'] ?? ''];
+                } else {
+                    $entry = sprintf('%s/%03d_%s.%s', $folders[$group], $index + 1, substr($folders[$group], 3), $ext);
+                }
                 $file = tmpfile();
                 $files[] = $file;
                 if (!$file || fwrite($file, $image['bytes']) !== strlen($image['bytes']) || !fflush($file)
@@ -67,13 +83,19 @@ final class ListingExport
                     throw new \RuntimeException('Cannot stage image.');
                 }
                 unset($image);
+                if ($brief || $listing) continue;
                 $guide[] = $entry;
                 foreach (['caption'=>'Caption EN', 'alt'=>'Alt EN', 'captionEs'=>'Pie de foto ES', 'altEs'=>'Alt ES'] as $field=>$label) {
                     $guide[] = $label.': '.$photo[$field];
                 }
                 $guide[] = '';
             }
-            if (!$zip->addFromString('Descriptions.txt', implode("\r\n", $guide)) || !$zip->close()
+            [$metadata, $content] = match ($format) {
+                'brief'=>['brief.json', AirbnbPackage::manifest($input, $photos, $view['unitId'])],
+                'listing'=>['Descriptions.html', AirbnbPackage::descriptions($photos)],
+                default=>['Descriptions.txt', implode("\r\n", $guide)],
+            };
+            if (!$zip->addFromString($metadata, $content) || !$zip->close()
                 || !($stream = fopen($path, 'rb'))) {
                 throw new \RuntimeException('Cannot finalize ZIP.');
             }

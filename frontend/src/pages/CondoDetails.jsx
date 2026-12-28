@@ -15,6 +15,7 @@ import CondoEdit from '../components/forms/CondoEdit_DrawerForm';
 import ContactNew from '../components/forms/CondoContactNewDrawerForm';
 import ContactEdit from '../components/forms/CondoContactEditDrawerForm';
 import MapPreview, { mapUrl } from './MapPreview';
+import AirbnbContent from './AirbnbContent';
 import CondoGuide from './CondoGuide';
 import { Gallery } from './PropertyPhotos';
 import CopyValue from './unitOverview/CopyValue';
@@ -26,11 +27,32 @@ import './CondoDetails.css';
 const fields = {
   pool: 'Regular pools', rooftopPool: 'Rooftop pools', work: 'Working area', gym: 'Gym',
   kids: "Kids’ Club", spa: 'Spa', parking: 'Parking', security: 'Security', frontDesk: 'Front desk', laundryRoom: 'Laundry Room',
+  exterior: 'Exterior', gameRoom: 'Game room', garage: 'Garage', hotTub: 'Hot tub',
+  movieTheater: 'Movie theater', rooftop: 'Rooftop', patio: 'Patio',
 };
 const parking = { none: 'None', assigned: 'Assigned', firstCome: 'First come, first served' };
 const enabled = value => Boolean(value) && value !== 'none';
 const isCount = key => key === 'pool' || key === 'rooftopPool';
 const endpoint = id => '/api/admin/condo-details/' + id;
+
+function guestAccess({ amenities, amenityNotes }) {
+  const lines = [];
+  for (const [key, label] of Object.entries(fields)) {
+    const value = amenities[key];
+    if (!enabled(value) || (key === 'parking' && value !== 'firstCome')) continue;
+    const note = amenityNotes?.[key]?.trim() || '';
+    // Only structured hours can enter a guest draft. Other notes stay in the editor.
+    const hours = /^(?:[01]\d|2[0-3]):[0-5]\d\s*(?:to|–|-)\s*(?:[01]\d|2[0-3]):[0-5]\d$/i.test(note);
+    let name = label;
+    if (isCount(key)) {
+      const pool = key === 'pool' ? 'swimming pool' : 'rooftop pool';
+      name = value + ' ' + pool + (Number(value) > 1 ? 's' : '');
+    }
+    if (key === 'parking') name = 'Parking (first come, first served)';
+    lines.push('• ' + name + (hours ? ' · ' + note : ''));
+  }
+  return lines.length ? '✨ Shared amenities\n' + lines.join('\n') : '';
+}
 
 function AmenitiesDialog({ profile, close, saved }) {
   const [draft, setDraft] = useState({ ...profile.amenities });
@@ -308,7 +330,15 @@ function CondoPage({ id }) {
             </Tabs>
           </header>
           <div className="condo-panel" key={params.get('tab') || 'overview'}>
-            {guide ? <CondoGuide id={condo.id} /> : pictures ? <Box sx={{ pt: 2 }}>
+            {guide ? <>
+              {process.env.NODE_ENV !== 'production' && <AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
+                openContent={params.get('content') === 'location'} suggestion={guestAccess(profile)}
+                facts={Object.entries(fields).filter(([key]) => enabled(profile.amenities[key])).map(([key, label]) => {
+                  const value = profile.amenities[key];
+                  return [label, isCount(key) ? value : parking[value], profile.amenityNotes?.[key]].filter(Boolean).join(' · ');
+                }).join(', ') || 'None confirmed'} />}
+              <CondoGuide id={condo.id} />
+            </> : pictures ? <Box sx={{ pt: 2 }}>
               <Gallery type="condo" ownerId={condo.id} path={photos + '/condo/' + condo.id}
                 name={condo.condoName} onBusy={setBusy} />
             </Box> : <Overview profile={profile} edit={edit} saved={(location, revision) => setProfile(p => ({ ...p, location, revision: revision ?? p.revision }))} />}

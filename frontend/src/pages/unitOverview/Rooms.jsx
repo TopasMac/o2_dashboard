@@ -102,7 +102,7 @@ const maxBedrooms = 4;
 const bathCounts = { bathroom: 'Bathrooms', half_bath: 'Half-bathrooms' };
 const choices = {
   cooking: { kitchen: 'Full kitchen', kitchenette: 'Kitchenette' },
-  outdoor: { none: 'None', balcony: 'Balcony', terrace: 'Terrace', both: 'Balcony and terrace' },
+  outdoor: { none: 'None', balcony: 'Balcony', terrace: 'Terrace', patio: 'Patio', both: 'Balcony and terrace' },
 };
 export const unitType = n => n == null ? '—' : n === 0 ? 'Studio' : n + ' Bdr';
 
@@ -115,6 +115,7 @@ function targets(layout) {
     result[alternateType[code]] = Number(layout[code] === 2);
   }
   for (const code of ['kitchen','kitchenette']) result[code] = Number(layout.cooking === code);
+  result.patio = Number(layout.outdoor === 'patio');
   for (const code of ['balcony','terrace']) result[code] = Number([code,'both'].includes(layout.outdoor));
   return result;
 }
@@ -257,10 +258,12 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, dirty,
         {actions('layout')}
       </div>
       {feedback('layout')}
-      <Typography variant="body2" color="text.secondary">
-        {!revision ? 'Review the suggestions. Saving either card makes Configuration the source for layout and beds.'
-          : 'Saved locally. Edit layout and beds here.'}
-      </Typography>
+      {(!revision || process.env.NODE_ENV !== 'production') && (
+        <Typography variant="body2" color="text.secondary">
+          {!revision ? 'Review the suggestions. Saving either card makes Configuration the source for layout and beds.'
+            : 'Saved locally. Edit layout and beds here.'}
+        </Typography>
+      )}
       <div className="uo-fields">
         {select('type','Unit type',numbers(maxBedrooms).map((_, i) => unitType(i)),true)}
         {editing ? <TextField size="small" label="Guest capacity" error={invalidCapacity} helperText={invalidCapacity ? "Enter 1 to 999 guests" : null} type="number" disabled={busy} value={layout.pax ?? ''}

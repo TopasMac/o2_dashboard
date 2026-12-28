@@ -11,6 +11,7 @@ use App\Service\PropertyPhotos\CondoMap;
 use App\Service\Storage\PrivateFiles;
 use App\Service\PropertyPhotos\PhotoPackage;
 use App\Service\PropertyPhotos\ListingExport;
+use App\Service\PropertyPhotos\AirbnbPackage;
 use App\Entity\Unit;
 use App\Service\PropertyPhotos\Gallery;
 use App\Service\PropertyPhotos\SharedGallery;
@@ -105,6 +106,7 @@ final class PropertyPhotosController extends AbstractController
             : $pictures->view($owner, $unit['condoId']);
 
         $amenities = $unit['condoId'] ? CondoAmenities::read($files->db, $unit['condoId'])['amenities'] : [];
+        $view['condoAmenities'] = $amenities;
         $view['sharedLaundry'] = $amenities['laundryRoom'] ?? false;
         $view['condoParking'] = $amenities['parking'] ?? null;
         $view['condoLocation'] = $unit['condoId'] ? CondoMap::read($files->db, $unit['condoId']) : null;
@@ -134,7 +136,17 @@ final class PropertyPhotosController extends AbstractController
         if (!$unit) {
             throw $this->createNotFoundException();
         }
-        return $export->download($pictures->view($owner, $unit['condoId']), $request->toArray());
+        return $export->download(['unitId'=>$owner] + $pictures->view($owner, $unit['condoId']), $request->toArray());
+    }
+
+    #[Route('/unit/{owner}/listing-draft', methods: ['POST'])]
+    public function listingDraft(int $owner, Request $request): Response
+    {
+        $file = $request->files->get('package');
+        if (!$file instanceof \Symfony\Component\HttpFoundation\File\UploadedFile || !$file->isValid() || $file->getSize() > 110000) {
+            throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('Choose a listing ZIP.');
+        }
+        return $this->json(AirbnbPackage::draft($file->getPathname(), $owner), 200, self::HEADERS);
     }
 
     #[Route('/{type}/{owner}', methods: ['GET'])]

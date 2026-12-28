@@ -82,7 +82,9 @@ unit.airbnb_ical
   -> booking calendar and iCal review UI
 ```
 
-Inactive units are excluded from iCal imports, reconciliation, placeholder creation and dashboard iCal conflicts. Private calendar exports reject inactive units even with a valid token. Stored bookings, events, flags and URLs are retained. Onboarding follows the existing rules. After reactivation, stored alerts may appear before reconciliation refreshes them. Private export still requires its enabled flag and a valid token.
+The unit private_ical_enabled switch controls both calendar directions. Review active units with configured Airbnb feeds and a disabled switch before release. No flags are automatically changed. Pausing calendar sync leaves email ingestion, listing identity, saved feeds and historical data intact. The scheduled command records successful imports by unit and feed digest in server-local var/metrics/ical-units without storing the feed URL.
+
+Inactive units and units with sync disabled are excluded from iCal imports, reconciliation, placeholder creation and dashboard iCal conflicts. Private calendar exports reject inactive units even with a valid token. Stored bookings, events, flags and URLs are retained. Onboarding follows the existing rules. After reactivation, stored alerts may appear before reconciliation refreshes them. Private export still requires its enabled flag and a valid token.
 
 The application also exports private reservations as an iCalendar feed for Airbnb to consume.
 
@@ -471,3 +473,13 @@ Mobile Admin Mi agenda presents scheduled work in Cambios, Otras limpiezas and S
 Cleaner Mi agenda shows the departure side of turnovers and checkout cleanings for the cleaner’s city. Arrival and in-stay work reaches the cleaner through individually assigned Service Jobs. The unit name opens unit access. Since #182, the recorded completer can revise notes on Done work while access remains valid. Reported cleanings and allocated services are locked for workers and display Cerrado. Both booking calendar feeds present confirmed holds as private reservations even after their former hold deadline.
 
 Financial Results (desktop, Phase 1) retains the existing O2 Results route. HausIn combines monthly booking-slice commissions, O2 income and expense postings, and Owners2 salary and advance ledger entries. Shuttle postings retain their signed ledger treatment. For cancelled reservations with nonzero payout, monthly commissions enter Financial Results only after a manager checks the reservation. This decision is shared across users and months. Commission rankings, software checks, cancelled-booking review and source transaction editors remain available. The Housekeepers tab now exposes the source records behind its totals, including reported reconciliation rows, monthly HK postings and salary/advance ledger rows. Payroll has no billed-party field and appears under Unspecified. From December 2026, the existing cleaning and Service Job cutover continues to apply. Pending warnings use the scheduled date in America/Cancun. Shuttle Service Job warnings appear under HausIn and other Service Job warnings under Housekeepers, independent of billed party. The desktop Consolidated view opens first and uses both companies’ financial totals, shared check-in arrivals, property gross earnings and calendar occupancy. Annual charts cover net results, active units, occupancy and commercial channel performance (reservation mix, gross earnings and commissions). The ADR revenue basis and inbound Airbnb review metrics are pending. The standalone HK report retains its existing behavior.
+
+### Airbnb listing preparation (local preview)
+
+The Unit Brief contains active unit previews and Airbnb-selected shared
+previews. The listing skill returns a review guide and English listing ZIP.
+Importing text leaves photo selection manual. Browser-local drafts retain
+the imported and edited versions separately. No Airbnb API or publishing.
+Explicit condo Other photos are shared as Additional photos. Unassigned and
+Archived condo photos stay private. Migration 20261229000100 extends condo
+area choices and allows Patio in unit layouts without a data backfill.

@@ -53,7 +53,7 @@ final class PhotoPackage
                 if ($type === 'condo' && $shared && ($request['revision'] ?? null) !== $shared->read($owner)['revision']) {
                     throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Preview the changed condo gallery again.');
                 }
-                $allowed = $type === 'condo' ? CondoAmenities::areas($this->files->db, $owner) : [];
+                $allowed = $type === 'condo' ? [...CondoAmenities::areas($this->files->db, $owner), 'Other'] : [];
                 $descriptions = $request['areas'] ?? [];
                 if (!is_array($descriptions) || !array_is_list($descriptions) || count($descriptions) > 100) {
                     throw new BadRequestHttpException('Invalid area selection.');

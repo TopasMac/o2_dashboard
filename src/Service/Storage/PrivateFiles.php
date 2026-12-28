@@ -23,6 +23,7 @@ use LocalPhotos\Version20261226001300;
 use LocalPhotos\Version20261226001400;
 use LocalPhotos\Version20261226001500;
 use LocalPhotos\Version20261226001600;
+use LocalPhotos\Version20261226001700;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -63,7 +64,7 @@ final class PrivateFiles
         $db->executeStatement('PRAGMA foreign_keys = ON');
         $db->executeStatement('PRAGMA busy_timeout = 5000');
         $version = (int) $db->fetchOne('PRAGMA user_version');
-        foreach ([Version20261226000100::class, Version20261226000200::class, Version20261226000300::class, Version20261226000400::class, Version20261226000500::class, Version20261226000600::class, Version20261226000700::class, Version20261226000800::class, Version20261226000900::class, Version20261226001000::class, Version20261226001100::class, Version20261226001200::class, Version20261226001300::class, Version20261226001400::class, Version20261226001500::class, Version20261226001600::class] as $index => $class) {
+        foreach ([Version20261226000100::class, Version20261226000200::class, Version20261226000300::class, Version20261226000400::class, Version20261226000500::class, Version20261226000600::class, Version20261226000700::class, Version20261226000800::class, Version20261226000900::class, Version20261226001000::class, Version20261226001100::class, Version20261226001200::class, Version20261226001300::class, Version20261226001400::class, Version20261226001500::class, Version20261226001600::class, Version20261226001700::class] as $index => $class) {
             if ($version > $index) {
                 continue;
             }

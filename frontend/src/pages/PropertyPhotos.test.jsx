@@ -51,7 +51,7 @@ test('unit links to its shared condo gallery', async () => {
       reader.readAsText(URL.createObjectURL.mock.calls[0][0]);
     });
     expect(JSON.parse(raw)).toEqual({ condo: 'Test Plaza', condoId: 2,
-      enabledAmenities: { Gym: true }, amenityNotes: { Gym: '09:00 to 21:00' } });
+      enabledAmenities: { Gym: true, Other: true }, amenityNotes: { Gym: '09:00 to 21:00' } });
   } finally { click.mockRestore(); }
 });
 
