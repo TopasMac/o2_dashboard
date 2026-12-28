@@ -118,6 +118,10 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-27 · #221** — Server and desktop deployed at `9a670f2` from `b94988f`. Both dashboard login pages matched the build, session checks returned 401 without credentials, Nginx was active and the checkout was clean. Owner smoke tests passed. Build warnings remain, including 74 npm findings (one critical). Mobile and website publishing were skipped.
+- Doctrine reached 274/274 with `Version20261228000100`. Verified nullable `unit.common_area_code` (VARCHAR 255). For code rollback return to `b94988f` and preserve the column, saved codes and private media.
+- Verified S3 backups `owners2_dashboard_2026-12-27-18-52.sql` before deployment and `owners2_dashboard_2026-12-27-19-16.sql` after smoke tests. The downloaded post-release copy matched S3 by size and SHA-256.
+
 - **2026-12-27 · #218** — Deployed desktop and server `b94988f` from `d120ec3`. Both dashboard hosts verified, checkout clean, Nginx active, 273/273 migrations. No mobile or website publishing. Preserve the three additive migrations, private media and populated tables on code rollback.
 - Activated Admin property management with the production database guard, private role and desktop build switch. Imported unit 1 and condo 3, verified all 60 files for 20 photos, then added 27 suggested layouts and 24 unanswered condo profiles. Original unit and condo rows matched the baseline. Repeat preview complete, recovery queues empty, owner smoke tests passed. 23 suggestions need manual completion.
 - Verified S3 dumps `owners2_dashboard_2026-12-27-02-36.sql` before deployment and `owners2_dashboard_2026-12-27-03-04.sql` after backfill. The downloaded latter copy matched SHA-256. Local refresh deferred while development servers were active.
