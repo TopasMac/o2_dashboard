@@ -10,6 +10,7 @@ use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 
 #[AsCommand(name:'app:website:deliver', description:'Deliver queued website notifications and confirmations')]
 final class DeliverWebsiteMailCommand extends Command
@@ -25,8 +26,12 @@ final class DeliverWebsiteMailCommand extends Command
             if (in_array($this->kernel->getEnvironment(),['dev','test'],true)) {
                 $smtp = Transport::fromDsn('smtp://127.0.0.1:1025');
                 $failed = $this->queue->deliver(static function (array $mail) use ($smtp) {
-                    $smtp->send((new Email())->from(InquiryMail::ADDRESS)->to($mail['to'])->replyTo($mail['reply'])
-                        ->subject($mail['subject'])->html($mail['html']));
+                    $email = (new Email())->from(InquiryMail::ADDRESS)->to($mail['to'])->replyTo($mail['reply'])
+                        ->subject($mail['subject'])->html($mail['html']);
+                    foreach ($mail['icons'] ?? [] as $cid=>$png) {
+                        $email->addPart((new DataPart($png, null, 'image/png'))->setContentId($cid)->asInline());
+                    }
+                    $smtp->send($email);
                 });
             } elseif ($this->kernel->getEnvironment()==='prod' && !$this->kernel->isDebug()
                 && getenv('HAUSIN_WEBSITE_SEND')==='1' && str_starts_with((string)getenv('HAUSIN_GRAPH_DIRECTORY'),'/')) {
