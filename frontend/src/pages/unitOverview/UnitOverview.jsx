@@ -16,7 +16,7 @@ import { Configuration, useRoomPlan } from './Rooms';
 import { ConfigurationCards, Status, Summary } from './OverviewCards';
 import UnitCardDialog from './UnitCardDialog';
 import ListingPhotos from './ListingPhotos';
-import { UnitGuide } from '../CondoGuide';
+import { ListingDraftStore } from '../ListingDraftStore';
 import PictureManager from './PictureManager';
 import './UnitOverview.css';
 
@@ -95,14 +95,13 @@ function Workspace({ unit, edit, canManage }) {
         <ConfigurationCards unit={unit} edit={edit} locked={saving || dirty}>
           {plan.data ? <Configuration condoParking={library.data?.condoParking} unitParking={unit.parking} plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
             : !plan.error && <CircularProgress aria-label="Loading configuration" />}
-        {process.env.NODE_ENV !== 'production' && <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} />}
+          <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} />
         </ConfigurationCards>
-      ) : tab === 'Airbnb Listing' && process.env.NODE_ENV !== 'production' ? (
+      ) : tab === 'Airbnb Listing' ? (
         <UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
           {library.data ? <ListingPhotos plan={plan.data} library={library} unit={unit} /> : photoStatus}
         </UnitContent>
-      ) : library.data && tab === 'Airbnb Listing' ? <UnitGuide data={library.data} unit={unit} rooms={plan.options} />
-        : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
+      ) : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
         : photoStatus}
     </div>
   </>;
@@ -146,7 +145,7 @@ export default function UnitOverview({ canManage = false }) {
     <div className="uo" style={{ '--teal': colors.primaryTeal, '--line': colors.border, '--ink': colors.textPrimary,
       '--muted': colors.textSecondary, '--subtle': colors.subtle }}>
       {error ? <Alert severity="error">Unable to load the unit. <Link to="/units">Back to Units</Link></Alert>
-        : String(unit?.id) === id && unit ? <Workspace canManage={canManage} key={id} unit={unit} edit={setEditing} />
+        : String(unit?.id) === id && unit ? (canManage ? <ListingDraftStore type="unit" id={id} key={id}><Workspace canManage unit={unit} edit={setEditing} /></ListingDraftStore> : <Workspace canManage={false} key={id} unit={unit} edit={setEditing} />)
         : <CircularProgress aria-label="Loading unit" />}
       {editing && unit && canManage && !['basic','notes'].includes(editing) &&
         <UnitCardDialog unit={unit} listingOnly={editing === 'listingManagement'}

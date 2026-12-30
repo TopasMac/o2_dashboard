@@ -82,14 +82,24 @@ final class CondoAmenities
         return $settings;
     }
 
+    // Retain legacy division values as optional tags, never as separate tour areas.
+    public static function photoTag(string $name): ?string
+    {
+        return match (strtolower(trim($name))) {
+            'elevator'=>'Elevator', 'security'=>'Security', 'front desk'=>'Front Desk',
+            default=>null,
+        };
+    }
+
     public static function photoArea(string $name): string
     {
-        return strcasecmp(trim($name), 'Elevator') === 0 ? 'Other' : $name;
+        return self::photoTag($name) !== null ? 'Other' : $name;
     }
 
     public static function areas(Connection $db, int $id): array
     {
-        return array_keys(array_diff_key(self::brief($db, $id)['enabledAmenities'], ['Elevator'=>true]));
+        return array_values(array_filter(array_keys(self::brief($db, $id)['enabledAmenities']),
+            static fn (string $name) => self::photoArea($name) === $name));
     }
 
     public static function brief(Connection $db, int $id): array

@@ -25,6 +25,32 @@ class UnitReviewTest(unittest.TestCase):
         self.review, self.images = prepare(self.plan, self.root)
         self.edits = json.loads(json.dumps(self.review))
 
+    def test_existing_review_modes(self):
+        ref = 'a'*32
+        brief = self.root/'brief.zip'
+        with zipfile.ZipFile(brief, 'w') as z:
+            z.write(self.root/'0.png', 'photos/1.png')
+            z.writestr('brief.json', json.dumps(dict(format='hausin-unit-brief-v1', unitId=1,
+                revision='b'*64, airbnbOrder=[ref], photos=[dict(id=ref, source='unit',
+                area='Other', file='photos/1.png', airbnb=True, alt='Old', caption='Before')])))
+        plan = dict(self.plan, mode='update', photos=[])
+        review, _ = prepare(plan, self.root, brief=brief)
+        result = apply(plan, review, dict(review, approved=True))
+        self.assertEqual([], result['unitUpdate']['decisions'])
+        plan.update(mode='full', existing={ref:dict(room='Kitchen', decision='airbnb',
+                    alt='Blue counter', reason='Shows kitchen')})
+        review, _ = prepare(plan, self.root, brief=brief)
+        result = apply(plan, review, dict(review, approved=True))
+        self.assertEqual('full', result['unitUpdate']['mode'])
+        self.assertEqual([dict(id=ref,room='Kitchen',decision='airbnb',caption='Counter',
+                              alt='Blue counter')], result['unitUpdate']['decisions'])
+        build(result,self.root,self.root)
+        with zipfile.ZipFile(next(p for p in self.root.glob('*.zip') if p!=brief)) as z:
+            metadata=json.loads(z.read('metadata.json'))
+            self.assertEqual([],metadata['photos'])
+            self.assertEqual(result['unitUpdate'],metadata['unitUpdate'])
+            self.assertEqual('Counter',metadata['areas'][0]['description'])
+
     def test_round_trip(self):
         self.assertEqual(3, len(self.images))
         self.edits['approved'] = True

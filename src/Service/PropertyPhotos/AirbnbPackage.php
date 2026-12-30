@@ -69,7 +69,7 @@ final class AirbnbPackage
         foreach ($shared as $photo) {
             $groups[CondoAmenities::photoArea($photo['division'])][] = $photo['id'];
         }
-        $tail = ['front desk'=>1, 'exterior'=>3, 'other'=>4];
+        $tail = ['exterior'=>3, 'other'=>4];
         uksort($groups, static fn ($a, $b) => ($tail[strtolower(trim($a))] ?? 0) <=> ($tail[strtolower(trim($b))] ?? 0));
         return array_merge(...array_values($groups));
     }

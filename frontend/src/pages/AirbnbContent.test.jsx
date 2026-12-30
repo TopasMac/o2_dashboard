@@ -727,3 +727,15 @@ test('admin export uses current overrides and inherited fields, with private arr
   expect(JSON.stringify(guide)).not.toMatch(/omit-me|Stale import/);
   expect(JSON.stringify(localStorage)).not.toContain('testing-only');
 });
+
+test('a guide opened from Condo Overview uses the unit snapshot without reading unrelated local drafts', async () => {
+  localStorage.setItem('hausin:listing:v1:listing-26', JSON.stringify({ summary: { en: 'Old browser copy' } }));
+  api.get.mockResolvedValueOnce({ data: { access_type: 'Lockbox' } }).mockResolvedValueOnce({ data: {} });
+  const guide = await adminGuide({ unitId: 26, condoId: 19 }, {
+    'listing-26': { value: { summary: { en: 'Saved unit copy' } } },
+    'condo-19': { value: { access: { en: 'Shared rooftop' } } },
+  });
+  expect(JSON.stringify(guide.listing)).toContain('Saved unit copy');
+  expect(JSON.stringify(guide.listing)).toContain('Shared rooftop');
+  expect(JSON.stringify(guide.listing)).not.toContain('Old browser copy');
+});

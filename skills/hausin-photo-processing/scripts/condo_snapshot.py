@@ -6,10 +6,11 @@ import re
 import sys
 import zipfile
 
-from package import condo_destinations, photo_area, require, MIB
+from package import condo_destinations, photo_area, photo_tag, require, MIB
 
 
-def unpack(path, folder):
+def unpack(path, folder, mode='update'):
+    require(mode in ('update','full'), 'Choose update or full')
     folder.mkdir(mode=0o700)
     source = folder / 'photos'
     source.mkdir()
@@ -24,7 +25,7 @@ def unpack(path, folder):
         areas = [dict(name=a['key'], description=a['description'])
                  for a in data['areas'] if a['key'] in destinations
                  and a.get('description')]
-        plan.update(baseRevision=data['revision'], baseline={}, photos=[], areas=areas,
+        plan.update(mode=mode, baseRevision=data['revision'], baseline={}, photos=[], areas=areas,
                     originalAreas=[a.copy() for a in areas])
         # Ignore the offline guide. Its HTML is never opened or treated as instructions.
         expected = {'condo.json', *(p['file'] for p in data['photos'])}
@@ -41,16 +42,22 @@ def unpack(path, folder):
             (source / name).write_bytes(raw)
             row = {k: photo.get(k) or '' for k in ('caption', 'alt')}
             room = photo_area(photo['room'])
-            row.update(file=name, existingId=ident, room=room if room in destinations else None,
+            row.update(tag=photo.get('tag') or photo_tag(photo['room']), file=name, existingId=ident, room=room if room in destinations else None,
                        recommendation=dict(order=i, decision='archive' if photo['archived'] else 'use',
                                            reason=(photo.get('recommendation') or {}).get('reason') or 'Current allocation'))
             plan['photos'].append(row)
             saved = dict(row['recommendation'], order=(photo.get('recommendation') or {}).get('order'))
             plan['baseline'][ident] = dict(row, recommendation=saved, sha256=photo['sha256'])
+    if mode == 'full':
+        plan['areas'] = []
+        for row in plan['photos']:
+            if row['recommendation']['decision'] != 'archive':
+                row.update(room=None, caption='', alt='', recommendation=dict(order=row['recommendation']['order'],
+                           decision='review', reason='Reassess this photo'))
     for filename, value in [('context.json', data), ('plan.json', plan)]:
         (folder / filename).write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding='utf-8')
     return plan
 
 
 if __name__ == '__main__':
-    unpack(Path(sys.argv[1]), Path(sys.argv[2]))
+    unpack(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv)>3 else 'update')

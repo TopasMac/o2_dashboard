@@ -1,3 +1,4 @@
+import { readDraft, ListingDraftStore } from './ListingDraftStore';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -321,7 +322,7 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
     setError('');
     try {
       const { condo, location } = profile;
-      const draft = JSON.parse(localStorage.getItem('hausin:listing:v1:condo-' + condo.id) || '{}');
+      const draft = JSON.parse(readDraft('hausin:listing:v1:condo-' + condo.id) || '{}');
       const response = await request(photos + '/condo/' + condo.id + '/snapshot', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -346,7 +347,7 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
       <Button size="small" disabled={disabled || loading} variant="outlined" startIcon={<DownloadOutlined />}
         onClick={download}>Download Brief</Button>
       {!!hasContent && <Button size="small" disabled={disabled || loading} onClick={() => setOpen(true)}>Condo Content</Button>}
-      <ChatGPTImport condo={{ id, name: profile.condo.condoName }} areas={gallery?.areas}
+      <ChatGPTImport condo={{ id, name: profile.condo.condoName, exterior: profile.amenities.exterior }} areas={gallery?.areas}
         plan={{ options }} refresh={refresh} disabled={disabled || loading || !gallery} />
     </Box>
     {open && <CondoContent closing={closing} id={id} gallery={gallery} setGallery={setGallery}
@@ -356,11 +357,11 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
 
 function UnitUpdates({ condo, unit, status }) {
   const { download, failure, exportZip } = useListingDownload({ id: unit.id, condoId: condo.id });
-  const open = () => exportZip('guide', () => adminGuide({
+  const open = () => exportZip('guide', drafts => adminGuide({
     unitId: unit.id, unitNumber: unit.unitNumber, unitFloor: unit.unitFloor,
     unitName: unit.unitName, city: condo.city, capacity: unit.pax,
     condoId: condo.id, condoName: condo.condoName,
-  }));
+  }, drafts));
   const label = status?.pending ? status.pending + ' pending' + (status.review ? ' · ' + status.review : '')
     : status?.optional ? status.optional + ' optional' : 'Up to date';
   return <div className="condo-unit-row">
@@ -412,7 +413,10 @@ function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
     <Card icon={<ApartmentOutlined />} title="Condo Information" action={pencil('condo information', 'condo')}>
       <Details rows={[['Name', c.condoName], ['City', c.city], ['Door code', c.doorCode],
         ['Google Maps', <MapLink url={c.googleMaps} />], ['Notes', c.notes, true]]} />
-      <CondoBrief refresh={() => setImportRevision(n => n + 1)} gallery={gallery} setGallery={setGallery} disabled={busy} profile={profile} />
+      <CondoBrief refresh={updated => {
+        if (updated) saveAmenities(updated);
+        setImportRevision(n => n + 1);
+      }} gallery={gallery} setGallery={setGallery} disabled={busy} profile={profile} />
     </Card>
     <Card icon={<AccountBalanceOutlined />} title="HOA Payments" action={pencil('HOA payments', 'condo')}>
       <Details rows={[['Bank', c.hoaBank], ['Account name', c.hoaAccountName], ['CLABE', c.hoaAccountNr],
@@ -427,9 +431,9 @@ function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
     </Card>
     <LocationCard profile={profile} saved={saved} />
     <Amenities gallery={gallery} profile={profile} saved={saveAmenities} setLocked={setLocked} />
-    {process.env.NODE_ENV !== 'production' && <Card className="condo-neighborhood" icon={<PlaceOutlined />} title="Neighborhood & Other Details">
+    <Card className="condo-neighborhood" icon={<PlaceOutlined />} title="Neighborhood & Other Details">
       <CondoNeighborhoodNotes condoId={c.id} />
-    </Card>}
+    </Card>
     <Card className="condo-contacts" icon={<ContactsOutlined />} title={'Contacts (' + contacts.length + ')'}
       action={<Button size="small" startIcon={<Add />} onClick={() => edit('new')}>Add contact</Button>}>
       {!contacts.length ? 'No contacts yet.' : <div className="condo-directory">
@@ -496,7 +500,7 @@ function CondoPage({ id }) {
             </Box> : <>
               <Overview key={condo.id} busy={busy} profile={profile} edit={edit} setLocked={setBusy}
               saveAmenities={data => setProfile(p => ({ ...p, ...data }))} saved={(location, revision) => setProfile(p => ({ ...p, location, revision: revision ?? p.revision }))} />
-              {process.env.NODE_ENV !== 'production' && params.get('content') === 'location' && <AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
+              {params.get('content') === 'location' && <AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
                 openContent={params.get('content') === 'location'} suggestion={guestAccess(profile)}
                 facts={Object.entries(fields).filter(([key]) => enabled(profile.amenities[key])).map(([key, label]) => {
                   const value = profile.amenities[key];
@@ -515,5 +519,5 @@ function CondoPage({ id }) {
 
 export default function CondoDetails() {
   const { id } = useParams();
-  return <CondoPage key={id} id={id} />;
+  return <ListingDraftStore type="condo" id={id} key={id}><CondoPage id={id} /></ListingDraftStore>;
 }

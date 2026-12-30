@@ -470,7 +470,7 @@ test('Condo Content suggests confirmed 24-hour reception, singular pool and firs
 test('an archived condo photo can be restored into Other without an Elevator destination from its details', async () => {
   const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
   const photo = { id: 'a', division: 'Unassigned', labels: [], caption: 'Elevator doors' };
-  const gallery = { revision: 'r1', enabledAmenities: { Parking: true, Elevator: true, Exterior: true }, archive: [photo], active: [] };
+  const gallery = { revision: 'r1', enabledAmenities: { Parking: true, Elevator: true, Security: true, 'Front Desk': true, Exterior: true }, archive: [photo], active: [] };
   global.fetch = jest.fn(async (_, options) => ({ ok: true, json: async () => options.method === 'PATCH'
     ? { ...gallery, archive: [], active: [{ ...photo, division: 'Other' }] } : gallery }));
   try {

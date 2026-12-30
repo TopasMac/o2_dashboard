@@ -13,6 +13,7 @@ use App\Service\PropertyPhotos\PhotoPackage;
 use App\Service\PropertyPhotos\CondoSnapshot;
 use App\Service\PropertyPhotos\ListingExport;
 use App\Service\PropertyPhotos\ListingGuideProgress;
+use App\Service\PropertyPhotos\ListingDrafts;
 use App\Service\PropertyPhotos\AirbnbPackage;
 use App\Entity\Unit;
 use App\Service\PropertyPhotos\Gallery;
@@ -142,6 +143,19 @@ final class PropertyPhotosController extends AbstractController
     {
         $this->checkOwner('condo', $owner);
         return $this->json(($this->shared)()->pending($owner), 200, self::HEADERS);
+    }
+
+    #[Route('/{type}/{owner}/listing-drafts', methods: ['GET', 'PATCH'])]
+    public function drafts(string $type, int $owner, Request $request, ListingDrafts $drafts): Response
+    {
+        $this->checkOwner($type, $owner);
+        $unit = $type === 'unit' ? $owner : null;
+        $condo = $unit ? $this->em->createQuery('SELECT IDENTITY(u.condo) FROM '.Unit::class.' u WHERE u.id=:id')
+            ->setParameter('id', $owner)->getSingleScalarResult() : $owner;
+        $condo = $condo ? (int) $condo : null;
+        $result = $request->isMethod('GET') ? (object) $drafts->read($unit, $condo)
+            : ['revision'=>$drafts->save($unit, $condo, $request->toArray())];
+        return $this->json($result, 200, self::HEADERS);
     }
 
     #[Route('/unit/{owner}/guide-progress', methods: ['GET', 'PATCH'])]

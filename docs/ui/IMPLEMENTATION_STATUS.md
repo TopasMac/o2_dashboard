@@ -962,7 +962,7 @@ Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-perf
 - Reservation Channel Analysis shows total unit revenue and owner earnings for the filtered period. Unit Revenue Mix % uses each channel’s share of filtered room revenue and displays a dash when total revenue is zero.
 - Individual Unit Comparison always uses recorded commission base less commission, independently of projection controls. After utilities deducts each available service’s average over covered active months, using the unit’s own bills regardless of current management flags. A dagger identifies missing services. No bills means no estimate. Missing results display a dash and sort last.
 
-## Airbnb listing preparation (local preview)
+## Airbnb listing preparation
 
 Configuration groups Property Layout and Sleeping Arrangements beside Unit
 Amenities and Internal Notes. Property Layout uses three columns, dropping to two in narrow cards. Layout selections save immediately. Numbers save
@@ -973,19 +973,18 @@ Sleeping Arrangements shows the room and bed totals beside its title. Select a s
 types saves immediately. Counts save on blur or Enter.
 Edit amenities per saved room. Dining area enables Dining table in the living room. Breakfast bar enables the matching option in the kitchen or kitchenette. The Unit Brief
 includes the saved layout, beds, room amenities and condo context. Download
-the brief and import the English listing ZIP under Title & description.
+the brief and import the English listing ZIP under Setup & Checklist.
 Guest access and Other things to note use linked Condo Content in the reference column when no matching ZIP text exists. Imported suggestions stay read-only alongside editable, individually saved
 fields. Review the title (50 characters) and summary (500 including markup).
-Arrival guide shows check-in and checkout side by side. Directions and Wi-Fi share a read-only card with individual copy icons. The network and password share one row. Check-in method, access code and any building and common area codes share one row. Select the instructions to edit wording, then save or discard. Copy resolves placeholders using current Configuration values. HausIn templates stores separate Lockbox and Smart Lock wording in this browser. Overrides follow the unit, condo and access method. Use HausIn default restores inheritance. Missing building and common area codes hide their lines. Floor 0 renders as the ground floor. Interaction with guests follows House manual in the right column. Time selections save per unit in the browser. Defaults are 3 PM, a flexible end and 11 AM checkout.
+Arrival guide shows check-in and checkout side by side. Directions and Wi-Fi share a read-only card with individual copy icons. The network and password share one row. Check-in method, access code and any building and common area codes share one row. Select the instructions to edit wording, then save or discard. Copy resolves placeholders using current Configuration values. HausIn templates stores separate Lockbox and Smart Lock wording. Overrides follow the unit, condo and access method. Use HausIn default restores inheritance. Missing building and common area codes hide their lines. Floor 0 renders as the ground floor. Interaction with guests follows House manual in the right column. Time selections save per unit. Defaults are 3 PM, a flexible end and 11 AM checkout.
 Condo Details retains English shared copy and location information.
 
-Public drafts and amenities are local to the browser profile and survive
-logout. Keep private data out of drafts. The dashboard has no publishing
+Production saves admin drafts, amenities and artwork by revision in MySQL. Development keeps browser drafts. Keep private data out of drafts. The dashboard has no publishing
 connection to Airbnb. Existing production photo management stays available.
 
 Arrival guide follows Title & description. Public listing copy and custom
 links exclude condo names and unit numbers without per-unit overrides. Use hausin-{public-alias}-tulum or
-hausin-{public-alias}-playa based on the unit city. The local editor suggests
+hausin-{public-alias}-playa based on the unit city. The editor suggests
 a link only. Check availability and set it manually on Airbnb.
 
 Review title, descriptions and links for restricted identifiers before use.
@@ -995,15 +994,15 @@ known names, unit numbers and normalized spelling. Review aliases, indirect
 identifiers, photos and external outputs separately. These local safeguards
 do not change Airbnb, source records or existing photo exports.
 
-Unit Details → Airbnb Listing → Photos (local preview) shows the saved Airbnb
+Unit Details → Airbnb Listing → Photos shows the saved Airbnb
 selection with its cover and four supporting photos. Label images in Pictures
 and order them independently per unit in Photos. The external HTML guide groups
 recommendations by room while preserving overall positions. The final ZIP
 uses full-size files in listing order with room names and an HTML copy guide.
 
-Arrival guide (local preview) reads access details only while open. The shared
-English house manual is editable under HausIn templates in this browser. Access
-codes and Wi-Fi details stay outside drafts and exports. Directions use the
+Arrival guide reads access details only while open. The shared
+English house manual is editable under HausIn templates. Access
+codes and Wi-Fi details stay outside drafts. The admin guide resolves them from Configuration. Directions use the
 saved Google Maps link with the condo pin as fallback.
 
 Setup & Checklist manages host type, payment type and payment route.
@@ -1012,17 +1011,19 @@ Airbnb calendar URL derives the listing ID. Conflicting IDs block saving.
 The overview badge shows the sync switch. Check import history separately.
 Airbnb connection controls both calendar directions. Incoming sync completion
 requires a successful import for the current feed. Outgoing confirmation is
-manual. Remaining checklist flags are stored per unit in this browser.
+manual. Remaining checklist flags are stored per unit.
 Check each calendar direction independently. Changing the configured cleaning
 fee requires rechecking the amount. No calendar URLs or credentials are saved
 in the checklist. The hosted Unit Edit copy action now prefers the HausIn
 dashboard domain. Local links keep their development origin.
 
-### Condo Overview (local listing workflow)
+### Condo Overview
 
 Condo Information offers Download Brief with the offline HTML guide inside the ZIP. When the condo has photos or saved content, Condo Content opens editable English area descriptions with thumbnails, English Guest access and Other things to note with copy controls. Linked units show the saved condo notes with the current About HausIn closing. Earlier unit drafts remain available when no shared body exists. Photo Tour shows populated amenities A–Z, Other, missing amenities A–Z, Unassigned and Archived. All Photos pins the cover first and follows the same area order. Its area filter lists Other last. Download → Selected exports allocated active originals including Other. Download → All also includes Unassigned and Archived. The bottom drop zone accepts new uploads. Card-level editing remains available. The two-column amenities checklist groups checked items first and saves on leaving the editor. Neighborhood & Other Details pairs editable notes with read-only imported output. Contacts completes the desktop row. Ordered multi-ZIP reviews open from Overview for condos and Pictures for units.
 
-Elevator is a condo amenity for Guest access only. Allocate elevator photos to Other in the condo library and Additional photos in the unit Airbnb listing. Preserve each photo’s individual English caption and visual description. Never create an Elevator room, area description or missing-photo task.
+Condo ZIP review offers Exterior even when unchecked. It previews automatic activation for active Exterior imports and refreshes Amenities after success.
+
+Elevator, Security and Front desk are amenities for Guest access. Never create photo areas, area descriptions or missing-photo tasks for them. Allocate these photos to Other in the condo library and Additional photos in the unit Airbnb listing. Condo photos in Other can have one optional tag (`Elevator`, `Security` or `Front Desk`). Preserve individual English captions and visual descriptions.
 
 Condo Overview shows each active unit’s pending Airbnb photo updates and links to its guide. Archiving or restoring a shared photo updates all linked selections while preserving per-unit progress.
 

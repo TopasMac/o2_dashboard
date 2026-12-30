@@ -56,13 +56,29 @@ final class PhotoPackage
                 }
                 return $workflow + ['revision'=>$revision, 'digest'=>$digest, 'areas'=>$areas, 'photos'=>$this->review($zip, $photos, $type, $owner)];
             }
-            return $this->files->write(function () use ($zip, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
+            $enableExterior = false;
+            $profile = null;
+            $saveExterior = function () use ($owner, &$enableExterior, &$profile) {
+                if (!$enableExterior) return;
+                $input = CondoAmenities::read($this->files->db, $owner);
+                if ($input['amenities']['exterior'] ?? false) return;
+                $input['amenities']['exterior'] = true;
+                $profile = $this->files->configuration
+                    ? $this->files->configuration->saveCondo($this->files, $owner, $input, false)
+                    : CondoAmenities::save($this->files->db, $owner, $input);
+            };
+            $result = $this->files->write(function () use (&$enableExterior, $zip, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
                 $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
                 $view = $type === 'condo' ? $shared->read($owner) : ($pictures?->view($owner, $condoId) ?? []);
                 if (($pictures || $type === 'condo') && ($request['revision'] ?? null) !== $view['revision']) {
                     throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Preview the changed gallery again.');
                 }
                 $changes = $this->changes($workflow, $view);
+                if ($type === 'condo') {
+                    foreach ($changes as $change) {
+                        if ($change['room'] === 'Exterior' && $change['action'] !== 'Archive') $enableExterior = true;
+                    }
+                }
                 if ($changes && ($request['applyChanges'] ?? false) !== true) {
                     throw new BadRequestHttpException('Confirm the existing photo changes.');
                 }
@@ -73,7 +89,7 @@ final class PhotoPackage
                 if (!is_array($descriptions) || !array_is_list($descriptions) || count($descriptions) > 100) {
                     throw new BadRequestHttpException('Invalid area selection.');
                 }
-                if (isset($workflow['unitUpdate']) && $descriptions) {
+                if (isset($workflow['unitUpdate']) && empty($workflow['gallery']['full']) && $descriptions) {
                     throw new BadRequestHttpException('Photo updates preserve room descriptions.');
                 }
                 $used = [];
@@ -128,11 +144,11 @@ final class PhotoPackage
                     }
                     if ($type === 'condo') {
                         $division = $edit['division'] ?? '';
-                        if (is_string($division)) $division = CondoAmenities::photoArea($division);
-                        if (isset($edit['roomId']) || ($division !== '' && !in_array($division, $allowed, true))) {
+                        if (isset($edit['roomId']) || ($division !== '' && $division !== 'Exterior' && !in_array($division, $allowed, true))) {
                             throw new BadRequestHttpException('Choose a currently enabled condo amenity or leave the photo unassigned.');
                         }
                         $text['division'] = $existing ? $existing['division'] : $division;
+                        if (!$existing && $division === 'Other' && isset($photo['tag'])) $text['tag'] = $photo['tag'];
                     }
                     if ($existing) {
                         unset($text['captionEs'], $text['altEs']);
@@ -154,6 +170,7 @@ final class PhotoPackage
                     if (($edit['archive'] ?? false) !== (bool) $archive) {
                         throw new BadRequestHttpException('Review the archive selection again.');
                     }
+                    if ($type === 'condo' && !$existing && !$archive && $division === 'Exterior') $enableExterior = true;
                     if ($archive) {
                         $this->gallery->change($type, $owner, $actor, $id, ['action'=>'archive']);
                     }
@@ -168,7 +185,29 @@ final class PhotoPackage
                 if ($changes) {
                     if ($type === 'unit') {
                         $groups = ['add'=>[], 'remove'=>[]];
+                        if (!empty($workflow['gallery']['full'])) {
+                            $existingById = array_column($view['active'], null, 'id');
+                            $destinations = ['Other'=>'other'];
+                            foreach ($this->files->db->fetchAllAssociative('SELECT * FROM unit_room WHERE unit_id=? AND active=1', [$owner]) as $room) {
+                                $name = match (true) {
+                                    $room['type']==='bedroom' => 'Bedroom '.$room['sequence'],
+                                    $room['type']==='studio' && $room['custom_name']==='' => 'Sleeping Area',
+                                    default => $room['display_name'],
+                                };
+                                if (array_key_exists($name, $destinations)) throw new BadRequestHttpException('Resolve duplicate room names first.');
+                                $destinations[$name] = (int) $room['id'];
+                            }
+                        }
                         foreach ($changes as $change) {
+                            if ($change['text']) {
+                                $id = $change['id'];
+                                $original = $existingById[$id];
+                                $name = $change['room'];
+                                if (!isset($destinations[$name])) throw new BadRequestHttpException('Check the configured room for '.$name);
+                                $this->gallery->change('unit', $owner, $actor, $id, $change['text'] + [
+                                    'action'=>'edit','labels'=>$original['labels'],'roomId'=>$destinations[$name],
+                                ]);
+                            }
                             $groups[$change['decision'] === 'airbnb' ? 'add' : 'remove'][] = $change['id'];
                         }
                         $currentView = $pictures->view($owner, $condoId);
@@ -193,7 +232,8 @@ final class PhotoPackage
                     $this->applyGallery($pictures, $owner, $condoId, $actor, $workflow['gallery']);
                 }
                 return ['imported'=>$count] + ($updated ? ['updated'=>$updated] : []);
-            });
+            }, $type === 'condo' ? $saveExterior : null);
+            return $profile ? $result + ['amenityProfile'=>$profile] : $result;
         } finally {
             $zip->close();
             fclose($temp);
@@ -241,13 +281,14 @@ final class PhotoPackage
             }
             $active = array_column($view['active'], null, 'id');
             $result = [];
+            $full = !empty($workflow['gallery']['full']);
             foreach ($update['decisions'] as $item) {
                 $id = $item['id'] ?? null;
                 $decision = $item['decision'] ?? null;
                 $photo = is_string($id) ? ($active[$id] ?? null) : null;
                 if (!$photo || $photo['type'] !== 'unit' || isset($result[$id])
                     || !in_array($decision, ['airbnb','keep','archive'], true)
-                    || ($decision === 'airbnb' && in_array(strtolower(trim($photo['division'] ?? '')), ['', 'unassigned','archived'], true))) {
+                    || (!$full && $decision === 'airbnb' && in_array(strtolower(trim($photo['division'] ?? '')), ['', 'unassigned','archived'], true))) {
                     throw new BadRequestHttpException('Check the existing unit photo decisions.');
                 }
                 $result[$id] = ['id'=>$id, 'decision'=>$decision, 'filename'=>$photo['originalFilename'] ?? $id,
@@ -255,6 +296,19 @@ final class PhotoPackage
                     'action'=>match ($decision) {
                         'archive'=>'Archive', 'keep'=>'Remove Airbnb label', 'airbnb'=>'Add Airbnb label',
                     }];
+                if ($full) {
+                    foreach (['room'=>100,'caption'=>250,'alt'=>250] as $key=>$limit) {
+                        if (!is_string($item[$key] ?? null) || !trim($item[$key]) || mb_strlen($item[$key]) > $limit) {
+                            throw new BadRequestHttpException('Review the allocation and descriptions of each existing photo.');
+                        }
+                    }
+                    $result[$id]['room'] = $item['room'];
+                    $result[$id]['text'] = ['caption'=>$item['caption'], 'alt'=>$item['alt']];
+                    $result[$id]['action'] = 'Reassess · '.$decision;
+                }
+            }
+            if ($full && count($result) !== count(array_filter($active, fn ($p) => $p['type']==='unit'))) {
+                throw new BadRequestHttpException('Review every active unit photo.');
             }
             return array_values($result);
         }
@@ -271,10 +325,13 @@ final class PhotoPackage
             $id = $item['id'] ?? null;
             $rec = $item['recommendation'] ?? null;
             $room = $item['room'] ?? '';
-            if (is_string($room)) $room = CondoAmenities::photoArea($room);
+            if (is_string($room)) {
+                $item['tag'] ??= CondoAmenities::photoTag($room);
+                $room = CondoAmenities::photoArea($room);
+            }
             if (!is_string($id) || isset($result[$id]) || !isset(($active + $archive)[$id])
                 || !array_key_exists('room', $item) || !is_string($room)
-                || ($room !== '' && $room !== 'Other' && !isset($view['enabledAmenities'][$room]))
+                || ($room !== '' && $room !== 'Other' && $room !== 'Exterior' && !isset($view['enabledAmenities'][$room]))
                 || !in_array($rec['decision'] ?? null, ['use','archive'], true)
                 || !is_int($rec['order'] ?? null) || $rec['order'] < 1
                 || !is_string($rec['reason'] ?? null) || mb_strlen($rec['reason']) > 500) {
@@ -287,6 +344,7 @@ final class PhotoPackage
                 throw new BadRequestHttpException('Leave archived photos unchanged or restore them.');
             }
             $text = [];
+            if (isset($item['tag']) && $room === 'Other') $text['tag'] = $item['tag'];
             if (isset($workflow['roomDescriptions'])) self::checkLength($item);
             foreach (['caption'=>1000,'alt'=>250] as $key=>$limit) {
                 if (array_key_exists($key, $item)) {
@@ -443,13 +501,15 @@ final class PhotoPackage
         }
         if (array_key_exists('unitUpdate', $data)) {
             $update = $data['unitUpdate'];
-            if (!$reviewed || empty($workflow['gallery']['firstFive']) || isset($workflow['listing'])
-                || array_key_exists('branded', $data['gallery']) || !is_string($update['revision'] ?? null)
+            $full = ($update['mode'] ?? '') === 'full';
+            if (!$reviewed || empty($workflow['gallery']['firstFive'])
+                || (!$full && (isset($workflow['listing']) || array_key_exists('branded', $data['gallery']))) || !is_string($update['revision'] ?? null)
                 || !is_array($update['decisions'] ?? null) || !array_is_list($update['decisions'])
                 || count($update['decisions']) > 500) {
                 throw new BadRequestHttpException('Use a photo-only update for this unit.');
             }
-            if (!empty($data['areas'])) throw new BadRequestHttpException('Keep existing room descriptions.');
+            if ($full) $workflow['gallery']['full'] = true;
+            if (!$full && !empty($data['areas'])) throw new BadRequestHttpException('Keep existing room descriptions.');
             $workflow['unitUpdate'] = $update;
             $workflow['gallery']['update'] = true;
         }
@@ -476,6 +536,7 @@ final class PhotoPackage
                 $photos[$index]['recommendation'] = array_intersect_key($rec, array_flip(['decision','order','reason']));
             }
             if ($type === 'condo' && is_string($photo['room'] ?? null)) {
+                $photos[$index]['tag'] ??= CondoAmenities::photoTag($photo['room']);
                 $photos[$index]['room'] = CondoAmenities::photoArea($photo['room']);
             }
             if (isset($photo['replaces'])) {

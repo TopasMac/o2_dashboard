@@ -206,7 +206,7 @@ export function ConfigurationCards({ unit, edit, locked, children }) {
         </li>)}
       </ul>
     </Card>
-    <div className={process.env.NODE_ENV !== 'production' ? 'uo-layout-row uo-with-amenities' : 'uo-layout-row'}>
+    <div className="uo-layout-row uo-with-amenities">
       {children}
       <Card title="Internal Notes" icon={NotesOutlined} locked={locked} edit={() => edit('notes')}>
         <div className="uo-notes">{unit.notes?.trim() || 'No internal notes.'}</div>

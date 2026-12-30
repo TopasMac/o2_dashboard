@@ -107,7 +107,7 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
             change={text => { setNotice(''); setEdits({ ...edits, [key]: { description: text } }); }} />
         </Box>)}
       </Stack> : tab === 1 ? <Stack spacing={2} pt={2}>
-        <Typography variant="body2">Shared by linked units in this browser. Keep door codes and private details out.</Typography>
+        <Typography variant="body2">Shared by linked units. Keep door codes and private details out.</Typography>
         {!original && suggestion && <Alert severity="info">Draft from current amenities. Check fees and restrictions before saving.</Alert>}
         <ContentField {...props} limit={6000} label="Guest access · English" value={access}
           change={text => { setAccess(text); setNotice(''); }} />
@@ -116,7 +116,7 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
           <Button variant="contained" disabled={!state.saved || !access.trim() || access.trim() === original} onClick={saveAccess}>Save guest access</Button>
         </Stack>
       </Stack> : <Stack spacing={2} pt={2}>
-        <Typography variant="body2">Shared by linked units in this browser. Copy includes the HausIn closing below.</Typography>
+        <Typography variant="body2">Shared by linked units. Copy includes the HausIn closing below.</Typography>
         <ContentField {...props} limit={6000} label="Other things to note · English" value={notes}
           copyValue={condoNotes(notes, closing)} change={text => { setNotice(''); setNotes(text); }} />
         <Box bgcolor="action.hover" borderRadius={1} p={1.5}>

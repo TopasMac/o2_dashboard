@@ -1,6 +1,10 @@
 # Owners2 project status
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
+
+## Pending Airbnb listing editor
+
+Apply Version20261231000100 before deploying the dashboard. Production stores shared listing drafts and cover overlays separately from media and guide progress. Existing photo records need no reset. Development retains browser drafts. Rollback refuses to drop populated draft storage.
 
 ## Objective
 

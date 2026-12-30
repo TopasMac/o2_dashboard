@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from './ListingDraftStore';
 import ChatGPTImport from './unitOverview/ChatGPTImport';
 import { roomAmenities, defaultAbout, condoNotes, aboutHausIn } from './unitOverview/airbnbBrief';
 import { guideProgress, useListingDownload } from './unitOverview/ListingPhotos';
@@ -41,7 +42,7 @@ const locationHints = {
 // Public-facing drafts only. Never serialize the unit, condo profile or access credentials.
 function read(key) {
   try {
-    const value = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const value = JSON.parse(readDraft(key) ?? '{}');
     return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch { return null; }
 }
@@ -77,13 +78,13 @@ export function useDraft(scope) {
       return;
     }
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      writeDraft(key, JSON.stringify(value));
       if (scope.startsWith('condo-')) window.dispatchEvent(new StorageEvent('hausin:condo-draft', { key }));
       setSaved(value);
       setDraft(remaining);
       setError('');
       return true;
-    } catch { setError('Could not save in this browser. Check available storage.'); }
+    } catch { setError('Could not save. Check available storage.'); }
   };
   const save = event => { event.preventDefault(); persist(draft); };
   return { saved, draft, setDraft, close, save, error, persist, reset: () => persist({}) };
@@ -104,7 +105,7 @@ export function CondoNeighborhoodNotes({ condoId }) {
       placeholder="No tool output yet" value={saved.neighborhoodOutput ?? ''}
       sx={{ '& .MuiInputBase-root': { bgcolor: 'action.hover' } }} />
     {error && <Alert severity="error" action={<Button onClick={close}>Reload draft</Button>}>{error}</Alert>}
-    <Typography variant="caption" color="text.secondary">Saved in this browser only. Use guest-facing details.</Typography>
+    <Typography variant="caption" color="text.secondary">Saved. Use guest-facing details.</Typography>
   </Box>;
 }
 
@@ -113,7 +114,7 @@ function Editor({ state, title, children, invalid = false }) {
     <DialogTitle id="listing-editor-title">{title}</DialogTitle>
     <DialogContent>
       <Stack component="form" id="listing-editor" spacing={2} onSubmit={invalid ? e => e.preventDefault() : state.save}>
-        <Typography variant="body2">Local draft in this browser only. Keep passwords, access codes and private information out.</Typography>
+        <Typography variant="body2">Keep passwords, access codes and private information out.</Typography>
         {children}
         {state.error && <Alert severity="error">{state.error}</Alert>}
       </Stack>
@@ -122,7 +123,7 @@ function Editor({ state, title, children, invalid = false }) {
   </Dialog>;
 }
 
-const unavailable = <Alert severity="warning">Local draft unavailable. Check browser storage.</Alert>;
+const unavailable = <Alert severity="warning">Listing draft unavailable.</Alert>;
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,250px),1fr))' };
 
 const yesNo = { yes: 'Yes', no: 'No' };
@@ -573,7 +574,7 @@ function QuietHoursEditor({ state, title, shared }) {
   const invalid = !draft.start || !draft.end || draft.start === draft.end;
   const tooLong = shared && Array.from(draft.lock).length > 140;
   return <Editor state={state} title={title} invalid={invalid || tooLong}>
-    <Alert severity="info">{shared ? 'Changes apply to every listing in this browser. Condo quiet hours take precedence.'
+    <Alert severity="info">{shared ? 'Changes apply to every listing. Condo quiet hours take precedence.'
       : 'These quiet hours apply to every linked unit in this condo.'}</Alert>
     <Box sx={grid}>
       {['start', 'end'].map(key => <TextField key={key} type="time" label={'Quiet hours ' + key}
@@ -642,7 +643,7 @@ function HouseRules({ capacity, condoId, condoName }) {
         </Stack>;
       })}
     </Box>
-    <Typography variant="caption">Copy these rules into each Airbnb listing manually. Changes here only affect this browser.</Typography>
+    <Typography variant="caption">Copy these rules into each Airbnb listing manually. Changes here do not publish to Airbnb.</Typography>
     {shared.draft && <QuietHoursEditor state={shared} title="HausIn house rules" shared />}
     {condoId && condo.draft && <QuietHoursEditor state={condo} title={'Quiet hours · ' + (condoName || 'Condo')} />}
     {condo.error && !condo.draft && <Alert severity="error">{condo.error}</Alert>}
@@ -714,7 +715,7 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
     : key === 'cleaning' ? Boolean(fee) && saved.cleaning === fee : saved[key] === true;
   return <Box className="uo-card">
     <Typography fontWeight={600}>Listing checklist · {tasks.filter(([key]) => checked(key)).length} of {tasks.length}</Typography>
-    <Typography variant="caption">Manual checks for this unit in this browser. Use only live calendar links when connecting Airbnb.</Typography>
+    <Typography variant="caption">Manual checks for this unit. Use only live calendar links when connecting Airbnb.</Typography>
     {error && <Alert severity="error">{error}</Alert>}
     {tasks.map(([key, label, detail]) => <Box key={key} sx={{
       display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)', alignItems: 'center', gap: 1, py: 0.5, borderBottom: '1px solid var(--line)' }}>
@@ -727,8 +728,9 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
 }
 
 // Read saved values when opening the guide. Only this allowlist enters the offline admin guide.
-export async function adminGuide({ unitId, unitNumber, unitFloor, unitName, city, condoId, condoName, capacity, pin }) {
+export async function adminGuide({ unitId, unitNumber, unitFloor, unitName, city, condoId, condoName, capacity, pin }, drafts) {
   const saved = scope => {
+    if (drafts) return drafts[scope]?.value ?? {};
     const value = read('hausin:listing:v1:' + scope);
     if (!value) throw new Error('Unable to read saved listing fields.');
     return value;
@@ -815,7 +817,7 @@ export default function AirbnbContent({ library, plan, unit, onSync, editManagem
         aria-labelledby={'listing-tab-' + key}>
         {key === 'checklist' && <Stack ref={toolbar} role="group" aria-label="Listing files" direction="row" alignItems="center" gap={1} flexWrap="wrap" />}
         {key === 'description' ? <>
-          <UnitCopy getGuide={() => adminGuide({ unitId, unitNumber, unitFloor, unitName, city, condoId, condoName, capacity, pin })}
+          <UnitCopy getGuide={drafts => adminGuide({ unitId, unitNumber, unitFloor, unitName, city, condoId, condoName, capacity, pin }, drafts)}
             unit={unit} library={library} plan={plan} toolbar={toolbar} showDescription={() => setSection('description')} city={city} key={unitId} id={unitId} unitName={unitName} unitNumber={unitNumber} setDirty={setDirty} condoId={condoId} condoName={condoName} condoCopy={condoId ? condo.saved : null} closing={aboutHausIn(global.saved)} />
           {standards}
         </> : section !== key ? null : key === 'checklist' ?
@@ -830,17 +832,17 @@ export default function AirbnbContent({ library, plan, unit, onSync, editManagem
           <CheckInTemplates state={checkIn} />
           <CopySection state={manual} initial={manualDefault} title="House manual" fields={{ manual: 'House manual' }}
             editable />
-          <Typography variant="caption">Changes apply to all unit drafts in this browser.</Typography>
+          <Typography variant="caption">Changes apply to all unit drafts.</Typography>
         </>}
       </Stack>)}
     </Box>;
   }
   return <Box component="details" open={openContent} sx={{ my: 2, border: 1, borderColor: 'divider', borderRadius: 2, p: 2,
     '& summary': { cursor: 'pointer', fontWeight: 600 }, '& .uo-secret': { display: 'flex', alignItems: 'start', justifyContent: 'space-between' } }}>
-    <summary>Listing content · Local drafts</summary>
+    <summary>Listing content · {process.env.NODE_ENV === 'production' ? 'Shared drafts' : 'Local drafts'}</summary>
     <Stack spacing={2} mt={2}>
       <Stack direction="row" alignItems="center" gap={1}>
-        <Typography variant="caption">Saved in this browser only. Nothing is published to Airbnb.</Typography>
+        <Typography variant="caption">Saved. Nothing is published to Airbnb.</Typography>
       </Stack>
       {standards}
       {shared}

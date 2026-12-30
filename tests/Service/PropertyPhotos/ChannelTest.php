@@ -12,6 +12,19 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class ChannelTest extends TestCase
 {
+    public function testOptionalCondoPhotoMetadataNeedsNoAreaRecord(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $mapping = new \App\Service\Storage\MediaMapping($files->db);
+        foreach (['Elevator', 'Security', 'Front Desk', 'Exterior'] as $name) {
+            $photo = ['id'=>'example', 'owner_type'=>'condo', 'owner_id'=>1, 'division'=>$name,
+                'archived'=>$name === 'Exterior', 'creator'=>1, 'created'=>'2026-01-01', 'filename'=>'example.png'];
+            $row = $mapping->assetRow($photo, [], 'test', 'hash');
+            self::assertNull($row['area_id']);
+            self::assertSame($name, $row['division']);
+        }
+    }
+
     public function testBriefAndFinalUseDifferentSelectionsAndKeepOriginalBytes(): void
     {
         $gallery = new Gallery(new PrivateFiles(':memory:'));
@@ -75,22 +88,32 @@ final class ChannelTest extends TestCase
         self::assertSame($folders, $sorted);
     }
 
-    public function testLegacyElevatorKeepsIndividualCopyAndAllocationOnDisk(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['Elevator'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['Security'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['Front Desk'])]
+    public function testLegacyAmenityKeepsIndividualCopyAndAllocationOnDisk(string $amenity): void
     {
         $files = new PrivateFiles(':memory:');
         $gallery = new Gallery($files);
         ob_start();
         imagepng(imagecreatetruecolor(21, 30));
         $id = $gallery->upload('condo', 2, 1, ob_get_clean());
-        $files->db->update('photos', ['division'=>'Elevator','caption'=>'Lobby elevator','alt'=>'Steel doors'], ['id'=>$id]);
-        $files->db->insert('area_descriptions', ['owner_type'=>'condo','owner_id'=>2,'area_key'=>'Elevator','description'=>'Legacy','description_es'=>'']);
+        $files->db->update('photos', ['division'=>$amenity,'caption'=>'Lobby elevator','alt'=>'Steel doors'], ['id'=>$id]);
+        $files->db->insert('area_descriptions', ['owner_type'=>'condo','owner_id'=>2,'area_key'=>$amenity,'description'=>'Legacy','description_es'=>'']);
         self::assertSame('Other', $gallery->photos('condo', 2)[0]['division']);
         $view = (new UnitPictures($files, $gallery))->view(1, 2);
-        self::assertNotContains('Elevator', array_column($view['sharedAreas'], 'key'));
+        self::assertNotContains($amenity, array_column($view['sharedAreas'], 'key'));
         self::assertSame('Other', $view['active'][0]['division']);
         self::assertSame('Lobby elevator', $view['active'][0]['caption']);
         self::assertSame('Steel doors', $view['active'][0]['alt']);
-        self::assertSame('Elevator', $files->db->fetchOne('SELECT division FROM photos WHERE id=?', [$id]));
+        self::assertSame($amenity, $files->db->fetchOne('SELECT division FROM photos WHERE id=?', [$id]));
+        self::assertSame($amenity, $gallery->photos('condo', 2)[0]['tag']);
+        $edit = ['action'=>'edit','division'=>'Other','caption'=>'Lobby','alt'=>'Doors','labels'=>[]];
+        $gallery->change('condo',2,1,$id,$edit+['tag'=>'Security']);
+        self::assertSame('Security', $gallery->photos('condo', 2)[0]['tag']);
+        self::assertSame('Other', $gallery->photos('condo', 2)[0]['division']);
+        $gallery->change('condo',2,1,$id,$edit+['tag'=>'']);
+        self::assertNull($gallery->photos('condo', 2)[0]['tag']);
     }
 
     public function testMixedRoomFoldersKeepGlobalPositionsAndFirstBatchReferences(): void

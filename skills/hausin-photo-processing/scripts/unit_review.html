@@ -30,20 +30,24 @@ const el=id=>document.getElementById(id);
 function add(parent,tag,text=''){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
 function image(parent,p){const img=add(parent,'img');img.alt=p.alt;const data=images[original.indexOf(p)];img.src='data:image/jpeg;base64,'+(p.ref?data:data[p.tone]);return img}
 function field(parent,label,obj,key,max){
-  const input=add(add(parent,'label',label),'textarea');input.rows=3;input.maxLength=max;input.value=obj[key];
+  const input=add(add(parent,'label',label),'textarea');input.rows=3;input.maxLength=max;input.value=obj[key]??'';
   input.oninput=()=>{obj[key]=input.value;summary()};
 }
 const individual=room=>!room||/^(Exterior|Other)$/i.test(room);
 const selectedLibrary=()=>review.library.filter(p=>!p.disposition||p.disposition==='airbnb');
 if(review.update){
-  document.querySelector('h1').textContent='Update existing listing';
-  document.querySelector('h1 + p').prepend('Listing text and cover artwork are preserved. ');
+  document.querySelector('h1').textContent=review.update.full?'Full reassessment':'Update existing listing';
+  if(!review.update.full)document.querySelector('h1 + p').prepend('Listing text and cover artwork are preserved. ');
 }
 function summary(){
   const picks=all.filter(p=>p.disposition==='airbnb'), archived=all.filter(p=>p.disposition==='archive').length;
-  el('summary').textContent=(picks.length+selectedLibrary().length)+' Airbnb · '+(all.length-picks.length-archived)+' Keep · '+archived+' Archive'+(review.update?' · '+review.library.filter(p=>p.previous&&p.previous!==p.disposition).length+' existing changes':'');
-  const valid=s=>s.trim()&&[...s.trim()].length<=250;
-  el('download').disabled=(review.update&&!picks.length&&!selectedLibrary().length)||all.some(p=>!valid(p.alt)||(!p.room&&p.disposition==='airbnb')||
+  const saved=review.library.filter(p=>p.previous);
+  const kept=all.length-picks.length-archived+saved.filter(p=>p.disposition==='keep').length;
+  const archivedTotal=archived+saved.filter(p=>p.disposition==='archive').length;
+  const changes=saved.filter(p=>p.previous!==p.disposition).length;
+  el('summary').textContent=(picks.length+selectedLibrary().length)+' Airbnb · '+kept+' Keep · '+archivedTotal+' Archive'+(review.update?' · '+changes+' selection changes':'');
+  const valid=s=>typeof s==='string'&&s.trim()&&[...s.trim()].length<=250;
+  el('download').disabled=(review.update&&!picks.length&&!selectedLibrary().length)||[...all,...(review.update?.full?review.library.filter(p=>p.previous):[])].some(p=>!valid(p.alt)||(!p.room&&p.disposition==='airbnb')||
     !valid(individual(p.room)?p.caption:review.areas.find(a=>a.name===p.room)?.description||''));
 }
 function render(){
@@ -92,7 +96,7 @@ function render(){
   });
   if(review.update){
     const changed=JSON.stringify(review.firstFive)!==JSON.stringify(review.update.previous);
-    add(main,'p',(changed?'First five will change. ':'First five unchanged. ')+(review.update.branded?'Saved icons will follow the cover. ':'')+'Existing photos retain their original files and descriptions.');
+    add(main,'p',(changed?'First five will change. ':'First five unchanged. ')+(review.update.full?'Existing files stay intact. Review the new rooms, descriptions and selection.':(review.update.branded?'Saved icons will follow the cover. ':'')+'Existing photos retain their original files and descriptions.'));
   }
   const existing=review.update?review.library.filter(p=>p.source==='unit'):[];
   for(const room of new Set([...review.rooms,...existing.map(p=>p.room),null])){
@@ -111,6 +115,13 @@ function render(){
           const option=add(select,'option',label);option.value=value;option.selected=p.disposition===value;
         }
         select.onchange=()=>{p.disposition=select.value;render()};
+        if(review.update.full){
+          const areaSelect=add(add(card,'label','Room or area'),'select');
+          for(const r of review.rooms){const option=add(areaSelect,'option',r);option.selected=r===room}
+          areaSelect.onchange=()=>{p.room=areaSelect.value;render()};
+          if(individual(room))field(card,'Description',p,'caption',250);
+          field(card,'Visual description',p,'alt',250);
+        }
         continue;
       }
       if(review.update)add(card,'strong','New photo');

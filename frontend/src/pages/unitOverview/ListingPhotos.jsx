@@ -1,3 +1,4 @@
+import { guideDrafts, requireSavedDrafts } from '../ListingDraftStore';
 import { addGuideTabs } from './listingGuide';
 import React, { useState } from 'react';
 import { Alert, Box, Button, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
@@ -55,12 +56,12 @@ function Tour({ photos, data }) {
   </Stack>);
 }
 
-export function guideProgress(unitId, data) {
+export function guideProgress(unitId, data, drafts) {
   const channel = data?.channels?.Airbnb;
   const selected = new Set(channel?.order);
   const ids = (data?.active || []).filter(p => selected.has(p.id) && p.division?.trim()
     && !/^(unassigned|archived)$/i.test(p.division.trim())).map(p => p.id);
-  const branded = ids.length > 0 && Boolean(coverLayer(unitId));
+  const branded = ids.length > 0 && Boolean(drafts ? drafts['cover-' + unitId]?.value?.layer : coverLayer(unitId));
   return {
     scope: 'guide-progress:' + encodeURIComponent(unitId) + ':' + encodeURIComponent(data?.revision ?? '') + (branded ? ':cover' : ''),
     photos: ids.length + Number(branded),
@@ -78,6 +79,7 @@ export function useListingDownload(unit, plan, library) {
     setDownload(format);
     setFailure('');
     try {
+      requireSavedDrafts();
       const facts = format === 'brief' ? briefFacts(unit, plan, data) : undefined;
       const filename = format === 'brief' ? 'Unit_Brief.zip' : format === 'pending' ? 'Airbnb_Pending_Photos.zip' : 'Airbnb_Photos.zip';
       let destination;
@@ -101,12 +103,14 @@ export function useListingDownload(unit, plan, library) {
       }
       const snapshot = data || await (await request(api + '/unit/' + unit.id + '/workspace')).json();
       if (!data && unit.condoId !== snapshot.condoId) throw new Error('Unit association changed. Refresh Condo Overview.');
+      const drafts = format === 'guide' ? await guideDrafts(unit.id) : undefined;
+      const layer = drafts ? drafts['cover-' + unit.id]?.value?.layer : coverLayer(unit.id);
       const response = await request(api + '/unit/' + unit.id + '/export', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format, revision: snapshot.revision, facts, branded: format === 'brief' ? Boolean(coverLayer(unit.id)) : undefined, coverLayer: format !== 'brief' ? coverLayer(unit.id) : undefined }),
+        body: JSON.stringify({ format, revision: snapshot.revision, facts, branded: format === 'brief' ? Boolean(layer) : undefined, coverLayer: format !== 'brief' ? layer : undefined }),
       });
       if (tab) {
-        const html = addGuideTabs(await response.text(), await getGuide(), guideProgress(unit.id, snapshot).scope);
+        const html = addGuideTabs(await response.text(), await getGuide(drafts), guideProgress(unit.id, snapshot, drafts).scope);
         if (tab.closed) return;
         const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
         try { tab.location.replace(url); }

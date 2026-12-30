@@ -4,14 +4,20 @@ import hashlib
 import json
 from pathlib import Path
 
-from package import condo_destinations, photo_area, photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, require, text, MIB
+from package import condo_destinations, photo_area, photo_tag, PHOTO_TAGS, photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, require, text, MIB
 
 
 def prepare(plan, source, thumbnails):
+    mode = plan.get('mode', 'update' if 'baseline' in plan else 'new')
+    require(mode in ('new','update','full'), 'Unknown processing mode')
+    if mode == 'full':
+        require('baseline' in plan and not plan.get('additionalOnly'), 'Review condo content and all existing photos')
+        ids = [p['existingId'] for p in plan['photos'] if 'existingId' in p]
+        require(len(ids)==len(set(ids)) and set(ids)==set(plan['baseline']), 'Review every condo photo ID')
     ident = plan['condoId']
     require(type(ident) is int and ident > 0, 'Check condo ID')
     enabled = list(condo_destinations(plan))
-    areas = [dict(name=a['name'], description=a['description']) for a in plan.get('areas', []) if a['name'] != 'Elevator' and not individual(a['name'])]
+    areas = [dict(name=a['name'], description=a['description']) for a in plan.get('areas', []) if photo_area(a['name']) == a['name'] and not individual(a['name'])]
     names = [a['name'] for a in areas]
     require(len(names) == len(set(names)) and set(names) <= set(enabled), 'Check area names')
     areas.extend(dict(name=r, description='') for r in enabled if not individual(r) and r not in names)
@@ -36,11 +42,11 @@ def prepare(plan, source, thumbnails):
         if 'existingId' in row:
             old = plan['baseline'][row['existingId']]
             label = ('Archived preview' if old['recommendation']['decision'] == 'archive' else 'Existing') + ' · ' + name
-        photos.append(dict(id=i, existingId=row.get('existingId'), replaces=row.get('replaces'),
+        photos.append(dict(id=i, tag=row.get('tag') or photo_tag(row.get('room')), existingId=row.get('existingId'), replaces=row.get('replaces'),
                            archived='existingId' in row and old['recommendation']['decision'] == 'archive', tone=tone, file=label, room=room, decision=rec['decision'], reason=rec['reason'],
                            order=rec['order'], caption=row.get('caption',''), alt=row.get('alt','')))
     require(len({p['order'] for p in photos}) == len(photos), 'Duplicate photo rank')
-    return dict(condoId=ident, reviewId=fingerprint.hexdigest(), areas=areas, photos=photos), images
+    return dict(mode=mode, condoId=ident, reviewId=fingerprint.hexdigest(), areas=areas, photos=photos), images
 
 
 def apply(plan, expected, review):
@@ -67,7 +73,9 @@ def apply(plan, expected, review):
             require('existingId' not in photo and decision == 'use' and isinstance(target, str)
                     and targets.pop(target, None) in archived, 'Invalid or repeated replacement')
             photo['replaces'] = target
-        photo.update(tone=approved_tone(edit), room=room, caption=edit.get('caption', ''), alt=edit.get('alt', ''))
+        tag = edit.get('tag', photo.get('tag', '')) if room == 'Other' else ''
+        require(tag in ('', *PHOTO_TAGS), 'Invalid photo tag')
+        photo.update(tag=tag, tone=approved_tone(edit), room=room, caption=edit.get('caption', ''), alt=edit.get('alt', ''))
         rec = photo['recommendation']
         if rec['decision'] != decision:
             rec['reason'] = 'Changed during condo review.'
@@ -106,7 +114,8 @@ def main():
         edits = json.loads(args.apply.read_text(encoding='utf-8'))
         output = json.dumps(apply(plan, review, edits), ensure_ascii=False, indent=2)
     else:
-        data = dict(review=review, images=images, name=plan['condo'], enabled=list(condo_destinations(plan)),
+        data = dict(review=review, images=images, name=plan['condo'] + {'full':' · Full reassessment','update':' · Update existing','new':''}[review['mode']], enabled=list(condo_destinations(plan)),
+                    exteriorEnabled=bool(plan['enabledAmenities'].get('Exterior')),
                     output=plan.get('neighborhoodOutput', ''), covered=plan.get('existingAreas', []))
         template = Path(__file__).with_name('review.html').read_text(encoding='utf-8')
         output = template.replace('/*DATA*/', json.dumps(data).replace('<', r'\u003c'))

@@ -59,7 +59,7 @@ final class CondoSnapshot
                 $ext = match ($image['mime']) {
                     'image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp',
                 };
-                $row = array_intersect_key($photo, array_flip(['id','originalFilename','caption','alt','recommendation']));
+                $row = array_intersect_key($photo, array_flip(['id','originalFilename','caption','alt','recommendation','tag']));
                 $row['archived'] = $archive;
                 $row['room'] = $photo['division'] ?: null;
                 if ($html) {
@@ -133,8 +133,10 @@ HTML;
             $out .= '<p>'.$format($data['aboutHausIn']).'</p>';
         }
         $areas = array_column($data['areas'], null, 'key');
-        $groups = array_fill_keys(array_keys($data['enabledAmenities']), []);
-        unset($groups['Elevator']);
+        $groups = [];
+        foreach (array_keys($data['enabledAmenities']) as $name) {
+            if (CondoAmenities::photoArea($name) === $name) $groups[$name] = [];
+        }
         foreach ($data['photos'] as $p) {
             $groups[$p['archived'] ? 'Archived' : ($p['room'] ?: 'Unassigned')][] = $p;
         }
