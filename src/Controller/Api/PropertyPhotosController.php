@@ -23,7 +23,9 @@ use App\Service\PropertyPhotos\UnitPictures;
 use App\Service\PropertyPhotos\PhotoVariants;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -153,9 +155,24 @@ final class PropertyPhotosController extends AbstractController
         $condo = $unit ? $this->em->createQuery('SELECT IDENTITY(u.condo) FROM '.Unit::class.' u WHERE u.id=:id')
             ->setParameter('id', $owner)->getSingleScalarResult() : $owner;
         $condo = $condo ? (int) $condo : null;
-        $result = $request->isMethod('GET') ? (object) $drafts->read($unit, $condo)
-            : ['revision'=>$drafts->save($unit, $condo, $request->toArray())];
-        return $this->json($result, 200, self::HEADERS);
+        // Drafts are JSON maps. Framework normalization turns empty objects into lists.
+        if ($request->isMethod('GET')) {
+            return new JsonResponse((object) $drafts->read($unit, $condo), 200, self::HEADERS);
+        }
+
+        // Convert only the two maps consumed by save(). Request::toArray() would
+        // also flatten nested objects, permanently changing the stored payload.
+        try {
+            $body = json_decode($request->getContent(), false, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new BadRequestHttpException('Invalid listing draft JSON.', $error);
+        }
+        if (!is_object($body) || !is_object($body->value ?? null)) {
+            throw new BadRequestHttpException('Expected a listing draft object.');
+        }
+        $input = (array) $body;
+        $input['value'] = (array) $body->value;
+        return new JsonResponse(['revision'=>$drafts->save($unit, $condo, $input)], 200, self::HEADERS);
     }
 
     #[Route('/unit/{owner}/guide-progress', methods: ['GET', 'PATCH'])]

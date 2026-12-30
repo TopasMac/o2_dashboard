@@ -1,4 +1,4 @@
-import { readDraft, requireSavedDrafts, ListingDraftStore } from './ListingDraftStore';
+import { readDraft, requireSavedDrafts, ListingDraftStore, WithListingDrafts } from './ListingDraftStore';
 import React, { useEffect, useState } from 'react';
 import { Link, useBlocker, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -371,9 +371,9 @@ function UnitUpdates({ condo, unit, status }) {
       <span>{[unit.unitNumber && 'Unit ' + unit.unitNumber, unit.unitFloor && 'Floor ' + unit.unitFloor].filter(Boolean).join(' · ')}</span>
       <ChevronRight fontSize="small" />
     </Link>
-    {status && <Button size="small" disabled={!!download} onClick={open}
+    {status && <WithListingDrafts><Button size="small" disabled={!!download} onClick={open}
       aria-label={'Open Airbnb Listing Guide for ' + unit.unitName + ' · ' + label}
-      sx={{ color: status.pending ? 'warning.dark' : 'var(--teal)' }}>{download ? 'Opening…' : label}</Button>}
+      sx={{ color: status.pending ? 'warning.dark' : 'var(--teal)' }}>{download ? 'Opening…' : label}</Button></WithListingDrafts>}
     {failure && <Alert severity="error">{failure}</Alert>}
   </div>;
 }
@@ -414,10 +414,10 @@ function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
     <Card icon={<ApartmentOutlined />} title="Condo Information" action={pencil('condo information', 'condo')}>
       <Details rows={[['Name', c.condoName], ['City', c.city], ['Door code', c.doorCode],
         ['Google Maps', <MapLink url={c.googleMaps} />], ['Notes', c.notes, true]]} />
-      <CondoBrief refresh={updated => {
+      <WithListingDrafts><CondoBrief refresh={updated => {
         if (updated) saveAmenities(updated);
         setImportRevision(n => n + 1);
-      }} gallery={gallery} setGallery={setGallery} disabled={busy} profile={profile} />
+      }} gallery={gallery} setGallery={setGallery} disabled={busy} profile={profile} /></WithListingDrafts>
     </Card>
     <Card icon={<AccountBalanceOutlined />} title="HOA Payments" action={pencil('HOA payments', 'condo')}>
       <Details rows={[['Bank', c.hoaBank], ['Account name', c.hoaAccountName], ['CLABE', c.hoaAccountNr],
@@ -432,9 +432,9 @@ function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
     </Card>
     <LocationCard profile={profile} saved={saved} />
     <Amenities gallery={gallery} profile={profile} saved={saveAmenities} setLocked={setLocked} />
-    <Card className="condo-neighborhood" icon={<PlaceOutlined />} title="Neighborhood & Other Details">
+    <WithListingDrafts><Card className="condo-neighborhood" icon={<PlaceOutlined />} title="Neighborhood & Other Details">
       <CondoNeighborhoodNotes condoId={c.id} />
-    </Card>
+    </Card></WithListingDrafts>
     <Card className="condo-contacts" icon={<ContactsOutlined />} title={'Contacts (' + contacts.length + ')'}
       action={<Button size="small" startIcon={<Add />} onClick={() => edit('new')}>Add contact</Button>}>
       {!contacts.length ? 'No contacts yet.' : <div className="condo-directory">
@@ -501,12 +501,12 @@ function CondoPage({ id }) {
             </Box> : <>
               <Overview key={condo.id} busy={busy} profile={profile} edit={edit} setLocked={setBusy}
               saveAmenities={data => setProfile(p => ({ ...p, ...data }))} saved={(location, revision) => setProfile(p => ({ ...p, location, revision: revision ?? p.revision }))} />
-              {params.get('content') === 'location' && <AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
+              {params.get('content') === 'location' && <WithListingDrafts><AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
                 openContent={params.get('content') === 'location'} suggestion={guestAccess(profile)}
                 facts={Object.entries(fields).filter(([key]) => enabled(profile.amenities[key])).map(([key, label]) => {
                   const value = profile.amenities[key];
                   return [label, isCount(key) ? value : parking[value], profile.amenityNotes?.[key]].filter(Boolean).join(' · ');
-                }).join(', ') || 'None confirmed'} />}
+                }).join(', ') || 'None confirmed'} /></WithListingDrafts>}
             </>}
           </div>
           {editing === 'condo' && <CondoEdit open condo={condo} onClose={close} onUpdated={refresh} />}

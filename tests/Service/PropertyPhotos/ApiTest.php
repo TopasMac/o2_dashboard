@@ -63,7 +63,7 @@ final class ApiTest extends TestCase
         return $response;
     }
 
-    public function testAdminOnlyPhotoLifecycle(): void
+    private function bootProperties(): array
     {
         $this->kernel = new PhotoFixtureKernel('dev', true);
         $this->kernel->boot();
@@ -104,6 +104,46 @@ final class ApiTest extends TestCase
             self::assertSame(200, $login->getStatusCode());
             $tokens[$role] = json_decode($login->getContent(), true)['token'];
         }
+        return [$db, $em, $path, $tokens];
+    }
+
+    public function testListingDraftHttpRoundTrip(): void
+    {
+        [$db, , $path, $tokens] = $this->bootProperties();
+        $db->executeStatement('CREATE TABLE airbnb_listing_draft(scope_key TEXT PRIMARY KEY, revision INT, payload TEXT)');
+        $admin = $tokens['ADMIN'];
+        $unit = "$path/unit/1/listing-drafts";
+        $condo = "$path/condo/2/listing-drafts";
+        foreach ([$unit, $condo] as $url) {
+            self::assertSame(403, $this->call($url, $tokens['EMPLOYEE'])->getStatusCode());
+            foreach (['{', '{"scope":"condo-2","revision":0,"value":[]}'] as $invalid) {
+                self::assertSame(400, $this->call($url, $admin, 'PATCH', $invalid)->getStatusCode());
+            }
+            $response = $this->call($url, $admin);
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('{}', $response->getContent());
+        }
+        foreach ([$unit=>'listing-1', $condo=>'condo-2'] as $url=>$scope) {
+            foreach (['{}', '{"title":{"en":"Suite"},"nested":{},"items":[{},[],null,false,0,1.5,"2"]}'] as $rev=>$value) {
+                $body = sprintf('{"scope":"%s","revision":%d,"value":%s}', $scope, $rev, $value);
+                $save = $this->call($url, $admin, 'PATCH', $body);
+                self::assertSame(200, $save->getStatusCode());
+                self::assertSame($rev+1, json_decode($save->getContent())->revision);
+                self::assertSame(409, $this->call($url, $admin, 'PATCH', $body)->getStatusCode());
+                $row = json_decode($this->call($url, $admin)->getContent())->{$scope};
+                self::assertSame($rev+1, $row->revision);
+                self::assertSame($value, json_encode($row->value));
+            }
+        }
+        $shared = json_decode($this->call($unit, $admin)->getContent())->{'condo-2'};
+        self::assertSame(2, $shared->revision);
+        self::assertInstanceOf(\stdClass::class, $shared->value->nested);
+        $this->kernel->shutdown();
+    }
+
+    public function testAdminOnlyPhotoLifecycle(): void
+    {
+        [$db, $em, $path, $tokens] = $this->bootProperties();
         $admin = $tokens['ADMIN'];
         $staff = $tokens['EMPLOYEE'];
         self::assertSame(403, $this->call($path, $staff)->getStatusCode());

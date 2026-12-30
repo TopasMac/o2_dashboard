@@ -16,7 +16,7 @@ import { Configuration, useRoomPlan } from './Rooms';
 import { ConfigurationCards, Status, Summary } from './OverviewCards';
 import UnitCardDialog from './UnitCardDialog';
 import ListingPhotos from './ListingPhotos';
-import { ListingDraftStore } from '../ListingDraftStore';
+import { ListingDraftStore, WithListingDrafts } from '../ListingDraftStore';
 import PictureManager from './PictureManager';
 import './UnitOverview.css';
 
@@ -95,12 +95,12 @@ function Workspace({ unit, edit, canManage }) {
         <ConfigurationCards unit={unit} edit={edit} locked={saving || dirty}>
           {plan.data ? <Configuration condoParking={library.data?.condoParking} unitParking={unit.parking} plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
             : !plan.error && <CircularProgress aria-label="Loading configuration" />}
-          <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} />
+          <WithListingDrafts><UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} /></WithListingDrafts>
         </ConfigurationCards>
       ) : tab === 'Airbnb Listing' ? (
-        <UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
+        <WithListingDrafts><UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
           {library.data ? <ListingPhotos plan={plan.data} library={library} unit={unit} /> : photoStatus}
-        </UnitContent>
+        </UnitContent></WithListingDrafts>
       ) : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
         : photoStatus}
     </div>

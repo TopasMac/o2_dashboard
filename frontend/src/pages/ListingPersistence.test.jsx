@@ -15,7 +15,7 @@ jest.mock('./photoLibrary', () => ({ api: '/photos', request: jest.fn() }));
 
 const mode = process.env.NODE_ENV;
 process.env.NODE_ENV = 'production';
-const { ListingDraftStore, writeDraft, readDraft, requireSavedDrafts, remote } = require('./ListingDraftStore');
+const { ListingDraftStore, WithListingDrafts, writeDraft, readDraft, requireSavedDrafts, remote } = require('./ListingDraftStore');
 process.env.NODE_ENV = mode;
 const ChatGPTImport = require('./unitOverview/ChatGPTImport').default;
 const CondoContent = require('./CondoContent').default;
@@ -31,7 +31,7 @@ async function mount(children, type = 'unit') {
   expect(remote).toBe(true);
   api.get.mockResolvedValue({ data: {} });
   const router = createMemoryRouter([
-    { path: '/', element: <ListingDraftStore type={type} id={1} useRouteGuard={useBlocker}>{children}</ListingDraftStore> },
+    { path: '/', element: <ListingDraftStore type={type} id={1} useRouteGuard={useBlocker}><WithListingDrafts>{children}</WithListingDrafts></ListingDraftStore> },
     { path: '*', element: <p>Destination</p> },
   ]);
   render(<RouterProvider router={router} />);
@@ -129,4 +129,53 @@ test('failed condo save keeps the text and retries the same revision before navi
   expect(leaving()).toBe(false);
   await act(async () => { await router.navigate('/units/2'); });
   expect(router.state.location.pathname).toBe('/units/2');
+});
+
+test.each(['unit', 'condo'])('%s with no drafts accepts the legacy empty array', async type => {
+  api.get.mockResolvedValueOnce({ data: [] });
+  await mount(<p>Listing tools</p>, type);
+  expect(screen.getByText('Listing tools')).toBeVisible();
+  expect(readDraft(key)).toBe('{}');
+  expect(api.patch).not.toHaveBeenCalled();
+});
+
+test.each(['unit', 'condo'])('%s keeps the property mounted and blocks draft writes until retry succeeds', async type => {
+  const scope = type === 'unit' ? 'listing-1' : 'condo-1';
+  const draftKey = 'hausin:listing:v1:' + scope;
+  api.get.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ data: { [scope]: { revision: 4, value: { title: 'Existing', nested: {} } } } });
+  function Editor() {
+    const saved = JSON.parse(readDraft(draftKey));
+    return <button onClick={() => writeDraft(draftKey, JSON.stringify({ ...saved, title: 'Updated' }))}>{saved.title}</button>;
+  }
+  const router = createMemoryRouter([{ path: '/', element:
+    <ListingDraftStore type={type} id={1} useRouteGuard={useBlocker}>
+      <input aria-label="Property configuration" />
+      <WithListingDrafts><Editor /></WithListingDrafts>
+    </ListingDraftStore> }]);
+  render(<RouterProvider router={router} />);
+  const property = screen.getByLabelText('Property configuration');
+  fireEvent.change(property, { target: { value: 'Keep me' } });
+  const retry = await screen.findByText('Retry');
+  expect(screen.queryByText('Existing')).toBeNull();
+  expect(() => readDraft(draftKey)).toThrow(/unavailable/);
+  expect(() => writeDraft(draftKey, '{}')).toThrow(/unavailable/);
+  expect(requireSavedDrafts).toThrow(/unavailable/);
+  expect(api.patch).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  const edit = await screen.findByText('Existing');
+  expect(screen.getByLabelText('Property configuration')).toHaveValue('Keep me');
+  const finish = delay();
+  fireEvent.click(edit);
+  expect(api.patch).toHaveBeenCalledWith('/api/admin/property-photos/' + type + '/1/listing-drafts',
+    { scope, revision: 4, value: { title: 'Updated', nested: {} } });
+  await finish(5);
+});
+
+test.each([null, ['bad'], { 'listing-1': { revision: 1, value: null } }])('invalid snapshot %j cannot initialize an empty editor', async data => {
+  api.get.mockResolvedValueOnce({ data });
+  await mount(<p>Listing tools</p>);
+  expect(screen.queryByText('Listing tools')).toBeNull();
+  expect(screen.getByText('Retry')).toBeVisible();
+  expect(api.patch).not.toHaveBeenCalled();
 });
