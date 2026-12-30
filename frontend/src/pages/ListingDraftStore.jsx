@@ -6,6 +6,29 @@ export const remote = process.env.NODE_ENV === 'production';
 const prefix = 'hausin:listing:v1:';
 let current;
 
+// Only draft-dependent controls wait for the snapshot. Keep the property
+// workspace mounted during both initial loading and retries.
+const Ready = React.createContext(!remote);
+export function WithListingDrafts({ children }) {
+  return React.useContext(Ready) ? children : null;
+}
+
+function snapshot(data) {
+  // Compatibility with older servers that serialized an empty map as [].
+  if (Array.isArray(data) && data.length === 0) return {};
+  const map = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!map(data) || Object.values(data).some(row => !map(row) || !map(row.value) ||
+      !Number.isSafeInteger(row.revision) || row.revision < 1)) {
+    throw new Error('Invalid listing content. Retry loading the listing.');
+  }
+  return data;
+}
+
+function session() {
+  if (!current) throw new Error('Listing content is unavailable. Retry loading it first.');
+  return current;
+}
+
 // Serialize saves, including the listing and overlay writes from one ZIP.
 // A stale revision blocks further writes until the admin reloads.
 export function draftSession(url, rows, notify) {
@@ -58,7 +81,7 @@ export function draftSession(url, rows, notify) {
 }
 
 export function requireSavedDrafts() {
-  if (remote && current?.pending()) throw new Error('Wait for listing changes to finish saving before exporting.');
+  if (remote && session().pending()) throw new Error('Wait for listing changes to finish saving before exporting.');
 }
 
 // A guide launched from Condo Overview needs the linked unit's copy and branding.
@@ -67,22 +90,22 @@ export async function guideDrafts(unitId) {
   if (!remote) return undefined;
   requireSavedDrafts();
   const { data } = await api.get('/api/admin/property-photos/unit/' + unitId + '/listing-drafts');
-  return data;
+  return snapshot(data);
 }
 
 export function readDraft(key) {
   const scope = key.slice(prefix.length);
   if (!remote || scope.startsWith('guide-progress:')) return localStorage.getItem(key);
-  return JSON.stringify(current?.read(scope) ?? {});
+  return JSON.stringify(session().read(scope) ?? {});
 }
 
 export function writeDraft(key, json) {
   if (!remote) return localStorage.setItem(key, json);
-  return current.write(key.slice(prefix.length), JSON.parse(json));
+  return session().write(key.slice(prefix.length), JSON.parse(json));
 }
 
 export function holdImport() {
-  return remote ? current.holdImport() : { release() {}, markPhotosCommitted() {} };
+  return remote ? session().holdImport() : { release() {}, markPhotosCommitted() {} };
 }
 
 function NavigationGuard({ useRouteGuard }) {
@@ -95,6 +118,7 @@ function NavigationGuard({ useRouteGuard }) {
 
 export function ListingDraftStore({ type, id, children, useRouteGuard }) {
   const [state, setState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
   const url = '/api/admin/property-photos/' + type + '/' + id + '/listing-drafts';
   useEffect(() => {
     if (!remote) return;
@@ -103,19 +127,21 @@ export function ListingDraftStore({ type, id, children, useRouteGuard }) {
     window.addEventListener('beforeunload', warn);
     api.get(url).then(({ data }) => {
       if (!live) return;
-      if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('Invalid listing content');
-      current = draftSession(url, data, status => { if (live) setState(status); });
+      current = draftSession(url, snapshot(data), status => { if (live) setState(status); });
       setState('');
     }).catch(() => { if (live) setState('unavailable'); });
     return () => { live = false; current = undefined; window.removeEventListener('beforeunload', warn); };
-  }, [url]);
+  }, [url, attempt]);
   if (!remote) return children;
-  if (state === 'loading') return <p>Loading listing content…</p>;
-  if (state === 'unavailable') return <Alert severity="error">Could not load listing content. Reload to retry.</Alert>;
+  const ready = state !== 'loading' && state !== 'unavailable';
   return <>
     <NavigationGuard useRouteGuard={useRouteGuard} />
+    {state === 'loading' && <div role="status">Loading listing content…</div>}
+    {state === 'unavailable' && <Alert severity="error" action={
+      <Button onClick={() => { setState('loading'); setAttempt(n => n + 1); }}>Retry</Button>
+    }>Could not load listing content. Listing tools are unavailable until it loads.</Alert>}
     {state === 'saving' && <div role="status">Saving listing changes… Please wait before leaving.</div>}
-    {children}
+    <Ready.Provider value={ready}>{children}</Ready.Provider>
     {(state === 'failed' || state === 'conflict') && <Dialog open aria-labelledby="save-failure">
       <DialogTitle id="save-failure">Unsaved listing changes</DialogTitle>
       <DialogContent>
