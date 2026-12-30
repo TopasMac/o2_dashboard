@@ -53,9 +53,13 @@ export function useDraft(scope) {
   const [saved, setSaved] = useState(() => read(key));
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const latest = React.useRef(0);
   // The condo ID may resolve after a unit editor has opened. Reset only that scope.
   if (lastKey !== key) {
     setLastKey(key);
+    latest.current++;
+    setSaving(false);
     setSaved(read(key));
     setDraft(null);
     setError('');
@@ -78,16 +82,28 @@ export function useDraft(scope) {
       return;
     }
     try {
-      writeDraft(key, JSON.stringify(value));
+      const confirmed = writeDraft(key, JSON.stringify(value));
       if (scope.startsWith('condo-')) window.dispatchEvent(new StorageEvent('hausin:condo-draft', { key }));
+      // Subsequent edits build on the latest queued value. An acknowledgement
+      // can only close the editor for the snapshot that initiated that save.
       setSaved(value);
-      setDraft(remaining);
       setError('');
-      return true;
+      if (!confirmed) {
+        setDraft(remaining);
+        return true;
+      }
+      const sequence = ++latest.current;
+      setSaving(true);
+      return confirmed.then(() => {
+        if (sequence !== latest.current) return false;
+        setSaving(false);
+        setDraft(current => current === draft ? remaining : current);
+        return true;
+      });
     } catch { setError('Could not save. Check available storage.'); }
   };
   const save = event => { event.preventDefault(); persist(draft); };
-  return { saved, draft, setDraft, close, save, error, persist, reset: () => persist({}) };
+  return { saved, draft, setDraft, close, save, saving, error, persist, reset: () => persist({}) };
 }
 
 export function CondoNeighborhoodNotes({ condoId }) {
@@ -105,7 +121,7 @@ export function CondoNeighborhoodNotes({ condoId }) {
       placeholder="No tool output yet" value={saved.neighborhoodOutput ?? ''}
       sx={{ '& .MuiInputBase-root': { bgcolor: 'action.hover' } }} />
     {error && <Alert severity="error" action={<Button onClick={close}>Reload draft</Button>}>{error}</Alert>}
-    <Typography variant="caption" color="text.secondary">Saved. Use guest-facing details.</Typography>
+    <Typography variant="caption" color="text.secondary">Use guest-facing details.</Typography>
   </Box>;
 }
 
@@ -113,13 +129,13 @@ function Editor({ state, title, children, invalid = false }) {
   return <Dialog open fullWidth sx={dashboardFormSx} aria-labelledby="listing-editor-title">
     <DialogTitle id="listing-editor-title">{title}</DialogTitle>
     <DialogContent>
-      <Stack component="form" id="listing-editor" spacing={2} onSubmit={invalid ? e => e.preventDefault() : state.save}>
+      <Stack component="form" id="listing-editor" spacing={2} onSubmit={invalid || state.saving ? e => e.preventDefault() : state.save}>
         <Typography variant="body2">Keep passwords, access codes and private information out.</Typography>
         {children}
         {state.error && <Alert severity="error">{state.error}</Alert>}
       </Stack>
     </DialogContent>
-    <DashboardFormActions formId="listing-editor" disabled={invalid} onCancel={state.close} saveLabel="Save draft" />
+    <DashboardFormActions formId="listing-editor" disabled={invalid || state.saving} onCancel={state.close} saveLabel={state.saving ? 'Saving…' : 'Save draft'} />
   </Dialog>;
 }
 
@@ -268,7 +284,7 @@ function resolvedCopy(saved, condoId, condoName, condoCopy, closing) {
 
 function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id, unitName, unitNumber, city, condoId, condoName, condoCopy, closing, setDirty }) {
   const { download, failure, exportZip } = useListingDownload(unit, plan, library);
-  const { saved, draft, setDraft, close, persist, error } = useDraft('listing-' + id);
+  const { saved, draft, setDraft, close, persist, error, saving } = useDraft('listing-' + id);
   const [importing, setImporting] = useState(false);
 
   const [active, setActive] = useState(null);
@@ -279,7 +295,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
     setDirty?.(false);
   };
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active || saving) return undefined;
     const contains = target => editor.current?.contains(target);
     // Keep focus in the input until the user has decided what to do with their edits.
     function holdFocus(event) {
@@ -310,7 +326,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
       document.removeEventListener('click', leave, true);
       document.removeEventListener('focusin', leave, true);
     };
-  }, [active, draft, close, setDirty]);
+  }, [active, draft, close, setDirty, saving]);
   function inputEvents(key) {
     return {
       onFocus: () => setActive(key),
@@ -330,13 +346,9 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
       next[key] = { ...values[key], en: data[key] };
     }
     if (data.customLink || data.publicAlias) next.publicAlias = data.customLink || data.publicAlias;
-    return () => {
-      if (!persist(next)) return false;
-      showDescription();
-      return true;
-    };
+    return () => persist(next);
   }
-  useEffect(() => { setDirty?.(Boolean(draft)); }, [draft, setDirty]);
+  useEffect(() => { setDirty?.(Boolean(draft) && !saving); }, [draft, saving, setDirty]);
   if (!saved) return unavailable;
   const values = { ...saved, ...draft };
   const importedCondo = saved.importedCondo === undefined ? saved.accessCondo : saved.importedCondo;
@@ -352,12 +364,15 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
   function actions(key, label, disabled = false) {
     if (active !== key) return null;
     return <>
-      <IconButton size="small" aria-label={'Save ' + label} disabled={!draft || disabled}
+      <IconButton size="small" aria-label={'Save ' + label} disabled={saving || !draft || disabled}
         sx={{ color: 'var(--teal, #1c7069)' }}
-        onClick={() => { if (persist({ ...saved, ...draft })) setActive(null); }}>
+        onClick={async () => {
+          const result = persist({ ...saved, ...draft });
+          if (result === true || await result) setActive(null);
+        }}>
         <Check fontSize="small" />
       </IconButton>
-      <IconButton size="small" color="error" aria-label={'Cancel ' + label} disabled={!draft}
+      <IconButton size="small" color="error" aria-label={'Cancel ' + label} disabled={!draft || saving}
         onClick={finish}><Close fontSize="small" /></IconButton>
     </>;
   }
@@ -381,7 +396,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
       </Button>
       <ChatGPTImport unit={unit || { id }} areas={library?.data?.areas}
         plan={{ options: plan?.revision ? plan.rooms || [] : [] }} refresh={library?.refresh || (() => {})}
-        disabled={library?.busy || Boolean(download) || Boolean(draft)} prepareListing={prepareListing} onBusy={setImporting} />
+        disabled={library?.busy || Boolean(download) || Boolean(draft)} prepareListing={prepareListing} onListingSaved={showDescription} onBusy={setImporting} />
       <Button size="small" endIcon={<OpenInNew />} title="Opens a private admin guide with check-in codes and Wi-Fi details in a new tab"
         disabled={!library?.data || library.busy || importing || Boolean(download) || Boolean(draft)}
         onClick={() => exportZip('guide', getGuide)}>
@@ -438,14 +453,14 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
           </Stack>
           <TextField {...(shared ? {} : inputEvents(key))} inputProps={{ readOnly: shared || active !== key }} id={'listing-' + key} fullWidth size="small" multiline={key !== 'title'}
             minRows={key === 'title' ? undefined : key === 'summary' ? 4 : 8}
-            disabled={importing} error={Boolean(over)} value={value} placeholder={hint}
+            disabled={importing || saving} error={Boolean(over)} value={value} placeholder={hint}
             sx={key === 'title' ? compactListingInput : listingInputStyle}
             onChange={shared ? undefined : e => change(key, key === 'title' ? e.target.value.replace(/[\r\n]+/g, ' ') : e.target.value, initial)} />
           <Box pb={1.5}>
           {conflict && <Alert severity="warning">Remove the restricted {conflict} before copying this field.</Alert>}
           <Stack direction="row" flexWrap="wrap" justifyContent="flex-end" alignItems="center" gap={0.5} mt={0.5}>
             {shared && <Typography variant="caption" color="text.secondary">Shared from Condo Content · Edit the closing in HausIn templates</Typography>}
-            {!shared && original && original !== value && <Button size="small" disabled={importing}
+            {!shared && original && original !== value && <Button size="small" disabled={importing || saving}
               aria-label={'Restore imported ' + label}
               onClick={() => change(key, original, initial)}>Restore imported</Button>}
           </Stack>
@@ -458,7 +473,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
                 <CopyValue iconOnly disabled={!link} label="Custom link" value={link} />
                 {actions('publicAlias', 'Public alias')}
               </Stack>
-              <TextField fullWidth size="small" disabled={importing} {...inputEvents('publicAlias')} inputProps={{ 'aria-label': 'Public alias', readOnly: active !== 'publicAlias' }}
+              <TextField fullWidth size="small" disabled={importing || saving} {...inputEvents('publicAlias')} inputProps={{ 'aria-label': 'Public alias', readOnly: active !== 'publicAlias' }}
                 sx={{ ...compactListingInput, '& input::placeholder': { fontSize: 12 } }}
                 placeholder={suffix ? 'hausin-…-' + suffix + ' · Omit condo name and unit number.' : 'Public alias'}
                 value={values.publicAlias || ''}
@@ -467,7 +482,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
               {(link || reason || !suffix) && <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
                 {link || (reason ? 'Remove the restricted ' + reason + ' from the alias.' : 'Set the unit city to Tulum or Playa del Carmen.')}
               </Typography>}
-              {importedAlias && importedAlias !== values.publicAlias && <Button size="small" disabled={importing}
+              {importedAlias && importedAlias !== values.publicAlias && <Button size="small" disabled={importing || saving}
                 onClick={() => change('publicAlias', importedAlias, saved.publicAlias || '')}>Restore imported</Button>}
               </Box>
             </Box>
@@ -842,7 +857,7 @@ export default function AirbnbContent({ library, plan, unit, onSync, editManagem
     <summary>Listing content · {process.env.NODE_ENV === 'production' ? 'Shared drafts' : 'Local drafts'}</summary>
     <Stack spacing={2} mt={2}>
       <Stack direction="row" alignItems="center" gap={1}>
-        <Typography variant="caption">Saved. Nothing is published to Airbnb.</Typography>
+        <Typography variant="caption">Nothing is published to Airbnb.</Typography>
       </Stack>
       {standards}
       {shared}

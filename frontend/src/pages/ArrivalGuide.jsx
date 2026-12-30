@@ -75,14 +75,15 @@ function CheckInCopy({ number, floor, access, state, templates }) {
   const editing = draft !== null;
   const method = access.access_type;
   const { template, shared, override } = checkInTemplate(access, state?.saved, templates);
-  function saveTemplate(next) {
+  async function saveTemplate(next) {
     const saved = { ...state.saved };
     for (const key of Object.keys(saved)) {
       if (key.startsWith(method + '-')) delete saved[key];
     }
     if (next === shared) delete saved[method];
     else saved[method] = next;
-    if (state.persist(saved)) setDraft(null);
+    const result = state.persist(saved);
+    if (result === true || await result) setDraft(null);
   }
   const text = draft ?? template;
   const value = instructions(number, floor, access, text);
@@ -100,27 +101,27 @@ function CheckInCopy({ number, floor, access, state, templates }) {
       <Typography variant="subtitle2">Check-in instructions</Typography>
       {(editing || value) && <CopyValue label="Check-in instructions" iconOnly value={value} disabled={!value.trim()} />}
       {editing && <>
-        <IconButton size="small" aria-label="Save check-in instructions" disabled={!changed || invalid}
+        <IconButton size="small" aria-label="Save check-in instructions" disabled={state.saving || !changed || invalid}
           sx={{ color: 'var(--teal, #1c7069)' }}
           onClick={() => saveTemplate(text)}>
           <Check fontSize="small" />
         </IconButton>
-        <IconButton size="small" aria-label="Discard check-in instructions" color="error" onClick={discard}>
+        <IconButton size="small" aria-label="Discard check-in instructions" color="error" disabled={state.saving} onClick={discard}>
           <Close fontSize="small" />
         </IconButton>
       </>}
     </Stack>
-    {editing ? <TextField autoFocus multiline fullWidth size="small" value={text} error={!!invalid}
+    {editing ? <TextField autoFocus multiline fullWidth disabled={state.saving} size="small" value={text} error={!!invalid}
       inputProps={{ 'aria-label': 'Check-in instructions', spellCheck: false }}
       onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') discard(); }}
       helperText={invalid || templateHint} />
       : value ? <Box component="button" type="button" aria-label="Edit check-in instructions"
-          disabled={!state?.saved} onClick={() => setDraft(template)}
+          disabled={!state?.saved || state.saving} onClick={() => setDraft(template)}
           sx={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', fontSize: '0.875rem',
             whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'none', border: 0, p: 0, cursor: 'text' }}>
           {value}
         </Box> : <Typography variant="body2" color="error">Check the floor, unit number, access type and code in Configuration.</Typography>}
-    {override && !editing && value && <Button size="small" onClick={() => saveTemplate(shared)}>Use HausIn default</Button>}
+    {override && !editing && value && <Button size="small" disabled={state.saving} onClick={() => saveTemplate(shared)}>Use HausIn default</Button>}
     {state?.error && <Alert severity="error">{state.error}</Alert>}
   </Box>;
 }

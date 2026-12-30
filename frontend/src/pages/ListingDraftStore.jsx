@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button } from '@mui/material';
+import { Alert, Button, Dialog, DialogContent, DialogActions, DialogTitle } from '@mui/material';
 import api from '../api';
 
 export const remote = process.env.NODE_ENV === 'production';
@@ -11,31 +11,49 @@ let current;
 export function draftSession(url, rows, notify) {
   const queue = [];
   let running = false;
+  let failure = '';
+  const imports = new Set();
   async function flush() {
-    if (running) return;
+    if (running || failure === 'conflict') return;
+    failure = '';
     running = true;
     notify('saving');
     try {
       while (queue.length) {
-        const { scope, value } = queue[0];
+        const { scope, value, confirm } = queue[0];
         const revision = rows[scope].revision;
         const { data } = await api.patch(url, { scope, value, revision });
+        if (data?.revision !== revision + 1) throw new Error('Missing save confirmation');
         rows[scope].revision = data.revision;
         queue.shift();
+        confirm(true);
       }
       notify('');
     } catch (error) {
-      notify(error.response?.status === 409 ? 'conflict' : 'failed');
+      failure = error.response?.status === 409 ? 'conflict' : 'failed';
+      notify(failure);
     } finally { running = false; }
   }
   return {
     read: scope => rows[scope]?.value,
     write(scope, value) {
       rows[scope] = { revision: rows[scope]?.revision || 0, value };
-      queue.push({ scope, value });
-      flush();
+      // Keep the same acknowledgement across retries. Never replay confirmed writes.
+      const acknowledged = new Promise(confirm => queue.push({ scope, value, confirm }));
+      if (!failure) flush();
+      return acknowledged;
     },
-    pending: () => queue.length > 0, flush,
+    pending: () => imports.size > 0 || queue.length > 0, flush,
+    photosCommitted: () => Array.from(imports).some(batch => batch.committed),
+    recovery: () => Object.fromEntries(queue.map(({ scope, value }) => [scope, value])),
+    holdImport() {
+      const batch = { committed: false };
+      imports.add(batch);
+      return {
+        markPhotosCommitted: () => { batch.committed = true; },
+        release: () => imports.delete(batch),
+      };
+    },
   };
 }
 
@@ -60,10 +78,22 @@ export function readDraft(key) {
 
 export function writeDraft(key, json) {
   if (!remote) return localStorage.setItem(key, json);
-  current.write(key.slice(prefix.length), JSON.parse(json));
+  return current.write(key.slice(prefix.length), JSON.parse(json));
 }
 
-export function ListingDraftStore({ type, id, children }) {
+export function holdImport() {
+  return remote ? current.holdImport() : { release() {}, markPhotosCommitted() {} };
+}
+
+function NavigationGuard({ useRouteGuard }) {
+  const blocker = useRouteGuard(() => Boolean(current?.pending()));
+  useEffect(() => {
+    if (blocker.state === 'blocked') blocker.reset();
+  }, [blocker]);
+  return null;
+}
+
+export function ListingDraftStore({ type, id, children, useRouteGuard }) {
   const [state, setState] = useState('loading');
   const url = '/api/admin/property-photos/' + type + '/' + id + '/listing-drafts';
   useEffect(() => {
@@ -83,9 +113,20 @@ export function ListingDraftStore({ type, id, children }) {
   if (state === 'loading') return <p>Loading listing content…</p>;
   if (state === 'unavailable') return <Alert severity="error">Could not load listing content. Reload to retry.</Alert>;
   return <>
-    {state === 'saving' && <div role="status">Saving listing changes…</div>}
-    {state === 'failed' && <Alert severity="error" action={<Button onClick={current.flush}>Retry</Button>}>Listing changes are unsaved. Keep this page open.</Alert>}
-    {state === 'conflict' && <Alert severity="error">Another admin changed this content. Copy your unsaved edits before reloading.</Alert>}
+    <NavigationGuard useRouteGuard={useRouteGuard} />
+    {state === 'saving' && <div role="status">Saving listing changes… Please wait before leaving.</div>}
     {children}
+    {(state === 'failed' || state === 'conflict') && <Dialog open aria-labelledby="save-failure">
+      <DialogTitle id="save-failure">Unsaved listing changes</DialogTitle>
+      <DialogContent>
+        {current.photosCommitted() && <p>Photos imported. Listing content or cover changes are still unsaved. Do not import the ZIP again.</p>}
+        {state === 'conflict'
+          ? <Alert severity="warning">Another admin changed this content. Copy your edits below before reloading. The server version was preserved.</Alert>
+          : <Alert severity="error">Could not confirm the save. Your edits are still here. Retry before leaving.</Alert>}
+        <textarea aria-label="Unsaved edits" readOnly rows={6} style={{ width: '100%' }}
+          value={JSON.stringify(current.recovery(), null, 2)} onFocus={e => e.target.select()} />
+      </DialogContent>
+      {state === 'failed' && <DialogActions><Button onClick={current.flush}>Retry</Button></DialogActions>}
+    </Dialog>}
   </>;
 }

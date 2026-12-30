@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert, Breadcrumbs, Button, CircularProgress, Tab, Tabs, useTheme,
 } from '@mui/material';
@@ -145,7 +145,7 @@ export default function UnitOverview({ canManage = false }) {
     <div className="uo" style={{ '--teal': colors.primaryTeal, '--line': colors.border, '--ink': colors.textPrimary,
       '--muted': colors.textSecondary, '--subtle': colors.subtle }}>
       {error ? <Alert severity="error">Unable to load the unit. <Link to="/units">Back to Units</Link></Alert>
-        : String(unit?.id) === id && unit ? (canManage ? <ListingDraftStore type="unit" id={id} key={id}><Workspace canManage unit={unit} edit={setEditing} /></ListingDraftStore> : <Workspace canManage={false} key={id} unit={unit} edit={setEditing} />)
+        : String(unit?.id) === id && unit ? (canManage ? <ListingDraftStore useRouteGuard={useBlocker} type="unit" id={id} key={id}><Workspace canManage unit={unit} edit={setEditing} /></ListingDraftStore> : <Workspace canManage={false} key={id} unit={unit} edit={setEditing} />)
         : <CircularProgress aria-label="Loading unit" />}
       {editing && unit && canManage && !['basic','notes'].includes(editing) &&
         <UnitCardDialog unit={unit} listingOnly={editing === 'listingManagement'}

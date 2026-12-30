@@ -62,23 +62,35 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  function saveNotes() {
+  async function saveNotes() {
     if ((state.saved?.otherThingsToNote || '') !== savedNotes) {
       setError('The notes changed elsewhere. Reopen Condo Content to review them.');
       return;
     }
-    if (state.persist({ ...state.saved, otherThingsToNote: notes.trim() })) {
+    setNotice('Saving…');
+    setBusy(true);
+    const saved = state.persist({ ...state.saved, otherThingsToNote: notes.trim() });
+    const confirmed = saved === true || await saved;
+    if (!confirmed) setNotice('');
+    setBusy(false);
+    if (confirmed) {
       setSavedNotes(notes.trim());
       setNotes(notes.trim());
       setNotice('Other things to note saved');
     }
   }
-  function saveAccess() {
+  async function saveAccess() {
     if ((state.saved?.access?.en || '') !== original) {
       setError('Guest access changed elsewhere. Reopen Condo Content to review it.');
       return;
     }
-    if (state.persist({ ...state.saved, access: { ...state.saved.access, en: access.trim() } })) {
+    setNotice('Saving…');
+    setBusy(true);
+    const saved = state.persist({ ...state.saved, access: { ...state.saved.access, en: access.trim() } });
+    const confirmed = saved === true || await saved;
+    if (!confirmed) setNotice('');
+    setBusy(false);
+    if (confirmed) {
       setOriginal(access.trim());
       setAccess(access.trim());
       setNotice('Guest access saved');
@@ -88,7 +100,7 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
   return <Dialog open fullWidth maxWidth="md" sx={dashboardFormSx} onClose={dismiss} aria-labelledby="condo-content-title">
     <DialogTitle id="condo-content-title">Condo Content</DialogTitle>
     <DialogContent>
-      <Tabs variant="scrollable" value={tab} onChange={(_, next) => { setTab(next); setNotice(''); }}>
+      <Tabs variant="scrollable" value={tab} onChange={(_, next) => { if (busy) return; setTab(next); setNotice(''); }}>
         <Tab label="Area descriptions" /><Tab label="Guest access" /><Tab label="Other things to note" />
       </Tabs>
       {tab === 0 ? <Stack spacing={2} pt={2}>
@@ -112,8 +124,8 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
         <ContentField {...props} limit={6000} label="Guest access · English" value={access}
           change={text => { setAccess(text); setNotice(''); }} />
         <Stack direction="row" justifyContent="space-between">
-          {suggestion && <Button disabled={access === suggestion} onClick={() => { setNotice(''); setAccess(suggestion); }}>Use current amenities</Button>}
-          <Button variant="contained" disabled={!state.saved || !access.trim() || access.trim() === original} onClick={saveAccess}>Save guest access</Button>
+          {suggestion && <Button disabled={busy || access === suggestion} onClick={() => { setNotice(''); setAccess(suggestion); }}>Use current amenities</Button>}
+          <Button variant="contained" disabled={busy || !state.saved || !access.trim() || access.trim() === original} onClick={saveAccess}>Save guest access</Button>
         </Stack>
       </Stack> : <Stack spacing={2} pt={2}>
         <Typography variant="body2">Shared by linked units. Copy includes the HausIn closing below.</Typography>
@@ -123,7 +135,7 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
           <Typography variant="caption">Shared closing · Edit in Airbnb Listing → HausIn templates</Typography>
           <Typography variant="body2" whiteSpace="pre-wrap">{closing}</Typography>
         </Box>
-        <Button sx={{ alignSelf: 'flex-end' }} variant="contained" disabled={!state.saved || notes.trim() === savedNotes}
+        <Button sx={{ alignSelf: 'flex-end' }} variant="contained" disabled={busy || !state.saved || notes.trim() === savedNotes}
           onClick={saveNotes}>Save other things to note</Button>
       </Stack>}
     </DialogContent>

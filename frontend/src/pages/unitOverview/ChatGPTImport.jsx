@@ -1,4 +1,4 @@
-import { readDraft, writeDraft } from '../ListingDraftStore';
+import { holdImport, readDraft, writeDraft } from '../ListingDraftStore';
 import React, { useState } from 'react';
 import {
   Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -14,7 +14,7 @@ import { UnitRoomSelect } from './Rooms';
 
 const fields = { caption: 'Caption · EN', alt: 'Alt text · EN' };
 
-export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, disabled, prepareListing, onBusy }) {
+export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, disabled, prepareListing, onListingSaved, onBusy }) {
   const target = condo ? '/condo/' + condo.id : '/unit/' + unit.id;
   const areaLabel = condo ? 'Shared areas' : 'Rooms & Areas';
   const [batchSize, setBatchSize] = useState(1);
@@ -57,6 +57,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   const overwrites = mapped.filter(replaces).length;
   const [revision, setRevision] = useState();
   const [digest, setDigest] = useState('');
+  const [savingContent, setSavingContent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -88,10 +89,12 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   async function send(zip, action, batch = batchSize) {
     const commitListing = action === 'import' && listing ? prepareListing(listing) : null;
     if (listing && action === 'import' && !commitListing) return;
+    const { release, markPhotosCommitted } = holdImport();
     setBusy(true);
     onBusy?.(true);
     setError('');
     setFile(zip);
+    setNotice('');
     try {
       if (zip.size > 128 * 1024 * 1024) throw new Error('Choose a ZIP up to 128 MB.');
       const header = action === 'preview' ? { action } : { action, digest, revision, selected, ...(changes.length ? { applyChanges: confirmed } : {}), ...(mapped.length ? { areas: mapped.map(({ name, key, description }) => ({ name, key, description })) } : {}) };
@@ -107,7 +110,11 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         if (result.listingOnly) {
           if (batch > 1) throw new Error('Choose the standalone listing ZIP separately.');
           const commit = prepareListing(result.listing);
-          if (commit && !commit()) throw new Error('Could not save listing copy.');
+          if (commit) {
+            setSavingContent(true);
+            if (!await commit()) throw new Error('Could not save listing copy.');
+            onListingSaved?.();
+          }
           close();
           return;
         }
@@ -135,10 +142,11 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
       setChanges([]); setGallery(null);
       setDrafts([]);
       setListing(null);
-      const copyFailed = commitListing && !commitListing();
+      const writes = [];
+      if (commitListing) writes.push(commitListing());
       if (!condo && gallery && gallery.coverLayer !== undefined) {
         try {
-          saveCoverLayer(unit.id, gallery.coverLayer);
+          writes.push(saveCoverLayer(unit.id, gallery.coverLayer));
         } catch {
           await refresh();
           throw new Error('Photos imported. Could not save the cover artwork.');
@@ -149,11 +157,11 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
           const key = 'hausin:listing:v1:condo-' + condo.id;
           const current = JSON.parse(readDraft(key) || '{}');
           if (!current || typeof current !== 'object' || Array.isArray(current)) throw new Error();
-          writeDraft(key, JSON.stringify({ ...current,
+          writes.push(writeDraft(key, JSON.stringify({ ...current,
             ...(saveNotes ? { otherThingsToNote: notes } : {}),
             ...(saveOutput ? { neighborhoodOutput: output } : {}),
             ...(saveAccess ? { access: { ...current.access, en: access } } : {}),
-          }));
+          })));
           window.dispatchEvent(new StorageEvent('hausin:condo-draft', { key }));
         } catch {
           throw new Error('Photo changes are complete. Could not save tool output. Retry the text import.');
@@ -161,8 +169,13 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
       }
       setNotes(''); setAcceptNotes(false); setAccess(''); setAcceptAccess(false); setOutput('');
       setAcceptOutput(false);
-      if (!condo && (count || mapped.length || changes.length || gallery)) await refresh();
-      if (copyFailed) throw new Error('Photos imported. Listing copy could not be saved.');
+      const media = Boolean(count || mapped.length || changes.length || gallery);
+      if (media && writes.some(write => write?.then)) markPhotosCommitted();
+      setSavingContent(writes.length > 0);
+      const [copySaved] = await Promise.all(writes);
+      if (!condo && media) await refresh();
+      if (commitListing && !copySaved) throw new Error('Photos imported. Listing copy could not be saved.');
+      if (commitListing) onListingSaved?.();
       setNotice((gallery ? 'Airbnb photo order saved' : (saveNotes || saveAccess) && !count ? 'Condo content saved' : saveOutput && !count ? 'Neighborhood saved' : 'Imported ' + result.imported + (result.imported === 1 ? ' photo' : ' photos')) +
         (result.updated ? ' · Updated ' + result.updated : '') +
         (mapped.length ? ' · ' + total(mapped.length, condo ? 'area description' : 'room description') : '') +
@@ -172,7 +185,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         await send(queue[0], 'preview');
       } else close();
     } catch (e) { setError(e.message); }
-    finally { setBusy(false); onBusy?.(false); }
+    finally { release(); setSavingContent(false); setBusy(false); onBusy?.(false); }
   }
 
   const fileInput = (
@@ -228,7 +241,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         {incomplete && <Alert severity="warning">Complete descriptions and visual descriptions for selected photos in Photos.</Alert>}
       </Box>}
       <DialogContent key={tab} sx={{ overscrollBehavior: 'contain', pt: 2 }}>
-        {busy && !rows.length && <Typography>Checking photos and metadata…</Typography>}
+        {busy && !rows.length && <Typography>{savingContent ? 'Saving listing changes…' : 'Checking photos and metadata…'}</Typography>}
         {!!changes.length && <Box mb={2}>
           <Typography variant="subtitle2">Existing {condo ? 'condo' : 'unit'} photos · {changes.length} changes</Typography>
           {changes.map(change => <Box key={change.id} py={0.5}>

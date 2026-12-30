@@ -1,6 +1,6 @@
-import { readDraft, ListingDraftStore } from './ListingDraftStore';
+import { readDraft, requireSavedDrafts, ListingDraftStore } from './ListingDraftStore';
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert, Box, Breadcrumbs, Button, Checkbox, CircularProgress, ClickAwayListener, Dialog, DialogContent, DialogTitle,
   IconButton, MenuItem, Tab, Tabs, TextField, Typography, useTheme,
@@ -321,6 +321,7 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
     setLoading(true);
     setError('');
     try {
+      requireSavedDrafts();
       const { condo, location } = profile;
       const draft = JSON.parse(readDraft('hausin:listing:v1:condo-' + condo.id) || '{}');
       const response = await request(photos + '/condo/' + condo.id + '/snapshot', {
@@ -519,5 +520,5 @@ function CondoPage({ id }) {
 
 export default function CondoDetails() {
   const { id } = useParams();
-  return <ListingDraftStore type="condo" id={id} key={id}><CondoPage id={id} /></ListingDraftStore>;
+  return <ListingDraftStore useRouteGuard={useBlocker} type="condo" id={id} key={id}><CondoPage id={id} /></ListingDraftStore>;
 }

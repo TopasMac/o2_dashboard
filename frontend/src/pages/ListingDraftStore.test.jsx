@@ -1,6 +1,7 @@
 import { waitFor } from '@testing-library/react';
 import api from '../api';
-import { draftSession } from './ListingDraftStore';
+import { coverLayer, saveCoverLayer } from './unitOverview/airbnbCover';
+import { draftSession, readDraft, writeDraft, remote } from './ListingDraftStore';
 
 jest.mock('../api', () => ({ patch: jest.fn() }));
 
@@ -27,4 +28,17 @@ test('keeps unsaved data on failure and rejects a stale retry', async () => {
   expect(notify).toHaveBeenLastCalledWith('conflict');
   expect(store.pending()).toBe(true);
   expect(store.read('condo-7').neighborhoodNotes).toBe('Local edit');
+});
+
+test('development writes drafts and artwork locally without server requests', () => {
+  expect(remote).toBe(false);
+  const key = 'hausin:listing:v1:listing-42';
+  writeDraft(key, '{"title":"Local"}');
+  saveCoverLayer(42, 'art');
+  expect(readDraft(key)).toBe('{"title":"Local"}');
+  expect(coverLayer(42)).toBe('art');
+  saveCoverLayer(42, null);
+  expect(coverLayer(42)).toBeUndefined();
+  expect(api.patch).not.toHaveBeenCalled();
+  localStorage.removeItem(key);
 });
