@@ -122,6 +122,12 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-30 · #230** — Server and desktop v2026.231 (`a996ba7`) fixed the listing load failure found during #229 smoke testing. The deployed controller returned HTTP 200 with `{}` for empty unit and condo drafts. Unauthenticated access returned 401. The dashboard served the expected commit, the checkout was clean, Nginx and the website delivery timer were active, and the owner confirmed smoke tests. No further migration or backfill. Reverting to `e400cfc` would restore the empty-draft bug.
+- **2026-12-30 · #229** — Server and desktop v2026.230 (`e400cfc`) enabled the Airbnb listing editor. Migration `20261231000100` created `airbnb_listing_draft` (279/279). Preserve populated drafts on rollback. The previous desktop revision was `d4d730a`. The pre-release backup was `owners2_dashboard_2026-12-30-04-18.sql`. The post-migration backup `owners2_dashboard_2026-12-30-04-24.sql` matched S3 by size and SHA-256 and was imported into Docker `owners2_dev` before #230. Local verification found 279 migrations and zero drafts.
+- Neither release published mobile or the website. Both desktop builds completed with warnings. npm reported 75 findings including one critical.
+
+### Earlier server release
+
 - **2026-12-30 · #226** — Server and desktop v2026.228 deployed at `d4d730a` from `94bb409`. The dashboard served the expected commit, Git was clean, Nginx was active and the owner confirmed smoke tests. The photo API returned 401 without authentication. Website delivery timer active, last run successful. No mobile or website publishing. The build completed with warnings and npm reported 75 findings including one critical.
 - Doctrine applied `20261229000100`, `20261229000200`, `20261229000300` and `20261230000100` (278/278). Verified expanded checks and listing guide foreign key. Counts held at 28 layouts, 250 condo areas, 83 photo assets, 249 variants and 20 channel selections. Before reverting to `94bb409`, review any new configuration values and saved guide progress against the rollback guards.
 - Verified pre-release backup `owners2_dashboard_2026-12-30-02-58.sql` and post-release backup `owners2_dashboard_2026-12-30-03-05.sql`. The downloaded post-release copy matched S3 by size and SHA-256. Local refresh deferred because development servers were active.

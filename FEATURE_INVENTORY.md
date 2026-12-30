@@ -171,7 +171,7 @@ remain unverified in production. See [the delivery contract](docs/api/completion
 
 ### Documents, S3, reports, and email — Protect external writes
 
-### Condo overview (development only)
+### Condo overview
 
 Overview exports a [Condo Brief](docs/PHOTO_PACKAGE.md) with public location context, manual notes, amenities, current photos and archive thumbnails. The ZIP contains the offline HTML guide. Condo Content edits allocated area descriptions and shared guest access and location copy. Saved Other things to note flows to associated units with the shared About HausIn template. Reviewed imports can update, move, archive or restore existing condo photos by ID. The local photo skill reviews neighborhood text and photo allocation separately. Condo Overview accepts numbered ZIPs, previews approved archive decisions and stores accepted neighborhood output for the Unit Brief.
 
@@ -482,7 +482,7 @@ Financial Results (desktop, Phase 1) retains the existing O2 Results route. Haus
 
 ### Airbnb listing preparation
 
-Release #226 (`d4d730a`) deployed the shared backend and desktop property workflows. The follow-up replaces the suggested photo guide with the admin listing editor. Apply Version20261231000100 before serving the new dashboard. Production drafts use revision-checked database storage. Development keeps browser drafts. Both skills support incremental updates and full reassessment by existing ID. Elevator, Security and Front desk are condo amenities and their photos appear under Other (Additional photos). All 28 active units had enabled iCal feeds at preflight.
+Release #226 (`d4d730a`) deployed the shared backend and desktop property workflows. Release #229 (`e400cfc`) replaced the suggested photo guide with the admin listing editor and applied `Version20261231000100`. Release #230 (`a996ba7`) preserves empty JSON objects. If drafts fail to load, administrators can retry and continue using unrelated property controls. Production drafts use revision-checked database storage. Development keeps browser drafts. Both skills support incremental updates and full reassessment by existing ID. Elevator, Security and Front desk are condo amenities and their photos appear under Other (Additional photos). All 28 active units had enabled iCal feeds at preflight.
 
 In the listing editor, Setup & Checklist opens first with one ZIP importer for listing text, photos and cover branding. Photos pins a unit-specific cover independently of saved photo order. Airbnb photos reuse the current English room description except Exterior and Other. Those photos have individual captions. Every photo uses its own alt text as the visual description.
 
