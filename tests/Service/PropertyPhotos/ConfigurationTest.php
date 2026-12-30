@@ -24,6 +24,7 @@ final class ConfigurationTest extends TestCase
         \App\Service\PropertyPhotos\CondoAmenities::save($files->db, 1, compact('amenities') + ['revision'=>0]);
         self::assertArrayNotHasKey('elevator', $saved['types']);
         self::assertTrue(\App\Service\PropertyPhotos\CondoAmenities::brief($files->db, 1)['enabledAmenities']['Elevator']);
+        self::assertNotContains('Elevator', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         self::assertContains('Exterior', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         $this->expectException(BadRequestHttpException::class);
         \App\Service\PropertyPhotos\CondoAmenities::validateSettings(['amenities'=>['living'=>true], 'revision'=>1]);

@@ -25,7 +25,7 @@ small{display:block;color:#566962;margin:6px 0 12px}article[data-state=archive]{
 <p>Choose <b>Before</b> to export the original or <b>After</b> to export the enhanced photo. Your last selection is saved with your approval.</p>
 <div class="line"><select id="area" aria-label="Filter by area"></select>
 <select id="status" aria-label="Filter by decision"></select></div>
-<details open><summary>Shared order inherited by units</summary><p>Order ranks photos within each area. The first rank sets the area order, followed by Front Desk, Elevator, Exterior and Other.</p><div id="sequence" style="display:flex;gap:10px;overflow:auto"></div></details><p id="warning"></p><div id="groups"></div>
+<details open><summary>Shared order inherited by units</summary><p>Order ranks photos within each area. The first rank sets the area order, followed by Front Desk, Exterior and Other. Place elevator photos in Other.</p><div id="sequence" style="display:flex;gap:10px;overflow:auto"></div></details><p id="warning"></p><div id="groups"></div>
 
 </main><!--comparison-->
 <script>
@@ -68,7 +68,7 @@ function render(){
     if(!groupsByRoom.has(p.room||'Other'))groupsByRoom.set(p.room||'Other',[]);
     groupsByRoom.get(p.room||'Other').push(p);
   }
-  const priority=room=>['front desk','elevator','exterior','other'].indexOf(room.trim().toLowerCase());
+  const priority=room=>['front desk','exterior','other'].indexOf(room.trim().toLowerCase());
   [...groupsByRoom.keys()].sort((a,b)=>priority(a)-priority(b)).flatMap(k=>groupsByRoom.get(k)).forEach((p,i)=>{
     const tile=add(sequence,'div');tile.style.flex='0 0 155px';
     const img=add(tile,'img');img.alt=p.file;img.src='data:image/jpeg;base64,'+images[p.id][p.tone];

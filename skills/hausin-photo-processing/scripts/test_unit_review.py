@@ -44,7 +44,7 @@ class UnitReviewTest(unittest.TestCase):
         brief = self.root/'brief.zip'
         photos = []
         with zipfile.ZipFile(brief, 'w') as z:
-            for i, room in enumerate(['Gym', 'Other', 'Pool', 'Exterior', 'Bedroom 2', 'Living Room', 'Unassigned']):
+            for i, room in enumerate(['Gym', 'Elevator', 'Pool', 'Exterior', 'Bedroom 2', 'Living Room', 'Unassigned']):
                 file = f'photos/{i:04}.png'
                 z.write(self.root/'0.png', file)
                 photos.append(dict(id=str(i)*32, file=file, area=room, source='unit' if i in (4,5) else 'condo', airbnb=True))

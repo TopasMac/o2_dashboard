@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from PIL import Image
-from package import photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, MIB, enhance, require, text
+from package import photo_area, photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, MIB, enhance, require, text
 
 
 def library_from(brief, unit, fingerprint, images, previews, update=None):
@@ -30,7 +30,7 @@ def library_from(brief, unit, fingerprint, images, previews, update=None):
             update.update(revision=doc['revision'], previous=doc['airbnbOrder'][:5], branded=doc.get('branded', False))
         seen = set()
         private = [p for p in doc['photos'] if p['source'] != 'condo']
-        shared = grouped_shared(dict(p, room=p['area']) for p in doc['photos'] if p['source'] == 'condo')
+        shared = grouped_shared(dict(p, room=photo_area(p['area']), area=photo_area(p['area'])) for p in doc['photos'] if p['source'] == 'condo')
         for p in private + shared:
             file, ref = p['file'], p.get('id', '')
             require(re.fullmatch(r'photos/[0-9]+\.(webp|jpg|png)', file) and z.getinfo(file).file_size <= 8*MIB

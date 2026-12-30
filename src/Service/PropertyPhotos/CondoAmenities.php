@@ -82,9 +82,14 @@ final class CondoAmenities
         return $settings;
     }
 
+    public static function photoArea(string $name): string
+    {
+        return strcasecmp(trim($name), 'Elevator') === 0 ? 'Other' : $name;
+    }
+
     public static function areas(Connection $db, int $id): array
     {
-        return array_keys(self::brief($db, $id)['enabledAmenities']);
+        return array_keys(array_diff_key(self::brief($db, $id)['enabledAmenities'], ['Elevator'=>true]));
     }
 
     public static function brief(Connection $db, int $id): array

@@ -134,6 +134,7 @@ HTML;
         }
         $areas = array_column($data['areas'], null, 'key');
         $groups = array_fill_keys(array_keys($data['enabledAmenities']), []);
+        unset($groups['Elevator']);
         foreach ($data['photos'] as $p) {
             $groups[$p['archived'] ? 'Archived' : ($p['room'] ?: 'Unassigned')][] = $p;
         }

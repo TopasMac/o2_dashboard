@@ -128,6 +128,7 @@ final class PhotoPackage
                     }
                     if ($type === 'condo') {
                         $division = $edit['division'] ?? '';
+                        if (is_string($division)) $division = CondoAmenities::photoArea($division);
                         if (isset($edit['roomId']) || ($division !== '' && !in_array($division, $allowed, true))) {
                             throw new BadRequestHttpException('Choose a currently enabled condo amenity or leave the photo unassigned.');
                         }
@@ -270,6 +271,7 @@ final class PhotoPackage
             $id = $item['id'] ?? null;
             $rec = $item['recommendation'] ?? null;
             $room = $item['room'] ?? '';
+            if (is_string($room)) $room = CondoAmenities::photoArea($room);
             if (!is_string($id) || isset($result[$id]) || !isset(($active + $archive)[$id])
                 || !array_key_exists('room', $item) || !is_string($room)
                 || ($room !== '' && $room !== 'Other' && !isset($view['enabledAmenities'][$room]))
@@ -473,6 +475,9 @@ final class PhotoPackage
                 }
                 $photos[$index]['recommendation'] = array_intersect_key($rec, array_flip(['decision','order','reason']));
             }
+            if ($type === 'condo' && is_string($photo['room'] ?? null)) {
+                $photos[$index]['room'] = CondoAmenities::photoArea($photo['room']);
+            }
             if (isset($photo['replaces'])) {
                 $old = $photo['replaces'];
                 if ($type !== 'condo' || !isset($workflow['baseRevision']) || !is_string($old)
@@ -519,6 +524,9 @@ final class PhotoPackage
             }
             if (isset($workflow['roomDescriptions'])) self::checkLength($area);
             $areas[$i] = ['name'=>trim($area['name'])] + Gallery::areaText($area);
+        }
+        if ($type === 'condo') {
+            $areas = array_values(array_filter($areas, static fn ($a) => CondoAmenities::photoArea($a['name']) === $a['name']));
         }
         return [$photos, $areas, $workflow];
     }

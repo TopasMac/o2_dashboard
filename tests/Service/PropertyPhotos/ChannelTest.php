@@ -75,6 +75,24 @@ final class ChannelTest extends TestCase
         self::assertSame($folders, $sorted);
     }
 
+    public function testLegacyElevatorKeepsIndividualCopyAndAllocationOnDisk(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        ob_start();
+        imagepng(imagecreatetruecolor(21, 30));
+        $id = $gallery->upload('condo', 2, 1, ob_get_clean());
+        $files->db->update('photos', ['division'=>'Elevator','caption'=>'Lobby elevator','alt'=>'Steel doors'], ['id'=>$id]);
+        $files->db->insert('area_descriptions', ['owner_type'=>'condo','owner_id'=>2,'area_key'=>'Elevator','description'=>'Legacy','description_es'=>'']);
+        self::assertSame('Other', $gallery->photos('condo', 2)[0]['division']);
+        $view = (new UnitPictures($files, $gallery))->view(1, 2);
+        self::assertNotContains('Elevator', array_column($view['sharedAreas'], 'key'));
+        self::assertSame('Other', $view['active'][0]['division']);
+        self::assertSame('Lobby elevator', $view['active'][0]['caption']);
+        self::assertSame('Steel doors', $view['active'][0]['alt']);
+        self::assertSame('Elevator', $files->db->fetchOne('SELECT division FROM photos WHERE id=?', [$id]));
+    }
+
     public function testMixedRoomFoldersKeepGlobalPositionsAndFirstBatchReferences(): void
     {
         $gallery = new Gallery(new PrivateFiles(':memory:'));

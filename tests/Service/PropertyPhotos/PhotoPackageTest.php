@@ -205,7 +205,7 @@ final class PhotoPackageTest extends TestCase
         foreach (['Other','Rooftop Pool','Front Desk','Exterior','Rooftop','Elevator','Rooftop Pool','Rooftop'] as $id=>$area) {
             $rows[] = ['id'=>$id,'division'=>$area,'type'=>'condo','recommendation'=>['order'=>$id+1]];
         }
-        self::assertSame([1,6,4,7,2,5,3,0], \App\Service\PropertyPhotos\AirbnbPackage::sharedIds(['active'=>array_reverse($rows)]));
+        self::assertSame([1,6,4,7,2,3,0,5], \App\Service\PropertyPhotos\AirbnbPackage::sharedIds(['active'=>array_reverse($rows)]));
     }
 
     public function testInheritedGalleryWithoutNewFiles(): void

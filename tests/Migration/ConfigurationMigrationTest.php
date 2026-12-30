@@ -102,15 +102,17 @@ final class ConfigurationMigrationTest extends TestCase
             $store->saveUnit(1, 2, $unit['layout'], $unit['beds']);
             self::assertArrayNotHasKey('living:1', $store->unit(1)['rooms']);
             self::assertSame(2, (int)$db->fetchOne('SELECT COUNT(*) FROM unit_room WHERE active=0'));
-            $store->saveCondo(1, 0, ['gym'=>true,'pool'=>0,'parking'=>'firstCome'], ['gym'=>'09:00–21:00'], [20.62,-87.07]);
+            $store->saveCondo(1, 0, ['elevator'=>true,'gym'=>true,'pool'=>0,'parking'=>'firstCome'], ['gym'=>'09:00–21:00'], [20.62,-87.07]);
             $profile = $store->condo(1);
             self::assertSame([20.62,-87.07], $profile['coordinates']);
             self::assertSame(0, $profile['amenities']['pool']);
             self::assertTrue($profile['amenities']['gym']);
+            self::assertTrue($profile['amenities']['elevator']);
             self::assertSame('09:00–21:00', $profile['amenityNotes']['gym']);
-            $store->saveCondo(1, 1, ['gym'=>false], $profile['amenityNotes'], null);
+            $store->saveCondo(1, 1, ['gym'=>false,'elevator'=>false], $profile['amenityNotes'], null);
             $profile = $store->condo(1);
             self::assertFalse($profile['amenities']['gym']);
+            self::assertFalse($profile['amenities']['elevator']);
             self::assertNull($profile['coordinates']);
             self::assertSame('09:00–21:00', $profile['amenityNotes']['gym']);
             foreach ([

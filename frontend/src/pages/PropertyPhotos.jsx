@@ -10,7 +10,7 @@ import {
 } from '@mui/icons-material';
 import PageScaffold from '../components/layout/PageScaffold';
 
-import { missingAmenities } from './unitOverview/completion';
+import { condoPhotoAreas, missingAmenities } from './unitOverview/completion';
 import { TourCards } from './unitOverview/PhotoTour';
 import './unitOverview/PictureManager.css';
 import { AreaEditor } from './unitOverview/ListingTools';
@@ -127,9 +127,9 @@ function compareCondoPhotos(a, b) {
 }
 
 function condoGroups(data) {
-  const names = new Set([...Object.keys(data.enabledAmenities || {}), ...(data.areas || []).filter(a => a.configured !== false).map(a => a.key),
+  const names = new Set([...condoPhotoAreas(data), ...(data.areas || []).filter(a => a.configured !== false).map(a => a.key),
     ...data.active.map(condoArea)]);
-  for (const reserved of ['Other', 'Unassigned']) names.delete(reserved);
+  for (const reserved of ['Other', 'Unassigned', 'Elevator']) names.delete(reserved);
   const groups = [...names, 'Unassigned', 'Other'].map(name => ({
     id: 'area/' + name, name, photos: data.active.filter(p => condoArea(p) === name),
   }));

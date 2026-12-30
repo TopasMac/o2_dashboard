@@ -6,7 +6,7 @@ import re
 import sys
 import zipfile
 
-from package import require, MIB
+from package import condo_destinations, photo_area, require, MIB
 
 
 def unpack(path, folder):
@@ -20,8 +20,9 @@ def unpack(path, folder):
         data = json.loads(archive.read('condo.json'))
         require(data['snapshotVersion'] == 1 and re.fullmatch('[a-f0-9]{64}', data['revision']), 'Invalid snapshot')
         plan = {k: data[k] for k in ('condo', 'condoId', 'enabledAmenities')}
+        destinations = condo_destinations(plan)
         areas = [dict(name=a['key'], description=a['description'])
-                 for a in data['areas'] if a['key'] in plan['enabledAmenities']
+                 for a in data['areas'] if a['key'] in destinations
                  and a.get('description')]
         plan.update(baseRevision=data['revision'], baseline={}, photos=[], areas=areas,
                     originalAreas=[a.copy() for a in areas])
@@ -39,7 +40,8 @@ def unpack(path, folder):
             name = Path(file).name
             (source / name).write_bytes(raw)
             row = {k: photo.get(k) or '' for k in ('caption', 'alt')}
-            row.update(file=name, existingId=ident, room=photo['room'] if photo['room'] in plan['enabledAmenities'] else None,
+            room = photo_area(photo['room'])
+            row.update(file=name, existingId=ident, room=room if room in destinations else None,
                        recommendation=dict(order=i, decision='archive' if photo['archived'] else 'use',
                                            reason=(photo.get('recommendation') or {}).get('reason') or 'Current allocation'))
             plan['photos'].append(row)

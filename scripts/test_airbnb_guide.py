@@ -25,7 +25,7 @@ for ($i = 0; $i < 7; ++$i) {
     imagepng(imagecreatetruecolor(21 + $i, 30));
     $bytes = ob_get_clean();
     if ($i < 5) $gallery->upload('unit', 1, 1, $bytes, 'other', 'source'.$i.'.png');
-    else $shared[] = $gallery->upload('condo', 2, 1, $bytes, area: $i === 5 ? 'Exterior' : 'Other');
+    else $shared[] = $gallery->upload('condo', 2, 1, $bytes, area: $i === 5 ? 'Exterior' : 'Elevator');
 }
 $view = $pictures->view(1, 2);
 (new ListingExport($gallery))->download(['unitId'=>1]+$view,['format'=>'brief','revision'=>$view['revision']])->sendContent();
@@ -35,11 +35,14 @@ $view = $pictures->view(1, 2);
                 manifest = json.loads(z.read('brief.json'))
             files = [p['file'] for p in manifest['photos']]
             self.assertEqual(len(files), 7)
+            self.assertEqual('Other', manifest['photos'][-1]['area'])
             plan = dict(unitId=1, order=[files[i] for i in (0, 1, 5, 2, 3, 6)],
                         omit={files[4]: '<script>bad()</script>'},
                         listing=dict(title='Test', summary='Summary', property='Home', access='Pool', notes='Quiet', publicAlias='garden'))
             build(root/'brief.zip', plan, root)
             guide = (root/'Airbnb_Guide.html').read_text()
+            self.assertIn('Shared · Additional photos (1)', guide)
+            self.assertNotIn('Elevator', guide)
             self.assertNotIn('<script>', guide)
             self.assertEqual(guide.count('<article>'), 7)
             self.assertEqual(guide.count('<b>'), 5)

@@ -22,7 +22,7 @@ import CondoContent from './CondoContent';
 import ChatGPTImport from './unitOverview/ChatGPTImport';
 import { Gallery } from './PropertyPhotos';
 import CopyValue from './unitOverview/CopyValue';
-import { blank, fieldValue, missingAmenities } from './unitOverview/completion';
+import { blank, fieldValue, condoPhotoAreas, missingAmenities } from './unitOverview/completion';
 import { api as photos, request } from './photoLibrary';
 import './unitOverview/UnitOverview.css';
 import './CondoDetails.css';
@@ -307,7 +307,7 @@ function AmenityWarning({ gallery }) {
 }
 
 function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
-  const options = Object.keys({ ...gallery?.enabledAmenities, Other: true }).map(name => ({ id: name, name }));
+  const options = [...new Set([...condoPhotoAreas(gallery), 'Other'])].map(name => ({ id: name, name }));
   const [open, setOpen] = useState(false);
   const id = profile.condo.id;
   const { saved: draft } = useDraft('condo-' + id);

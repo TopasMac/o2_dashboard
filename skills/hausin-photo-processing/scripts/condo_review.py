@@ -4,14 +4,14 @@ import hashlib
 import json
 from pathlib import Path
 
-from package import photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, require, text, MIB
+from package import condo_destinations, photo_area, photo_versions, approved_tone, grouped_shared, individual, resolve_descriptions, require, text, MIB
 
 
 def prepare(plan, source, thumbnails):
     ident = plan['condoId']
     require(type(ident) is int and ident > 0, 'Check condo ID')
-    enabled = list(plan['enabledAmenities'])
-    areas = [dict(name=a['name'], description=a['description']) for a in plan.get('areas', []) if not individual(a['name'])]
+    enabled = list(condo_destinations(plan))
+    areas = [dict(name=a['name'], description=a['description']) for a in plan.get('areas', []) if a['name'] != 'Elevator' and not individual(a['name'])]
     names = [a['name'] for a in areas]
     require(len(names) == len(set(names)) and set(names) <= set(enabled), 'Check area names')
     areas.extend(dict(name=r, description='') for r in enabled if not individual(r) and r not in names)
@@ -29,7 +29,7 @@ def prepare(plan, source, thumbnails):
         if thumbnails:
             images[i] = versions
         rec = row['recommendation']
-        room = row.get('room')
+        room = photo_area(row.get('room'))
         require(room is None or room in enabled, 'Unknown area')
         require(rec['decision'] in ('use', 'archive'), 'Unknown decision')
         label = name
@@ -60,7 +60,7 @@ def apply(plan, expected, review):
         photo = plan['photos'][idx - 1]
         room, decision = edit['room'], edit['decision']
         require(expected['photos'][idx - 1]['file'] == edit['file'] and decision in ('use', 'archive')
-                and (room is None or room in plan['enabledAmenities']), 'Invalid allocation')
+                and (room is None or room in condo_destinations(plan)), 'Invalid allocation')
         photo.pop('replaces', None)
         target = edit.get('replaces')
         if target:
@@ -106,7 +106,7 @@ def main():
         edits = json.loads(args.apply.read_text(encoding='utf-8'))
         output = json.dumps(apply(plan, review, edits), ensure_ascii=False, indent=2)
     else:
-        data = dict(review=review, images=images, name=plan['condo'], enabled=list(plan['enabledAmenities']),
+        data = dict(review=review, images=images, name=plan['condo'], enabled=list(condo_destinations(plan)),
                     output=plan.get('neighborhoodOutput', ''), covered=plan.get('existingAreas', []))
         template = Path(__file__).with_name('review.html').read_text(encoding='utf-8')
         output = template.replace('/*DATA*/', json.dumps(data).replace('<', r'\u003c'))

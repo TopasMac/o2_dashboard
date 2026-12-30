@@ -67,9 +67,9 @@ final class AirbnbPackage
         // Match the review's stable area groups, including older interleaved briefs.
         $groups = [];
         foreach ($shared as $photo) {
-            $groups[$photo['division']][] = $photo['id'];
+            $groups[CondoAmenities::photoArea($photo['division'])][] = $photo['id'];
         }
-        $tail = ['front desk'=>1, 'elevator'=>2, 'exterior'=>3, 'other'=>4];
+        $tail = ['front desk'=>1, 'exterior'=>3, 'other'=>4];
         uksort($groups, static fn ($a, $b) => ($tail[strtolower(trim($a))] ?? 0) <=> ($tail[strtolower(trim($b))] ?? 0));
         return array_merge(...array_values($groups));
     }

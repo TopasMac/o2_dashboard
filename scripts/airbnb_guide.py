@@ -20,6 +20,9 @@ def build(brief, plan, directory):
         doc = json.loads(source.read('brief.json'))
         if doc['format'] != 'hausin-unit-brief-v1' or doc['unitId'] != plan['unitId']:
             raise ValueError('Wrong unit or format')
+        for photo in doc['photos']:
+            if photo['source'] == 'condo' and photo['area'] in ('Elevator', 'Other'):
+                photo.update(area='Additional photos', space='Additional photos', description='')
         photos = {p['file']: p for p in doc['photos']}
         if 'gallery' in plan:
             gallery = plan['gallery']

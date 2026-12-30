@@ -41,6 +41,7 @@ final class PropertyWarnings
         $shared = [];
         foreach ($settings as $id=>$values) {
             foreach (CondoAmenities::NAMES as $key=>$area) {
+                if ($key === 'elevator') continue;
                 if (!empty($values[$key]) && $values[$key] !== 'none' && empty($covered[$id][$area])) {
                     $shared[$id] = ($shared[$id] ?? 0) + 1;
                 }

@@ -1022,6 +1022,8 @@ dashboard domain. Local links keep their development origin.
 
 Condo Information offers Download Brief with the offline HTML guide inside the ZIP. When the condo has photos or saved content, Condo Content opens editable English area descriptions with thumbnails, English Guest access and Other things to note with copy controls. Linked units show the saved condo notes with the current About HausIn closing. Earlier unit drafts remain available when no shared body exists. Photo Tour shows populated amenities A–Z, Other, missing amenities A–Z, Unassigned and Archived. All Photos pins the cover first and follows the same area order. Its area filter lists Other last. Download → Selected exports allocated active originals including Other. Download → All also includes Unassigned and Archived. The bottom drop zone accepts new uploads. Card-level editing remains available. The two-column amenities checklist groups checked items first and saves on leaving the editor. Neighborhood & Other Details pairs editable notes with read-only imported output. Contacts completes the desktop row. Ordered multi-ZIP reviews open from Overview for condos and Pictures for units.
 
+Elevator is a condo amenity for Guest access only. Allocate elevator photos to Other in the condo library and Additional photos in the unit Airbnb listing. Preserve each photo’s individual English caption and visual description. Never create an Elevator room, area description or missing-photo task.
+
 Condo Overview shows each active unit’s pending Airbnb photo updates and links to its guide. Archiving or restoring a shared photo updates all linked selections while preserving per-unit progress.
 
 ## Device sessions — deployed in #211

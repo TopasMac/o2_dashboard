@@ -14,11 +14,11 @@ final class Version20261229000100 extends AbstractMigration
         'condo_area'=>['code', 'pool,rooftopPool,parking,gym,kids,work,spa,security,frontDesk,laundryRoom'],
         'unit_layout'=>['outdoor', 'none,balcony,terrace,both'],
     ];
-    private const EXTRA = ['condo_area'=>'exterior,gameRoom,garage,hotTub,movieTheater,rooftop,patio', 'unit_layout'=>'patio'];
+    private const EXTRA = ['condo_area'=>'exterior,gameRoom,garage,hotTub,movieTheater,rooftop,patio,elevator', 'unit_layout'=>'patio'];
 
     public function getDescription(): string
     {
-        return 'Allow private patios and additional shared condo areas without changing existing answers.';
+        return 'Allow private patios and additional condo amenities including elevator without changing existing answers.';
     }
 
     public function isTransactional(): bool { return false; }

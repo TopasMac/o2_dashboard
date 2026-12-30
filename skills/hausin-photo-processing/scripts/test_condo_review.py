@@ -15,7 +15,7 @@ class CondoTest(unittest.TestCase):
         from package import grouped_shared
         rooms = ['Other', 'Rooftop Pool', 'Front Desk', 'Exterior', 'Rooftop', 'Elevator', 'Rooftop Pool', 'Rooftop']
         rows = grouped_shared(dict(room=r, i=i) for i, r in enumerate(rooms))
-        self.assertEqual([r['i'] for r in rows], [1, 6, 4, 7, 2, 5, 3, 0])
+        self.assertEqual([r['i'] for r in rows], [1, 6, 4, 7, 2, 3, 0, 5])
 
     def test_snapshot(self):
         import hashlib
@@ -30,12 +30,15 @@ class CondoTest(unittest.TestCase):
                     ident = str(i) * 32
                     name = ('archived/thumbnails/' if i == 2 else 'photos/') + ident + '.jpg'
                     z.writestr(name, raw)
-                    rows.append(dict(id=ident, file=name, recommendation={'order': i+1}, archived=i == 2, room='Other', caption=f'Entrance {i}', alt=f'Door {i}',
+                    rows.append(dict(id=ident, file=name, recommendation={'order': i+1}, archived=i == 2, room='Elevator' if i==1 else 'Other', caption=f'Entrance {i}', alt=f'Door {i}',
                                      sha256=hashlib.sha256(raw).hexdigest()))
                 z.writestr('photo-guide.html', '<h1>Optional reference</h1>')
                 z.writestr('condo.json', json.dumps(dict(snapshotVersion=1, condo='Garden', condoId=7,
-                    revision='a'*64, enabledAmenities={'Other': True, 'Gym': True}, areas=[], photos=rows)))
+                    revision='a'*64, enabledAmenities={'Other': True, 'Gym': True, 'Elevator': True}, areas=[dict(key='Elevator', description='Legacy')], photos=rows)))
             plan = unpack(root / 'brief.zip', root / 'work')
+            self.assertTrue(plan['enabledAmenities']['Elevator'])
+            self.assertEqual('Other', plan['photos'][1]['room'])
+            self.assertEqual([], plan['areas'])
             plan.update(neighborhoodOutput='Centro', guestAccess='Open daily', otherThingsToNote='Central location', aboutHausIn='Shared host')
             self.assertFalse((root / 'work/photo-guide.html').exists())
             source = root / 'work/photos'

@@ -467,12 +467,12 @@ test('Condo Content suggests confirmed 24-hour reception, singular pool and firs
   expect(text).not.toContain('09:00');
 });
 
-test('an archived condo photo can be restored directly into Elevator from its details', async () => {
+test('an archived condo photo can be restored into Other without an Elevator destination from its details', async () => {
   const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
-  const photo = { id: 'a', division: 'Other', labels: [], caption: 'Elevator doors' };
+  const photo = { id: 'a', division: 'Unassigned', labels: [], caption: 'Elevator doors' };
   const gallery = { revision: 'r1', enabledAmenities: { Parking: true, Elevator: true, Exterior: true }, archive: [photo], active: [] };
   global.fetch = jest.fn(async (_, options) => ({ ok: true, json: async () => options.method === 'PATCH'
-    ? { ...gallery, archive: [], active: [{ ...photo, division: 'Elevator' }] } : gallery }));
+    ? { ...gallery, archive: [], active: [{ ...photo, division: 'Other' }] } : gallery }));
   try {
     mount('/condos/7/overview?tab=pictures');
     const click = async name => fireEvent.click(await screen.findByRole('button', { name }));
@@ -480,16 +480,16 @@ test('an archived condo photo can be restored directly into Elevator from its de
     await click('Open photo 1');
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
     expect(screen.getAllByRole('option').map(option => option.textContent))
-      .toEqual(['Elevator', 'Exterior', 'Parking', 'Other', 'Unassigned']);
-    fireEvent.click(await screen.findByRole('option', { name: 'Elevator' }));
+      .toEqual(['Exterior', 'Parking', 'Other', 'Unassigned']);
+    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
     expect(screen.queryByRole('button', { name: 'Restore photo' })).toBeNull();
-    expect(screen.getByText('Save to restore this photo to Elevator.')).toBeVisible();
+    expect(screen.getByText('Save to restore this photo to Other.')).toBeVisible();
     await click('Save');
     expect(await screen.findByText('Archive is empty')).toBeVisible();
     const edits = global.fetch.mock.calls.filter(([, options]) => options.method === 'PATCH');
     expect(edits).toHaveLength(1);
-    expect(JSON.parse(edits[0][1].body)).toEqual({ revision: 'r1', ids: ['a'], action: 'restore', archived: true, division: 'Elevator' });
+    expect(JSON.parse(edits[0][1].body)).toEqual({ revision: 'r1', ids: ['a'], action: 'restore', archived: true, division: 'Other' });
     await click('Photo Tour');
-    expect(await screen.findByRole('button', { name: 'Elevator 1 photo' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Other 1 photo' })).toBeVisible();
   } finally { confirm.mockRestore(); }
 });

@@ -27,6 +27,7 @@ final class Gallery
                 $row['key'] = (int) $row['key'];
             }
         } else {
+            $rows = array_values(array_filter($rows, static fn ($a) => CondoAmenities::photoArea($a['key']) === $a['key']));
             $enabled = CondoAmenities::areas($this->db, $owner);
             foreach ($rows as $i=>$area) {
                 $rows[$i]['configured'] = in_array($area['key'], $enabled, true);
@@ -65,7 +66,7 @@ final class Gallery
                     'SELECT 1 FROM unit_room WHERE unit_id=? AND id=? AND active=1', [$owner, $key])) {
                     throw new BadRequestHttpException('Choose a saved room in this unit.');
                 }
-            } elseif (!is_string($key) || trim($key) === '' || trim($key) !== $key || mb_strlen($key) > 100) {
+            } elseif (!is_string($key) || CondoAmenities::photoArea($key) !== $key || trim($key) === '' || trim($key) !== $key || mb_strlen($key) > 100) {
                 throw new BadRequestHttpException('Enter a shared area name up to 100 characters.');
             }
             if (!isset($text['descriptionEs'])) {
@@ -103,6 +104,8 @@ final class Gallery
         $guide = $this->db->fetchAllKeyValue('SELECT photo_id, recommendation FROM photo_guide
             JOIN photos ON photos.id=photo_id WHERE owner_type=? AND owner_id=?', [$type, $owner]);
         foreach ($rows as &$row) {
+            // Normalize legacy allocations on read without modifying stored media.
+            if ($type === 'condo') $row['division'] = CondoAmenities::photoArea($row['division'] ?? '');
             if (isset($guide[$row['id']])) {
                 $row['recommendation'] = json_decode($guide[$row['id']], true, 4, JSON_THROW_ON_ERROR);
             }
@@ -188,7 +191,7 @@ final class Gallery
             $this->db->insert('photos', [
                 'id'=>$id, 'owner_type'=>$type, 'owner_id'=>$owner,
                 'position'=>$this->nextPosition($type, $owner),
-                'division'=>$area ?? '',
+                'division'=>CondoAmenities::photoArea($area ?? ''),
                 'cover'=>(int) !$this->photos($type, $owner),
             ]);
             if ($room !== null) {
@@ -246,6 +249,7 @@ final class Gallery
         $action = $input['action'] ?? null;
         $archived = $input['archived'] ?? null;
         $area = $input['division'] ?? null;
+        if (is_string($area)) $area = CondoAmenities::photoArea($area);
         if (!is_array($ids) || !array_is_list($ids) || !$ids || count(array_filter($ids, 'is_string')) !== count($ids)
             || count(array_unique($ids)) !== count($ids) || !is_bool($archived)
             || !in_array($action, $archived ? ['restore','delete'] : ['move','archive','delete'], true)) {
@@ -298,6 +302,9 @@ final class Gallery
                         }
                     } elseif (array_key_exists('roomId', $input)) {
                         throw new BadRequestHttpException('Unit rooms cannot be assigned to condo pictures.');
+                    }
+                    if ($type === 'condo' && is_string($input['division'] ?? null)) {
+                        $input['division'] = CondoAmenities::photoArea($input['division']);
                     }
                     if (array_key_exists('adjustments', $input)) {
                         throw new BadRequestHttpException('Use the photo package importer for enhancements.');

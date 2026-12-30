@@ -19,7 +19,7 @@ label,small{display:block;margin:8px 0;font-size:14px}textarea,select{display:bl
 <body><strong>HausIn / Airbnb</strong><h1>Unit photo review</h1>
 <p>Choose a room, then label Airbnb picks or archive extras. Leave both unchecked to keep a photo active without a label. Shared condo photos stay unchanged.</p>
 <nav><span id="summary"></span><button id="download">Approve & download review</button></nav>
-<h2>First five photos</h2><div id="lead"></div><p>Choose a replacement or select another pick to swap positions. Remaining unit photos follow room order, then shared photos in condo order. Other comes last across both groups.</p>
+<h2>First five photos</h2><div id="lead"></div><p>Choose a replacement or select another pick to swap positions. Remaining unit photos follow room order, then shared photos in condo order. Other comes last across both groups. Shared Other photos go in Airbnb’s Additional photos.</p>
 <div id="branded" hidden style="position:relative;max-width:720px;margin:16px auto"></div><section id="slots"></section>
 <p>Choose <b>Before</b> to export the original or <b>After</b> to export the enhanced photo. Your last selection is saved with your approval.</p>
 <main></main><!--comparison-->
@@ -141,7 +141,7 @@ function render(){
     for(const p of group){
       const card=add(grid,'article');image(card,p);
       const rank=review.firstFive.indexOf(p.ref);
-      add(card,'strong','#'+(original.indexOf(p)+1)+' · '+p.room+(rank<0?'':rank?' · Photo '+(rank+1):' · Cover'));
+      add(card,'strong','#'+(original.indexOf(p)+1)+' · '+(p.room==='Other'?'Additional photos':p.room)+(rank<0?'':rank?' · Photo '+(rank+1):' · Cover'));
     }
   }
 }

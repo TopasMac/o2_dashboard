@@ -1,5 +1,7 @@
 # HausIn dashboard Unit Brief
 
+Elevator is a condo amenity for Guest access only. Allocate elevator photos to Other in the condo library and Additional photos in the unit Airbnb listing. Preserve each photo’s individual English caption and visual description. Never create an Elevator room, area description or missing-photo task.
+
 ## Update existing listing
 
 For new room photos on a completed listing, use this path before the normal copy and cover approvals. Work from a fresh Unit Brief with revision and airbnbOrder plus only the new raw images. If intent is unclear, confirm whether this is a photo update. Keep the approved text, artwork, icons and shared photos. Skip copy generation, airbnb_guide.py and listing.json. Compare each new image with existing previews in its room. Exclude duplicates and enhance only new originals. Recommend a replacement only for a clear improvement and name both photos in the reason. Keep useful alternatives active without the Airbnb label. Archive redundant views only with approval. Preserve the first five unless the user approves a change.

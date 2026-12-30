@@ -28,12 +28,20 @@ def text(value, limit):
     return value.strip()
 
 
+def photo_area(room):
+    return 'Other' if room == 'Elevator' else room
+
+
+def condo_destinations(plan):
+    return {name: value for name, value in plan['enabledAmenities'].items() if name != 'Elevator'} | {'Other': True}
+
+
 def grouped_shared(rows):
     """Keep ranked views together, with service areas and extras at the end."""
     groups = {}
     for row in rows:
-        groups.setdefault(row['room'] or 'Other', []).append(row)
-    tail = {'front desk': 1, 'elevator': 2, 'exterior': 3, 'other': 4}
+        groups.setdefault(photo_area(row['room']) or 'Other', []).append(row)
+    tail = {'front desk': 1, 'exterior': 3, 'other': 4}
     return [row for room in sorted(groups, key=lambda k: tail.get(k.strip().lower(), 0))
             for row in groups[room]]
 
@@ -158,7 +166,7 @@ def snapshot_delta(plan, source, owner):
         edits = {k: text(row[k], limit) for k, limit in
                  [('caption', 1000), ('alt', 250)] if row[k] != old[k]}
         if edits or rec != old['recommendation'] or row['room'] != old['room']:
-            require(row['room'] is None or row['room'] in plan['enabledAmenities'], 'Invalid room')
+            require(row['room'] is None or row['room'] in condo_destinations(plan), 'Invalid room')
             changes.append(dict(edits, id=ident, room=row['room'], recommendation=rec))
     require(not pending and len(changes) <= 500, 'Missing IDs or too many updates')
     owner.update(baseRevision=plan['baseRevision'], changes=changes)
@@ -205,6 +213,10 @@ def build(plan, source, output):
             if field in plan:
                 require('neighborhoodOutput' in owner, 'Approve shared content together')
                 owner[field] = text(plan[field], 6000)
+        enabled = condo_destinations(plan)
+        for row in plan['photos']:
+            row['room'] = photo_area(row.get('room'))
+        plan = dict(plan, areas=[a for a in plan.get('areas', []) if a['name'] != 'Elevator'])
         slug = f'condo_{ident}_{slug}'
     else:
         require('condoId' not in plan and 'enabledAmenities' not in plan, 'Keep condo data separate')
