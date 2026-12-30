@@ -1,3 +1,4 @@
+import { readDraft } from '../ListingDraftStore';
 import { assignedParking, unitType } from './Rooms';
 
 export const defaultAbout = '✨ <b>HausIn: Your trusted host in the Riviera Maya</b>\nOur local team has been welcoming guests since 2017. From preparing your home before arrival to helping you during your stay, we take care of the details so you can relax and enjoy a stress-free getaway.';
@@ -15,7 +16,7 @@ export function condoNotes(body, closing) {
 // Explicit public facts only. Never serialize the unit, admin access card or entire drafts.
 const pick = (source, keys) => Object.fromEntries(keys.split(' ').filter(key => source?.[key] != null &&
   ['boolean', 'number', 'string'].includes(typeof source[key])).map(key => [key, source[key]]));
-const draft = key => JSON.parse(localStorage.getItem('hausin:listing:v1:' + key) || '{}') || {};
+const draft = key => JSON.parse(readDraft('hausin:listing:v1:' + key) || '{}') || {};
 const english = (source, keys) => Object.fromEntries(keys.split(' ').filter(key =>
   typeof source[key]?.en === 'string').map(key => [key, source[key].en]));
 

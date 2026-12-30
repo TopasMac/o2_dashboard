@@ -20,10 +20,12 @@ final class ConfigurationTest extends TestCase
             'rooms'=>[['type'=>'patio','beds'=>[], 'customName'=>'']]]);
         self::assertSame('Patio', $saved['rooms'][0]['name']);
         self::assertArrayNotHasKey('gym', $saved['types']);
-        $amenities = ['gym'=>true, 'exterior'=>true, 'gameRoom'=>true, 'movieTheater'=>true, 'elevator'=>true];
+        $amenities = ['gym'=>true, 'exterior'=>true, 'gameRoom'=>true, 'movieTheater'=>true, 'elevator'=>true, 'security'=>true];
         \App\Service\PropertyPhotos\CondoAmenities::save($files->db, 1, compact('amenities') + ['revision'=>0]);
         self::assertArrayNotHasKey('elevator', $saved['types']);
         self::assertTrue(\App\Service\PropertyPhotos\CondoAmenities::brief($files->db, 1)['enabledAmenities']['Elevator']);
+        self::assertTrue(\App\Service\PropertyPhotos\CondoAmenities::brief($files->db, 1)['enabledAmenities']['Security']);
+        self::assertNotContains('Security', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         self::assertNotContains('Elevator', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         self::assertContains('Exterior', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         $this->expectException(BadRequestHttpException::class);

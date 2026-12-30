@@ -13,9 +13,9 @@ from package import build
 class CondoTest(unittest.TestCase):
     def test_grouped_shared(self):
         from package import grouped_shared
-        rooms = ['Other', 'Rooftop Pool', 'Front Desk', 'Exterior', 'Rooftop', 'Elevator', 'Rooftop Pool', 'Rooftop']
+        rooms = ['Other', 'Rooftop Pool', 'Front Desk', 'Exterior', 'Rooftop', 'Elevator', 'Rooftop Pool', 'Rooftop', 'Security']
         rows = grouped_shared(dict(room=r, i=i) for i, r in enumerate(rooms))
-        self.assertEqual([r['i'] for r in rows], [1, 6, 4, 7, 2, 3, 0, 5])
+        self.assertEqual([r['i'] for r in rows], [1, 6, 4, 7, 3, 0, 2, 5, 8])
 
     def test_snapshot(self):
         import hashlib
@@ -34,8 +34,28 @@ class CondoTest(unittest.TestCase):
                                      sha256=hashlib.sha256(raw).hexdigest()))
                 z.writestr('photo-guide.html', '<h1>Optional reference</h1>')
                 z.writestr('condo.json', json.dumps(dict(snapshotVersion=1, condo='Garden', condoId=7,
-                    revision='a'*64, enabledAmenities={'Other': True, 'Gym': True, 'Elevator': True}, areas=[dict(key='Elevator', description='Legacy')], photos=rows)))
+                    revision='a'*64, enabledAmenities={'Other': True, 'Gym': True, 'Elevator': True, 'Security': True}, areas=[dict(key='Elevator', description='Legacy')], photos=rows)))
+            full = unpack(root / 'brief.zip', root / 'full', 'full')
+            self.assertEqual(['review','review','archive'], [p['recommendation']['decision'] for p in full['photos']])
+            self.assertEqual('Other',full['baseline']['1'*32]['room'])
+            self.assertIsNone(full['photos'][1]['room'])
+            for row in full['photos'][:2]:
+                row.update(room='Gym', alt='Weights on a rack')
+                row['recommendation'].update(decision='use', reason='Gym equipment')
+            full.update(areas=[dict(name='Gym', description='Shared gym')])
+            full_source = root / 'full/photos'
+            review, _ = prepare(full, full_source, True)
+            self.assertEqual('full', review['mode'])
+            build(apply(full,review,dict(review,approved=True)), full_source, root/'full')
+            with zipfile.ZipFile(next((root/'full').glob('*.zip'))) as z:
+                self.assertEqual(['metadata.json'],z.namelist())
+                changes=json.loads(z.read('metadata.json'))['changes']
+                self.assertEqual({'0'*32,'1'*32},{c['id'] for c in changes})
+                self.assertTrue(all(c['room']=='Gym' for c in changes))
             plan = unpack(root / 'brief.zip', root / 'work')
+            from package import condo_destinations
+            self.assertTrue(plan['enabledAmenities']['Security'])
+            self.assertNotIn('Security', condo_destinations(plan))
             self.assertTrue(plan['enabledAmenities']['Elevator'])
             self.assertEqual('Other', plan['photos'][1]['room'])
             self.assertEqual([], plan['areas'])
@@ -46,13 +66,16 @@ class CondoTest(unittest.TestCase):
             edits = json.loads(json.dumps(review))
             edits['approved'] = True
             edits['areas'][0]['description'] = 'Shared gym'
+            self.assertEqual(edits['photos'][1]['tag'], 'Elevator')
+            edits['photos'][1]['tag'] = 'Security'
             edits['photos'][0]['room'] = 'Gym'
             edits['photos'][2]['decision'] = 'use'
             build(apply(plan, review, edits), source, root)
             with zipfile.ZipFile(next(root.glob('condo_*.zip'))) as z:
                 self.assertEqual(z.namelist(), ['metadata.json'])
                 data = json.loads(z.read('metadata.json'))
-                self.assertEqual([c['id'] for c in data['changes']], ['0'*32, '2'*32])
+                self.assertEqual([c['id'] for c in data['changes']], ['0'*32, '1'*32, '2'*32])
+                self.assertEqual(data['changes'][1]['tag'], 'Security')
                 self.assertNotIn('aboutHausIn', data)
                 self.assertEqual(data['otherThingsToNote'], 'Central location')
                 self.assertEqual(data['guestAccess'], 'Open daily')
@@ -86,6 +109,7 @@ class CondoTest(unittest.TestCase):
                 plan['photos'].append(dict(file=name, room='Gym', caption='Gym', alt='Bike',
                                            captionEs='Gimnasio', altEs='Bici', tone='keep',
                                            recommendation=dict(decision='use', order=index+1, reason='Wide')))
+            plan['photos'][2].update(room='Exterior', caption='Garden entrance')
             review, images = prepare(plan, root, True)
             self.assertEqual(51, len(images))
             edits = json.loads(json.dumps(review))
@@ -113,9 +137,11 @@ class CondoTest(unittest.TestCase):
                     self.assertNotIn('altEs', photo)
             kept = [photo for bundle in bundles for photo in bundle['photos'] if photo['recommendation']['decision'] == 'use']
             self.assertEqual(49, len(kept[:-1]))
-            for photo in kept[:-1]:
+            for photo in kept[:-2]:
                 self.assertEqual('Gym', photo['room'])
                 self.assertEqual('Shared gym', photo['caption'])
+            self.assertEqual('Exterior', kept[-2]['room'])
+            self.assertEqual('Garden entrance', kept[-2]['caption'])
             self.assertEqual('Other', bundles[0]['photos'][0]['room'])
             self.assertEqual('archive', bundles[0]['photos'][0]['recommendation']['decision'])
             self.assertIsNone(kept[-1]['room'])

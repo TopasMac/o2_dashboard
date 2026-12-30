@@ -105,7 +105,10 @@ final class Gallery
             JOIN photos ON photos.id=photo_id WHERE owner_type=? AND owner_id=?', [$type, $owner]);
         foreach ($rows as &$row) {
             // Normalize legacy allocations on read without modifying stored media.
-            if ($type === 'condo') $row['division'] = CondoAmenities::photoArea($row['division'] ?? '');
+            if ($type === 'condo') {
+                $row['tag'] = CondoAmenities::photoTag($row['division'] ?? '');
+                $row['division'] = CondoAmenities::photoArea($row['division'] ?? '');
+            }
             if (isset($guide[$row['id']])) {
                 $row['recommendation'] = json_decode($guide[$row['id']], true, 4, JSON_THROW_ON_ERROR);
             }
@@ -191,7 +194,7 @@ final class Gallery
             $this->db->insert('photos', [
                 'id'=>$id, 'owner_type'=>$type, 'owner_id'=>$owner,
                 'position'=>$this->nextPosition($type, $owner),
-                'division'=>CondoAmenities::photoArea($area ?? ''),
+                'division'=>$area ?? '',
                 'cover'=>(int) !$this->photos($type, $owner),
             ]);
             if ($room !== null) {
@@ -304,7 +307,14 @@ final class Gallery
                         throw new BadRequestHttpException('Unit rooms cannot be assigned to condo pictures.');
                     }
                     if ($type === 'condo' && is_string($input['division'] ?? null)) {
-                        $input['division'] = CondoAmenities::photoArea($input['division']);
+                        $tag = $input['tag'] ?? '';
+                        if (!is_string($tag) || ($tag !== '' && ($input['division'] !== 'Other' || !CondoAmenities::photoTag($tag)))) {
+                            throw new BadRequestHttpException('Choose an optional tag for Other photos.');
+                        }
+                        if ($input['division'] === 'Other') {
+                            $input['division'] = CondoAmenities::photoTag($tag) ??
+                                (array_key_exists('tag', $input) ? 'Other' : (CondoAmenities::photoTag($photo['division'] ?? '') ?? 'Other'));
+                        }
                     }
                     if (array_key_exists('adjustments', $input)) {
                         throw new BadRequestHttpException('Use the photo package importer for enhancements.');

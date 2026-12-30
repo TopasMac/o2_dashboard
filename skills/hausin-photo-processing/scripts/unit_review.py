@@ -25,7 +25,7 @@ def library_from(brief, unit, fingerprint, images, previews, update=None):
         doc = json.loads(raw)
         require(doc['format'] == 'hausin-unit-brief-v1' and doc['unitId'] == unit, 'Wrong Unit Brief')
         if update is not None:
-            require(re.fullmatch('[a-f0-9]{64}', doc.get('revision', '')) and doc.get('airbnbOrder'),
+            require(re.fullmatch('[a-f0-9]{64}', doc.get('revision', '')) and isinstance(doc.get('airbnbOrder'), list),
                     'Download a fresh brief for an existing listing')
             update.update(revision=doc['revision'], previous=doc['airbnbOrder'][:5], branded=doc.get('branded', False))
         seen = set()
@@ -37,7 +37,7 @@ def library_from(brief, unit, fingerprint, images, previews, update=None):
                     and re.fullmatch('[a-f0-9]{32}', ref) and ref not in seen and file not in seen
                     and p['source'] in ('unit', 'condo'), 'Download a fresh Unit Brief with photo IDs')
             seen.update([file, ref])
-            if p['area'].strip().lower() in ('', 'unassigned', 'archived') or (
+            if (not (update and update.get('full') and p['source']=='unit') and p['area'].strip().lower() in ('', 'unassigned', 'archived')) or (
                     update is None and p['source'] == 'unit' and p.get('airbnb') is not True):
                 continue
             data = z.read(file)
@@ -103,22 +103,30 @@ def prepare(plan, source, previews=True, brief=None):
                            caption=item.get('caption', ''), alt=text(item['alt'], 250),
                            reason=text(item['reason'], 500)))
     check(photos, rooms)
-    update = {} if plan.get('update') is True else None
+    mode = plan.get('mode', 'update' if plan.get('update') else 'new')
+    require(mode in ('new', 'update', 'full'), 'Unknown processing mode')
+    update = dict(full=mode == 'full') if mode != 'new' else None
     library = library_from(brief, plan['unitId'], fingerprint, images, previews, update) if brief else []
     if update is not None:
-        require(brief and 'listing' not in plan and 'cover' not in plan, 'Updates preserve copy and branding')
+        require(brief and (update['full'] or ('listing' not in plan and 'cover' not in plan)), 'Updates preserve copy and branding')
         saved = {p['ref']: p for p in library if p['source'] == 'unit'}
+        if update['full']:
+            require(set(plan.get('existing', {})) == set(saved), 'Reassess every active unit photo by ID')
         for ref, proposal in plan.get('existing', {}).items():
             require(ref in saved and proposal['decision'] in ('archive','airbnb','keep'), 'Invalid unit photo')
             saved[ref].update(disposition=proposal['decision'], reason=text(proposal['reason'], 500))
-        for area in areas:
+            if update['full']:
+                room = proposal['room']
+                require(room in rooms, 'Choose a configured room or Other')
+                saved[ref].update(room=room, alt=text(proposal['alt'], 250), caption=proposal.get('caption', ''))
+        for area in ([] if update['full'] else areas):
             prior = next((p['description'] for p in saved.values() if p['room']==area['name'] and p['description']), '')
             if prior:
                 area.update(description=prior, inherited=True)
     require(photos or library, 'Missing photos')
     private, shared = sequence(photos, library)
     candidates = private[:2]+shared[:1]+private[2:3]+shared[1:2]+private[3:]+shared[2:]
-    if update:
+    if update and not update["full"]:
         candidates = list(dict.fromkeys([r for r in update['previous'] if r in candidates] + candidates))
     picks = plan.get('firstFive', candidates[:5])
     validate(picks, candidates)
@@ -156,9 +164,19 @@ def apply(plan, expected, approved):
                 decision = choice['disposition']
                 require(decision in ('archive','keep','airbnb'), 'Check existing decision')
                 photo['disposition'] = decision
-                if decision != photo['previous']:
+                if expected['update']['full']:
+                    room = choice.get('room')
+                    require(room in expected['rooms'], 'Invalid reviewed room')
+                    photo['room'] = room
+                    caption = choice.get('caption') if individual(room) else next(
+                        (a['description'] for a in approved['areas'] if a['name']==room), '')
+                    decisions.append(dict(id=photo['ref'], decision=decision, room=room,
+                                          caption=text(caption, 250), alt=text(choice['alt'], 250)))
+                elif decision != photo['previous']:
                     decisions.append(dict(id=photo['ref'], decision=decision))
             gallery['unitUpdate'] = dict(revision=expected['update']['revision'], decisions=decisions)
+            if expected['update']['full']:
+                gallery['unitUpdate']['mode'] = 'full'
             for old, new in zip(expected['areas'], approved['areas']):
                 if old.get('inherited'):
                     require(old['description']==new['description'], 'Keep the saved room description')
@@ -222,7 +240,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text(encoding='utf-8'))
     renderer = None
-    if args.brief and not plan.get('update'):
+    if args.brief and plan.get('mode', 'update' if plan.get('update') else 'new') == 'new' or 'cover' in plan:
         cover = plan.get('cover') or {}
         require(cover.get('approved') is True, 'Get explicit approval of the cover icons or plain photo before tour suggestions')
         if cover.get('icons') != []:

@@ -28,12 +28,19 @@ def text(value, limit):
     return value.strip()
 
 
+PHOTO_TAGS = ('Elevator', 'Front Desk', 'Security')
+
+
+def photo_tag(room):
+    return next((tag for tag in PHOTO_TAGS if isinstance(room, str) and tag.lower() == room.strip().lower()), '')
+
+
 def photo_area(room):
-    return 'Other' if room == 'Elevator' else room
+    return 'Other' if photo_tag(room) else room
 
 
 def condo_destinations(plan):
-    return {name: value for name, value in plan['enabledAmenities'].items() if name != 'Elevator'} | {'Other': True}
+    return {name: value for name, value in plan['enabledAmenities'].items() if photo_area(name) == name} | {'Exterior': True, 'Other': True}
 
 
 def grouped_shared(rows):
@@ -41,7 +48,7 @@ def grouped_shared(rows):
     groups = {}
     for row in rows:
         groups.setdefault(photo_area(row['room']) or 'Other', []).append(row)
-    tail = {'front desk': 1, 'exterior': 3, 'other': 4}
+    tail = {'exterior': 3, 'other': 4}
     return [row for room in sorted(groups, key=lambda k: tail.get(k.strip().lower(), 0))
             for row in groups[room]]
 
@@ -165,6 +172,8 @@ def snapshot_delta(plan, source, owner):
             continue
         edits = {k: text(row[k], limit) for k, limit in
                  [('caption', 1000), ('alt', 250)] if row[k] != old[k]}
+        if row['room'] == 'Other' and row['tag'] != old.get('tag', ''):
+            edits['tag'] = row['tag']
         if edits or rec != old['recommendation'] or row['room'] != old['room']:
             require(row['room'] is None or row['room'] in condo_destinations(plan), 'Invalid room')
             changes.append(dict(edits, id=ident, room=row['room'], recommendation=rec))
@@ -215,8 +224,11 @@ def build(plan, source, output):
                 owner[field] = text(plan[field], 6000)
         enabled = condo_destinations(plan)
         for row in plan['photos']:
+            tag = row.get('tag', photo_tag(row.get('room')))
             row['room'] = photo_area(row.get('room'))
-        plan = dict(plan, areas=[a for a in plan.get('areas', []) if a['name'] != 'Elevator'])
+            row['tag'] = tag if row['room'] == 'Other' else ''
+            require(row['tag'] in ('', *PHOTO_TAGS), 'Invalid photo tag')
+        plan = dict(plan, areas=[a for a in plan.get('areas', []) if photo_area(a['name']) == a['name']])
         slug = f'condo_{ident}_{slug}'
     else:
         require('condoId' not in plan and 'enabledAmenities' not in plan, 'Keep condo data separate')
@@ -248,11 +260,13 @@ def build(plan, source, output):
         area_names.add(key)
         areas.append(area)
     if 'unitUpdate' in plan:
-        require(reviewed and 'gallery' in plan and 'cover' not in plan and 'listing' not in plan,
+        full = plan['unitUpdate'].get('mode') == 'full'
+        require(reviewed and 'gallery' in plan and (full or ('cover' not in plan and 'listing' not in plan)),
                 'Only update unit photos')
         owner['unitUpdate'] = plan['unitUpdate']
         # Existing room descriptions were used for captions, never rewrite them.
-        areas = []
+        if not full:
+            areas = []
     if reviewed and 'listing' in plan:
         listing = plan['listing']
         limits = dict(title=50, summary=500, property=10000, access=10000, notes=10000)
@@ -282,6 +296,8 @@ def build(plan, source, output):
         row = {k: text(item[k], limit) for k, limit in
                [('caption', 1000), ('alt', 250)]}
         room = item.get('room')
+        if shared and room == 'Other' and item.get('tag'):
+            row['tag'] = item['tag']
         require(not shared or room is None or room in enabled, 'Choose an enabled amenity or null')
         row.update(room=None if room is None else text(room, 100), originalFilename=name,
                    enhanced=f'enhanced/{slug}_{index:03}{path.suffix.lower()}')

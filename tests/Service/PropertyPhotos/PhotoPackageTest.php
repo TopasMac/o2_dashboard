@@ -133,6 +133,63 @@ final class PhotoPackageTest extends TestCase
         $send(['action'=>'preview']);
     }
 
+    public function testFullReassessmentPreservesIdsAndUpdatesMetadata(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        $service = new PhotoPackage($files, $gallery);
+        $pictures = new \App\Service\PropertyPhotos\UnitPictures($files, $gallery);
+        $files->db->executeStatement('INSERT INTO room_plan VALUES (1,1)');
+        $files->db->executeStatement("INSERT INTO unit_room VALUES (7,1,'bedroom',1,1,'','Bedroom 1',1,1)");
+        $png = static function ($width) {
+            ob_start();
+            imagepng(imagecreatetruecolor($width, 24));
+            return ob_get_clean();
+        };
+        $a = $gallery->upload('unit', 1, 3, $png(30), 'other', 'old.png');
+        $b = $gallery->upload('unit', 1, 3, $png(31), 'other', 'cover.png');
+        $c = $gallery->upload('unit', 1, 3, $png(32), 'other', 'extra.png');
+        $view = $pictures->update(1, null, 3, ['action'=>'airbnbSelection','ids'=>[$b,$a],
+            'revision'=>$pictures->view(1,null)['revision']]);
+        $tmp = tmpfile();
+        $path = stream_get_meta_data($tmp)['uri'];
+        $zip = new ZipArchive();
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('enhanced/new.png', $new = $png(33));
+        $ref = 'new:'.hash('sha256', $new);
+        $fields = ['caption'=>'Lobby', 'alt'=>'A door', 'disposition'=>'airbnb'];
+        $zip->addFromString('metadata.json', json_encode(['unitId'=>1,'unit'=>'Test','reviewedUnit'=>true,
+            'unitUpdate'=>['mode'=>'full','revision'=>$view['revision'], 'decisions'=>array_map(fn($d)=>$d+['room'=>'Other','caption'=>'New caption','alt'=>'New alt'], [
+                ['id'=>$a,'decision'=>'archive'], ['id'=>$c,'decision'=>'airbnb','room'=>'Bedroom 1'],['id'=>$b,'decision'=>'airbnb']])],
+            'gallery'=>['private'=>[$b,$c,$ref], 'firstFive'=>[$b,$ref,$c], 'shared'=>[]],
+            'version'=>2,'photos'=>[$fields+['room'=>'Other','originalFilename'=>'new.png','enhanced'=>'enhanced/new.png']]]));
+        $zip->close();
+        $send = function ($header) use ($path, $service) {
+            $input = fopen('php://memory', 'w+b');
+            fwrite($input, json_encode($header)."\n".file_get_contents($path));
+            rewind($input);
+            return $service->process($input, 1, 'Test', 3);
+        };
+        $preview = $send(['action'=>'preview']);
+        self::assertCount(3, $preview['changes']);
+        $header = ['action'=>'import','revision'=>$preview['revision'],'digest'=>$preview['digest'],
+            'selected'=>[$fields+['roomId'=>'other']]];
+        try {
+            $send($header);
+            self::fail('Must confirm changes');
+        } catch (BadRequestHttpException) {
+            self::assertSame($view['revision'], $pictures->view(1,null)['revision']);
+        }
+        self::assertSame(1, $send($header+['applyChanges'=>true])['imported']);
+        $updated = $pictures->view(1,null)+['unitId'=>1];
+        self::assertSame([$a], array_column($updated['archive'],'id'));
+        self::assertSame($b, $updated['channels']['Airbnb']['main']);
+        self::assertSame(3, count($updated['channels']['Airbnb']['order']));
+        self::assertSame(7, array_column($updated['active'],'roomId','id')[$c]);
+        self::assertSame('New caption', array_column($updated['active'],'caption','id')[$c]);
+        self::assertSame('New alt', array_column($updated['active'],'alt','id')[$b]);
+    }
+
     public function testBrandedCoverAndCleanRoomImageAreExportedSeparately(): void
     {
         $files = new PrivateFiles(':memory:');
@@ -205,7 +262,7 @@ final class PhotoPackageTest extends TestCase
         foreach (['Other','Rooftop Pool','Front Desk','Exterior','Rooftop','Elevator','Rooftop Pool','Rooftop'] as $id=>$area) {
             $rows[] = ['id'=>$id,'division'=>$area,'type'=>'condo','recommendation'=>['order'=>$id+1]];
         }
-        self::assertSame([1,6,4,7,2,3,0,5], \App\Service\PropertyPhotos\AirbnbPackage::sharedIds(['active'=>array_reverse($rows)]));
+        self::assertSame([1,6,4,7,3,0,2,5], \App\Service\PropertyPhotos\AirbnbPackage::sharedIds(['active'=>array_reverse($rows)]));
     }
 
     public function testInheritedGalleryWithoutNewFiles(): void

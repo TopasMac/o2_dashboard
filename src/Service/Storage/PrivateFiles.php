@@ -89,9 +89,14 @@ final class PrivateFiles
         }
     }
 
-    public function write(callable $operation): mixed
+    public function write(callable $operation, ?callable $beforeCommit = null): mixed
     {
-        return $this->media ? $this->media->write($this->db, $operation) : $this->db->transactional($operation);
+        if ($this->media) return $this->media->write($this->db, $operation, $beforeCommit);
+        return $this->db->transactional(static function ($db) use ($operation, $beforeCommit) {
+            $result = $operation($db);
+            if ($beforeCommit) $beforeCommit();
+            return $result;
+        });
     }
 
     /** @param array<string, array{bytes:string,mime:string,width:?int,height:?int}> $variants */

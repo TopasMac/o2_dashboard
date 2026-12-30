@@ -16,6 +16,11 @@ final class MediaMapping
     {
         $unit = $p['owner_type'] === 'unit';
         $key = $unit ? $p['room_id'] : $p['division'];
+        // Retain the original division for tags and archived Exterior suggestions.
+        // Neither requires an enabled condo area. Active Exterior imports configure it first.
+        if (!$unit && (CondoAmenities::photoTag($key ?? '') || ($key === 'Exterior' && $p['archived']))) {
+            $key = null;
+        }
         $assignment = in_array($key, [null,'','Other'], true) ? null
             : $this->assignment($p['owner_type'], $p['owner_id'], $key, $rooms);
         return [

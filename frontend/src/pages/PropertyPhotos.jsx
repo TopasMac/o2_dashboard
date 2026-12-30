@@ -10,7 +10,7 @@ import {
 } from '@mui/icons-material';
 import PageScaffold from '../components/layout/PageScaffold';
 
-import { condoPhotoAreas, missingAmenities } from './unitOverview/completion';
+import { amenityOnly, condoPhotoAreas, missingAmenities } from './unitOverview/completion';
 import { TourCards } from './unitOverview/PhotoTour';
 import './unitOverview/PictureManager.css';
 import { AreaEditor } from './unitOverview/ListingTools';
@@ -55,6 +55,7 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
       (type === 'condo' ? ' This affects ALL units in the condo.' + impact : ''))) return;
     if (type === 'condo' && action !== 'edit' && action !== 'delete' && !window.confirm('This changes the shared gallery for all units in this condo. Continue?' + impact)) return;
     const result = await change(photo, action === 'delete' ? { action, archived: archive } : { action, division, alt, caption, labels: selected,
+      ...(type === 'condo' && division === 'Other' ? { tag: draft.tag || '' } : {}),
       ...(type === 'unit' && photo.roomId !== draft.roomId ? { roomId: draft.roomId } : {}) });
     if (result) setError(result);
     else close();
@@ -83,6 +84,14 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
               value={condoArea(draft)} onChange={e => setDraft({ ...draft, division: e.target.value })}>
               {[...new Set([...options, condoArea(photo)])].sort(compareDestinations).map(name => <MenuItem key={name} value={name}>{name}</MenuItem>)}
             </TextField>}
+            {type === 'condo' && !archive && condoArea(draft) === 'Other' &&
+              <TextField select size="small" disabled={busy} label="Photo tag (optional)" value={draft.tag || ''}
+                onChange={e => setDraft({ ...draft, tag: e.target.value })}>
+                <MenuItem value="">None</MenuItem>
+                <MenuItem value="Elevator">Elevator</MenuItem>
+                <MenuItem value="Front Desk">Front desk</MenuItem>
+                <MenuItem value="Security">Security</MenuItem>
+              </TextField>}
             {field('alt', 'Alt text', 500)}
             {field('caption', 'Caption', 1000)}
             {type === 'condo' ? <Alert severity="info">Details are shared. Set listing labels for each unit under Unit Details → Pictures.</Alert> : <Box>
@@ -113,7 +122,7 @@ function Editor({ plan, type, photo, path, archive, options, busy, close, change
   );
 }
 
-const condoArea = ({ division }) => division?.trim() || 'Unassigned';
+const condoArea = ({ division }) => amenityOnly(division) ? 'Other' : division?.trim() || 'Unassigned';
 
 const areaOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 const compareAreas = (a, b) => Number(a === 'Other') - Number(b === 'Other') || areaOrder.compare(a, b);
@@ -129,7 +138,7 @@ function compareCondoPhotos(a, b) {
 function condoGroups(data) {
   const names = new Set([...condoPhotoAreas(data), ...(data.areas || []).filter(a => a.configured !== false).map(a => a.key),
     ...data.active.map(condoArea)]);
-  for (const reserved of ['Other', 'Unassigned', 'Elevator']) names.delete(reserved);
+  for (const name of names) if (amenityOnly(name) || ['Other', 'Unassigned'].includes(name)) names.delete(name);
   const groups = [...names, 'Unassigned', 'Other'].map(name => ({
     id: 'area/' + name, name, photos: data.active.filter(p => condoArea(p) === name),
   }));
@@ -210,7 +219,7 @@ function CondoTiles({ photos, path, busy, checked, toggle, edit, change }) {
         <Checkbox size="small" disabled={busy || p.inArchive} checked={checked.includes(p.id)} onChange={() => toggle(p.id)}
           inputProps={{ 'aria-label': 'Select picture ' + (i + 1) }} />
         <div className="pm-tags">
-          <span>{condoArea(p)}</span>
+          <span>{condoArea(p)}{p.tag && ' · ' + p.tag}</span>
           {p.labels.map(label => <b key={label} title={label} aria-label={label}>{label[0]}</b>)}
         </div>
         <IconButton aria-label={'Picture ' + (i + 1) + ' actions'} disabled={busy || !!checked.length}
@@ -459,7 +468,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
               <Photo adjustments={p.adjustments} path={path + '/' + p.id} alt={p.alt} />
             </Box>
             <Stack sx={{ p: 1.5 }} spacing={1}>
-              <Typography variant="subtitle2" noWrap>{p.division || 'Unassigned area'}</Typography>
+              <Typography variant="subtitle2" noWrap>{p.division || 'Unassigned area'}{p.tag && ' · ' + p.tag}</Typography>
               <Typography variant="body2" noWrap color="text.secondary">{p.caption || p.alt || 'No description'}</Typography>
               <Stack direction="row" gap={0.5} alignItems="center">
                 {p.cover && <Chip size="small" color="primary" label="Cover" />}

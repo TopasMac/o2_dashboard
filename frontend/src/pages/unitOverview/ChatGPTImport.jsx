@@ -1,3 +1,4 @@
+import { holdImport, readDraft, writeDraft } from '../ListingDraftStore';
 import React, { useState } from 'react';
 import {
   Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -13,7 +14,7 @@ import { UnitRoomSelect } from './Rooms';
 
 const fields = { caption: 'Caption · EN', alt: 'Alt text · EN' };
 
-export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, disabled, prepareListing, onBusy }) {
+export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, disabled, prepareListing, onListingSaved, onBusy }) {
   const target = condo ? '/condo/' + condo.id : '/unit/' + unit.id;
   const areaLabel = condo ? 'Shared areas' : 'Rooms & Areas';
   const [batchSize, setBatchSize] = useState(1);
@@ -38,8 +39,10 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   const duplicateRooms = new Set(mapped.map(d => d.key)).size !== mapped.length;
   const [file, setFile] = useState(null);
   const [photoEdits, setRows] = useState([]);
+  const condoOptions = condo && !plan.options.some(o => o.id === 'Exterior')
+    ? [{ id: 'Exterior', name: 'Exterior' }, ...plan.options] : plan.options;
   const rows = photoEdits.map(p => ({
-    ...p, roomId: p.roomId === undefined ? matchRoom(p.room, condo ? plan.options : [...plan.options, { id: 'other', name: 'Other' }]) : p.roomId,
+    ...p, roomId: p.roomId === undefined ? matchRoom(p.room, condo ? condoOptions : [...plan.options, { id: 'other', name: 'Other' }]) : p.roomId,
   })).map(p => {
     if (!p.roomDescriptions) return p;
     const key = p.update ? p.room : p.roomId;
@@ -54,6 +57,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   const overwrites = mapped.filter(replaces).length;
   const [revision, setRevision] = useState();
   const [digest, setDigest] = useState('');
+  const [savingContent, setSavingContent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,6 +69,9 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
       roomId, ...(disposition ? { disposition, ...(archive ? { archive: true } : {}) } : {}),
     }), caption, alt };
   });
+  const enablesExterior = condo && !condo.exterior && (
+    Object.values(selected).some(row => row.division === 'Exterior' && !row.archive) ||
+    changes.some(change => change.room === 'Exterior' && change.action !== 'Archive'));
   const count = Object.keys(selected).length;
   const updates = rows.filter(r => r.update);
   const incomplete = rows.some(row => row.include && Object.keys(fields).some(key =>
@@ -82,10 +89,12 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   async function send(zip, action, batch = batchSize) {
     const commitListing = action === 'import' && listing ? prepareListing(listing) : null;
     if (listing && action === 'import' && !commitListing) return;
+    const { release, markPhotosCommitted } = holdImport();
     setBusy(true);
     onBusy?.(true);
     setError('');
     setFile(zip);
+    setNotice('');
     try {
       if (zip.size > 128 * 1024 * 1024) throw new Error('Choose a ZIP up to 128 MB.');
       const header = action === 'preview' ? { action } : { action, digest, revision, selected, ...(changes.length ? { applyChanges: confirmed } : {}), ...(mapped.length ? { areas: mapped.map(({ name, key, description }) => ({ name, key, description })) } : {}) };
@@ -101,7 +110,11 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         if (result.listingOnly) {
           if (batch > 1) throw new Error('Choose the standalone listing ZIP separately.');
           const commit = prepareListing(result.listing);
-          if (commit && !commit()) throw new Error('Could not save listing copy in this browser.');
+          if (commit) {
+            setSavingContent(true);
+            if (!await commit()) throw new Error('Could not save listing copy.');
+            onListingSaved?.();
+          }
           close();
           return;
         }
@@ -123,39 +136,46 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
           archive: !condo ? row.disposition === 'archive' : result.approvedCondo && !row.update && row.recommendation?.decision === 'archive' })));
         return;
       }
+      if (condo && (count || mapped.length || changes.length)) refresh(result.amenityProfile);
       // A committed gallery batch must never be submitted again on a local storage failure.
       setRows([]);
       setChanges([]); setGallery(null);
       setDrafts([]);
       setListing(null);
-      const copyFailed = commitListing && !commitListing();
+      const writes = [];
+      if (commitListing) writes.push(commitListing());
       if (!condo && gallery && gallery.coverLayer !== undefined) {
         try {
-          saveCoverLayer(unit.id, gallery.coverLayer);
+          writes.push(saveCoverLayer(unit.id, gallery.coverLayer));
         } catch {
           await refresh();
-          throw new Error('Photos imported. This browser could not save the cover artwork.');
+          throw new Error('Photos imported. Could not save the cover artwork.');
         }
       }
       if (saveOutput || saveAccess || saveNotes) {
         try {
           const key = 'hausin:listing:v1:condo-' + condo.id;
-          const current = JSON.parse(localStorage.getItem(key) || '{}');
+          const current = JSON.parse(readDraft(key) || '{}');
           if (!current || typeof current !== 'object' || Array.isArray(current)) throw new Error();
-          localStorage.setItem(key, JSON.stringify({ ...current,
+          writes.push(writeDraft(key, JSON.stringify({ ...current,
             ...(saveNotes ? { otherThingsToNote: notes } : {}),
             ...(saveOutput ? { neighborhoodOutput: output } : {}),
             ...(saveAccess ? { access: { ...current.access, en: access } } : {}),
-          }));
+          })));
           window.dispatchEvent(new StorageEvent('hausin:condo-draft', { key }));
         } catch {
-          throw new Error('Photo changes are complete. Could not save tool output in this browser. Retry the text import.');
+          throw new Error('Photo changes are complete. Could not save tool output. Retry the text import.');
         }
       }
       setNotes(''); setAcceptNotes(false); setAccess(''); setAcceptAccess(false); setOutput('');
       setAcceptOutput(false);
-      if (count || mapped.length || changes.length || gallery) await refresh();
-      if (copyFailed) throw new Error('Photos imported. Listing copy could not be saved in this browser.');
+      const media = Boolean(count || mapped.length || changes.length || gallery);
+      if (media && writes.some(write => write?.then)) markPhotosCommitted();
+      setSavingContent(writes.length > 0);
+      const [copySaved] = await Promise.all(writes);
+      if (!condo && media) await refresh();
+      if (commitListing && !copySaved) throw new Error('Photos imported. Listing copy could not be saved.');
+      if (commitListing) onListingSaved?.();
       setNotice((gallery ? 'Airbnb photo order saved' : (saveNotes || saveAccess) && !count ? 'Condo content saved' : saveOutput && !count ? 'Neighborhood saved' : 'Imported ' + result.imported + (result.imported === 1 ? ' photo' : ' photos')) +
         (result.updated ? ' · Updated ' + result.updated : '') +
         (mapped.length ? ' · ' + total(mapped.length, condo ? 'area description' : 'room description') : '') +
@@ -165,7 +185,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         await send(queue[0], 'preview');
       } else close();
     } catch (e) { setError(e.message); }
-    finally { setBusy(false); onBusy?.(false); }
+    finally { release(); setSavingContent(false); setBusy(false); onBusy?.(false); }
   }
 
   const fileInput = (
@@ -199,9 +219,10 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
       <DialogTitle id="import-title">Import from ChatGPT · {condo ? condo.name : unit.unit_name}</DialogTitle>
       {batchSize > 1 && <Typography sx={{ px: 3 }}>ZIP {batchSize - queue.length} of {batchSize} · {file?.name}</Typography>}
       {listing && <Alert severity="info">Includes listing copy · {listing.title}</Alert>}
-      {gallery && <Alert severity="info"> {gallery.update ? 'Photo update · Listing text and cover artwork stay unchanged. Apply the reviewed order with' : 'Import replaces this unit’s Airbnb cover and order with the reviewed picks and automatic sequence, including'} {gallery.shared.length} shared photos.{gallery.coverLayer && ' The cover artwork will follow your cover selection in this browser.'}</Alert>}
+      {gallery && <Alert severity="info"> {gallery.full ? 'Full reassessment · Confirm existing allocations, descriptions and selection. Includes' : gallery.update ? 'Photo update · Listing text and cover artwork stay unchanged. Apply the reviewed order with' : 'Import replaces this unit’s Airbnb cover and order with the reviewed picks and automatic sequence, including'} {gallery.shared.length} shared photos.{gallery.coverLayer && ' The cover artwork will follow your cover selection.'}</Alert>}
       {!!airbnbCount && <Alert severity="info">{airbnbCount} selected photo(s) will be labeled Airbnb.{!changes.length && ' Existing selections are unchanged.'}</Alert>}
       {needsRoom && <Alert severity="warning">Assign a room or Other to each Airbnb photo in Photos.</Alert>}
+      {enablesExterior && <Alert severity="info">Importing these photos will check Exterior in Condo Amenities.</Alert>}
       {!!archiveCount && <Alert severity="info">{archiveCount} selected photo(s) will go directly to Archived.</Alert>}
       {(!!rows.length || !!drafts.length) && <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
         {condo && <Typography variant="body2">Every active photo is included on linked Airbnb listings. Unassigned photos appear under Additional photos.</Typography>}
@@ -220,7 +241,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         {incomplete && <Alert severity="warning">Complete descriptions and visual descriptions for selected photos in Photos.</Alert>}
       </Box>}
       <DialogContent key={tab} sx={{ overscrollBehavior: 'contain', pt: 2 }}>
-        {busy && !rows.length && <Typography>Checking photos and metadata…</Typography>}
+        {busy && !rows.length && <Typography>{savingContent ? 'Saving listing changes…' : 'Checking photos and metadata…'}</Typography>}
         {!!changes.length && <Box mb={2}>
           <Typography variant="subtitle2">Existing {condo ? 'condo' : 'unit'} photos · {changes.length} changes</Typography>
           {changes.map(change => <Box key={change.id} py={0.5}>
@@ -235,17 +256,17 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         </Box>}
         {!!notes && <Box mb={2}>
           <FormControlLabel control={<Checkbox checked={acceptNotes} disabled={busy}
-            onChange={(_, checked) => setAcceptNotes(checked)} />} label="Replace Other things to note in this browser" />
+            onChange={(_, checked) => setAcceptNotes(checked)} />} label="Replace Other things to note" />
           <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{notes}</Typography>
         </Box>}
         {!!access && <Box mb={2}>
           <FormControlLabel control={<Checkbox checked={acceptAccess} disabled={busy}
-            onChange={(_, checked) => setAcceptAccess(checked)} />} label="Replace Guest access in this browser" />
+            onChange={(_, checked) => setAcceptAccess(checked)} />} label="Replace Guest access" />
           <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{access}</Typography>
         </Box>}
         {!!output && <Box mb={2}>
           <FormControlLabel control={<Checkbox checked={acceptOutput} disabled={busy}
-            onChange={(_, checked) => setAcceptOutput(checked)} />} label="Replace Neighborhood & Other Details tool output in this browser" />
+            onChange={(_, checked) => setAcceptOutput(checked)} />} label="Replace Neighborhood & Other Details tool output" />
           <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{output}</Typography>
         </Box>}
         {(!!rows.length || !!drafts.length) && tab === 'areas' && <Box role="tabpanel" id="review-areas" aria-labelledby="import-areas">
@@ -294,7 +315,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
                     helperText={row.room && !row.roomId ? 'Suggested · ' + row.room : ''}
                     onChange={e => update(i, { roomId: e.target.value || null })}>
                     <MenuItem value="">Unassigned</MenuItem>
-                    {plan.options.map(r => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
+                    {condoOptions.map(r => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
                   </TextField> : <UnitRoomSelect plan={plan} value={row.roomId} disabled={!row.include || busy}
                     legacy={row.room ? 'Suggested room · ' + row.room : undefined} onChange={roomId => update(i, { roomId })} />}
                 </Box>

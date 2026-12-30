@@ -586,15 +586,16 @@ final class ApiTest extends TestCase
         self::assertSame('Pool', json_decode($reviewedZip(['guestAccess'=>'Pool'] + $meta, $preview)->getContent(), true)['guestAccess']);
         self::assertSame(400, $reviewedZip(['guestAccess'=>[]] + $meta, $preview)->getStatusCode());
         self::assertSame(400, $reviewedZip(['neighborhoodOutput'=>[]] + $meta, $preview)->getStatusCode());
-        $meta['photos'][] = $text + ['room'=>'Gym','enhanced'=>'enhanced/test.png','originalFilename'=>'extra.png',
+        $meta['photos'][] = $text + ['room'=>'Exterior','enhanced'=>'enhanced/test.png','originalFilename'=>'extra.png',
             'recommendation'=>['decision'=>'archive','order'=>1,'reason'=>'Similar angle']];
         $checked = json_decode($reviewedZip($meta, $preview)->getContent(), true);
         self::assertTrue($checked['approvedCondo']);
         $result = $reviewedZip($meta, ['action'=>'import','revision'=>$checked['revision'],'digest'=>$checked['digest'],
-            'selected'=>[$text + ['division'=>'Gym','archive'=>true]]]);
+            'selected'=>[$text + ['division'=>'Exterior','archive'=>true]]]);
         self::assertSame(200, $result->getStatusCode(), $result->getContent());
         $final = json_decode($this->call($shared, $admin)->getContent(), true);
         self::assertSame([], $final['active']);
+        self::assertArrayNotHasKey('Exterior', $final['enabledAmenities']);
         self::assertSame('extra.png', $final['archive'][0]['originalFilename']);
         $download = fn ($format, $token) => $this->call($shared.'/snapshot', $token, 'POST',
             json_encode(['format'=>$format,'neighborhoodOutput'=>'<script>alert(1)</script>', 'guestAccess'=>'<b>Gym:</b> Gym & pool', 'otherThingsToNote'=>'Near the park', 'aboutHausIn'=>'Hosted by HausIn', 'doorCode'=>'private']));
@@ -709,13 +710,22 @@ final class ApiTest extends TestCase
         self::assertSame($complete[1], $status()[1]);
         self::assertSame($complete[5]['pending']+1, $status()[5]['pending']);
         $delta['baseRevision'] = $revision();
-        $delta['photos'] = [['replaces'=>$existingId,'room'=>'Gym','enhanced'=>'enhanced/test.png','originalFilename'=>'new.png',
+        $delta['photos'] = [['replaces'=>$existingId,'room'=>'Exterior','enhanced'=>'enhanced/test.png','originalFilename'=>'new.png',
             'recommendation'=>['decision'=>'use','order'=>1,'reason'=>'New angle']] + $text];
         $result = json_decode($reviewedZip($delta, $preview)->getContent(), true);
         self::assertSame('new.png', $result['changes'][0]['replacement']);
         $header = ['action'=>'import','revision'=>$result['revision'],'digest'=>$result['digest'],
-            'selected'=>[$text + ['division'=>'Gym']],'applyChanges'=>true];
-        self::assertSame(200, $reviewedZip($delta, $header)->getStatusCode());
+            'selected'=>[$text + ['division'=>'Exterior']],'applyChanges'=>true];
+        self::assertArrayNotHasKey('Exterior', json_decode($this->call($shared, $admin)->getContent(), true)['enabledAmenities']);
+        $response = $reviewedZip($delta, $header);
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        $profile = json_decode($response->getContent(), true)['amenityProfile'];
+        self::assertTrue($profile['amenities']['exterior']);
+        self::assertSame('firstCome', $profile['amenities']['parking']);
+        self::assertSame(['gym'=>'09:00–17:00','security'=>'Hidden'], $profile['amenityNotes']);
+        $afterImport = json_decode($this->call($shared, $admin)->getContent(), true);
+        self::assertTrue($afterImport['enabledAmenities']['Exterior']);
+        self::assertSame('Exterior', $afterImport['active'][0]['division']);
         $new = $photos(5)['main'];
         self::assertNotNull($new);
         self::assertNotSame($existingId, $new);

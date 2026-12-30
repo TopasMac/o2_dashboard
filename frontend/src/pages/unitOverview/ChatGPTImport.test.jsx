@@ -86,18 +86,22 @@ test('both tabs retain overrides and show overwrite warnings until the descripti
 
 test('condo imports match active amenities and leave unknown areas unassigned', async () => {
   request.mockClear();
+  const refresh = jest.fn();
+  const amenityProfile = { revision: 3, amenities: { exterior: true } };
   const photo = { filename: 'pool.jpg', room: 'rooftop pool', caption: 'Pool', alt: 'Pool' };
   const area = { name: 'Rooftop Pool', description: 'Shared' };
   request.mockResolvedValueOnce({ json: async () => ({ digest: 'xyz', areas: [area],
-    photos: [photo, { ...photo, filename: 'other.jpg', room: 'Pool' }] }) })
-    .mockResolvedValueOnce({ json: async () => ({ imported: 2 }) });
-  render(<ChatGPTImport condo={{ id: 7, name: 'Garden' }} plan={{ options: [{ id: area.name, name: area.name }] }} refresh={jest.fn()} />);
+    photos: [photo, { ...photo, filename: 'other.jpg', room: 'Pool' }, { ...photo, filename: 'garden.jpg', room: 'Exterior' }] }) })
+    .mockResolvedValueOnce({ json: async () => ({ imported: 3, amenityProfile }) });
+  render(<ChatGPTImport condo={{ id: 7, name: 'Garden' }} plan={{ options: [{ id: area.name, name: area.name }] }} refresh={refresh} />);
   fireEvent.change(screen.getByLabelText('Choose ChatGPT ZIP'), { target: { files: [new File(['zip'], 'condo.zip')] } });
   expect(await screen.findByRole('combobox')).toHaveTextContent(area.name);
-  fireEvent.click(screen.getByRole('tab', { name: 'Photos (2)' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Photos (3)' }));
   expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Unassigned');
-  fireEvent.click(screen.getByText('Import 2 photos · 1 description'));
-  await screen.findByText(/Imported 2 photos/);
+  expect(screen.getAllByRole('combobox')[2]).toHaveTextContent('Exterior');
+  expect(screen.getByText(/will check Exterior/)).toBeVisible();
+  fireEvent.click(screen.getByText('Import 3 photos · 1 description'));
+  await screen.findByText(/Imported 3 photos/);
   expect(request.mock.calls.map(call => call[0])).toEqual(['/photos/condo/7/import', '/photos/condo/7/import']);
   const reader = new FileReader();
   const raw = await new Promise(resolve => {
@@ -105,6 +109,8 @@ test('condo imports match active amenities and leave unknown areas unassigned', 
     reader.readAsText(request.mock.calls[1][1].body);
   });
   const header = JSON.parse(raw.split('\n')[0]);
+  expect(refresh).toHaveBeenCalledWith(amenityProfile);
+  expect(header.selected[2].division).toBe('Exterior');
   expect(header.areas[0].key).toBe(area.name);
   expect(header.selected[0].division).toBe(area.name);
   expect(header.selected[1].division).toBeNull();
