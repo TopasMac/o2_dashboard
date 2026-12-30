@@ -1,0 +1,41 @@
+<style>
+.versions{display:flex;gap:4px;align-items:center;margin:9px 0;flex-wrap:wrap}
+.versions button{padding:6px 12px;font-size:14px;cursor:pointer;background:white;color:#155953;border:1px solid #b6cdca;border-radius:7px}
+.versions button[aria-pressed=true]{background:#116e65;color:white;border-color:#116e65}
+.versions button:last-child{margin-left:auto}
+#compare{border:0;border-radius:14px;padding:14px;max-width:min(98vw,1000px);color:inherit}
+#compare::backdrop{background:#001a20cc}
+#compare img{width:100%;height:auto;aspect-ratio:auto;max-height:75vh;object-fit:contain;display:block}
+</style>
+<dialog id="compare" aria-label="Compare photo versions"></dialog>
+<script>
+function compareVersions(parent,photo,versions,img){
+  if(!versions.auto){add(parent,'small','Original retained · no adjustment');return}
+  const bar=add(parent,'div');bar.className='versions';
+  function buttons(box,view){
+    for(const [key,label] of [['keep','Before'],['auto','After']]){
+      const button=add(box,'button',label);
+      button.type='button';button.dataset.version=key;
+      button.setAttribute('aria-pressed',String(photo.tone===key));
+      button.onclick=()=>{
+        photo.tone=key;
+        view.src='data:image/jpeg;base64,'+versions[key];
+        box.querySelectorAll('[data-version]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        if(box===bar)render();
+      };
+    }
+  }
+  buttons(bar,img);
+  const zoom=add(bar,'button','Enlarge');
+  zoom.onclick=()=>{
+    const dialog=document.getElementById('compare');
+    dialog.replaceChildren();
+    const large=add(dialog,'img');large.alt=img.alt;large.src=img.src;
+    const controls=add(dialog,'div');controls.className='versions';
+    buttons(controls,large);
+    add(controls,'button','Done').onclick=()=>dialog.close();
+    dialog.onclose=()=>{dialog.replaceChildren();render()};
+    dialog.showModal();
+  };
+}
+</script>

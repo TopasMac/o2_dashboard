@@ -29,7 +29,7 @@ final class UnitPictures
         }
         $view = ['condoId'=>$condo, 'active'=>[], 'archive'=>[]];
         $view['areas'] = $this->gallery->areas('unit', $unit);
-        // Other is a deliberate assignment. Never expose pending uploads.
+        // Keep unallocated shared photos out of non-Airbnb channels.
         $assigned = static fn (string $area): bool => !in_array(strtolower(trim($area)), ['', 'unassigned', 'archived'], true);
         $view['sharedAreas'] = $condo ? array_values(array_filter($this->gallery->areas('condo', $condo),
             static fn (array $area): bool => $assigned($area['key']))) : [];
@@ -41,10 +41,15 @@ final class UnitPictures
                 if ($type === 'condo' && $group === 'archive') continue;
                 foreach ($this->gallery->photos($type, $owner, $group === 'archive') as $photo) {
                     if ($type === 'condo') {
-                        if (!$assigned($photo['division'])) continue;
-                        // Condo library labels never opt every linked unit into a listing.
-                        $photo['labels'] = array_values(array_filter(['Airbnb','HausIn'],
-                            fn ($name) => isset($saved[$name][$photo['id']])));
+                        // All active condo photos belong to Airbnb. Keep the source allocation intact.
+                        if (!$assigned($photo['division'])) {
+                            $photo['division'] = 'Other';
+                            $photo['airbnbOnly'] = true;
+                        }
+                        $photo['labels'] = ['Airbnb'];
+                        if (empty($photo['airbnbOnly']) && isset($saved['HausIn'][$photo['id']])) {
+                            $photo['labels'][] = 'HausIn';
+                        }
                     }
                     $view[$group][] = $photo + ['type'=>$type, 'owner'=>$owner];
                 }
@@ -54,6 +59,7 @@ final class UnitPictures
             $eligible = [];
             $fallback = null;
             foreach ($view['active'] as $photo) {
+                if ($name !== 'Airbnb' && !empty($photo['airbnbOnly'])) continue;
                 if ($name !== 'Internal' && !in_array($name, $photo['labels'], true)) {
                     continue;
                 }
@@ -63,6 +69,10 @@ final class UnitPictures
                 }
             }
             $known = array_intersect_key($saved[$name] ?? [], $eligible);
+            if ($name === 'Airbnb') {
+                $shared = array_fill_keys(AirbnbPackage::sharedIds($view), true);
+                $eligible = array_diff_key($eligible, $shared) + $shared;
+            }
             $order = array_keys($known + $eligible);
             $main = array_search(true, $known, true);
             $view['channels'][$name] = [
@@ -72,6 +82,13 @@ final class UnitPictures
         }
         $view['revision'] = hash('sha256', json_encode($view, JSON_THROW_ON_ERROR));
 
+        foreach ($view['active'] as $i=>$photo) {
+            $division = trim($photo['division'] ?? '');
+            $space = AirbnbPackage::name($division);
+            // The dashboard retains named areas such as Front Desk even when Airbnb groups them under Additional photos.
+            $view['active'][$i]['tourRank'] = $space === 'Additional Photos' && strcasecmp($division, 'Other') !== 0
+                ? 15 : AirbnbPackage::tourRank($space);
+        }
         return $view;
     }
 
@@ -98,9 +115,15 @@ final class UnitPictures
                 || count(array_unique($ids)) !== count($ids) || array_diff($ids, array_keys($available))) {
                 throw new BadRequestHttpException('Invalid selection.');
             }
+            if ($listing) {
+                $ids = array_merge($ids, array_diff(AirbnbPackage::sharedIds($view), $ids));
+            }
             // Validate the whole batch before writing any unit or shared selections.
             foreach ($ids as $id) {
                 if ($available[$id]['type'] !== 'condo') continue;
+                if (is_array($input['remove'] ?? null) && in_array('Airbnb', $input['remove'], true)) {
+                    throw new BadRequestHttpException('Archive shared Airbnb photos in Condo Details.');
+                }
                 if ($listing || in_array($action, ['order','cover'], true)) continue;
                 if (!in_array($action, ['edit','bulk'], true)
                     || array_diff(array_keys($input), ['revision','ids','action','add','remove','channel'])) {
@@ -157,6 +180,13 @@ final class UnitPictures
         });
     }
 
+    public static function appendChannel(PrivateFiles $files, int $unit, string $channel, string $id): void
+    {
+        $position = $files->db->fetchOne('SELECT COALESCE(MAX(position),-1)+1 FROM picture_channels WHERE unit_id=? AND channel=?', [$unit,$channel]);
+        $files->db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position)
+            VALUES (?,?,?,?)', [$unit, $channel, $id, $position]);
+    }
+
     private function apply(int $unit, int $actor, array $photo, array $input): void
     {
         $action = $input['action'] ?? '';
@@ -190,9 +220,7 @@ final class UnitPictures
             if (!in_array($name, $labels, true)) {
                 $db->delete('picture_channels', $key);
             } elseif (!in_array($name, $photo['labels'], true)) {
-                $position = $db->fetchOne('SELECT COALESCE(MAX(position),-1)+1 FROM picture_channels WHERE unit_id=? AND channel=?', [$unit,$name]);
-                $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position)
-                    VALUES (?,?,?,?)', [$unit, $name, $id, $position]);
+                self::appendChannel($this->files, $unit, $name, $id);
             }
         }
         if ($photo['type'] === 'unit') {

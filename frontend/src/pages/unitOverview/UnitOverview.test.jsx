@@ -98,6 +98,7 @@ describe('local admin workspace', () => {
       },
     };
     global.fetch = jest.fn(async (path, options) => {
+      if (path.endsWith('/export')) return { ok: true, text: async () => '<!--listing-tabs--><main id="photos"></main>' };
       if (path.endsWith('/rooms')) return { ok: true, json: async () => ({
         revision: configuredRooms.length ? 1 : 0, rooms: configuredRooms, source: {}, types: {}, bedTypes: {},
         configuration: { layout: { bedroom: null, pax: null } },
@@ -127,19 +128,55 @@ describe('local admin workspace', () => {
     mount('/units/42/overview', true, { ...unit, unit_number: '010', unit_floor: 0 });
     fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Arrival guide' }));
-    expect(await screen.findByText(/Enter 4567.*floor 0, unit 010.*code 0012/)).toBeVisible();
+    expect(await screen.findByText(/building, use code 4567.*the ground floor, unit 010.*code 0012/)).toBeVisible();
+    expect(screen.getByText('Lockbox')).toBeVisible();
+    expect(screen.getByText('0012')).toBeVisible();
+    expect(screen.queryByLabelText('Copy Check-in method')).toBeNull();
+    expect(screen.queryByLabelText('Copy Access code')).toBeNull();
+    expect(screen.getByLabelText('Copy Check-in instructions')).toBeEnabled();
     expect(screen.getByText('Test network')).toBeVisible();
     expect(screen.getByText(/Beach towel: 300 pesos/)).toBeVisible();
-    expect(screen.getByRole('link', { name: /google.com/ })).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=20%2C-87');
+    const directions = within(screen.getByRole('region', { name: 'Directions & Wi-Fi' }));
+    expect(directions.getByText('https://www.google.com/maps/search/?api=1&query=20%2C-87')).toBeVisible();
+    expect(directions.getByText('Test network')).toBeVisible();
+    expect(directions.getByText('Long-synthetic-password-without-any-spaces-12345')).toBeVisible();
+    expect(directions.queryByRole('link')).toBeNull();
+    expect(directions.queryByRole('textbox')).toBeNull();
+    for (const label of ['Directions', 'Wi-Fi network name', 'Wi-Fi password']) {
+      expect(directions.getByRole('button', { name: 'Copy ' + label })).toBeEnabled();
+    }
     fireEvent.click(screen.getByRole('tab', { name: 'House rules' }));
     expect(screen.queryByText('Test network')).toBeNull();
     expect(JSON.stringify(localStorage)).not.toContain('Long-synthetic-password');
   });
 
+  test('Open guide opens a private tab without posting credentials or downloading a file', async () => {
+    const tab = { document: { body: {} }, location: { replace: jest.fn() }, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValue(tab);
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      mount('/units/42/overview', true);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+      const files = within(screen.getByRole('group', { name: 'Listing files' }));
+      const guide = files.getByText('Open guide');
+      await waitFor(() => expect(guide).toBeEnabled());
+      expect(files.queryByText('Download Airbnb Guide')).toBeNull();
+      fireEvent.click(guide);
+      expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+      await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('blob:preview'));
+      expect(click).not.toHaveBeenCalled();
+      const body = global.fetch.mock.calls.find(([path]) => path.endsWith('/export'))[1].body;
+      expect(JSON.parse(body)).toEqual({ format: 'guide', revision: 'v1' });
+    } finally {
+      open.mockRestore();
+      click.mockRestore();
+    }
+  });
+
   test('Airbnb listing uses the tagged cover and order without changing labels', async () => {
     mount('/units/42/overview', true);
     fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
-    expect(screen.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Setup & Checklist' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(screen.getByText('Download Unit Brief')).toBeEnabled());
     expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByText('Download Unit Brief'));
     expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByLabelText('Import listing ZIP'));
@@ -194,9 +231,10 @@ describe('local admin workspace', () => {
     expect(screen.queryByText('Check spare keys')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Configuration' }));
     await screen.findByText('Property Layout');
+    expect(screen.queryByRole('button', { name: 'Edit Unit' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'View Calendar' })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Configuration' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Property Layout')).toBeVisible();
-    fireEvent.click(screen.getByLabelText('Edit Property Layout'));
     fireEvent.change(screen.getByLabelText('Guest capacity'), { target: { value: '4' } });
     expect(screen.getByLabelText('Edit Internal Notes')).toBeDisabled();
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
@@ -480,16 +518,16 @@ describe('local admin workspace', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(screen.getByText('Airbnb export (2)'));
     expect(await screen.findByText('001 · Shared · Pool')).toBeVisible();
-    expect(screen.getAllByText('Visual description (Alt text)')).toHaveLength(2);
-    fireEvent.click(screen.getByText('ES'));
-    expect(screen.getAllByRole('button', { name: 'Copy Visual description (Alt text)' })).toHaveLength(2);
+    expect(screen.getAllByText('Visual description')).toHaveLength(2);
+    expect(screen.queryByText('ES')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Copy Visual description' })).toHaveLength(2);
     const copy = jest.fn().mockResolvedValue(undefined);
     const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
     try {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Area' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Description' })[0]);
       await screen.findByText('Copied');
-      expect(copy).toHaveBeenCalledWith('Piscina compartida');
+      expect(copy).toHaveBeenCalledWith('Shared pool');
     } finally {
       if (previous) Object.defineProperty(navigator, 'clipboard', previous);
       else delete navigator.clipboard;
@@ -501,11 +539,11 @@ describe('local admin workspace', () => {
     mount('/units/42/overview?tab=pictures', true);
     fireEvent.click(await screen.findByRole('button', { name: 'Bedroom 1 0 photos' }));
     fireEvent.click(screen.getByText('Room description'));
-    fireEvent.change(screen.getByLabelText('Area description · ES'), { target: { value: 'Habitación' } });
+    fireEvent.change(screen.getByLabelText('Area description · EN'), { target: { value: 'Bedroom' } });
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/unit/42/areas', expect.objectContaining({
-      method: 'PUT', body: JSON.stringify({ key: 15, description: '', descriptionEs: 'Habitación' }),
+      method: 'PUT', body: JSON.stringify({ key: 15, description: 'Bedroom' }),
     }));
   });
 

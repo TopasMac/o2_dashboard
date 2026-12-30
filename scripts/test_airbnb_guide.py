@@ -28,7 +28,6 @@ for ($i = 0; $i < 7; ++$i) {
     else $shared[] = $gallery->upload('condo', 2, 1, $bytes, area: $i === 5 ? 'Exterior' : 'Other');
 }
 $view = $pictures->view(1, 2);
-$view = $pictures->update(1, 2, 1, ['action'=>'bulk','revision'=>$view['revision'],'ids'=>$shared,'add'=>['Airbnb']]);
 (new ListingExport($gallery))->download(['unitId'=>1]+$view,['format'=>'brief','revision'=>$view['revision']])->sendContent();
 """], capture_output=True, check=True).stdout
             (root/'brief.zip').write_bytes(brief)
@@ -53,6 +52,11 @@ if (AirbnbPackage::draft($argv[1],1)['publicAlias'] !== 'garden') exit(3);
 try { AirbnbPackage::draft($argv[1],2); exit(2); }
 catch (Symfony\Component\HttpKernel\Exception\BadRequestHttpException) {}
 """,str(root/'Airbnb_Listing.zip')],check=True)
+            refs = [p['id'] for p in manifest['photos']]
+            gallery = dict(firstFive=[refs[i] for i in [5,1,3,0,2]], private=refs[:4], shared=refs[5:])
+            build(root/'brief.zip', dict(plan, gallery=gallery), root/'combined')
+            combined = (root/'combined/Airbnb_Guide.html').read_text()
+            self.assertEqual(combined.count('<article>'), 7)
             plan['order'].pop()
             with self.assertRaises(ValueError):
                 build(root/'brief.zip', plan, root/'wrong')

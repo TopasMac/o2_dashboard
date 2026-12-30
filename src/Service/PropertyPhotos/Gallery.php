@@ -45,6 +45,7 @@ final class Gallery
     {
         $text = [];
         foreach (['description','descriptionEs'] as $field) {
+            if ($field === 'descriptionEs' && !isset($data[$field])) continue;
             if (!is_string($data[$field] ?? null) || mb_strlen($data[$field]) > 2000) {
                 throw new BadRequestHttpException('Check area descriptions (maximum 2,000 characters per language).');
             }
@@ -66,6 +67,12 @@ final class Gallery
                 }
             } elseif (!is_string($key) || trim($key) === '' || trim($key) !== $key || mb_strlen($key) > 100) {
                 throw new BadRequestHttpException('Enter a shared area name up to 100 characters.');
+            }
+            if (!isset($text['descriptionEs'])) {
+                $stored = $this->db->fetchOne(
+                    'SELECT description_es FROM area_descriptions WHERE owner_type=? AND owner_id=? AND area_key=?',
+                    [$type, $owner, $key]);
+                $text['descriptionEs'] = $stored === false ? '' : $stored;
             }
             $this->db->executeStatement('REPLACE INTO area_descriptions
                 (owner_type,owner_id,area_key,description,description_es) VALUES (?,?,?,?,?)',
@@ -120,6 +127,12 @@ final class Gallery
         }
 
         return $this->files->contents($id, $variant) ?? throw new NotFoundHttpException();
+    }
+
+    public function exportMime(string $id, string $variant): string
+    {
+        return $this->db->fetchOne('SELECT mime FROM objects WHERE file_id=? AND variant=?', [$id, $variant])
+            ?: throw new NotFoundHttpException();
     }
 
     public function downloadName(string $type, int $owner, string $name, string $id, string $mime): string
@@ -326,9 +339,6 @@ final class Gallery
                 case 'archive':
                     $this->db->delete('tour_photo', ['photo_id'=>$id]);
                     $changes = ['archived'=>1, 'cover'=>0];
-                    if ($type === 'unit') {
-                        $changes['division'] = $this->assignRoom($owner, $id, null);
-                    }
                     break;
                 case 'restore':
                     $changes = ['archived'=>0, 'cover'=>(int) !$this->photos($type, $owner), 'position'=>$this->nextPosition($type, $owner)];

@@ -21,13 +21,22 @@ def build(brief, plan, directory):
         if doc['format'] != 'hausin-unit-brief-v1' or doc['unitId'] != plan['unitId']:
             raise ValueError('Wrong unit or format')
         photos = {p['file']: p for p in doc['photos']}
-        order = plan['order']
+        if 'gallery' in plan:
+            gallery = plan['gallery']
+            paths = {p.get('id') or 'new:'+p['originalFilename']: f for f, p in photos.items()}
+            lead = gallery['firstFive']
+            refs = gallery['private'] + gallery['shared']
+            if (len(paths) != len(photos) or len(set(refs)) != len(refs) or len(lead) != min(5, len(refs))
+                    or set(lead) - set(refs) or set(refs) - paths.keys()
+                    or gallery['shared'] != [p['id'] for p in photos.values() if p['source'] == 'condo']):
+                raise ValueError('Check the approved gallery against the brief')
+            order = [paths[r] for r in lead + [r for r in refs if r not in lead]]
+        else:
+            order = plan['order']
         if (len(photos) != len(doc['photos']) or len(set(order)) != len(order)
                 or set(order) - photos.keys() or any(p['source'] == 'condo' and f not in order
                                                      for f, p in photos.items())):
             raise ValueError('Use unique known paths and include all selected shared photos')
-        if order and photos[order[0]]['source'] != 'unit' and any(photos[f]['source']=='unit' for f in order):
-            raise ValueError('Choose a private cover')
         if set(plan['omit']) != photos.keys() - set(order):
             raise ValueError('Account for every omitted unit photo')
         fields = plan['listing']
@@ -60,7 +69,7 @@ article{background:white;padding:12px;overflow-wrap:anywhere}img{width:100%;aspe
 small{display:block;color:#47655f}ol{columns:2}li{overflow-wrap:anywhere;break-inside:avoid}
 @media(max-width:700px){section{grid-template-columns:1fr}ol{columns:1}}</style>
 <h1>HausIn · Airbnb photo guide</h1>
-<p>Tag the unit selections in Pictures. Shared photos are already selected. Reorder in Airbnb Listing → Photos, then export. Check the first five after upload.</p><header>"""]
+<p>Import reviewed ZIPs in sequence. The last one applies the approved first five and automatic order. Check Airbnb Listing → Photos before exporting. Check the first five after upload.</p><header>"""]
     for i in range(5):
         out.append('<div>' + (images[order[i]] if i < len(order) else 'Missing') +
                    '<b>' + ('1 · Cover' if not i else str(i+1)) + '</b></div>')
@@ -73,13 +82,18 @@ small{display:block;color:#47655f}ol{columns:2}li{overflow-wrap:anywhere;break-i
         label = esc(p['originalFilename'] or file)
         out.append(f'<li>{source} · {esc(area)} · {label}</li>')
         reason = plan.get('reasons',{}).get(file,'')
+        description = p.get('description') if area.lower() not in ('other','exterior','unassigned') else ''
+        caption = '' if description else '<p>Description · '+esc(p.get('caption'))+'</p>'
         groups.setdefault((source,area),[]).append(
             f'<article>{images[file]}<strong>{rank:02} · {label}</strong><small>{esc(file)} · {esc(p["space"])}</small>'
-            f'<p>{esc(reason)}</p><details><summary>Caption and visual description</summary>'
-            f'<p>{esc(p["caption"])}</p><p>{esc(p["alt"])}</p></details></article>')
+            f'<p>{esc(reason)}</p><details><summary>Photo details</summary>'
+            f'{caption}<p>Visual description · {esc(p["alt"])}</p></details></article>')
     out.append('</ol>')
     for (source,area), cards in groups.items():
-        out.extend([f'<h2>{source} · {esc(area)} ({len(cards)})</h2><section>', *cards, '</section>'])
+        description = next((photos[f].get('description') for f in order if photos[f]['area']==area
+                            and photos[f]['source']==('condo' if source=='Shared' else 'unit')), '')
+        shared = f'<p>Description · {esc(description)}</p>' if description and area.lower() not in ('other','exterior','unassigned') else ''
+        out.extend([f'<h2>{source} · {esc(area)} ({len(cards)})</h2>{shared}<section>', *cards, '</section>'])
     out.append('<h2>Omitted unit photos</h2><section>')
     for file,reason in plan['omit'].items():
         out.append(f'<article>{images[file]}{esc(photos[file]["originalFilename"] or file)}<p>{esc(reason)}</p></article>')

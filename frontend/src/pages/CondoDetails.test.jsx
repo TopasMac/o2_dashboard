@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
@@ -52,7 +52,9 @@ test('row opens the matching condo, its map, active units and contacts', async (
   expect(api.get).toHaveBeenCalledWith('/api/admin/condo-details/7');
   expect(screen.getByText('001234')).toBeVisible();
   expect(screen.getByText('Missing coordinates')).toBeVisible();
-  expect(screen.getByRole('region', { name: 'Amenities' })).toHaveTextContent('Regular pools0Rooftop poolsMissing');
+  expect(screen.getByRole('checkbox', { name: 'Regular pools' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Rooftop pools' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked();
   expect(screen.getByRole('region', { name: 'Condo Information' })).toHaveTextContent('Notes—');
   expect(screen.getByRole('region', { name: 'HOA Payments' })).toHaveTextContent('BankMissing');
   expect(screen.queryByLabelText('Copy HOA email')).toBeNull();
@@ -73,22 +75,67 @@ test('name still opens existing edit drawer and Enter on the row opens details',
   expect(screen.getByText('New for /api/condos/7')).toBeVisible();
 });
 
-test('amenities preserve zero, unknown and false independently and save parking and rooftop pool count', async () => {
+test('checked amenities come first and retain their original order within each group', async () => {
+  mount();
+  await screen.findByRole('checkbox', { name: 'Gym' });
+  const firstThree = () => screen.getAllByRole('checkbox').slice(0, 3).map(box => box.getAttribute('aria-label'));
+  expect(firstThree()).toEqual(['Gym', 'Regular pools', 'Rooftop pools']);
+  fireEvent.click(screen.getByLabelText('Rooftop pools'));
+  expect(firstThree()).toEqual(['Rooftop pools', 'Gym', 'Regular pools']);
+  fireEvent.change(screen.getByLabelText('Rooftop pools count'), { target: { value: '' } });
+  expect(firstThree()).toEqual(['Rooftop pools', 'Gym', 'Regular pools']);
+});
+
+test('unchecked amenities save immediately and a failed write can be retried', async () => {
+  mount();
+  api.put.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async (_, body) => ({ data: { ...body, revision: 4 } }));
+  const gym = await screen.findByRole('checkbox', { name: 'Gym' });
+  expect(screen.getByLabelText('Spa')).not.toBeChecked();
+  fireEvent.click(gym);
+  expect(gym).not.toBeChecked();
+  expect(screen.queryByText('Cancel')).toBeNull();
+  expect(screen.queryByText('Save')).toBeNull();
+  fireEvent.click(await screen.findByText('Retry'));
+  await waitFor(() => expect(screen.queryByText('Retry')).toBeNull());
+  expect(api.put).toHaveBeenLastCalledWith('/api/admin/condo-details/7', expect.objectContaining({
+    amenities: expect.objectContaining({ gym: false }),
+  }));
+});
+
+test('amenities save explicit defaults, parking and rooftop pool count', async () => {
   mount();
   api.put.mockImplementation(async (_, body) => ({ data: { ...body, revision: 4 } }));
-  fireEvent.click(await screen.findByLabelText('Edit amenities'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Gym' }));
+  expect(screen.queryByRole('checkbox', { name: /Patio|Garage/ })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'Elevator' })).not.toBeChecked();
   expect(screen.queryByLabelText('Security notes')).toBeNull();
   fireEvent.change(screen.getByLabelText('Gym notes'), { target: { value: '09:00–17:00' } });
-  fireEvent.change(screen.getByLabelText('Rooftop pools'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Rooftop pools' }));
+  fireEvent.change(screen.getByLabelText('Rooftop pools count'), { target: { value: '2' } });
   expect(screen.getByLabelText('Rooftop pools notes')).toBeVisible();
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Parking' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Parking' }));
+  expect(screen.getByText('Choose a parking type.')).toBeVisible();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  // Opening the menu can redirect the release and click away from the trigger.
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Parking type' }));
+  fireEvent.mouseUp(document.body);
+  fireEvent.click(document.body);
   fireEvent.click(await screen.findByRole('option', { name: 'First come, first served' }));
-  fireEvent.click(screen.getByText('Save'));
+  fireEvent.mouseDown(document.body);
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/admin/condo-details/7', {
-    revision: 3, amenityNotes: { gym: '09:00–17:00' }, amenities: { pool: 0, gym: true, security: false, rooftopPool: 2, parking: 'firstCome' },
+    revision: 4, amenityNotes: { gym: '09:00–17:00' }, amenities: { pool: 0, gym: true, security: false, rooftopPool: 2, parking: 'firstCome',
+      work: false, kids: false, spa: false, frontDesk: false, elevator: false, laundryRoom: false, exterior: false, gameRoom: false,
+      garage: false, hotTub: false, movieTheater: false, rooftop: false, patio: false },
   }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(screen.getByText('Download Brief')).toBeEnabled());
   expect(screen.getByText('09:00–17:00')).toBeVisible();
+  fireEvent.click(screen.getByText('Qty: 2'));
+  expect(screen.getByLabelText('Rooftop pools count')).toHaveValue(2);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  fireEvent.mouseDown(document.body);
+  fireEvent.click(document.body);
+  expect(screen.queryByLabelText('Rooftop pools count')).toBeNull();
+  expect(screen.getByText('Qty: 2')).toBeVisible();
   expect(screen.getByText('First come, first served')).toBeVisible();
 });
 
@@ -100,8 +147,11 @@ test('pictures load the selected shared gallery and expose the condo area editor
     fireEvent.click(await screen.findByRole('tab', { name: 'Pictures' }));
     expect(await screen.findByText('Upload the first photos for Garden.')).toBeVisible();
     expect(global.fetch).toHaveBeenCalledWith('/api/admin/property-photos/condo/7', expect.anything());
-    fireEvent.click(screen.getByText('Shared areas'));
-    expect(await screen.findByText('Shared condo areas')).toBeVisible();
+    expect(screen.queryByText('Shared areas')).toBeNull();
+    expect(screen.queryByText('Upload photos')).toBeNull();
+    expect(screen.getByText('Download')).toBeDisabled();
+    fireEvent.click(screen.getByText('All Photos (0)'));
+    expect(screen.queryByText('Shared areas')).toBeNull();
   } finally { global.fetch = fetch; }
 });
 
@@ -149,19 +199,24 @@ test('map preview links to the unsaved decimal-comma pin in a new tab', async ()
   expect(screen.getByText('Save')).toBeDisabled();
 });
 
-test('Airbnb guide reads the latest shared selection and bilingual text', async () => {
+test('photo tour groups populated areas before Other, missing amenities and storage', async () => {
   const old = global.fetch;
   try {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({
-      areas: [{ key: 'Gym', description: 'Open until nine', descriptionEs: 'Abre hasta las nueve' }],
-      active: [{ id: 'a', division: 'Gym', recommendation: { decision: 'use', order: 1, reason: 'Wide view' } }],
+      enabledAmenities: { Gym: true, Pool: 1 }, areas: [],
+      active: ['Other', '', 'Pool', 'Exterior', 'Spa'].map((division, id) => ({ id: String(id), division, caption: division || 'None', cover: division === 'Spa', labels: [] })), archive: [],
     }) }));
-    mount();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb guide' }));
-    expect(await screen.findByText('Wide view')).toBeVisible();
-    expect(screen.getByText('Open until nine')).toBeVisible();
-    fireEvent.click(screen.getByText('Español'));
-    expect(screen.getByText('Abre hasta las nueve')).toBeVisible();
+    mount('/condos/7/overview?tab=pictures');
+    await screen.findByRole('button', { name: 'Pool 1 photo' });
+    expect(screen.getAllByRole('button', { name: / [01] photos?$/ }))
+      .toEqual(['Exterior 1 photo', 'Pool 1 photo', 'Spa 1 photo', 'Other 1 photo', 'Gym 0 photos', 'Unassigned 1 photo', 'Archived 0 photos'].map(name => screen.getByRole('button', { name })));
+    fireEvent.click(screen.getByText('All Photos (5)'));
+    await waitFor(() => expect(screen.queryAllByRole('progressbar')).toHaveLength(0));
+    expect(screen.getAllByRole('button', { name: /Open photo/ }).map(button => button.title))
+      .toEqual(['Spa', 'Exterior', 'Pool', 'Other', 'None']);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
+    expect(screen.getAllByRole('option').map(option => option.textContent))
+      .toEqual(['All areas', 'Exterior', 'Pool', 'Spa', 'Unassigned', 'Other']);
   } finally { global.fetch = old; }
 });
 
@@ -199,20 +254,27 @@ test('condo tour separates amenities, Other and archived photos', async () => {
     await open('Archived 1 photo');
     expect(screen.getByText('Gym')).toBeVisible();
     await open('Photo Tour');
-    await open('All Photos (2)');
-    expect(screen.getByText('Upload Condo Pictures')).toBeVisible();
+    expect(screen.queryByText(/Open an area to view/)).toBeNull();
+    expect(screen.queryByLabelText('Choose ChatGPT ZIP')).toBeNull();
+    await open('Download');
+    expect(await screen.findByRole('menuitem', { name: 'Selected' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'All' })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await open('All Photos (3)');
+    expect(screen.getByText('Archived')).toBeVisible();
+    expect(screen.getByLabelText('Select picture 3')).toBeDisabled();
+    expect(screen.queryByText('Upload Condo Pictures')).toBeNull();
+    expect(screen.queryByText('Import from ChatGPT')).toBeNull();
+    expect(screen.getByRole('group', { name: 'All photos controls' })).toHaveTextContent('Select all');
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Unassigned' }));
     expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(1);
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
     fireEvent.click(await screen.findByRole('option', { name: 'All areas' }));
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort by' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Room' }));
-    await open('Picture 1 actions');
-    expect(await screen.findByRole('menuitem', { name: 'Move later' })).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(2);
+    expect(screen.queryByText('Sort by')).toBeNull();
+    expect(screen.queryByText('Shared areas')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Open photo/ })).toHaveLength(3);
     await waitFor(() => expect(screen.queryAllByRole('progressbar')).toHaveLength(0));
   } finally { global.fetch = old; }
 });
@@ -297,7 +359,7 @@ test('HOA Payments truncates long addresses visually and copies the entire email
   }
 });
 
-test('condo location deep link prepares guest access only from enabled shared amenities and hours', async () => {
+test('condo location deep link prepares guest access without schedules or private notes', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ active: [], areas: [] }) }));
   api.get.mockResolvedValueOnce({ data: {
     ...profile, amenities: { gym: true, pool: 0, rooftopPool: 2, frontDesk: true, parking: 'assigned' },
@@ -306,7 +368,128 @@ test('condo location deep link prepares guest access only from enabled shared am
   mount('/condos/7/overview?tab=airbnb&content=location');
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Condo descriptions · Garden' }));
   expect(screen.getByLabelText('Guest access · English')).toHaveValue(
-    '✨ Shared amenities\n• 2 rooftop pools\n• Gym · 09:00 to 21:00\n• Front desk');
-  expect(screen.getByLabelText('Guest access · Español (México)')).toHaveValue('');
+    ['🔑 Guests have access to the following amenities:',
+      ['<b>2 rooftop pools:</b> Head up to the rooftop for a refreshing swim.',
+        '<b>Gym:</b> Keep up with your workouts in the building’s gym.',
+        '<b>Front desk:</b> A front desk is available in the building.'].join('\n'),
+      'Use of shared amenities is subject to the condominium’s rules and operating hours.'].join('\n\n'));
+  expect(screen.queryByLabelText('Guest access · Español (México)')).toBeNull();
   fireEvent.click(screen.getByText('Cancel'));
+});
+
+test('combined condo notes save separately from read-only tool output and existing data', async () => {
+  const key = 'hausin:listing:v1:condo-7';
+  const original = { neighborhood: { en: 'Centro', es: 'Centro' }, otherDetails: { en: 'Daytime construction' },
+    neighborhoodOutput: 'Tool recommendation' };
+  localStorage.setItem(key, JSON.stringify(original));
+  try {
+    mount();
+    const notes = await screen.findByLabelText('Your notes');
+    expect(notes).toHaveValue('Centro\n\nDaytime construction');
+    const output = screen.getByLabelText('Tool output');
+    expect(output).toHaveAttribute('readonly');
+    expect(output).toHaveValue('Tool recommendation');
+    fireEvent.change(notes, { target: { value: 'Near the park' } });
+    fireEvent.blur(notes);
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ ...original, neighborhoodNotes: 'Near the park' });
+  } finally { localStorage.removeItem(key); }
+});
+
+test('Overview exports only guest context and active shared guide data', async () => {
+  const key = 'hausin:listing:v1:condo-7';
+  localStorage.setItem(key, JSON.stringify({ neighborhoodNotes: 'Near a park', privateNote: 'private' }));
+  URL.createObjectURL = jest.fn(() => 'blob:brief');
+  URL.revokeObjectURL = jest.fn();
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const old = global.fetch;
+  try {
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ active: [], archive: [] }), blob: async () => new Blob(['fixture']) }));
+    mount();
+    await waitFor(() => expect(screen.getByLabelText('Choose ChatGPT ZIP')).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Upload ZIP' })).toBeVisible();
+    fireEvent.click(screen.getByText('Download Brief'));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(screen.queryByText('Photo guide')).toBeNull();
+    expect(screen.queryByText('Condo Content')).toBeNull();
+    expect(click.mock.instances.map(a => a.download)).toEqual(['HausIn-condo-7-brief.zip']);
+    const bodies = global.fetch.mock.calls.filter(([url]) => url.endsWith('/snapshot')).map(([,opts]) => JSON.parse(opts.body));
+    expect(bodies.map(b => b.format)).toEqual(['brief']);
+    expect(bodies[0].neighborhoodNotes).toBe('Near a park');
+    expect(JSON.stringify(bodies)).not.toContain('private');
+  } finally { global.fetch = old; click.mockRestore(); localStorage.removeItem(key); }
+});
+
+test('Condo Content edits allocated areas and guest access without replacing notes', async () => {
+  const key = 'hausin:listing:v1:condo-7';
+  localStorage.setItem(key, JSON.stringify({ neighborhoodNotes: 'Keep me', access: { en: 'Pool hours' } }));
+  const gallery = { revision: 'abc', active: [{ id: 'a', division: 'Gym' }, { id: 'b', division: '' }],
+    areas: [{ key: 'Gym', description: 'Weights', descriptionEs: 'Pesas' }, { key: 'Spa', description: 'Unused' }] };
+  global.fetch = jest.fn(async (url, options) => {
+    if (options?.method === 'PUT') gallery.areas[0] = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ ...gallery }) };
+  });
+  try {
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Condo Content' }));
+    expect(await screen.findByLabelText('Gym · English')).toHaveValue('Weights');
+    expect(screen.queryByDisplayValue('Unused')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Gym · English'), { target: { value: 'Free weights' } });
+    fireEvent.click(screen.getByText('Save Gym'));
+    await screen.findByText('Gym saved');
+    expect(gallery.areas[0]).toEqual({ key: 'Gym', revision: 'abc', description: 'Free weights' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Guest access' }));
+    fireEvent.change(screen.getByLabelText('Guest access · English'), { target: { value: 'Shared pool' } });
+    fireEvent.click(screen.getByText('Save guest access'));
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ neighborhoodNotes: 'Keep me', access: { en: 'Shared pool' } });
+    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Condo Content' }));
+    expect(await screen.findByLabelText('Gym · English')).toHaveValue('Free weights');
+    fireEvent.click(screen.getByRole('tab', { name: 'Guest access' }));
+    expect(screen.getByLabelText('Guest access · English')).toHaveValue('Shared pool');
+    fireEvent.click(screen.getByRole('tab', { name: 'Other things to note' }));
+    fireEvent.change(screen.getByLabelText('Other things to note · English'), { target: { value: 'Near the park' } });
+    fireEvent.click(screen.getByText('Save other things to note'));
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ neighborhoodNotes: 'Keep me', access: { en: 'Shared pool' }, otherThingsToNote: 'Near the park' });
+  } finally { localStorage.removeItem(key); }
+});
+
+test('Condo Content suggests confirmed 24-hour reception, singular pool and first-come parking', async () => {
+  api.get.mockResolvedValueOnce({ data: { ...profile,
+    amenities: { rooftopPool: 1, parking: 'firstCome', frontDesk: true },
+    amenityNotes: { rooftopPool: '09:00 to 21:00', frontDesk: '24h' } } });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Condo Content' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Guest access' }));
+  const text = screen.getByLabelText('Guest access · English').value;
+  expect(text).toContain('<b>Rooftop pool:</b> ');
+  expect(text).toContain('<b>Front desk:</b> The front desk is staffed 24 hours a day.');
+  expect(text).toContain('<b>Parking:</b> Available on a first-come, first-served basis.');
+  expect(text).not.toContain('09:00');
+});
+
+test('an archived condo photo can be restored directly into Elevator from its details', async () => {
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  const photo = { id: 'a', division: 'Other', labels: [], caption: 'Elevator doors' };
+  const gallery = { revision: 'r1', enabledAmenities: { Parking: true, Elevator: true, Exterior: true }, archive: [photo], active: [] };
+  global.fetch = jest.fn(async (_, options) => ({ ok: true, json: async () => options.method === 'PATCH'
+    ? { ...gallery, archive: [], active: [{ ...photo, division: 'Elevator' }] } : gallery }));
+  try {
+    mount('/condos/7/overview?tab=pictures');
+    const click = async name => fireEvent.click(await screen.findByRole('button', { name }));
+    await click('Archived 1 photo');
+    await click('Open photo 1');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Room or area' }));
+    expect(screen.getAllByRole('option').map(option => option.textContent))
+      .toEqual(['Elevator', 'Exterior', 'Parking', 'Other', 'Unassigned']);
+    fireEvent.click(await screen.findByRole('option', { name: 'Elevator' }));
+    expect(screen.queryByRole('button', { name: 'Restore photo' })).toBeNull();
+    expect(screen.getByText('Save to restore this photo to Elevator.')).toBeVisible();
+    await click('Save');
+    expect(await screen.findByText('Archive is empty')).toBeVisible();
+    const edits = global.fetch.mock.calls.filter(([, options]) => options.method === 'PATCH');
+    expect(edits).toHaveLength(1);
+    expect(JSON.parse(edits[0][1].body)).toEqual({ revision: 'r1', ids: ['a'], action: 'restore', archived: true, division: 'Elevator' });
+    await click('Photo Tour');
+    expect(await screen.findByRole('button', { name: 'Elevator 1 photo' })).toBeVisible();
+  } finally { confirm.mockRestore(); }
 });

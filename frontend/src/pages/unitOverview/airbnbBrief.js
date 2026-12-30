@@ -1,5 +1,17 @@
 import { assignedParking, unitType } from './Rooms';
 
+export const defaultAbout = '✨ <b>HausIn: Your trusted host in the Riviera Maya</b>\nOur local team has been welcoming guests since 2017. From preparing your home before arrival to helping you during your stay, we take care of the details so you can relax and enjoy a stress-free getaway.';
+
+export function aboutHausIn(global) {
+  return global?.about?.en?.trim() || defaultAbout;
+}
+
+export function condoNotes(body, closing) {
+  const text = body?.trim() || '';
+  if (!text || text.endsWith(closing)) return text;
+  return text + '\n\n' + closing;
+}
+
 // Explicit public facts only. Never serialize the unit, admin access card or entire drafts.
 const pick = (source, keys) => Object.fromEntries(keys.split(' ').filter(key => source?.[key] != null &&
   ['boolean', 'number', 'string'].includes(typeof source[key])).map(key => [key, source[key]]));
@@ -13,11 +25,14 @@ const outdoor = { outdoorFurniture: 'Outdoor furniture', outdoorDiningArea: 'Out
 const kitchen = { fridge: 'Refrigerator', stove: 'Cooktop', oven: 'Oven', microwave: 'Microwave',
   coffee: 'Coffee maker', cookware: 'Cookware' };
 
-export function roomAmenities(source, room) {
-  const fields = { bedroom, studio: bedroom, living, kitchen, kitchenette: kitchen,
+export function roomAmenities(source, room, dining) {
+  const base = { bedroom, studio: bedroom, living, kitchen, kitchenette: kitchen,
     balcony: outdoor, terrace: outdoor }[room.type] || {};
+  const fields = { ...base };
+  if (dining === 2 && room.type === 'living') fields.diningTable = 'Dining table';
+  if (dining === 3 && base === kitchen) fields.breakfastBar = 'Breakfast bar';
   // Earlier drafts stored kitchen appliances at unit level. The layout allows one cooking area.
-  const defaults = fields === kitchen ? pick(source, Object.keys(kitchen).join(' ')) : {};
+  const defaults = base === kitchen ? pick(source, Object.keys(kitchen).join(' ')) : {};
   const values = { ...defaults, ...source.rooms?.[room.id] };
   if (['smart', 'standard'].includes(values.tv)) values.tv = 'yes';
   return { fields, values: pick(values, Object.keys(fields).join(' ')) };
@@ -32,7 +47,7 @@ export function briefFacts(unit, plan, data) {
   const rooms = (plan?.revision ? plan.rooms || [] : []).map(room => ({
     name: room.name, type: room.type,
     beds: pick(room.beds, 'king queen double single bunk sofa_bed crib air_mattress'),
-    amenities: roomAmenities(amenities, room).values,
+    amenities: roomAmenities(amenities, room, layout?.dining).values,
   }));
   const unitWide = pick(amenities, 'wifi');
   const parking = { none: 'No', firstCome: 'First come, first served',
@@ -40,15 +55,16 @@ export function briefFacts(unit, plan, data) {
   const yesNo = ['No', 'Yes'];
   const propertyLayout = layout ? {
     unitType: type, guestCapacity: capacity, bedrooms: layout.bedroom, bathrooms: layout.bathroom,
-    halfBathrooms: layout.half_bath, kitchen: { kitchen: 'Full kitchen', kitchenette: 'Kitchenette' }[layout.cooking],
+    halfBathrooms: layout.half_bath, kitchen: { none: 'No', kitchen: 'Full kitchen', kitchenette: 'Kitchenette' }[layout.cooking],
     outdoorSpace: layout.outdoor === 'both' ? 'Balcony and terrace' : layout.outdoor,
-    livingRoom: yesNo[layout.living], dining: ['No', 'Dining room', 'Dining area'][layout.dining],
+    livingRoom: yesNo[layout.living], dining: ['No', 'Dining room', 'Dining area', 'Breakfast bar'][layout.dining],
+    ...(layout.dining && layout.dining_seats > 0 ? { diningSeats: layout.dining_seats } : {}),
     privatePool: ['No', 'Pool', 'Jacuzzi'][layout.pool], privateRooftop: yesNo[layout.rooftop],
     laundryMachine: yesNo[layout.laundry], office: ['No', 'Office', 'Office area'][layout.office], parking,
   } : null;
   return {
     city: unit.city, type, capacity,
-    layout: pick(layout, 'bedroom bathroom half_bath cooking living dining pool outdoor rooftop laundry office parking'),
+    layout: pick(layout, 'bedroom bathroom half_bath cooking living dining dining_seats pool outdoor rooftop laundry office parking'),
     rooms, amenities: unitWide,
     propertyLayout,
     sleepingArrangements: rooms.filter(r => ['bedroom', 'studio', 'living'].includes(r.type))
@@ -57,10 +73,14 @@ export function briefFacts(unit, plan, data) {
       .map(({ name, amenities: values }) => ({ area: name, amenities: values })) },
     condo: {
       ...english(condo, 'neighborhood highlights attractions location access'),
-      amenities: pick(data.condoAmenities, 'pool rooftopPool work gym kids spa parking security frontDesk laundryRoom exterior gameRoom garage hotTub movieTheater rooftop patio'),
+      ...pick(condo, 'neighborhoodOutput otherThingsToNote'),
+      amenities: pick(data.condoAmenities, 'pool rooftopPool work gym kids spa parking security frontDesk elevator laundryRoom exterior gameRoom garage hotTub movieTheater rooftop patio'),
       areas: (data.sharedAreas || []).filter(a => a.configured).map(a => a.key),
     },
-    listing: english(draft('listing-' + unit.id), 'title summary property notes access'),
-    about: draft('global').about?.en,
+    listing: {
+      ...english(draft('listing-' + unit.id), 'title summary property notes access'),
+      ...(condo.otherThingsToNote ? { notes: condo.otherThingsToNote } : {}),
+    },
+    about: aboutHausIn(draft('global')),
   };
 }

@@ -4,7 +4,7 @@ import {
   Alert, Breadcrumbs, Button, CircularProgress, Tab, Tabs, useTheme,
 } from '@mui/material';
 import {
-  CalendarMonth, ChevronRight, EditOutlined,
+  CalendarMonth, ChevronRight,
 } from '@mui/icons-material';
 import { UnitContent, UnitAmenities } from '../AirbnbContent';
 import api from '../../api';
@@ -81,7 +81,6 @@ function Workspace({ unit, edit, canManage }) {
         </div>
         <div className="uo-buttons">
           <Button component={Link} onClick={guardExit} to={'/bookings-timeline/unit/' + unit.id} variant="outlined" startIcon={<CalendarMonth />}>View Calendar</Button>
-          {tab === 'Configuration' && <Button disabled={saving || dirty} onClick={() => edit('basic')} variant="outlined" startIcon={<EditOutlined />}>Edit Unit</Button>}
         </div>
       </div>
       <Tabs value={tab} onChange={(_, next) => { setStartAll(false); setTab(next); }} variant="scrollable" scrollButtons="auto" aria-label="Unit sections">
@@ -96,7 +95,7 @@ function Workspace({ unit, edit, canManage }) {
         <ConfigurationCards unit={unit} edit={edit} locked={saving || dirty}>
           {plan.data ? <Configuration condoParking={library.data?.condoParking} unitParking={unit.parking} plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
             : !plan.error && <CircularProgress aria-label="Loading configuration" />}
-        {process.env.NODE_ENV !== 'production' && <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} locked={saving || dirty} />}
+        {process.env.NODE_ENV !== 'production' && <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} />}
         </ConfigurationCards>
       ) : tab === 'Airbnb Listing' && process.env.NODE_ENV !== 'production' ? (
         <UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>

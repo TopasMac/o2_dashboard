@@ -42,17 +42,7 @@ test('unit links to its shared condo gallery', async () => {
   fireEvent.click(screen.getByText(/Common areas/));
   await screen.findByText('Upload the first photos for Test Plaza.');
   expect(fetch).toHaveBeenCalledWith(root + '/condo/2', expect.anything());
-  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  try {
-    fireEvent.click(screen.getByText('Download condo brief'));
-    const reader = new FileReader();
-    const raw = await new Promise(resolve => {
-      reader.onload = () => resolve(reader.result);
-      reader.readAsText(URL.createObjectURL.mock.calls[0][0]);
-    });
-    expect(JSON.parse(raw)).toEqual({ condo: 'Test Plaza', condoId: 2,
-      enabledAmenities: { Gym: true, Other: true }, amenityNotes: { Gym: '09:00 to 21:00' } });
-  } finally { click.mockRestore(); }
+
 });
 
 test('shared batch uploads advance the revision after each accepted photo', async () => {

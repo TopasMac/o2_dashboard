@@ -10,7 +10,9 @@ use App\Service\PropertyPhotos\CondoAmenities;
 use App\Service\PropertyPhotos\CondoMap;
 use App\Service\Storage\PrivateFiles;
 use App\Service\PropertyPhotos\PhotoPackage;
+use App\Service\PropertyPhotos\CondoSnapshot;
 use App\Service\PropertyPhotos\ListingExport;
+use App\Service\PropertyPhotos\ListingGuideProgress;
 use App\Service\PropertyPhotos\AirbnbPackage;
 use App\Entity\Unit;
 use App\Service\PropertyPhotos\Gallery;
@@ -128,15 +130,39 @@ final class PropertyPhotosController extends AbstractController
         return $this->json($gallery->areas($type, $owner), 200, self::HEADERS);
     }
 
+    #[Route('/condo/{owner}/snapshot', methods: ['POST'])]
+    public function condoSnapshot(int $owner, Request $request, Gallery $gallery): Response
+    {
+        $name = $this->checkOwner('condo', $owner);
+        return CondoSnapshot::download($gallery, ($this->shared)(), $owner, $name, $request->toArray());
+    }
+
+    #[Route('/condo/{owner}/airbnb-progress', methods: ['GET'])]
+    public function condoProgress(int $owner): Response
+    {
+        $this->checkOwner('condo', $owner);
+        return $this->json(($this->shared)()->pending($owner), 200, self::HEADERS);
+    }
+
+    #[Route('/unit/{owner}/guide-progress', methods: ['GET', 'PATCH'])]
+    public function guideProgress(int $owner, Request $request, ListingGuideProgress $progress): Response
+    {
+        $this->checkOwner('unit', $owner);
+        $checks = $request->isMethod('GET') ? $progress->read($owner) : $progress->update($owner, $request->toArray());
+        return $this->json(['checks' => $checks === null ? null : (object) $checks], 200, self::HEADERS);
+    }
+
     #[Route('/unit/{owner}/export', methods: ['POST'])]
-    public function export(int $owner, Request $request, UnitPictures $pictures, ListingExport $export): Response
+    public function export(int $owner, Request $request, UnitPictures $pictures, ListingExport $export, ListingGuideProgress $progress): Response
     {
         $unit = $this->em->createQuery('SELECT IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
             ->setParameter('id', $owner)->getOneOrNullResult();
         if (!$unit) {
             throw $this->createNotFoundException();
         }
-        return $export->download(['unitId'=>$owner] + $pictures->view($owner, $unit['condoId']), $request->toArray());
+        $input = $request->toArray();
+        $checks = in_array($input['format'] ?? '', ['pending', 'guide'], true) ? $progress->read($owner) : null;
+        return $export->download(['unitId'=>$owner] + $pictures->view($owner, $unit['condoId']), $input, $checks ?? []);
     }
 
     #[Route('/unit/{owner}/listing-draft', methods: ['POST'])]
@@ -212,7 +238,9 @@ final class PropertyPhotosController extends AbstractController
     public function importPhotos(string $type, int $owner, Request $request, PhotoPackage $package): Response
     {
         $name = $this->checkOwner($type, $owner);
-        $result = $package->process($request->getContent(true), $owner, $name, $this->getUser()->getId(), $type, ($this->shared)());
+        $condoId = $type === 'unit' ? $this->em->createQuery('SELECT IDENTITY(u.condo) FROM '.Unit::class.' u WHERE u.id=:id')
+            ->setParameter('id', $owner)->getSingleScalarResult() : null;
+        $result = $package->process($request->getContent(true), $owner, $name, $this->getUser()->getId(), $type, ($this->shared)(), $condoId);
 
         return $this->json($result, 200, self::HEADERS);
     }

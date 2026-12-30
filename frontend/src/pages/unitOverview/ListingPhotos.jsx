@@ -1,9 +1,11 @@
+import { addGuideTabs } from './listingGuide';
 import React, { useState } from 'react';
 import { Alert, Box, Button, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { ArrowBack, ArrowForward, StarOutline } from '@mui/icons-material';
+import { ArrowBack, ArrowForward, DownloadOutlined, StarOutline } from '@mui/icons-material';
 import { Photo, request, api } from '../photoLibrary';
 import { filePath } from './pictureWorkspace';
-import { CopyText } from './ListingTools';
+import { CopyText, individualDescription } from './ListingTools';
+import { coverLayer } from './airbnbCover';
 import { briefFacts } from './airbnbBrief';
 
 const area = p => (p.type === 'condo' ? 'Shared · ' : '') +
@@ -12,12 +14,18 @@ const image = (p, preview = false) => <Photo preview={preview} path={filePath(p)
 const grid = { display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' };
 const frame = { overflow: 'hidden', borderRadius: 2, bgcolor: 'action.hover', position: 'relative' };
 
-function Preview({ photos }) {
+function Artwork({ layer }) {
+  return layer ? <Box component="img" aria-hidden="true" alt="" src={'data:image/png;base64,' + layer}
+    sx={{ position: 'absolute', top: 0, left: 0, height: '100%', width: 'auto', maxWidth: '100%', pointerEvents: 'none' }} /> : null;
+}
+
+function Preview({ photos, layer }) {
   return <Box aria-label="Listing preview" role="group" sx={{ display: 'grid', gap: 1, height: 'clamp(240px, 26vw, 420px)',
     gridAutoFlow: 'column', gridTemplateRows: 'repeat(2,minmax(0,1fr))', gridTemplateColumns: '2fr 1fr 1fr' }}>
     {Array.from({ length: 5 }, (_, i) => <Box key={i} sx={{ ...frame, gridRow: i ? 'auto' : 'span 2', '& img': { objectFit: 'cover' } }}>
       {photos[i] && image(photos[i], true)}
-      <Typography variant="caption" sx={{ position: 'absolute', left: 10, top: 10, borderRadius: 2,
+      {!i && photos[i] && <Artwork layer={layer} />}
+      <Typography variant="caption" sx={{ position: 'absolute', right: 10, top: 10, borderRadius: 2,
         bgcolor: 'background.paper', px: 1, py: 0.25 }}>{i ? i + 1 : '1 · Cover'}</Typography>
     </Box>)}
   </Box>;
@@ -25,44 +33,100 @@ function Preview({ photos }) {
 
 function Tour({ photos, data }) {
   const groups = new Map();
-  for (const p of photos) {
+  const rank = p => p.tourRank ?? (/^other$/i.test(p.division) ? 16 : 15);
+  const compare = (a, b) => Number(a.type === 'condo') - Number(b.type === 'condo')
+    || rank(a) - rank(b) || area(a).localeCompare(area(b), 'en', { numeric: true });
+  for (const p of [...photos].sort(compare)) {
     const shared = p.type === 'condo';
     const key = shared ? p.division : p.roomId;
     const id = area(p).endsWith('Additional photos') ? area(p) : p.type + '/' + (key || p.division);
     if (!groups.has(id)) groups.set(id, { name: area(p), photos: [],
-      description: (shared ? data.sharedAreas : data.areas)?.find(a => a.key === key)?.description });
+      description: !individualDescription(p.division) && (shared ? data.sharedAreas : data.areas)?.find(a => a.key === key)?.description });
     groups.get(id).photos.push(p);
   }
   return Array.from(groups, ([id, group]) => <Stack key={id} gap={1}>
     <Typography variant="subtitle1">{group.name} ({group.photos.length})</Typography>
-    <CopyText label="Area" text={group.description} />
+    {group.description && <CopyText label="Description" text={group.description} />}
     <Box sx={grid}>{group.photos.map(p => <Box key={p.id}>
       <Box sx={{ ...frame, aspectRatio: '4/3' }}>{image(p)}</Box>
-      <CopyText label="Caption" text={p.caption} />
-      <CopyText label="Visual description (Alt text)" text={p.alt} />
+      {!group.description && <CopyText label="Description" text={p.caption} />}
+      <CopyText label="Visual description" text={p.alt} />
     </Box>)}</Box>
   </Stack>);
+}
+
+export function guideProgress(unitId, data) {
+  const channel = data?.channels?.Airbnb;
+  const selected = new Set(channel?.order);
+  const ids = (data?.active || []).filter(p => selected.has(p.id) && p.division?.trim()
+    && !/^(unassigned|archived)$/i.test(p.division.trim())).map(p => p.id);
+  const branded = ids.length > 0 && Boolean(coverLayer(unitId));
+  return {
+    scope: 'guide-progress:' + encodeURIComponent(unitId) + ':' + encodeURIComponent(data?.revision ?? '') + (branded ? ':cover' : ''),
+    photos: ids.length + Number(branded),
+    photoKeys: ids.map(id => 'photo:' + id).concat(branded
+      ? ['cover:' + (ids.includes(channel.main) ? channel.main : channel.order.find(id => ids.includes(id)))] : []),
+  };
 }
 
 export function useListingDownload(unit, plan, library) {
   const { data } = library || {};
   const [download, setDownload] = useState('');
   const [failure, setFailure] = useState('');
-  async function exportZip(format) {
+  async function exportZip(format, getGuide) {
+    let tab;
     setDownload(format);
     setFailure('');
     try {
       const facts = format === 'brief' ? briefFacts(unit, plan, data) : undefined;
+      const filename = format === 'brief' ? 'Unit_Brief.zip' : format === 'pending' ? 'Airbnb_Pending_Photos.zip' : 'Airbnb_Photos.zip';
+      let destination;
+      if (['photos', 'pending'].includes(format) && typeof window.showSaveFilePicker === 'function') {
+        try {
+          destination = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }],
+          });
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+          throw error;
+        }
+      }
+      if (format === 'guide') {
+        tab = window.open('about:blank', '_blank');
+        if (!tab) throw new Error('Allow pop-ups for this dashboard to open the guide.');
+        tab.opener = null;
+        tab.document.title = 'Preparing Airbnb guide…';
+        tab.document.body.textContent = 'Preparing Airbnb guide…';
+      }
+      const snapshot = data || await (await request(api + '/unit/' + unit.id + '/workspace')).json();
+      if (!data && unit.condoId !== snapshot.condoId) throw new Error('Unit association changed. Refresh Condo Overview.');
       const response = await request(api + '/unit/' + unit.id + '/export', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format, revision: data.revision, facts }),
+        body: JSON.stringify({ format, revision: snapshot.revision, facts, branded: format === 'brief' ? Boolean(coverLayer(unit.id)) : undefined, coverLayer: format !== 'brief' ? coverLayer(unit.id) : undefined }),
       });
+      if (tab) {
+        const html = addGuideTabs(await response.text(), await getGuide(), guideProgress(unit.id, snapshot).scope);
+        if (tab.closed) return;
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+        try { tab.location.replace(url); }
+        finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
+        return;
+      }
+      if (destination) {
+        const file = await destination.createWritable();
+        await response.body.pipeTo(file);
+        return;
+      }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(await response.blob());
-      link.download = format === 'brief' ? 'Unit_Brief.zip' : 'Airbnb_Photos.zip';
+      link.download = filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    } catch (e) { setFailure(e.message); }
+    } catch (e) {
+      if (tab && !tab.closed) tab.close();
+      setFailure(e.message);
+    }
     finally { setDownload(''); }
   }
   return { download, failure, exportZip };
@@ -73,6 +137,7 @@ export default function ListingPhotos({ library, unit, plan }) {
   const [tour, setTour] = useState(false);
   const { download, failure, exportZip } = useListingDownload(unit, plan, library);
   const saved = data.channels.Airbnb;
+  const layer = coverLayer(unit.id);
   const byId = new Map(data.active.map(p => [p.id, p]));
   const tagged = [...new Set([saved.main, ...saved.order])].map(id => byId.get(id)).filter(Boolean);
   const photos = tagged.filter(p => p.division?.trim() && !/^(unassigned|archived)$/i.test(p.division.trim()));
@@ -87,8 +152,19 @@ export default function ListingPhotos({ library, unit, plan }) {
 
   function move(from, to) {
     if (locked || from < 0 || from === to) return;
+    if (to === 0 && from > 0) {
+      save({ action: 'cover', channel: 'Airbnb', ids: [ids[from]] });
+      return;
+    }
     const order = [...ids];
     order.splice(to, 0, ...order.splice(from, 1));
+    if (from > 0 && saved.main === ids[0]) {
+      // Reorder the visible strip without moving the pinned cover's underlying slot.
+      const rest = order.slice(1);
+      const next = saved.order.map(id => id !== saved.main && ids.includes(id) ? rest.shift() : id);
+      save({ action: 'order', channel: 'Airbnb', ids: next });
+      return;
+    }
     const pending = saved.order.filter(id => !ids.includes(id));
     save({ action: 'airbnbSelection', ids: [...order, ...pending] });
   }
@@ -97,15 +173,21 @@ export default function ListingPhotos({ library, unit, plan }) {
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
       <Typography variant="subtitle2" sx={{ flex: 1 }}>Airbnb photos ({photos.length})</Typography>
       <Button size="small" disabled={locked} onClick={refresh}>Refresh</Button>
-      <Button size="small" variant="contained" disabled={locked || !ids.length} onClick={() => exportZip('listing')}>
-        {download === 'listing' ? 'Exporting…' : 'Export Airbnb Photos'}</Button>
+      <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
+        disabled={locked || !ids.length} onClick={() => exportZip('pending')}>
+        {download === 'pending' ? 'Exporting…' : 'Export pending photos'}</Button>
+      <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
+        sx={{ minHeight: 32, px: 1.5, borderColor: 'var(--teal)', whiteSpace: 'nowrap',
+          '&:hover': { borderColor: 'var(--teal)', bgcolor: 'var(--wash)' } }}
+        disabled={locked || !ids.length} onClick={() => exportZip('photos')}>
+        {download === 'photos' ? 'Exporting…' : 'Export Airbnb Photos'}</Button>
     </Stack>
     {(failure || error) && <Alert severity="error">{failure || error}</Alert>}
-    <Typography variant="body2">The brief includes all active unit photos and Airbnb-tagged condo photos. Review the HTML guide, then change labels in Pictures.</Typography>
+    <Typography variant="body2">The brief includes all active unit and condo photos. Import the reviewed ZIP to apply the first five and automatic order.</Typography>
     {tagged.length > photos.length && <Alert severity="info">Assign tagged photos to a room or Other in Pictures before export.</Alert>}
     {!!missing.length && <Alert severity="warning">No Airbnb photo · {missing.join(', ')}</Alert>}
     {!photos.length ? <Alert severity="info">Tag photos as Airbnb in Pictures to start your gallery.</Alert> : <>
-      <Preview photos={photos} />
+      <Preview photos={photos} layer={layer} />
       <Stack direction="row" gap={1} alignItems="center">
         <ToggleButtonGroup exclusive size="small" value={tour} onChange={(_, v) => { if (v !== null) setTour(v); }}>
           <ToggleButton value={false}>All photos</ToggleButton><ToggleButton value={true}>Photo tour</ToggleButton>
@@ -117,7 +199,7 @@ export default function ListingPhotos({ library, unit, plan }) {
           onDragStart={e => e.dataTransfer.setData('application/x-hausin-photo', p.id)}
           onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); move(ids.indexOf(e.dataTransfer.getData('application/x-hausin-photo')), i); }}>
-          <Box sx={{ ...frame, aspectRatio: '4/3', pointerEvents: 'none' }}>{image(p)}</Box>
+          <Box sx={{ ...frame, aspectRatio: '4/3', pointerEvents: 'none' }}>{image(p)}{!i && <Artwork layer={layer} />}</Box>
           <Typography variant="subtitle2">{i + 1} · {area(p)}</Typography>
           <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{p.originalFilename}</Typography>
           <Stack direction="row">

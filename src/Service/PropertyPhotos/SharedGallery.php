@@ -14,6 +14,7 @@ final class SharedGallery
         private readonly Gallery $gallery,
         private readonly UnitPictures $pictures,
         private readonly EntityManagerInterface $em,
+        private readonly ListingGuideProgress $progress,
     ) {}
 
     public function read(int $owner): array
@@ -26,11 +27,115 @@ final class SharedGallery
         return $this->files->write(function () use ($owner, $input, $operation) {
             // Serialize local writers before checking the state seen at confirmation.
             $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
-            if (($input['revision'] ?? null) !== $this->snapshot($owner)['revision']) {
+            $before = $this->snapshot($owner);
+            if (($input['revision'] ?? null) !== $before['revision']) {
                 throw new ConflictHttpException('Shared gallery changed. Reload before saving.');
             }
-            return $operation();
+            $listings = $this->listings($before, $owner);
+            $result = $operation();
+            $this->propagate($owner, $before, $listings);
+            return $result;
         });
+    }
+
+    // Capture the old order including implicit selections, before any photo is archived.
+    public function listings(array $view, int $owner): array
+    {
+        $listings = [];
+        foreach ($view['linkedUnits'] as $id=>$name) {
+            $snapshot = $this->pictures->view($id, $owner);
+            $listings[$id] = $snapshot['channels']['Airbnb'] + ['tour'=>AirbnbPackage::ids($snapshot, false)];
+        }
+        return $listings;
+    }
+
+    private static function descriptions(array $photos, array $areas): array
+    {
+        $description = array_column($areas, 'description', 'key');
+        $result = [];
+        foreach ($photos as $p) {
+            $room = $p['division'];
+            $caption = AirbnbPackage::individual($room) ? '' : trim($description[$room] ?? '');
+            $result[$p['id']] = [[$room, $caption ?: $p['caption']], $p['alt']];
+        }
+        return $result;
+    }
+
+    public function propagate(int $owner, array $before, array $listings, array $replacements = []): void
+    {
+        $old = self::descriptions($before['active'], $before['areas']);
+        $new = self::descriptions($this->gallery->photos('condo', $owner), $this->gallery->areas('condo', $owner));
+        if ($old === $new) return;
+        $removed = array_diff_key($old, $new);
+        $db = $this->files->db;
+        foreach ($listings as $unit=>$listing) {
+            $changes = [];
+            foreach ($replacements as $from=>$to) {
+                if (!isset($removed[$from], $new[$to]) || !in_array($from, $listing['order'], true)) {
+                    throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('Review the replacement pair again.');
+                }
+            }
+            if ($replacements) {
+                // Preserve the unit's saved positions even for previously implicit shared photos.
+                foreach ($listing['order'] as $position=>$id) {
+                    if (isset($removed[$id]) && !isset($replacements[$id])) continue;
+                    $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position,main) VALUES (?,?,?,?,?)',
+                        [$unit, 'Airbnb', $replacements[$id] ?? $id, $position, (int) ($id === $listing['main'])]);
+                    if (isset($replacements[$id])) {
+                        $db->delete('picture_channels', ['unit_id'=>$unit,'channel'=>'Airbnb','file_id'=>$id]);
+                    }
+                }
+            }
+            $checks = $this->progress->read($unit);
+            foreach (array_intersect_key($new, $old) as $id=>[$description, $alt]) {
+                foreach (['photo:', 'cover:'] as $prefix) {
+                    $key = $prefix.$id;
+                    if ($old[$id][0] !== $description && isset($checks[$key.':1'])) $changes[$key.':1'] = false;
+                    if ($old[$id][1] !== $alt && isset($checks[$key.':2'])) {
+                        $changes[$key.':2'] = false;
+                        $changes['visual:'.$key] = true;
+                    }
+                }
+            }
+            foreach (array_slice($listing['tour'], 0, 5) as $index=>$id) {
+                if (!isset($removed[$id])) continue;
+                if ($index === 0) {
+                    $changes['review:cover'] = true;
+                    break;
+                }
+                if (!isset($replacements[$id])) $changes['review:first'] = true;
+            }
+            if ($changes) $this->progress->update($unit, ['changes'=>$changes]);
+        }
+    }
+
+    public function pending(int $owner): array
+    {
+        $rows = $this->em->createQuery('SELECT u.id FROM '.Unit::class.' u WHERE IDENTITY(u.condo) = :owner')
+            ->setParameter('owner', $owner)->getArrayResult();
+        $result = [];
+        foreach ($rows as $row) {
+            $unit = (int) $row['id'];
+            $checks = $this->progress->read($unit) ?? [];
+            $view = $this->pictures->view($unit, $owner);
+            $ids = AirbnbPackage::ids($view, false);
+            $keys = array_map(static fn ($id) => 'photo:'.$id, $ids);
+            $uploaded = [];
+            $visual = 0;
+            foreach ($checks as $key=>$value) {
+                if (preg_match('/^(photo|cover):[a-f0-9]{32}:0$/D', $key)) $uploaded[] = substr($key, 0, -2);
+            }
+            $branded = array_filter($uploaded, static fn ($k) => str_starts_with($k, 'cover:'));
+            if ($branded && $ids) $keys[] = 'cover:'.$ids[0];
+            $review = isset($checks['review:cover']) ? 'Cover' : (isset($checks['review:first']) ? 'First 5' : null);
+            $count = count(array_diff($uploaded, $keys)) + (int) ($review !== null);
+            foreach ($keys as $key) {
+                if (!isset($checks[$key.':0'], $checks[$key.':1'])) ++$count;
+                if (isset($checks['visual:'.$key])) ++$visual;
+            }
+            $result[$unit] = ['pending'=>$count,'review'=>$review,'optional'=>$visual];
+        }
+        return $result;
     }
 
     private function snapshot(int $owner): array
@@ -53,6 +158,7 @@ final class SharedGallery
             // Include implicit covers using the same fallback rules as Unit Details.
             $channels = $this->pictures->view($id, $owner)['channels'];
             foreach ($view['active'] as $photo) {
+                $view['usage'][$photo['id']][$id]['Airbnb'] = 'selected';
                 foreach ($channels as $channel=>$state) {
                     if ($state['main'] === $photo['id']) {
                         $view['usage'][$photo['id']][$id][$channel] = 'cover';

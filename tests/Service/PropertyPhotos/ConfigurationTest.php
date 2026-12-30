@@ -20,8 +20,10 @@ final class ConfigurationTest extends TestCase
             'rooms'=>[['type'=>'patio','beds'=>[], 'customName'=>'']]]);
         self::assertSame('Patio', $saved['rooms'][0]['name']);
         self::assertArrayNotHasKey('gym', $saved['types']);
-        $amenities = ['gym'=>true, 'exterior'=>true, 'gameRoom'=>true, 'movieTheater'=>true];
+        $amenities = ['gym'=>true, 'exterior'=>true, 'gameRoom'=>true, 'movieTheater'=>true, 'elevator'=>true];
         \App\Service\PropertyPhotos\CondoAmenities::save($files->db, 1, compact('amenities') + ['revision'=>0]);
+        self::assertArrayNotHasKey('elevator', $saved['types']);
+        self::assertTrue(\App\Service\PropertyPhotos\CondoAmenities::brief($files->db, 1)['enabledAmenities']['Elevator']);
         self::assertContains('Exterior', \App\Service\PropertyPhotos\CondoAmenities::areas($files->db, 1));
         $this->expectException(BadRequestHttpException::class);
         \App\Service\PropertyPhotos\CondoAmenities::validateSettings(['amenities'=>['living'=>true], 'revision'=>1]);
@@ -67,6 +69,26 @@ final class ConfigurationTest extends TestCase
         $saved = $plans->save(42, [], ['revision'=>1,'layout'=>$layout,'rooms'=>$rooms]);
         self::assertSame($rooms[0]['id'], $saved['rooms'][0]['id']);
         self::assertSame('Office', $saved['rooms'][0]['name']);
+    }
+
+    public function testBreakfastBarUsesDiningAreaAndValidatesSeats(): void
+    {
+        $plans = new RoomPlan(new PrivateFiles(':memory:'));
+        $layout = $plans->read(42, [])['configuration']['layout'];
+        $layout['dining'] = 3;
+        $layout['dining_seats'] = 2;
+        $rooms = [['type'=>'dining_area','beds'=>[],'customName'=>'']];
+        $plans->save(42, [], ['revision'=>0,'layout'=>$layout,'rooms'=>$rooms]);
+        self::assertSame($layout, $plans->read(42, [])['configuration']['layout']);
+        foreach ([0, -1, 1.5, 1000] as $invalid) {
+            $layout['dining_seats'] = $invalid;
+            try {
+                $plans->save(42, [], ['revision'=>1,'layout'=>$layout,'rooms'=>$rooms]);
+                self::fail('Invalid seat count accepted');
+            } catch (BadRequestHttpException) {
+                self::assertSame(1, $plans->read(42, [])['revision']);
+            }
+        }
     }
 
     public function testDiningAreaKeepsItsIdWhenReclassified(): void

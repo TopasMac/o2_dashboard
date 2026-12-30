@@ -63,7 +63,6 @@ final class PropertyWarnings
                     'HOA Payments'=>self::incomplete($row, 'hoa_bank hoa_account_name hoa_account_nr hoa_due_day hoa_email'),
                     'Location'=>!isset($pins[$id]),
                     'Contacts'=>isset($contacts[$id]),
-                    'Amenities'=>array_diff_key(CondoAmenities::NAMES, array_filter($settings[$id] ?? [], static fn ($v) => $v !== null)),
                 ];
                 $result[$id] = ['sections'=>array_keys(array_filter($sections)), 'areas'=>$shared[$id] ?? 0,
                     'empty'=>empty($hasPhotos['condo'][$id])];
@@ -105,7 +104,8 @@ final class PropertyWarnings
                     .($row['cfe_period'] === 'BiMonthly' ? ' cfe_starting_month' : '')),
                 'Internet'=>$row['internet'] && self::incomplete($row, 'internet_isp internet_reference internet_cost internet_deadline internet_pago'),
                 'Water'=>$row['water'] && self::incomplete($row, 'water_reference water_deadline'),
-                'Property Layout'=>$parking || self::incomplete($layout, 'bedroom bathroom half_bath pax cooking outdoor living dining pool rooftop office laundry'),
+                'Property Layout'=>$parking || (!empty($layout['dining']) && empty($layout['dining_seats']))
+                    || self::incomplete($layout, 'bedroom bathroom half_bath pax cooking outdoor living dining pool rooftop office laundry'),
                 'Sleeping Arrangements'=>!empty($rooms[$id]['beds']),
             ];
             $result[$id] = ['sections'=>array_keys(array_filter($sections)),

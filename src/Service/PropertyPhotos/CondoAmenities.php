@@ -11,7 +11,7 @@ final class CondoAmenities
     public const NAMES = [
         'pool'=>'Pool', 'rooftopPool'=>'Rooftop Pool', 'work'=>'Working Area',
         'gym'=>'Gym', 'kids'=>"Kids' Club", 'spa'=>'Spa', 'parking'=>'Parking',
-        'security'=>'Security', 'frontDesk'=>'Front Desk', 'laundryRoom'=>'Laundry Room',
+        'security'=>'Security', 'frontDesk'=>'Front Desk', 'elevator'=>'Elevator', 'laundryRoom'=>'Laundry Room',
         'exterior'=>'Exterior', 'gameRoom'=>'Game Room', 'garage'=>'Garage', 'hotTub'=>'Hot Tub',
         'movieTheater'=>'Movie Theater', 'rooftop'=>'Rooftop', 'patio'=>'Patio',
     ];

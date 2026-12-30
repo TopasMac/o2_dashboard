@@ -1,5 +1,15 @@
 # HausIn dashboard Unit Brief
 
+## Update existing listing
+
+For new room photos on a completed listing, use this path before the normal copy and cover approvals. Work from a fresh Unit Brief with revision and airbnbOrder plus only the new raw images. If intent is unclear, confirm whether this is a photo update. Keep the approved text, artwork, icons and shared photos. Skip copy generation, airbnb_guide.py and listing.json. Compare each new image with existing previews in its room. Exclude duplicates and enhance only new originals. Recommend a replacement only for a clear improvement and name both photos in the reason. Keep useful alternatives active without the Airbnb label. Archive redundant views only with approval. Preserve the first five unless the user approves a change.
+
+Use the hausin-photo-processing unit_review.py workflow with --brief and update set to true. Omit cover and listing. Supply rooms and new photos as usual. Supply existing as a map from exact unit photo IDs to objects with decision (airbnb, keep or archive) and reason. Omitted IDs retain their current selection. Never send existing previews as new files. Set firstFive explicitly for replacements to keep unaffected slots fixed. Reuse saved descriptions and write English visual descriptions for new photos. Deliver the interactive review, wait for approval, then run the approval and package steps. Return one photo-only ZIP, summarizing additions, removals and any cover/order changes. For more than 25 new photos or an oversized package, review smaller batches with a fresh brief after each import.
+
+Import via Setup & Checklist. Confirm existing changes, reopen the Airbnb Listing Guide and use Pending changes in Photos. Export pending photos contains images still missing an Uploaded check. Verify changes on Airbnb manually before checking them. Reopen the guide after each gallery change.
+
+## New listings
+
 When the input is Unit_Brief.zip with a hausin-unit-brief-v1 brief.json, use
 this standalone workflow instead of portfolio intake. Work on one unit offline.
 Do not read or change the workbook, request access credentials, publish, run

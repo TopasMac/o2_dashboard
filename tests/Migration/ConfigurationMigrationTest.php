@@ -61,6 +61,14 @@ final class ConfigurationMigrationTest extends TestCase
         foreach (['up', 'down', 'up'] as $direction) {
             $run($direction, Version20261229000100::class);
         }
+        require_once dirname(__DIR__, 2).'/migrations/Version20261229000200.php';
+        foreach (['up', 'down', 'up'] as $direction) {
+            $run($direction, \DoctrineMigrations\Version20261229000200::class);
+        }
+        require_once dirname(__DIR__, 2).'/migrations/Version20261229000300.php';
+        foreach (['up', 'down', 'up'] as $direction) {
+            $run($direction, \DoctrineMigrations\Version20261229000300::class);
+        }
         $store = new ConfigurationStore($db);
         $seed = new LayoutSuggestions($db, $store);
         self::assertSame([1], $seed->run()['eligible']);
@@ -75,10 +83,16 @@ final class ConfigurationMigrationTest extends TestCase
             self::assertSame(['bedroom:1'=>['king'=>1]], $unit['beds']);
             $layout = $unit['layout'];
             $layout['living'] = 1;
+            $layout['cooking'] = 'none';
+            $layout['dining'] = 3;
+            $layout['dining_seats'] = 2;
             $store->saveUnit(1, 1, $layout, $unit['beds'] + ['living:1'=>['sofa_bed'=>1]]);
             $updated = $store->unit(1);
             self::assertSame($unit['rooms']['bedroom:1'], $updated['rooms']['bedroom:1']);
             self::assertSame('configured', $updated['state']);
+            self::assertSame('none', $updated['layout']['cooking']);
+            self::assertSame(2, $updated['layout']['dining_seats']);
+            self::assertArrayHasKey('dining_area:1', $updated['rooms']);
             try {
                 $store->saveUnit(1, 1, $layout, []);
                 self::fail('Stale revision accepted');
@@ -87,7 +101,7 @@ final class ConfigurationMigrationTest extends TestCase
             }
             $store->saveUnit(1, 2, $unit['layout'], $unit['beds']);
             self::assertArrayNotHasKey('living:1', $store->unit(1)['rooms']);
-            self::assertSame(1, (int)$db->fetchOne('SELECT COUNT(*) FROM unit_room WHERE active=0'));
+            self::assertSame(2, (int)$db->fetchOne('SELECT COUNT(*) FROM unit_room WHERE active=0'));
             $store->saveCondo(1, 0, ['gym'=>true,'pool'=>0,'parking'=>'firstCome'], ['gym'=>'09:00–21:00'], [20.62,-87.07]);
             $profile = $store->condo(1);
             self::assertSame([20.62,-87.07], $profile['coordinates']);

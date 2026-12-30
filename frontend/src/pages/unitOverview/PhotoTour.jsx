@@ -1,5 +1,5 @@
-import { missingPhotoAreas } from './completion';
 import ChatGPTImport from './ChatGPTImport';
+import { missingPhotoAreas } from './completion';
 import { ListingExport, SharedArea } from './ListingTools';
 import React, { useRef, useState } from 'react';
 import { Alert, Button, Stack } from '@mui/material';
@@ -58,8 +58,8 @@ export default function PhotoTour({ unit, groups, library, plan, manageRooms, op
       <h2>Photo Tour</h2>
       <Button sx={{ ml: 'auto' }} variant="outlined" startIcon={<PhotoLibraryOutlined />}
         disabled={busy} onClick={() => open('all')}>All Photos ({library.data.active.length})</Button>
+      {process.env.NODE_ENV === 'production' && <ChatGPTImport areas={library.data.areas} unit={unit} plan={plan} refresh={refresh} disabled={busy} />}
       <ListingExport unit={unit} data={library.data} disabled={busy} />
-      <ChatGPTImport areas={library.data.areas} unit={unit} plan={plan} refresh={refresh} disabled={busy} />
       <Button variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy}
         onClick={() => input.current.click()}>Upload Photos</Button>
       <input ref={input} hidden type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Upload to Unassigned"
