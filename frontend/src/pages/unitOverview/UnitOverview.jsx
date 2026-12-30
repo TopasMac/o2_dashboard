@@ -4,8 +4,9 @@ import {
   Alert, Breadcrumbs, Button, CircularProgress, Tab, Tabs, useTheme,
 } from '@mui/material';
 import {
-  CalendarMonth, ChevronRight, EditOutlined,
+  CalendarMonth, ChevronRight,
 } from '@mui/icons-material';
+import { UnitContent, UnitAmenities } from '../AirbnbContent';
 import api from '../../api';
 import AppDrawer from '../../components/common/AppDrawer';
 import UnitEditFormRHF from '../../components/forms/UnitEditFormRHF';
@@ -14,11 +15,22 @@ import { usePictures } from './pictureWorkspace';
 import { Configuration, useRoomPlan } from './Rooms';
 import { ConfigurationCards, Status, Summary } from './OverviewCards';
 import UnitCardDialog from './UnitCardDialog';
+import ListingPhotos from './ListingPhotos';
 import { UnitGuide } from '../CondoGuide';
 import PictureManager from './PictureManager';
 import './UnitOverview.css';
 
+function CalendarBadge({ sync }) {
+  if (!sync) return null;
+  return <span className="uo-status" data-active={sync.enabled}
+    style={sync.enabled ? undefined : { color: '#854d0e', background: '#fef3c7' }}>
+    Airbnb · {sync.enabled ? 'Sync on' : 'Sync off'}
+  </span>;
+}
+
 function Workspace({ unit, edit, canManage }) {
+  const [sync, setSync] = useState(unit.calendar_sync);
+  const calendarBadge = canManage && <CalendarBadge sync={sync} />;
   const [params, setParams] = useSearchParams();
   const [startAll, setStartAll] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -32,8 +44,8 @@ function Workspace({ unit, edit, canManage }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, library.busy, saving]);
-  const tabs = canManage ? ['Overview', 'Configuration', 'Pictures', 'Airbnb Guide'] : ['Overview'];
-  const tabKey = name => name === 'Airbnb Guide' ? 'airbnb' : name.toLowerCase();
+  const tabs = canManage ? ['Overview', 'Configuration', 'Pictures', 'Airbnb Listing'] : ['Overview'];
+  const tabKey = name => name === 'Airbnb Listing' ? 'airbnb' : name.toLowerCase();
   const tab = tabs.find(t => tabKey(t) === params.get('tab')) || 'Overview';
   const planReady = !!plan.data;
   useEffect(() => { setDirty(false); }, [tab]);
@@ -55,19 +67,20 @@ function Workspace({ unit, edit, canManage }) {
     else query.delete('section');
     setParams(query);
   }
+  const photoStatus = library.error ? <Alert severity="error" action={<Button onClick={library.refresh}>Retry</Button>}>{library.error}</Alert>
+    : <CircularProgress aria-label="Loading pictures" />;
   return <>
     <header className="uo-card">
       <div className="uo-head">
         <div className="uo-identity">
           <Breadcrumbs separator={<ChevronRight fontSize="small" />} aria-label="Breadcrumb">
             <Link onClick={guardExit} to="/units">Units</Link>
-            <h1>{unit.unit_name} <Status value={unit.status} /></h1>
+            <h1>{unit.unit_name} <Status value={unit.status} />{calendarBadge}</h1>
           </Breadcrumbs>
           <span>{[unit.city, unit.condo_name].filter(Boolean).join(' · ') || '—'}</span>
         </div>
         <div className="uo-buttons">
           <Button component={Link} onClick={guardExit} to={'/bookings-timeline/unit/' + unit.id} variant="outlined" startIcon={<CalendarMonth />}>View Calendar</Button>
-          {tab === 'Configuration' && <Button disabled={saving || dirty} onClick={() => edit('basic')} variant="outlined" startIcon={<EditOutlined />}>Edit Unit</Button>}
         </div>
       </div>
       <Tabs value={tab} onChange={(_, next) => { setStartAll(false); setTab(next); }} variant="scrollable" scrollButtons="auto" aria-label="Unit sections">
@@ -77,18 +90,20 @@ function Workspace({ unit, edit, canManage }) {
     <div key={tab} id="unit-panel" role="tabpanel" aria-labelledby={'unit-tab-' + tabs.indexOf(tab)}>
       {plan.error && <Alert severity="error">{plan.error}</Alert>}
       {tab === 'Overview' ? (
-        <Summary viewTour={() => { setStartAll(false); setTab('Pictures'); }} unit={unit} plan={plan.data} library={canManage ? library : null} viewAll={() => { setStartAll(true); setTab('Pictures'); }} />
+        <Summary calendarBadge={calendarBadge} viewTour={() => { setStartAll(false); setTab('Pictures'); }} unit={unit} plan={plan.data} library={canManage ? library : null} viewAll={() => { setStartAll(true); setTab('Pictures'); }} />
       ) : tab === 'Configuration' ? (
         <ConfigurationCards unit={unit} edit={edit} locked={saving || dirty}>
           {plan.data ? <Configuration condoParking={library.data?.condoParking} unitParking={unit.parking} plan={plan} dirty={dirty} setDirty={setDirty} busy={saving} setBusy={setSaving} onSaved={library.refresh} />
             : !plan.error && <CircularProgress aria-label="Loading configuration" />}
+        {process.env.NODE_ENV !== 'production' && <UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} />}
         </ConfigurationCards>
-      ) : (
-        library.data && tab === 'Airbnb Guide' ? <UnitGuide data={library.data} unit={unit} rooms={plan.options} />
-          : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
-          : library.error ? <Alert severity="error" action={<Button onClick={library.refresh}>Retry</Button>}>{library.error}</Alert>
-          : <CircularProgress aria-label="Loading pictures" />
-      )}
+      ) : tab === 'Airbnb Listing' && process.env.NODE_ENV !== 'production' ? (
+        <UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
+          {library.data ? <ListingPhotos plan={plan.data} library={library} unit={unit} /> : photoStatus}
+        </UnitContent>
+      ) : library.data && tab === 'Airbnb Listing' ? <UnitGuide data={library.data} unit={unit} rooms={plan.options} />
+        : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
+        : photoStatus}
     </div>
   </>;
 }
@@ -114,6 +129,19 @@ export default function UnitOverview({ canManage = false }) {
     return () => { live = false; };
   }, [id, revision, canManage]);
 
+  async function afterCardSave() {
+    setEditing(false);
+    if (!['management', 'listingManagement'].includes(editing)) {
+      setRevision(n => n + 1);
+      return;
+    }
+    // Keep the listing tab and unsaved copy mounted when only management changes.
+    try {
+      const { data } = await api.get('/api/unit-details/' + encodeURIComponent(id) + '/cards/management');
+      setUnit(current => current === unit ? { ...current, ...data } : current);
+    } catch { setRevision(n => n + 1); }
+  }
+
   return <PageScaffold sectionKey="management" currentPath="/units" withCard>
     <div className="uo" style={{ '--teal': colors.primaryTeal, '--line': colors.border, '--ink': colors.textPrimary,
       '--muted': colors.textSecondary, '--subtle': colors.subtle }}>
@@ -121,8 +149,9 @@ export default function UnitOverview({ canManage = false }) {
         : String(unit?.id) === id && unit ? <Workspace canManage={canManage} key={id} unit={unit} edit={setEditing} />
         : <CircularProgress aria-label="Loading unit" />}
       {editing && unit && canManage && !['basic','notes'].includes(editing) &&
-        <UnitCardDialog unit={unit} card={editing} close={() => setEditing(false)}
-          saved={() => { setEditing(false); setRevision(n => n + 1); }} />}
+        <UnitCardDialog unit={unit} listingOnly={editing === 'listingManagement'}
+          card={editing === 'listingManagement' ? 'management' : editing} close={() => setEditing(false)}
+          saved={afterCardSave} />}
       {unit && ['basic','notes'].includes(editing) && <AppDrawer open title={'Edit ' + unit.unit_name} formId="unit-edit-form"
         onClose={() => setEditing(false)} showActions>
         <UnitEditFormRHF initialSection={editing} unitId={unit.id} onSuccess={() => { setEditing(false); setRevision(n => n + 1); }} />

@@ -50,7 +50,6 @@ export function UnitGuide({ data, unit, rooms }) {
 
 function PhotoGuide({ data, photos, unit, photoPath, rooms }) {
   const [error, setError] = useState('');
-  const [es, setEs] = useState(false);
   const picks = photos.filter(p => p.recommendation?.decision === 'use');
   const cover = unit && picks[0]?.type === 'unit' ? picks[0] : null;
   const areas = unit ? [...(data.areas || []).map(a => ({ ...a, label: rooms?.find(r => r.id === a.key)?.name || photos.find(p => p.type === 'unit' && p.roomId === a.key)?.division || 'Unit area' })),
@@ -60,7 +59,6 @@ function PhotoGuide({ data, photos, unit, photoPath, rooms }) {
       <Typography variant="body2" sx={{ flex: 1 }}>{unit ? unit.unit_name + ' · Suggested upload order. Your saved listing stays unchanged.' :
         'Shared photos only. Choose the final order and cover in each unit’s Pictures tab.'}</Typography>
       {cover && <ListingExport unit={unit} data={data} guideOrder={picks.map(p => p.id)} />}
-      <Button onClick={() => setEs(!es)}>{es ? 'English' : 'Español'}</Button>
     </Stack>
     {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
     {unit && !cover && <Alert severity="info">Add a private unit photo to recommend a listing cover.</Alert>}
@@ -75,7 +73,7 @@ function PhotoGuide({ data, photos, unit, photoPath, rooms }) {
     <Box className="uo-card">
       <Typography variant="subtitle1">{unit ? 'Rooms & shared areas' : 'Shared area descriptions'}</Typography>
       {areas.map(a => <Box key={a.key}>
-        <CopyText label={a.label || a.key} text={es ? a.descriptionEs : a.description} />
+        <CopyText label={a.label || a.key} text={a.description} />
         {data.amenityNotes?.[a.key] && <Typography variant="caption" color="text.secondary">
           Current note · {data.amenityNotes[a.key]}
         </Typography>}
@@ -95,8 +93,8 @@ function PhotoGuide({ data, photos, unit, photoPath, rooms }) {
             <strong>{key === 'use' && (i + 1) + ' · '}{unit && (p.type === 'condo' ? 'Shared · ' : 'Unit · ')}{p.division || 'Unassigned'}</strong>
             <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{p.originalFilename}</Typography>
             {p.recommendation && <Typography variant="body2">{p.recommendation.reason}</Typography>}
-            <CopyText label="Caption" text={es ? p.captionEs : p.caption} />
-            <CopyText label="Visual description (Alt text)" text={es ? p.altEs : p.alt} />
+            <CopyText label="Caption" text={p.caption} />
+            <CopyText label="Visual description (Alt text)" text={p.alt} />
           </Stack>
         </Box>)}
       </Stack> : null;

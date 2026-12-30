@@ -101,10 +101,13 @@ final class MediaLibrary
         if ($actor < 1) throw new \LogicException('Expected an administrator ID.');
         $fields = Gallery::metadata(['division'=>''] + $input);
         $es = Gallery::metadata(['division'=>'','labels'=>[],'caption'=>$input['captionEs'] ?? null,'alt'=>$input['altEs'] ?? null]);
-        $this->db->transactional(function () use ($type,$owner,$asset,$revision,$actor,$assignment,$column,$fields,$es) {
+        foreach (['caption', 'alt'] as $field) {
+            if (isset($input[$field.'Es'])) $fields[$field.'_es'] = $es[$field];
+        }
+        $this->db->transactional(function () use ($type,$owner,$asset,$revision,$actor,$assignment,$column,$fields) {
             $this->checkOwner($type,$owner,$assignment,true);
             $changed = $this->db->update('media_asset',$fields + [
-                'caption_es'=>$es['caption'],'alt_es'=>$es['alt'],'revision'=>$revision+1,
+                'revision'=>$revision+1,
                 ($type === 'unit' ? 'room_id' : 'area_id')=>$assignment,
             ],['id'=>$asset,$column=>$owner,'state'=>'ready','revision'=>$revision]);
             if (!$changed) throw new ConflictHttpException('Reload the photo before editing.');

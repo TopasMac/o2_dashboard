@@ -3,9 +3,9 @@ import { isLegacyBedType } from '../../components/forms/bedTypes';
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
-  IconButton, Menu, MenuItem, Stack, TextField, Typography,
+  IconButton, Menu, MenuItem, Select, ClickAwayListener, TextField, Typography,
 } from '@mui/material';
-import { Add, Close, EditOutlined } from '@mui/icons-material';
+import { Add, Close } from '@mui/icons-material';
 import { api, request } from '../photoLibrary';
 
 export function useRoomPlan(unitId, enabled = true, gallery = null) {
@@ -51,11 +51,15 @@ export function UnitRoomSelect({ plan, value, onChange, manage, disabled, legacy
   </TextField>;
 }
 
-const row = { direction: 'row', alignItems: 'center', gap: 1, flexWrap: 'wrap' };
 const quantity = n => Number.isInteger(n) && n >= 1 && n <= 99;
 const total = room => Object.values(room.beds).reduce((n, count) => n + Number(count || 0), 0);
 
-function BedEditor({ beds, types, roomType, update }) {
+function BedEditor({ beds, types, roomType, update, setDirty, invalid, busy }) {
+  const [draft, setDraft] = useState(null);
+  function reset() {
+    setDraft(null);
+    setDirty(false);
+  }
   const [anchor, setAnchor] = useState(null);
   const options = Object.entries(types).filter(([code]) =>
     roomType === 'living' ? code === 'sofa_bed' : !isLegacyBedType(code));
@@ -67,18 +71,30 @@ function BedEditor({ beds, types, roomType, update }) {
   return <div className="uo-beds">
     {Object.entries(beds).map(([key, qty]) => <div className="uo-bed" key={key}>
       <label>{types[key]}
-        <input type="number" min={1} max={99} value={qty}
-          onChange={e => update({ ...beds, [key]: e.target.value === '' ? '' : Number(e.target.value) })} />
+        <input type="number" min={1} max={99} value={draft?.key === key ? draft.value : qty}
+          onChange={e => { setDraft({ key, value: e.target.value }); setDirty(true); }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') reset();
+          }}
+          onBlur={() => {
+            if (draft?.key !== key) return;
+            const n = Number(draft.value);
+            reset();
+            if (!quantity(n)) invalid();
+            else if (n !== qty) update({ ...beds, [key]: n });
+          }} />
       </label>
       <IconButton size="small" aria-label={'Remove ' + types[key]} onClick={() => remove(key)}><Close /></IconButton>
     </div>)}
-    {!Object.keys(beds).length ? (
-      <TextField select label="Add bed type" size="small" sx={{ width: 122 }} value="" onChange={e => update({ [e.target.value]: 1 })}>
-        {options.map(([code, label]) => <MenuItem key={code} value={code}>{label}</MenuItem>)}
-      </TextField>
-    ) : options.some(([code]) => !(code in beds)) && <>
-      <IconButton size="small" aria-label="Add another bed type" title="Add another bed type"
-        aria-haspopup="menu" onClick={e => setAnchor(e.currentTarget)}><Add fontSize="small" /></IconButton>
+    {options.some(([code]) => !(code in beds)) && <>
+      {Object.keys(beds).length ? (
+        <IconButton size="small" aria-label="Add another bed type" title="Add another bed type"
+          aria-haspopup="menu" aria-expanded={!!anchor} onClick={e => setAnchor(e.currentTarget)}><Add fontSize="small" /></IconButton>
+      ) : (
+        <Button size="small" variant="outlined" disabled={busy} aria-haspopup="menu" aria-expanded={!!anchor}
+          onClick={e => setAnchor(e.currentTarget)}>Add bed type</Button>
+      )}
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         {options.filter(([code]) => !(code in beds)).map(([code, label]) =>
           <MenuItem key={code} onClick={() => { setAnchor(null); update({ ...beds, [code]: 1 }); }}>{label}</MenuItem>)}
@@ -96,13 +112,13 @@ const alternateType = { pool: 'jacuzzi', dining: 'dining_area', office: 'office_
 const spaceOptions = {
   pool: [['0','No'], ['1','Yes'], ['2','Jacuzzi']],
   office: [['0','No'], ['2','Office area'], ['1','Office']],
-  dining: [['0','No'], ['2','Dining area'], ['1','Dining room']],
+  dining: [['0','No'], ['2','Dining area'], ['1','Dining room'], ['3','Breakfast bar']],
 };
 const maxBedrooms = 4;
 const bathCounts = { bathroom: 'Bathrooms', half_bath: 'Half-bathrooms' };
 const choices = {
-  cooking: { kitchen: 'Full kitchen', kitchenette: 'Kitchenette' },
-  outdoor: { none: 'None', balcony: 'Balcony', terrace: 'Terrace', both: 'Balcony and terrace' },
+  cooking: { none: 'No', kitchen: 'Full kitchen', kitchenette: 'Kitchenette' },
+  outdoor: { none: 'No', balcony: 'Balcony', terrace: 'Terrace', patio: 'Patio', both: 'Balcony and terrace' },
 };
 export const unitType = n => n == null ? '—' : n === 0 ? 'Studio' : n + ' Bdr';
 
@@ -112,9 +128,10 @@ function targets(layout) {
   for (const code of Object.keys(areas)) result[code] = layout[code] ? 1 : 0;
   for (const code of Object.keys(spaceOptions)) {
     result[code] = Number(layout[code] === 1);
-    result[alternateType[code]] = Number(layout[code] === 2);
+    result[alternateType[code]] = Number(layout[code] >= 2);
   }
   for (const code of ['kitchen','kitchenette']) result[code] = Number(layout.cooking === code);
+  result.patio = Number(layout.outdoor === 'patio');
   for (const code of ['balcony','terrace']) result[code] = Number([code,'both'].includes(layout.outdoor));
   return result;
 }
@@ -123,14 +140,13 @@ export function assignedParking(layout, legacy) {
   return layout?.parking ?? ({ Assigned: 1, Yes: 1, No: 0, 'Not Assigned': 0 })[legacy];
 }
 
-export function Configuration({ condoParking, unitParking, plan, onSaved, dirty, setDirty, busy, setBusy }) {
+export function Configuration({ condoParking, unitParking, plan, onSaved, setDirty, busy, setBusy }) {
   const { source, types, bedTypes, rooms: initial, configuration, revision } = plan.data;
-  const [editor, setEditor] = useState(null);
-  const editing = editor === 'layout';
-  const editingRooms = editor === 'rooms';
+  const [activeRoom, setActiveRoom] = useState(null);
+  const [roomError, setRoomError] = useState('');
   const [layout, setLayout] = useState(configuration.layout);
   const [rooms, setRooms] = useState(initial);
-  const [bathDraft, setBathDraft] = useState({});
+  const [numberDraft, setNumberDraft] = useState(null);
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -145,24 +161,18 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, dirty,
     if (r.type === 'bedroom') return 'Bedroom ' + n;
     return r.customName || types[r.type].name + (countOf(r.type) > 1 ? ' ' + n : '');
   }
-  function change(next, updated) {
-    setRooms(updated);
-    setLayout(next);
-    setDirty(true);
-    setNotice('');
-    setError('');
-  }
-  function replace(room, patch) {
-    change(layout, rooms.map(r => r === room ? { ...r, ...patch } : r));
-  }
   const bedrooms = countOf('bedroom');
   const sleeping = rooms.filter(r => ['bedroom', 'studio', 'living'].includes(r.type));
   function update(key, value) {
+    setActiveRoom(null);
+    setError('');
+    setNotice('');
     const next = { ...layout, [key]: value };
+    if (key === 'dining' && !value) next.dining_seats = null;
     const updated = [...rooms];
     if (spaceOptions[key] && layout[key] && value) {
-      const type = value === 2 ? alternateType[key] : key;
-      change(next, rooms.map(r => [key,alternateType[key]].includes(r.type) ? { ...r, type } : r));
+      const type = value >= 2 ? alternateType[key] : key;
+      save(next, rooms.map(r => [key,alternateType[key]].includes(r.type) ? { ...r, type } : r));
       return;
     }
     const before = targets(layout);
@@ -184,143 +194,131 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, dirty,
     }
     if (remove.length) {
       setPending({ next, updated, remove, selected: remove.flatMap(g => g.amount === g.existing.length ? g.existing : []) });
-    } else change(next, updated);
+    } else save(next, updated);
   }
-  function cancel() {
-    if (dirty && !window.confirm('Discard unsaved configuration changes?')) return;
-    setBathDraft({});
-    setLayout(configuration.layout);
-    setRooms(initial);
-    setDirty(false);
-    setEditor(null);
-    setError('');
-  }
-  async function save() {
-    if (pending || Object.keys(bathDraft).length) return;
+  async function save(next, updated, section = 'layout') {
+    setRoomError('');
+    setNotice('');
     setBusy(true);
     setError('');
     try {
-      const saved = await plan.save(rooms, layout);
+      const saved = await plan.save(updated, next);
       setRooms(saved.rooms);
       setLayout(saved.configuration.layout);
       setDirty(false);
-      setEditor(null);
-      setNotice({ editor, message: editingRooms ? 'Rooms saved' : 'Layout saved' });
+      setNotice({ editor: section, message: section === 'rooms' ? 'Rooms saved' : 'Layout saved' });
       await onSaved();
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      if (section === 'rooms') setRoomError(e.message);
+      else setError(e.message);
+    }
     finally { setBusy(false); }
   }
   function select(key, label, options, numeric = false) {
     const field = key === 'type' ? 'bedroom' : key;
     const entries = spaceOptions[field] ?? Object.entries(options);
     const value = field === 'parking' ? assignedParking(layout, unitParking)
-      : field === 'cooking' && layout[field] === 'none' ? null : layout[field];
-    if (!editing) return <div key={key}><small>{label}</small><strong>{fieldValue(Object.fromEntries(entries)[value])}</strong></div>;
-    return <TextField key={key} select size="small" label={label} value={value ?? ''} disabled={busy}
-      InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true, ...(['cooking', 'laundry', 'parking'].includes(field) && value == null ? { renderValue: () => 'Unknown' } : {}) }}
-      onChange={e => update(field, e.target.value === '' ? null : numeric ? Number(e.target.value) : e.target.value)}>
-      {!['cooking', 'laundry', 'parking'].includes(key) && <MenuItem value="">Unknown</MenuItem>}
-      {entries.map(([code, text]) => <MenuItem key={code} value={code}>{text}</MenuItem>)}
-    </TextField>;
+      : layout[field];
+    return <div key={key}>
+      <small>{label}</small>
+      <Select variant="standard" fullWidth displayEmpty disableUnderline value={value ?? ''}
+        inputProps={{ 'aria-label': label }} disabled={busy}
+        renderValue={v => fieldValue(Object.fromEntries(entries)[v])}
+        onChange={e => update(field, e.target.value === '' ? null : numeric ? Number(e.target.value) : e.target.value)}>
+        {!['cooking', 'laundry', 'parking'].includes(key) && <MenuItem value="">Unknown</MenuItem>}
+        {entries.map(([code, text]) => <MenuItem key={code} value={code}>{text}</MenuItem>)}
+      </Select>
+    </div>;
+  }
+  function numberField(key, label, min = 1, max = 999) {
+    const active = numberDraft?.key === key;
+    const value = active ? numberDraft.value : layout[key] ?? '';
+    const invalid = value !== '' && (!Number.isInteger(+value) || +value < min || +value > max);
+    return <label key={key}>
+      <small>{label}</small>
+      <input aria-label={label} type="number" min={min} max={max} step="1" placeholder="Missing"
+        value={value} disabled={busy} aria-invalid={invalid}
+        onChange={e => { setNumberDraft({ key, value: e.target.value }); setDirty(true); setError(''); }}
+        onKeyDown={e => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') { setNumberDraft(null); setDirty(false); setError(''); }
+        }}
+        onBlur={e => {
+          if (!active) return;
+          setNumberDraft(null);
+          setDirty(false);
+          if (invalid || e.target.validity.badInput) {
+            setNotice('');
+            setError(label + ' must be a whole number from ' + min + ' to ' + max + '.');
+            return;
+          }
+          const next = value === '' ? null : Number(value);
+          if (next !== (layout[key] ?? null)) update(key, next);
+        }} />
+    </label>;
   }
   const numbers = max => Array.from({ length: max + 1 }, (_, i) => String(i));
   const bedCount = rooms.reduce((n, r) => n + total(r), 0);
-  const invalidCapacity = layout.pax != null && (!Number.isInteger(layout.pax) || layout.pax < 1 || layout.pax > 999);
-  const invalidBath = value => value != null && (!Number.isInteger(value) || value < 0 || value > 50);
-  const invalid = Object.values(bathDraft).some(invalidBath) || invalidCapacity || rooms.some(r => Object.values(r.beds).some(q => !quantity(q)));
   const legacy = Array.isArray(source.bedConfig) ? source.bedConfig.filter(b => b?.type)
     .map(b => (b.count ?? 1) + ' × ' + (bedTypes[b.type] || b.type)).join(', ') : '';
-  function actions(section) {
-    const isLayout = section === 'layout';
-    const label = isLayout ? 'Edit Property Layout' : 'Edit Sleeping Arrangements';
-    if (editor !== section) return <IconButton size="small" aria-label={label} title={label} disabled={busy || dirty}
-      onClick={() => { setEditor(section); setNotice(''); setError(''); }}>
-      <EditOutlined fontSize="small" />
-    </IconButton>;
-    return <Stack {...row}>
-      <Button disabled={busy} onClick={cancel}>Cancel</Button>
-      <Button variant="contained" disabled={busy || invalid} onClick={save}>
-        {isLayout ? 'Save Layout' : 'Save Rooms'}
-      </Button>
-    </Stack>;
-  }
   function feedback(section) {
+    const message = section === 'rooms' ? roomError : error;
     return <>
       {notice?.editor === section && <Alert severity="success">{notice.message}</Alert>}
-      {editor === section && error && <Alert severity="error">{error}</Alert>}
+      {message && <Alert severity="error">{message}</Alert>}
     </>;
   }
   return <div className="uo-config">
     <section className="uo-card" aria-label="Property Layout">
       <div className="uo-heading">
         <h2>Property Layout</h2>
-        {actions('layout')}
       </div>
       {feedback('layout')}
-      <Typography variant="body2" color="text.secondary">
-        {!revision ? 'Review the suggestions. Saving either card makes Configuration the source for layout and beds.'
-          : 'Saved locally. Edit layout and beds here.'}
-      </Typography>
       <div className="uo-fields">
         {select('type','Unit type',numbers(maxBedrooms).map((_, i) => unitType(i)),true)}
-        {editing ? <TextField size="small" label="Guest capacity" error={invalidCapacity} helperText={invalidCapacity ? "Enter 1 to 999 guests" : null} type="number" disabled={busy} value={layout.pax ?? ''}
-          inputProps={{ min: 1, max: 999 }} onChange={e => update('pax',e.target.value === '' ? null : Number(e.target.value))} />
-          : <div><small>Guest capacity</small><strong>{fieldValue(layout.pax)}</strong></div>}
-        {Object.entries(bathCounts).map(([key,label]) => {
-          if (!editing) return <div key={key}><small>{label}</small><strong>{fieldValue(layout[key])}</strong></div>;
-          const value = key in bathDraft ? bathDraft[key] : layout[key];
-          return <TextField key={key} size="small" label={label} type="number" disabled={busy}
-            value={value ?? ''} placeholder="Unknown" InputLabelProps={{ shrink: true }}
-            inputProps={{ min: 0, max: 50, step: 1 }} error={invalidBath(value)}
-            helperText={invalidBath(value) ? 'Enter a whole number from 0 to 50' : null}
-            onChange={e => {
-              const n = e.target.value === '' ? null : Number(e.target.value);
-              setDirty(true);
-              // Delay reductions until blur so clearing a digit while typing does not remove rooms.
-              if (invalidBath(n) || (n ?? 0) < layout[key]) {
-                setBathDraft({ ...bathDraft, [key]: n });
-              } else {
-                setBathDraft(previous => { const next = { ...previous }; delete next[key]; return next; });
-                update(key, n);
-              }
-            }}
-            onBlur={() => {
-              if (!(key in bathDraft) || invalidBath(value)) return;
-              const next = { ...bathDraft };
-              delete next[key];
-              setBathDraft(next);
-              update(key, value);
-            }} />;
-        })}
+        {numberField('pax', 'Guest capacity')}
+        {Object.entries(bathCounts).map(([key,label]) => numberField(key, label, 0, 50))}
         {select('cooking','Kitchen',choices.cooking)}
         {select('outdoor','Outdoor space',choices.outdoor)}
         {condoParking === 'assigned' && select('parking', 'Parking', ['No', 'Yes'], true)}
-        {Object.entries(areas).map(([k,label]) => select(k,label,['No','Yes'],true))}
+        {Object.entries(areas).map(([k,label]) => <React.Fragment key={k}>
+          {select(k,label,['No','Yes'],true)}
+          {k === 'dining' && !!layout.dining && numberField('dining_seats', 'Dining seats')}
+        </React.Fragment>)}
       </div>
     </section>
     <section className="uo-card" aria-label="Sleeping Arrangements">
       <div className="uo-heading uo-sleep-heading">
-        <div>
-          <h2>Sleeping Arrangements</h2>
-          <strong>{countOf('studio') ? 'Studio' : bedrooms + (bedrooms === 1 ? ' bedroom' : ' bedrooms')} · {bedCount} {bedCount === 1 ? 'bed' : 'beds'} assigned</strong>
-        </div>
-        {actions('rooms')}
+        <h2>Sleeping Arrangements</h2>
+        <strong>{countOf('studio') ? 'Studio' : bedrooms + (bedrooms === 1 ? ' bedroom' : ' bedrooms')} · {bedCount} {bedCount === 1 ? 'bed' : 'beds'} assigned</strong>
       </div>
       {feedback('rooms')}
-      {(editingRooms || (!revision && !bedCount)) && (legacy || source.beds != null) && <Typography variant="body2" color="text.secondary">
+      {(activeRoom != null || (!revision && !bedCount)) && (legacy || source.beds != null) && <Typography variant="body2" color="text.secondary">
         Original unit record · Beds {source.beds ?? 'unknown'} {legacy && '(' + legacy + ')'}
         {!revision && !bedCount && ' · Assign beds to rooms manually. Unassigned beds are excluded after saving.'}
       </Typography>}
       {!sleeping.length && <Typography variant="body2" color="text.secondary">No sleeping spaces configured.</Typography>}
-      <fieldset disabled={busy}>
-        {sleeping.map(r => <div className="uo-room" role="group" aria-label={nameOf(r)} key={r.id ?? r.key ?? r.type + '-' + r.sequence}>
-          <strong>{nameOf(r)}</strong>
-          {!editingRooms && r.type !== 'living' && !total(r) && <span className="uo-missing">Missing beds</span>}
-          {editingRooms
-            ? !!types[r.type].sleep && <BedEditor roomType={r.type} beds={r.beds} types={bedTypes} update={beds => replace(r,{ beds })} />
-            : total(r) > 0 && <span>{Object.entries(r.beds).map(([key,n]) => n + ' × ' + bedTypes[key]).join(', ')}</span>}
-        </div>)}
-      </fieldset>
+      <ClickAwayListener onClickAway={() => setActiveRoom(null)}>
+        <fieldset disabled={busy}>
+          {sleeping.map(r => {
+            const name = nameOf(r);
+            const roomKey = r.type === 'bedroom' ? name : r.type;
+            const active = activeRoom === roomKey;
+            return <div className="uo-room" role="group" aria-label={name} key={r.id ?? r.key ?? name}>
+              <button type="button" className="uo-room-toggle" aria-expanded={active}
+                onClick={() => setActiveRoom(active ? null : roomKey)}>
+                <strong>{name}</strong>
+                {!active && (total(r) > 0
+                  ? <span>{Object.entries(r.beds).map(([key,n]) => n + ' × ' + bedTypes[key]).join(', ')}</span>
+                  : r.type !== 'living' && <span className="uo-missing">Missing beds</span>)}
+              </button>
+              {active && <BedEditor busy={busy} roomType={r.type} beds={r.beds} types={bedTypes} setDirty={setDirty}
+                invalid={() => { setNotice(''); setRoomError('Enter a whole number from 1 to 99.'); }}
+                update={beds => save(layout, rooms.map(room => room === r ? { ...room, beds } : room), 'rooms')} />}
+            </div>;
+          })}
+        </fieldset>
+      </ClickAwayListener>
     </section>
     {pending && <Dialog open onClose={() => setPending(null)}>
       <DialogTitle>Confirm room removal</DialogTitle>
@@ -334,7 +332,7 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, dirty,
       </DialogContent>
       <DialogActions><Button onClick={() => setPending(null)}>Cancel</Button>
         <Button color="error" disabled={pending.remove.some(g => pending.selected.filter(r => r.type === g.code).length !== g.amount)}
-          onClick={() => { change(pending.next,pending.updated.filter(r => !pending.selected.includes(r))); setPending(null); }}>Remove selected</Button></DialogActions>
+          onClick={() => { save(pending.next,pending.updated.filter(r => !pending.selected.includes(r))); setPending(null); }}>Remove selected</Button></DialogActions>
     </Dialog>}
   </div>;
 }

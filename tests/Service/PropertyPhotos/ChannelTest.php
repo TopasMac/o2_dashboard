@@ -3,6 +3,7 @@
 namespace App\Tests\Service\PropertyPhotos;
 
 use App\Service\PropertyPhotos\Gallery;
+use App\Service\PropertyPhotos\ListingExport;
 use App\Service\PropertyPhotos\UnitPictures;
 use App\Service\Storage\PrivateFiles;
 use PHPUnit\Framework\TestCase;
@@ -11,6 +12,236 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class ChannelTest extends TestCase
 {
+    public function testBriefAndFinalUseDifferentSelectionsAndKeepOriginalBytes(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $export = new ListingExport($gallery);
+        ob_start();
+        imagepng(imagecreatetruecolor(20, 30));
+        $bytes = ob_get_clean();
+        $a = $gallery->upload('unit', 1, 7, $bytes, filename: 'source.png');
+        $b = $gallery->upload('condo', 9, 7, $bytes, area: 'Rooftop Pool');
+        $c = $gallery->upload('unit', 1, 7, $bytes.'2');
+        $d = $gallery->upload('condo', 9, 7, $bytes.'2', area: 'Gym');
+        $view = ['unitId'=>1, 'revision'=>'v', 'channels'=>['Airbnb'=>['order'=>[$a,$b],'main'=>$b]],
+            'areas'=>[], 'sharedAreas'=>[['key'=>'Rooftop Pool','description'=>'Swim upstairs'],
+                ['key'=>'Gym','description'=>'Exercise indoors']], 'active'=>[]];
+        foreach ([[$a,'Other'],[$b,'Rooftop Pool'],[$c,'Bedroom 2'],[$d,'Gym']] as [$id,$area]) {
+            $shared = in_array($id, [$b,$d], true);
+            $view['active'][] = ['id'=>$id,'type'=>$shared?'condo':'unit','owner'=>$shared?9:1,
+                'division'=>$area,'roomId'=>null,'originalFilename'=>'source.png','hasEnhanced'=>false,
+                'alt'=>'<script>bad()</script>','caption'=>'Text','captionEs'=>'','altEs'=>''];
+        }
+        $facts = [
+            'propertyLayout'=>['bedrooms'=>1, 'halfBathrooms'=>0],
+            'sleepingArrangements'=>[['room'=>'Bedroom 1', 'beds'=>['king'=>1]]],
+            'unitAmenities'=>['unitWide'=>['wifi'=>'yes'], 'areas'=>[['area'=>'Bedroom 1','amenities'=>['safe'=>'yes']]]],
+        ];
+        foreach (['brief','listing'] as $mode) {
+            $response = $export->download($view, ['revision'=>'v','format'=>$mode,'ids'=>[$d],'facts'=>$facts + ['access_code'=>'private']]);
+            ob_start();
+            $response->sendContent();
+            $file = tmpfile();
+            fwrite($file, ob_get_clean());
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+            if ($mode === 'brief') {
+                $manifest = json_decode($zip->getFromName('brief.json'), true, flags: JSON_THROW_ON_ERROR);
+                self::assertSame($facts, $manifest['facts']);
+                self::assertSame('Swim upstairs', $manifest['photos'][2]['caption']);
+                self::assertSame(['Other','Bedroom 2','Rooftop Pool','Gym'], array_column($manifest['photos'], 'area'));
+                foreach ($manifest['photos'] as $photo) self::assertNotFalse($zip->getFromName($photo['file']));
+            } else {
+                self::assertSame(3, $zip->numFiles);
+                self::assertSame(1, substr_count($zip->getFromName('Airbnb Listing Guide - HausIn.html'), 'Swim upstairs'));
+                self::assertSame('00 - First 5/01 - Pool - Cover.png', $zip->getNameIndex(0));
+                self::assertSame($bytes, $zip->getFromName('00 - First 5/02 - Additional photos.png'));
+                self::assertStringNotContainsString('<script>bad()', $zip->getFromName('Airbnb Listing Guide - HausIn.html'));
+            }
+            $zip->close();
+            fclose($file);
+        }
+    }
+
+    public function testAirbnbTourOrder(): void
+    {
+        $areas = ['Living Room','Kitchen','Dining Room','Bedroom 2','Bedroom 10','Bathroom 1',
+            'Working Area','Balcony','Terrace','Rooftop','Garage','Laundry Room','Gym',
+            'Exterior','Rooftop Pool','Jacuzzi','Game Room','Other'];
+        $folders = array_map(static fn ($area) => \App\Service\PropertyPhotos\AirbnbPackage::roomFolder(
+            \App\Service\PropertyPhotos\AirbnbPackage::name($area)), $areas);
+        $sorted = array_reverse($folders);
+        usort($sorted, 'strnatcasecmp');
+        self::assertSame($folders, $sorted);
+    }
+
+    public function testLegacyElevatorKeepsIndividualCopyAndAllocationOnDisk(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        ob_start();
+        imagepng(imagecreatetruecolor(21, 30));
+        $id = $gallery->upload('condo', 2, 1, ob_get_clean());
+        $files->db->update('photos', ['division'=>'Elevator','caption'=>'Lobby elevator','alt'=>'Steel doors'], ['id'=>$id]);
+        $files->db->insert('area_descriptions', ['owner_type'=>'condo','owner_id'=>2,'area_key'=>'Elevator','description'=>'Legacy','description_es'=>'']);
+        self::assertSame('Other', $gallery->photos('condo', 2)[0]['division']);
+        $view = (new UnitPictures($files, $gallery))->view(1, 2);
+        self::assertNotContains('Elevator', array_column($view['sharedAreas'], 'key'));
+        self::assertSame('Other', $view['active'][0]['division']);
+        self::assertSame('Lobby elevator', $view['active'][0]['caption']);
+        self::assertSame('Steel doors', $view['active'][0]['alt']);
+        self::assertSame('Elevator', $files->db->fetchOne('SELECT division FROM photos WHERE id=?', [$id]));
+    }
+
+    public function testMixedRoomFoldersKeepGlobalPositionsAndFirstBatchReferences(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $view = ['unitId'=>1, 'revision'=>'v', 'areas'=>[], 'sharedAreas'=>[], 'active'=>[]];
+        foreach (['Bedroom 1','Kitchen','Other','Bedroom 2','Bathroom','Bedroom 2','Kitchen','Elevator'] as $i=>$division) {
+            $type = $i === 7 ? 'condo' : 'unit';
+            ob_start();
+            imagepng(imagecreatetruecolor(20+$i, 30));
+            $id = $gallery->upload($type, 1, 7, ob_get_clean());
+            $view['active'][] = ['id'=>$id,'type'=>$type,'owner'=>1,'division'=>$division,
+                'roomId'=>$division,'hasEnhanced'=>false,'alt'=>'Scene '.$i,'caption'=>'Caption '.$i];
+        }
+        $order = array_column($view['active'], 'id');
+        $view['channels']['Airbnb'] = ['order'=>$order,'main'=>$order[0]];
+        $response = (new ListingExport($gallery))->download($view, ['revision'=>'v','format'=>'listing']);
+        ob_start();
+        $response->sendContent();
+        $file = tmpfile();
+        fwrite($file, ob_get_clean());
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+        self::assertSame(9, $zip->numFiles);
+        self::assertSame('01 - Unit/02 - Full kitchen/07 - Full kitchen.png', $zip->getNameIndex(5));
+        self::assertSame('01 - Unit/04 - Bedroom 2/06 - Bedroom 2.png', $zip->getNameIndex(6));
+        self::assertSame('02 - Shared/16 - Additional photos/08 - Additional photos.png', $zip->getNameIndex(7));
+        $guide = $zip->getFromName('Airbnb Listing Guide - HausIn.html');
+        preg_match_all('~<h3>([^<]+)</h3>~', $guide, $headings);
+        self::assertSame(['Full kitchen','Bedroom 1','Bedroom 2','Full bathroom','Additional photos','Additional photos'], $headings[1]);
+        self::assertStringContainsString('<title>Airbnb Listing Guide - HausIn</title>', $guide);
+        self::assertSame(8, substr_count($guide, 'data-photo="'));
+        self::assertSame(8, substr_count($guide, '<article>'));
+        self::assertSame(2, substr_count($guide, '<div class="photo-pairs">'));
+        self::assertSame(5, substr_count($guide, '<label data-first-upload>'));
+        self::assertSame(8, substr_count($guide, '<footer>'));
+        self::assertSame(8, substr_count($guide, 'data-optional>Visual description'));
+        foreach (['Unit', 'Shared'] as $heading) {
+            self::assertStringContainsString('<details name="photo-group"><summary>'.$heading.'</summary>', $guide);
+        }
+        self::assertSame(8, substr_count($guide, 'aria-label="Copy Visual description"'));
+        self::assertSame(8, substr_count($guide, 'type="checkbox">Uploaded'));
+        self::assertStringNotContainsString('>Copy</button>', $guide);
+        self::assertStringContainsString('Upload 1 from 01 - Unit/04 - Bedroom 2', $guide);
+        self::assertStringContainsString('All included in First 5', $guide);
+        $export = new ListingExport($gallery);
+        $standalone = $export->download($view, ['revision'=>'v','format'=>'guide']);
+        ob_start();
+        $standalone->sendContent();
+        $html = ob_get_clean();
+        self::assertSame(13, substr_count($html, 'src="data:image/'));
+        self::assertStringContainsString('07 - Full kitchen.png', $html);
+        self::assertStringContainsString('<!--listing-tabs-->', $html);
+        $images = $export->download($view, ['revision'=>'v','format'=>'photos']);
+        ob_start();
+        $images->sendContent();
+        $photoFile = tmpfile();
+        fwrite($photoFile, ob_get_clean());
+        $only = new \ZipArchive();
+        self::assertTrue($only->open(stream_get_meta_data($photoFile)['uri']));
+        self::assertSame(8, $only->numFiles);
+        foreach (range(0, 7) as $i) self::assertSame($zip->getNameIndex($i), $only->getNameIndex($i));
+        $only->close();
+        fclose($photoFile);
+        $zip->close();
+        fclose($file);
+    }
+
+    public function testSingleBrandedRoomPhotoHasOneFeaturedImageAndOneCleanRoomImage(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $png = static function ($width, $height) {
+            ob_start();
+            imagepng(imagecreatetruecolor($width, $height));
+            return ob_get_clean();
+        };
+        $original = $png(128, 96);
+        $id = $gallery->upload('unit', 1, 7, $original);
+        $view = ['unitId'=>1, 'revision'=>'v', 'areas'=>[], 'sharedAreas'=>[],
+            'channels'=>['Airbnb'=>['order'=>[$id], 'main'=>$id]],
+            'active'=>[['id'=>$id, 'type'=>'unit', 'owner'=>1, 'division'=>'Living Room',
+                'roomId'=>1, 'hasEnhanced'=>false, 'caption'=>'Sofa', 'alt'=>'A blue sofa']]];
+        $export = new ListingExport($gallery);
+        $input = ['revision'=>'v', 'coverLayer'=>base64_encode($png(384, 1024))];
+        $response = $export->download($view, $input + ['format'=>'photos']);
+        ob_start();
+        $response->sendContent();
+        $file = tmpfile();
+        fwrite($file, ob_get_clean());
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+        self::assertSame(2, $zip->numFiles);
+        self::assertSame('00 - First 5/01 - Additional photos - Cover.png', $zip->getNameIndex(0));
+        self::assertSame($original, $zip->getFromName('01 - Unit/01 - Living room/02 - Living room - Clean.png'));
+        $zip->close();
+        fclose($file);
+        $response = $export->download($view, $input + ['format'=>'guide']);
+        ob_start();
+        $response->sendContent();
+        $html = ob_get_clean();
+        self::assertSame(1, substr_count($html, '<figure>'));
+        self::assertStringContainsString('Upload 1 from 01 - Unit/01 - Living room', $html);
+        self::assertSame(1, substr_count($html, '<label data-first-upload>'));
+        self::assertMatchesRegularExpression('~<h3>Living room</h3><p>Upload 1 from 01 - Unit/01 - Living room</p>~', $html);
+        self::assertStringNotContainsString('data-first-upload', explode('</section>', explode('<h3>Living room', $html)[1])[0]);
+        self::assertStringContainsString('Cover · Unit<br>Additional photos', $html);
+        self::assertStringContainsString('Branded version included in First 5', $html);
+        self::assertStringContainsString('02 - Living room - Clean.png', $html);
+        self::assertMatchesRegularExpression('~Visual description</strong>.*?A blue sofa</p><footer>~s', $html);
+    }
+
+    public function testListingSelectionIsAtomicAndScopedToOneUnit(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        $pictures = new UnitPictures($files, $gallery);
+        ob_start();
+        imagepng(imagecreatetruecolor(20, 30));
+        $image = ob_get_clean();
+        $a = $gallery->upload('unit', 1, 7, $image);
+        $b = $gallery->upload('condo', 9, 7, $image, area: 'Gym');
+        $other = $gallery->upload('condo', 10, 7, $image, area: 'Gym');
+        $save = fn ($unit, $ids, $revision) => $pictures->update($unit, 9, 7, [
+            'action'=>'airbnbSelection', 'ids'=>$ids, 'revision'=>$revision,
+        ]);
+        $one = $pictures->view(1, 9);
+        $two = $pictures->view(2, 9);
+        $save(2, [$b], $two['revision']);
+        $new = $save(1, [$a, $b], $one['revision']);
+        self::assertSame([$a,$b], $new['channels']['Airbnb']['order']);
+        self::assertSame($a, $new['channels']['Airbnb']['main']);
+        self::assertSame(['Airbnb'], $new['active'][0]['labels']);
+        self::assertSame($one['channels']['Internal'], $new['channels']['Internal']);
+        self::assertSame($one['channels']['HausIn'], $new['channels']['HausIn']);
+        foreach ([[$a,$other], [$b,$b]] as $invalid) {
+            try {
+                $save(1, $invalid, $new['revision']);
+                self::fail('Invalid selection accepted');
+            } catch (BadRequestHttpException) {
+                self::assertSame($new, $pictures->view(1, 9));
+            }
+        }
+        $next = $save(1, [$b,$a], $new['revision']);
+        self::assertSame($b, $next['channels']['Airbnb']['main']);
+        $empty = $save(1, [], $next['revision']);
+        self::assertSame([$b], $empty['channels']['Airbnb']['order']);
+        self::assertSame([$b], $pictures->view(2, 9)['channels']['Airbnb']['order']);
+        $this->expectException(ConflictHttpException::class);
+        $save(1, [$a], $next['revision']);
+    }
+
     public function testSharedSourceAndIndependentArrangements(): void
     {
         $files = new PrivateFiles(':memory:');
@@ -35,14 +266,18 @@ final class ChannelTest extends TestCase
             self::assertSame($a, $view['channels'][$channel]['main']);
         }
         $other = $pictures->view(2, 9);
-        self::assertSame([], $other['channels']['Airbnb']['order']);
+        self::assertSame([$b], $other['channels']['Airbnb']['order']);
         self::assertSame([$b], $other['channels']['Internal']['order']);
         self::assertSame([$a], $pictures->view(1, 10)['channels']['Airbnb']['order']);
-        $apply(['action'=>'bulk','ids'=>[$b],'remove'=>['Airbnb']]);
-        self::assertSame($a, $view['channels']['Airbnb']['main']);
+        try {
+            $apply(['action'=>'bulk','ids'=>[$b],'remove'=>['Airbnb']]);
+            self::fail('Shared selection removed');
+        } catch (BadRequestHttpException) {
+            self::assertSame($b, $view['channels']['Airbnb']['main']);
+        }
         self::assertSame([$a,$b], $view['channels']['HausIn']['order']);
         $apply(['action'=>'archive','ids'=>[$a]]);
-        self::assertNull($view['channels']['Airbnb']['main']);
+        self::assertSame($b, $view['channels']['Airbnb']['main']);
         self::assertSame($b, $view['channels']['HausIn']['main']);
         $apply(['action'=>'restore','ids'=>[$a]]);
         self::assertCount(2, $view['active']);
@@ -94,7 +329,7 @@ final class ChannelTest extends TestCase
         self::assertSame([$shared], $pictures->view(2, 8)['channels']['HausIn']['order']);
     }
 
-    public function testUnassignedCondoPhotosStayInCondoUntilAssigned(): void
+    public function testUnassignedCondoPhotosInheritAsAdditionalPhotosOnlyOnAirbnb(): void
     {
         $files = new PrivateFiles(':memory:');
         $gallery = new Gallery($files);
@@ -104,7 +339,7 @@ final class ChannelTest extends TestCase
         $image = ob_get_clean();
         $unit = $gallery->upload('unit', 1, 1, $image);
         $shared = $gallery->upload('condo', 8, 1, $image);
-        self::assertSame([$unit], array_column($pictures->view(1, 8)['active'], 'id'));
+        self::assertSame('Other', $pictures->view(1, 8)['active'][1]['division']);
         $assign = fn ($area) => $gallery->change('condo', 8, 1, $shared, [
             'action'=>'edit', 'division'=>$area, 'labels'=>[], 'caption'=>'', 'alt'=>'',
         ]);
@@ -113,9 +348,11 @@ final class ChannelTest extends TestCase
         $pictures->update(1, 8, 1, ['revision'=>$view['revision'], 'action'=>'bulk',
             'ids'=>[$shared], 'add'=>['Airbnb','HausIn']]);
         $assign('Other');
+        self::assertSame([$shared], $pictures->view(1, 8)['channels']['Airbnb']['order']);
+        $assign('Unassigned');
         $view = $pictures->view(1, 8);
         self::assertSame([$unit], $view['channels']['Internal']['order']);
-        self::assertNull($view['channels']['Airbnb']['main']);
+        self::assertSame($shared, $view['channels']['Airbnb']['main']);
         self::assertSame([], $view['channels']['HausIn']['order']);
         self::assertSame([$shared], array_column($gallery->photos('condo', 8), 'id'));
         $assign('Pool');

@@ -27,6 +27,7 @@ final class Gallery
                 $row['key'] = (int) $row['key'];
             }
         } else {
+            $rows = array_values(array_filter($rows, static fn ($a) => CondoAmenities::photoArea($a['key']) === $a['key']));
             $enabled = CondoAmenities::areas($this->db, $owner);
             foreach ($rows as $i=>$area) {
                 $rows[$i]['configured'] = in_array($area['key'], $enabled, true);
@@ -45,6 +46,7 @@ final class Gallery
     {
         $text = [];
         foreach (['description','descriptionEs'] as $field) {
+            if ($field === 'descriptionEs' && !isset($data[$field])) continue;
             if (!is_string($data[$field] ?? null) || mb_strlen($data[$field]) > 2000) {
                 throw new BadRequestHttpException('Check area descriptions (maximum 2,000 characters per language).');
             }
@@ -64,8 +66,14 @@ final class Gallery
                     'SELECT 1 FROM unit_room WHERE unit_id=? AND id=? AND active=1', [$owner, $key])) {
                     throw new BadRequestHttpException('Choose a saved room in this unit.');
                 }
-            } elseif (!is_string($key) || trim($key) === '' || trim($key) !== $key || mb_strlen($key) > 100) {
+            } elseif (!is_string($key) || CondoAmenities::photoArea($key) !== $key || trim($key) === '' || trim($key) !== $key || mb_strlen($key) > 100) {
                 throw new BadRequestHttpException('Enter a shared area name up to 100 characters.');
+            }
+            if (!isset($text['descriptionEs'])) {
+                $stored = $this->db->fetchOne(
+                    'SELECT description_es FROM area_descriptions WHERE owner_type=? AND owner_id=? AND area_key=?',
+                    [$type, $owner, $key]);
+                $text['descriptionEs'] = $stored === false ? '' : $stored;
             }
             $this->db->executeStatement('REPLACE INTO area_descriptions
                 (owner_type,owner_id,area_key,description,description_es) VALUES (?,?,?,?,?)',
@@ -96,6 +104,8 @@ final class Gallery
         $guide = $this->db->fetchAllKeyValue('SELECT photo_id, recommendation FROM photo_guide
             JOIN photos ON photos.id=photo_id WHERE owner_type=? AND owner_id=?', [$type, $owner]);
         foreach ($rows as &$row) {
+            // Normalize legacy allocations on read without modifying stored media.
+            if ($type === 'condo') $row['division'] = CondoAmenities::photoArea($row['division'] ?? '');
             if (isset($guide[$row['id']])) {
                 $row['recommendation'] = json_decode($guide[$row['id']], true, 4, JSON_THROW_ON_ERROR);
             }
@@ -120,6 +130,12 @@ final class Gallery
         }
 
         return $this->files->contents($id, $variant) ?? throw new NotFoundHttpException();
+    }
+
+    public function exportMime(string $id, string $variant): string
+    {
+        return $this->db->fetchOne('SELECT mime FROM objects WHERE file_id=? AND variant=?', [$id, $variant])
+            ?: throw new NotFoundHttpException();
     }
 
     public function downloadName(string $type, int $owner, string $name, string $id, string $mime): string
@@ -175,7 +191,7 @@ final class Gallery
             $this->db->insert('photos', [
                 'id'=>$id, 'owner_type'=>$type, 'owner_id'=>$owner,
                 'position'=>$this->nextPosition($type, $owner),
-                'division'=>$area ?? '',
+                'division'=>CondoAmenities::photoArea($area ?? ''),
                 'cover'=>(int) !$this->photos($type, $owner),
             ]);
             if ($room !== null) {
@@ -233,6 +249,7 @@ final class Gallery
         $action = $input['action'] ?? null;
         $archived = $input['archived'] ?? null;
         $area = $input['division'] ?? null;
+        if (is_string($area)) $area = CondoAmenities::photoArea($area);
         if (!is_array($ids) || !array_is_list($ids) || !$ids || count(array_filter($ids, 'is_string')) !== count($ids)
             || count(array_unique($ids)) !== count($ids) || !is_bool($archived)
             || !in_array($action, $archived ? ['restore','delete'] : ['move','archive','delete'], true)) {
@@ -247,7 +264,7 @@ final class Gallery
             }
             $move = $action === 'move' || ($action === 'restore' && $area !== null);
             if ($move) {
-                $areas = array_merge(['Other'], array_column($this->areas('condo', $owner), 'key'),
+                $areas = array_merge(['Other','Unassigned'], array_column($this->areas('condo', $owner), 'key'),
                     array_column($active, 'division'), array_column($archive, 'division'));
                 if (!is_string($area) || !trim($area) || !in_array($area, $areas, true)) {
                     throw new BadRequestHttpException('Choose a shared area.');
@@ -285,6 +302,9 @@ final class Gallery
                         }
                     } elseif (array_key_exists('roomId', $input)) {
                         throw new BadRequestHttpException('Unit rooms cannot be assigned to condo pictures.');
+                    }
+                    if ($type === 'condo' && is_string($input['division'] ?? null)) {
+                        $input['division'] = CondoAmenities::photoArea($input['division']);
                     }
                     if (array_key_exists('adjustments', $input)) {
                         throw new BadRequestHttpException('Use the photo package importer for enhancements.');
@@ -326,9 +346,6 @@ final class Gallery
                 case 'archive':
                     $this->db->delete('tour_photo', ['photo_id'=>$id]);
                     $changes = ['archived'=>1, 'cover'=>0];
-                    if ($type === 'unit') {
-                        $changes['division'] = $this->assignRoom($owner, $id, null);
-                    }
                     break;
                 case 'restore':
                     $changes = ['archived'=>0, 'cover'=>(int) !$this->photos($type, $owner), 'position'=>$this->nextPosition($type, $owner)];

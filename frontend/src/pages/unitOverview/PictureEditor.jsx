@@ -16,7 +16,7 @@ export default function PictureEditor({ plan, manageRooms, photo, channel, roomG
   const change = patch => {
     const next = { ...draft, ...patch };
     setDraft(next);
-    setDirty(['roomId','division','alt','caption','altEs','captionEs'].some(k => next[k] !== photo[k])
+    setDirty(['roomId','division','alt','caption'].some(k => next[k] !== photo[k])
       || labels.some(k => next.labels.includes(k) !== photo.labels.includes(k)));
   };
   async function download() {
@@ -28,7 +28,7 @@ export default function PictureEditor({ plan, manageRooms, photo, channel, roomG
     action: 'edit', ids: [photo.id],
     ...(photo.type === 'unit' ? {
       ...(draft.roomId !== photo.roomId ? { roomId: draft.roomId } : {}),
-      alt: draft.alt, caption: draft.caption, altEs: draft.altEs, captionEs: draft.captionEs,
+      alt: draft.alt, caption: draft.caption,
     } : {}),
     add: draft.labels, remove: labels.filter(label => !draft.labels.includes(label)),
   });
@@ -61,19 +61,19 @@ export default function PictureEditor({ plan, manageRooms, photo, channel, roomG
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
         <Stack spacing={2} sx={{ width: { md: 330 }, pt: 1 }}>
-          {photo.type === 'condo' && <Alert severity="info">This photo is shared by all units. Edit the original in Condo Details. Listing labels apply only to this unit.</Alert>}
+          {photo.type === 'condo' && <Alert severity="info">This photo is shared by all units. Edit the original in Condo Details. Airbnb is automatic. HausIn applies only to this unit.</Alert>}
           {photo.type === 'unit' ? <UnitRoomSelect plan={plan} manage={manageRooms} disabled={busy}
             value={draft.roomId} onChange={roomId => change({ roomId })}
             legacy={!photo.roomId && photo.division && !draft.roomId ? 'Previous label: ' + photo.division : ''} /> :
           <TextField size="small" label="Shared area" disabled value={draft.division || 'Other'} />}
-          {['caption','alt','captionEs','altEs'].map(key => <TextField key={key} size="small" multiline minRows={2} disabled={photo.type === 'condo' || archive || busy}
-            label={(key.startsWith('alt') ? 'Alt text' : 'Caption') + (key.endsWith('Es') ? ' · ES' : '')}
+          {['caption','alt'].map(key => <TextField key={key} size="small" multiline minRows={2} disabled={photo.type === 'condo' || archive || busy}
+            label={(key.startsWith('alt') ? 'Alt text' : 'Caption')}
             value={draft[key] || ''} inputProps={{ maxLength: key.startsWith('alt') ? 500 : 1000 }}
             onChange={e => change({ [key]: e.target.value })} />)}
           <div>
             <Typography variant="subtitle2">Listing labels · this unit</Typography>
             {labels.map(label => <FormControlLabel key={label} label={label} control={
-              <Checkbox size="small" disabled={archive || busy} checked={draft.labels.includes(label)}
+              <Checkbox size="small" disabled={archive || busy || (photo.type === 'condo' && label === 'Airbnb')} checked={draft.labels.includes(label)}
                 onChange={(_, checked) => change({ labels: checked ? [...draft.labels, label] : draft.labels.filter(l => l !== label) })} />
             } />)}
           </div>

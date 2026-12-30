@@ -69,7 +69,7 @@ function Relation({ kind, label, original, change, children }) {
   </>;
 }
 
-export default function UnitCardDialog({ unit, card, close, saved }) {
+export default function UnitCardDialog({ unit, card, close, saved, listingOnly = false }) {
   const path = '/api/unit-details/' + unit.id + '/cards/' + card;
   const [original, setOriginal] = useState(null);
   const [expanded, setExpanded] = useState(null);
@@ -88,6 +88,7 @@ export default function UnitCardDialog({ unit, card, close, saved }) {
   function change(key, value) {
     setChanges(previous => {
       const next = { ...previous };
+      if (key === 'payment_type' && value === 'CLIENT') delete next.airbnb_pay_route;
       if (String(original[key] ?? '') === String(value ?? '')) delete next[key];
       else next[key] = value;
       return next;
@@ -166,22 +167,30 @@ export default function UnitCardDialog({ unit, card, close, saved }) {
             {changes.status === 'Active' && <Alert severity="info" sx={wide}>Activation keeps the current private iCal setting. Units with a management end date require review first.</Alert>}
           </Stack>}
           {card === 'management' && <Stack sx={grid}>
-            <Relation kind="client" label="Client" original={original} change={change} />
-            <LocalizationProvider dateAdapter={AdapterDayjs}>
-              <DatePicker label="Management start" format={dateFormat}
-                defaultValue={original.date_started ? dayjs(original.date_started) : null}
-                onError={reason => setInvalidDate(Boolean(reason))}
-                onChange={(date, context) => {
-                  if (!context.validationError) change('date_started', date?.format('YYYY-MM-DD') ?? null);
-                }} />
-            </LocalizationProvider>
-            <TextField label="Management end" value={managementDate(original.date_ended)} {...readonly}
-              helperText="Set when the unit becomes inactive." />
-            {select('payment_type','Payment type',['OWNERS2','CLIENT'])}
-            {field('cc_email','CC email',{ type: 'email', inputProps: { multiple: true } })}
-            {field('cleaning_fee','Cleaning fee',money)}
-            {field('linens_fee','Linens fee',money)}
-            {changes.payment_type === 'CLIENT' && <Alert severity="info" sx={wide}>Airbnb payments will be routed to the client.</Alert>}
+            {!listingOnly && <>
+              <Relation kind="client" label="Client" original={original} change={change} />
+              <LocalizationProvider dateAdapter={AdapterDayjs}>
+                <DatePicker label="Management start" format={dateFormat}
+                  defaultValue={original.date_started ? dayjs(original.date_started) : null}
+                  onError={reason => setInvalidDate(Boolean(reason))}
+                  onChange={(date, context) => {
+                    if (!context.validationError) change('date_started', date?.format('YYYY-MM-DD') ?? null);
+                  }} />
+              </LocalizationProvider>
+              {original.date_ended && <TextField label="Management end" value={managementDate(original.date_ended)} {...readonly}
+                helperText="Set when the unit becomes inactive." />}
+              {field('cc_email','CC email',{ type: 'email', inputProps: { multiple: true } })}
+              {field('cleaning_fee','Cleaning fee',money)}
+              {field('linens_fee','Linens fee',money)}
+            </>}
+            {listingOnly && <>
+              {select('host_type','Host type',['Host','Co-Host'])}
+              {select('payment_type','Payment type',['OWNERS2','CLIENT'])}
+              {values.payment_type === 'CLIENT'
+                ? <TextField label="Payment route" disabled value="Client" />
+                : select('airbnb_pay_route','Payment route',['Espiral','Santander','Client'])}
+              {changes.payment_type === 'CLIENT' && <Alert severity="info" sx={wide}>Airbnb payments will be routed to the client.</Alert>}
+            </>}
           </Stack>}
           {card === 'access' && <Stack sx={grid}>
             {select('access_type','Access type',['Lockbox','Smart Lock'])}

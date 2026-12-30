@@ -1,0 +1,154 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>HausIn · Unit photo review</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.45 system-ui;color:#163e3a;background:#f6f5ef;margin:auto;padding:2vw;max-width:1440px}
+h1,h2{font-family:Georgia,serif;margin-bottom:8px}h1{font-size:clamp(28px,4vw,50px)}
+nav,section,.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav{position:sticky;top:0;background:#163e3a;color:white;padding:12px 18px;z-index:1;border-radius:10px}
+nav span{flex:1}button,select,textarea{font:inherit;padding:8px;border:1px solid #c8d5d0;border-radius:6px;background:white;color:inherit}
+button,input,select{cursor:pointer}button:disabled{opacity:.45;cursor:default}nav button{color:#163e3a;background:#bbedd6;font-weight:650}
+section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));align-items:start}
+article{background:white;padding:14px;border-radius:12px;overflow-wrap:anywhere;border:2px solid transparent}
+article[data-state=airbnb]{border-color:#369985}article[data-state=archive]{background:#efe9e4}
+img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f6f5ef;border-radius:6px}
+label,small{display:block;margin:8px 0;font-size:14px}textarea,select{display:block;width:100%;margin-top:4px}input{accent-color:#147665}
+#slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}#lead{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-template-columns:2fr 1fr 1fr;gap:5px}#lead img{object-fit:cover;aspect-ratio:1.7}
+#lead img:first-child{grid-row:span 2;aspect-ratio:1.7;height:100%}#lead img:only-child{grid-column:1/-1;max-height:340px}
+</style>
+<body><strong>HausIn / Airbnb</strong><h1>Unit photo review</h1>
+<p>Choose a room, then label Airbnb picks or archive extras. Leave both unchecked to keep a photo active without a label. Shared condo photos stay unchanged.</p>
+<nav><span id="summary"></span><button id="download">Approve & download review</button></nav>
+<h2>First five photos</h2><div id="lead"></div><p>Choose a replacement or select another pick to swap positions. Remaining unit photos follow room order, then shared photos in condo order. Other comes last across both groups. Shared Other photos go in Airbnb’s Additional photos.</p>
+<div id="branded" hidden style="position:relative;max-width:720px;margin:16px auto"></div><section id="slots"></section>
+<p>Choose <b>Before</b> to export the original or <b>After</b> to export the enhanced photo. Your last selection is saved with your approval.</p>
+<main></main><!--comparison-->
+<script>
+const [review,images,covers]=__DATA__;
+const all=review.photos, original=[...all,...review.library], main=document.querySelector('main');
+const el=id=>document.getElementById(id);
+function add(parent,tag,text=''){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+function image(parent,p){const img=add(parent,'img');img.alt=p.alt;const data=images[original.indexOf(p)];img.src='data:image/jpeg;base64,'+(p.ref?data:data[p.tone]);return img}
+function field(parent,label,obj,key,max){
+  const input=add(add(parent,'label',label),'textarea');input.rows=3;input.maxLength=max;input.value=obj[key];
+  input.oninput=()=>{obj[key]=input.value;summary()};
+}
+const individual=room=>!room||/^(Exterior|Other)$/i.test(room);
+const selectedLibrary=()=>review.library.filter(p=>!p.disposition||p.disposition==='airbnb');
+if(review.update){
+  document.querySelector('h1').textContent='Update existing listing';
+  document.querySelector('h1 + p').prepend('Listing text and cover artwork are preserved. ');
+}
+function summary(){
+  const picks=all.filter(p=>p.disposition==='airbnb'), archived=all.filter(p=>p.disposition==='archive').length;
+  el('summary').textContent=(picks.length+selectedLibrary().length)+' Airbnb · '+(all.length-picks.length-archived)+' Keep · '+archived+' Archive'+(review.update?' · '+review.library.filter(p=>p.previous&&p.previous!==p.disposition).length+' existing changes':'');
+  const valid=s=>s.trim()&&[...s.trim()].length<=250;
+  el('download').disabled=(review.update&&!picks.length&&!selectedLibrary().length)||all.some(p=>!valid(p.alt)||(!p.room&&p.disposition==='airbnb')||
+    !valid(individual(p.room)?p.caption:review.areas.find(a=>a.name===p.room)?.description||''));
+}
+function render(){
+  summary();main.replaceChildren();el('lead').replaceChildren();
+  const picks=all.filter(p=>p.disposition==='airbnb');
+  const ref=p=>p.ref||'new:'+p.file, eligible=[...picks,...selectedLibrary()];
+  const choices=new Map(eligible.map(p=>[ref(p),p]));
+  review.firstFive=[...new Set([...review.firstFive,...choices.keys()])].filter(id=>choices.has(id)).slice(0,5);
+  el('slots').replaceChildren();
+  const preview=el('branded');
+  preview.replaceChildren();preview.hidden=!covers||!review.firstFive.length;
+  if(!preview.hidden){
+    const cover=choices.get(review.firstFive[0]);
+    const png=covers[review.firstFive[0]]?.[cover.tone];
+    if(png){
+      const photo=add(preview,'img');
+      photo.alt='HausIn cover · '+cover.alt;
+      photo.style.cssText='display:block;aspect-ratio:auto';
+      photo.src='data:image/png;base64,'+png;
+      add(preview,'small','Branded cover · '+(cover.tone==='auto'?'Enhanced':'Original'));
+      if(images[original.indexOf(cover)].auto){
+        const controls=add(preview,'div');controls.className='versions';
+        for(const [tone,label] of [['keep','Before'],['auto','After']]){
+          const button=add(controls,'button',label);
+          button.setAttribute('aria-pressed',String(cover.tone===tone));
+          button.onclick=()=>{cover.tone=tone;render()};
+        }
+        add(controls,'small','Also selects the version for this photo in the ZIP.');
+      }
+    }else{
+      add(preview,'small',cover.ref?'Branded preview requires the original photo. The brief contains a thumbnail.':'Choose a landscape cover for the branded version.');
+    }
+  }
+  review.firstFive.forEach((id,i)=>{
+    image(el('lead'),choices.get(id));
+    const select=add(add(el('slots'),'label',i?'Photo '+(i+1):'Cover'),'select');
+    for(const [key,p] of choices){
+      const opt=add(select,'option','#'+(original.indexOf(p)+1)+' · '+(p.source==='condo'?'Shared · ':'')+p.room);
+      opt.value=key;opt.selected=key===id;
+    }
+    select.onchange=()=>{
+      const j=review.firstFive.indexOf(select.value);
+      if(j>=0)review.firstFive[j]=id;
+      review.firstFive[i]=select.value;render();
+    };
+  });
+  if(review.update){
+    const changed=JSON.stringify(review.firstFive)!==JSON.stringify(review.update.previous);
+    add(main,'p',(changed?'First five will change. ':'First five unchanged. ')+(review.update.branded?'Saved icons will follow the cover. ':'')+'Existing photos retain their original files and descriptions.');
+  }
+  const existing=review.update?review.library.filter(p=>p.source==='unit'):[];
+  for(const room of new Set([...review.rooms,...existing.map(p=>p.room),null])){
+    const group=[...all,...existing].filter(p=>p.room===room), area=review.areas.find(a=>a.name===room);
+    if(!group.length&&!area?.description)continue;
+    add(main,'h2',(room||'Unassigned')+' · '+group.length);
+    if(area?.inherited)add(main,'p',area.description);else if(area&&!individual(room))field(main,'Description · all photos in this space',area,'description',250);
+    const grid=add(main,'section');
+    for(const p of group){
+      const card=add(grid,'article');card.dataset.state=p.disposition;
+      if(p.ref){
+        image(card,p);add(card,'strong','Existing · #'+(original.indexOf(p)+1)+' · '+p.filename);
+        add(card,'small','Currently '+(p.previous==='airbnb'?'on Airbnb':'in library only')+' · '+p.reason);
+        const select=add(add(card,'label','After import'),'select');
+        for(const [value,label] of [['airbnb','Use on Airbnb'],['keep','Keep without Airbnb label'],['archive','Archive']]){
+          const option=add(select,'option',label);option.value=value;option.selected=p.disposition===value;
+        }
+        select.onchange=()=>{p.disposition=select.value;render()};
+        continue;
+      }
+      if(review.update)add(card,'strong','New photo');
+      compareVersions(card,p,images[original.indexOf(p)],image(card,p));add(card,'strong','#'+(original.indexOf(p)+1)+' · '+p.file);
+      add(card,'small','Suggestion · '+p.reason);
+      const select=add(add(card,'label','Room or area'),'select');
+      for(const r of [...review.rooms,null]){const option=add(select,'option',r||'Unassigned');option.value=r||'';option.selected=r===room}
+      select.onchange=()=>{p.room=select.value||null;if(!p.room&&p.disposition==='airbnb')p.disposition='keep';render()};
+      const row=add(card,'div');row.className='row';
+      for(const [key,title] of [['airbnb','Airbnb'],['archive','Archive']]){
+        const label=add(row,'label'), box=add(label,'input');box.type='checkbox';label.append(' '+title);
+        box.checked=p.disposition===key;box.disabled=key==='airbnb'&&!p.room;
+        box.onchange=()=>{p.disposition=box.checked?key:'keep';render()};
+      }
+      if(!p.room)add(card,'small','Assign a room or Other to enable Airbnb.');
+      const rank=review.firstFive.indexOf(ref(p));
+      if(rank>=0)add(card,'strong',rank?'Photo '+(rank+1):'Cover');
+      if(individual(room))field(card,'Description',p,'caption',250);
+      field(card,'Visual description',p,'alt',250);
+    }
+  }
+  for(const source of ['unit','condo']){
+    if(review.update&&source==='unit')continue;
+    const group=review.library.filter(p=>p.source===source);
+    if(!group.length)continue;
+    add(main,'h2',source==='condo'?'Shared photos · Condo order':'Existing Airbnb photos');
+    const grid=add(main,'section');
+    for(const p of group){
+      const card=add(grid,'article');image(card,p);
+      const rank=review.firstFive.indexOf(p.ref);
+      add(card,'strong','#'+(original.indexOf(p)+1)+' · '+(p.room==='Other'?'Additional photos':p.room)+(rank<0?'':rank?' · Photo '+(rank+1):' · Cover'));
+    }
+  }
+}
+el('download').onclick=()=>{
+  const a=document.createElement('a');a.download='Unit_Photo_Approval.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...review,approved:true})],{type:'application/json'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+render();
+</script></body></html>

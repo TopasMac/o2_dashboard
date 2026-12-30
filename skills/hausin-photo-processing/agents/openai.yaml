@@ -1,0 +1,4 @@
+interface:
+  display_name: "HausIn Photo Processing"
+  short_description: "Prepare HausIn photo ZIPs and Airbnb gallery guides"
+  default_prompt: "Use $hausin-photo-processing with my HausIn brief. For condos, review neighborhood text with me first, then prepare an interactive photo allocation review. Wait for approval before creating import ZIPs."

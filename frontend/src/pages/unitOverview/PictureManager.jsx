@@ -196,12 +196,12 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
         <ListingExport unit={unit} data={data} selection={visible.filter(p => selected.includes(p.id)).map(p => p.id)} disabled={busy} />
         {labels.map(label => <React.Fragment key={label}>
           <Button disabled={busy} onClick={() => bulk({ add: [label] })}>+ {label}</Button>
-          <Button disabled={busy} onClick={() => bulk({ remove: [label] })}>− {label}</Button>
+          <Button disabled={busy || (!unitOnly && label === 'Airbnb')} onClick={() => bulk({ remove: [label] })}>− {label}</Button>
         </React.Fragment>)}
       </>}
       {unitOnly && !archive && <Button color="info" disabled={busy} onClick={() => apply({ action: 'archive', ids: selected })}>Move to Archived</Button>}
       {unitOnly && <Button color="error" disabled={busy} onClick={() => apply({ action: 'delete', ids: selected })}>Delete selected</Button>}
-      {shared && <small>Manage shared files in Condo Details. Labels apply only to this unit.</small>}
+      {shared && <small>Manage shared files in Condo Details. Airbnb includes every active condo photo.</small>}
       <Button color="warning" disabled={busy} onClick={clear}>Cancel</Button>
     </Stack>}
     <div className="pm-layout">

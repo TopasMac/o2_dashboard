@@ -20,7 +20,7 @@ final class PhotoVariants
         return $name;
     }
 
-    public static function generate(string $bytes): array
+    private static function decode(string $bytes): array
     {
         if (strlen($bytes) > self::MAX_BYTES) {
             throw new BadRequestHttpException('Maximum file size is 20 MB.');
@@ -47,6 +47,40 @@ final class PhotoVariants
                 $image = imagerotate($image, $degrees, 0);
             }
         }
+        return [$image, $info];
+    }
+
+    public static function coverLayer(string $bytes): \GdImage
+    {
+        $info = @getimagesizefromstring($bytes);
+        if (strlen($bytes) > 262144 || !$info || $info[2] !== IMAGETYPE_PNG
+            || $info[0] !== 384 || $info[1] !== 1024 || !($layer = @imagecreatefromstring($bytes))) {
+            throw new BadRequestHttpException('Invalid Airbnb cover layer.');
+        }
+        return $layer;
+    }
+
+    public static function branded(string $source, string $layer): string
+    {
+        $overlay = self::coverLayer($layer);
+        [$image] = self::decode($source);
+        if (!imageistruecolor($image)) imagepalettetotruecolor($image);
+        imagealphablending($image, true);
+        $height = imagesy($image);
+        $width = max(1, min(imagesx($image), (int) round($height * 384 / 1024)));
+        imagecopyresampled($image, $overlay, 0, 0, 0, 0, $width, $height, 384, 1024);
+        ob_start();
+        try {
+            if (!imagepng($image) || !ob_get_length()) throw new \RuntimeException('Cover export failed.');
+            return ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    public static function generate(string $bytes): array
+    {
+        [$image, $info] = self::decode($bytes);
         $variants = ['original'=>[
             'bytes'=>$bytes, 'mime'=>$info['mime'], 'width'=>$info[0], 'height'=>$info[1],
         ]];

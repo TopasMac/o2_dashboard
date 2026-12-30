@@ -69,7 +69,7 @@ function ownerName(name) {
   return parts?.length > 2 ? parts[0] + ' ' + parts[parts.length - 1] : name;
 }
 
-export function Summary({ unit, plan, library, viewAll, viewTour }) {
+export function Summary({ unit, calendarBadge, plan, library, viewAll, viewTour }) {
   const pin = library?.data?.condoLocation;
   const condoId = library?.data?.condoId;
   const condoName = unit.condo_name?.trim().replace(/(?:\s+Condo)?$/i, ' Condo');
@@ -92,7 +92,7 @@ export function Summary({ unit, plan, library, viewAll, viewTour }) {
     ['Bathrooms', layout ? layout.bathroom : unit.baths],
     ...(layout?.half_bath > 0 ? [['Half-bathrooms', layout.half_bath]] : []),
     ['Beds assigned', layout ? assignedBeds(plan) : unit.beds],
-    ['Outdoor space', { balcony: 'Balcony', terrace: 'Terrace', both: 'Balcony and terrace', none: 'None' }[layout?.outdoor]],
+    ['Outdoor space', { balcony: 'Balcony', terrace: 'Terrace', patio: 'Patio', both: 'Balcony and terrace', none: 'None' }[layout?.outdoor]],
     ['Office', { 0: 'No', 1: 'Office', 2: 'Office Area' }[layout?.office]],
     ['Laundry Machine', { 0: 'No', 1: 'Yes' }[layout?.laundry]],
     ...(library?.data?.sharedLaundry ? [['Shared Laundry Room', 'Yes']] : []),
@@ -113,7 +113,7 @@ export function Summary({ unit, plan, library, viewAll, viewTour }) {
           {column.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value == null || value === '' ? '—' : value}</dd></div>)}
         </dl>)}
       </div>
-      <div className="uo-info-status">Status <Status value={unit.status} /></div>
+      <div className="uo-info-status">Status <Status value={unit.status} />{calendarBadge}</div>
     </Card>
     {pin && <Card title="Location" icon={PlaceOutlined}
       action={<a href={mapUrl(pin)} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>}>
@@ -187,7 +187,7 @@ export function ConfigurationCards({ unit, edit, locked, children }) {
     ]} />
     <Card title="Management & Financial" icon={AccountBalanceWalletOutlined} locked={locked} edit={() => edit('management')} rows={[
       ['Client', unit.client_name], ['Management start', managementDate(unit.date_started)],
-      ['Management end', managementDate(unit.date_ended), unit.status !== 'Inactive'], ['Payment type', unit.payment_type],
+      ...(unit.date_ended ? [['Management end', managementDate(unit.date_ended)]] : []),
         ['Cleaning fee', fee(unit.cleaning_fee)], ['Linens fee', fee(unit.linens_fee)], ['CC email', unit.cc_email, true],
     ]} />
     <AccessCard key={unit.id} unit={unit} edit={edit} locked={locked} />
@@ -206,7 +206,7 @@ export function ConfigurationCards({ unit, edit, locked, children }) {
         </li>)}
       </ul>
     </Card>
-    <div className="uo-layout-row">
+    <div className={process.env.NODE_ENV !== 'production' ? 'uo-layout-row uo-with-amenities' : 'uo-layout-row'}>
       {children}
       <Card title="Internal Notes" icon={NotesOutlined} locked={locked} edit={() => edit('notes')}>
         <div className="uo-notes">{unit.notes?.trim() || 'No internal notes.'}</div>

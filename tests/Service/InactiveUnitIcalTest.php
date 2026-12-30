@@ -19,11 +19,33 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class InactiveUnitIcalTest extends TestCase
 {
+    public function testPrivateFeedUsesHausInAndKeepsEncodedToken(): void
+    {
+        self::assertSame('https://dashboard.myhausin.com/ical/export/unit/42.ics?token=a%2Bb%2F',
+            IcalSyncService::privateFeedUrl(42, 'a+b/'));
+    }
+
+    public function testSyncTimeBelongsOnlyToTheSameUnitAndFeed(): void
+    {
+        $dir = sys_get_temp_dir().'/ical-'.bin2hex(random_bytes(10));
+        $receipts = new \App\Service\ICal\UnitSyncReceipt($dir);
+        try {
+            $receipts->record(7, 'private-example');
+            self::assertNotNull($receipts->lastSuccess(7, 'private-example'));
+            self::assertNull($receipts->lastSuccess(7, 'replacement'));
+            self::assertNull($receipts->lastSuccess(8, 'private-example'));
+            self::assertStringNotContainsString('private-example', file_get_contents($dir.'/7.json'));
+        } finally {
+            if (is_file($dir.'/7.json')) unlink($dir.'/7.json');
+            if (is_dir($dir)) rmdir($dir);
+        }
+    }
+
     public function testScheduledSyncExcludesInactiveFeeds(): void
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $em = new EntityManager($db, ORMSetup::createAttributeMetadataConfiguration([], true));
-        $db->executeStatement('CREATE TABLE Unit (id INTEGER PRIMARY KEY, status TEXT, airbnb_ical TEXT)');
+        $db->executeStatement('CREATE TABLE Unit (id INTEGER PRIMARY KEY, private_ical_enabled INTEGER DEFAULT 1, status TEXT, airbnb_ical TEXT)');
         $db->insert('Unit', ['id' => 1, 'status' => 'Inactive', 'airbnb_ical' => 'https://example.invalid/feed']);
         $units = $this->createStub(UnitRepository::class);
         $query = $em->createQueryBuilder()->select('icalUnit.id')->from(Unit::class, 'icalUnit');
@@ -36,6 +58,7 @@ final class InactiveUnitIcalTest extends TestCase
         foreach ([2 => 'Onboarding', 3 => 'Active', 4 => null] as $id => $status) {
             $db->insert('Unit', ['id' => $id, 'status' => $status, 'airbnb_ical' => 'https://example.invalid/feed']);
         }
+        $db->insert('Unit', ['id'=>6, 'status'=>'Active', 'private_ical_enabled'=>0, 'airbnb_ical'=>'https://example.invalid/feed']);
         $db->insert('Unit', ['id' => 5, 'status' => 'Active', 'airbnb_ical' => '']);
         self::assertEqualsCanonicalizing([2, 3, 4], $query->getQuery()->getSingleColumnResult());
     }
@@ -47,6 +70,8 @@ final class InactiveUnitIcalTest extends TestCase
         $http->expects(self::never())->method('request');
         $sync = new IcalSyncService($this->createStub(EntityManagerInterface::class), $this->createStub(IcalEventRepository::class), $http);
         self::assertSame('inactive', $sync->syncUnit($unit)['reason']);
+        $unit->setStatus('Active')->setPrivateIcalEnabled(false);
+        self::assertSame('disabled', $sync->syncUnit($unit)['reason']);
         self::assertSame('https://example.invalid/feed', $unit->getAirbnbIcal());
     }
 
@@ -71,7 +96,7 @@ final class InactiveUnitIcalTest extends TestCase
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $em = new EntityManager($db, ORMSetup::createAttributeMetadataConfiguration([], true));
-        $db->executeStatement('CREATE TABLE Unit (id INTEGER PRIMARY KEY, status TEXT)');
+        $db->executeStatement('CREATE TABLE Unit (id INTEGER PRIMARY KEY, private_ical_enabled INTEGER DEFAULT 1, status TEXT)');
         (new SchemaTool($em))->createSchema([$em->getClassMetadata(AllBookings::class), $em->getClassMetadata(IcalEvent::class)]);
         foreach ([1 => 'Inactive', 2 => 'Onboarding', 3 => 'Active'] as $id => $status) {
             $db->insert('Unit', ['id' => $id, 'status' => $status]);
@@ -104,6 +129,8 @@ final class InactiveUnitIcalTest extends TestCase
         self::assertEqualsCanonicalizing([2, 3], array_column($build->invoke($service), 'unitId'));
         $db->update('Unit', ['status' => 'Active'], ['id' => 1]);
         self::assertEqualsCanonicalizing([1, 2, 3], array_column($build->invoke($service), 'unitId'));
+        $db->update('Unit', ['private_ical_enabled'=>0], ['id'=>1]);
+        self::assertEqualsCanonicalizing([2, 3], array_column($build->invoke($service), 'unitId'));
     }
 
     public function testReconciliationExcludesInactiveBookingsAndStoredEvents(): void
@@ -114,6 +141,7 @@ final class InactiveUnitIcalTest extends TestCase
         $events->method('createQueryBuilder')->willReturnCallback(fn ($alias) => $em->createQueryBuilder()->select($alias)->from(IcalEvent::class, $alias));
         $service = new BookingIcalReconcileService($em, $events);
         $earliest = new \ReflectionMethod($service, 'getEarliestIcsStart');
+        $db->update('Unit', ['status'=>'Active','private_ical_enabled'=>0], ['id'=>1]);
         self::assertNull($earliest->invoke($service, null));
         $create = new \ReflectionMethod($service, 'createMissingBookingsFromIcal');
         self::assertSame(0, $create->invoke($service, 1, null, null));

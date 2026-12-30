@@ -19,7 +19,11 @@ export function missingPhotoAreas(rooms, data) {
   return missing;
 }
 
+export function condoPhotoAreas(data) {
+  return Object.keys(data?.enabledAmenities || {}).filter(name => name !== 'Elevator');
+}
+
 export function missingAmenities(data) {
   const covered = new Set(data.active.map(photo => photo.division));
-  return Object.keys(data.enabledAmenities || {}).filter(name => !covered.has(name));
+  return condoPhotoAreas(data).filter(name => !covered.has(name));
 }

@@ -98,6 +98,7 @@ describe('local admin workspace', () => {
       },
     };
     global.fetch = jest.fn(async (path, options) => {
+      if (path.endsWith('/export')) return { ok: true, text: async () => '<!--listing-tabs--><main id="photos"></main>' };
       if (path.endsWith('/rooms')) return { ok: true, json: async () => ({
         revision: configuredRooms.length ? 1 : 0, rooms: configuredRooms, source: {}, types: {}, bedTypes: {},
         configuration: { layout: { bedroom: null, pax: null } },
@@ -109,13 +110,82 @@ describe('local admin workspace', () => {
   });
   afterEach(() => { global.fetch = original; });
 
-  test('unit guide uses a private cover and exports the combined order without changing Airbnb', async () => {
+  test.each([
+    [false, true, Date.now(), 'Sync off'],
+    [true, false, null, 'Sync on'],
+    [true, true, null, 'Sync on'],
+    [true, true, Date.now(), 'Sync on'],
+    [true, true, Date.now() - 7200000, 'Sync on'],
+  ])('calendar status for enabled=%s configured=%s last=%s', async (enabled, configured, time, label) => {
+    mount('/units/42/overview', true, { ...unit, calendar_sync: {
+      enabled, configured, last_success: time ? new Date(time).toISOString() : null,
+    } });
+    expect(await screen.findAllByText('Airbnb · ' + label)).toHaveLength(2);
+    expect(api.get).not.toHaveBeenCalledWith('/api/unit-details/42/cards/setup');
+  });
+
+  test('arrival uses private configuration only while open and never stores access data', async () => {
+    mount('/units/42/overview', true, { ...unit, unit_number: '010', unit_floor: 0 });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Arrival guide' }));
+    expect(await screen.findByText(/building, use code 4567.*the ground floor, unit 010.*code 0012/)).toBeVisible();
+    expect(screen.getByText('Lockbox')).toBeVisible();
+    expect(screen.getByText('0012')).toBeVisible();
+    expect(screen.queryByLabelText('Copy Check-in method')).toBeNull();
+    expect(screen.queryByLabelText('Copy Access code')).toBeNull();
+    expect(screen.getByLabelText('Copy Check-in instructions')).toBeEnabled();
+    expect(screen.getByText('Test network')).toBeVisible();
+    expect(screen.getByText(/Beach towel: 300 pesos/)).toBeVisible();
+    const directions = within(screen.getByRole('region', { name: 'Directions & Wi-Fi' }));
+    expect(directions.getByText('https://www.google.com/maps/search/?api=1&query=20%2C-87')).toBeVisible();
+    expect(directions.getByText('Test network')).toBeVisible();
+    expect(directions.getByText('Long-synthetic-password-without-any-spaces-12345')).toBeVisible();
+    expect(directions.queryByRole('link')).toBeNull();
+    expect(directions.queryByRole('textbox')).toBeNull();
+    for (const label of ['Directions', 'Wi-Fi network name', 'Wi-Fi password']) {
+      expect(directions.getByRole('button', { name: 'Copy ' + label })).toBeEnabled();
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'House rules' }));
+    expect(screen.queryByText('Test network')).toBeNull();
+    expect(JSON.stringify(localStorage)).not.toContain('Long-synthetic-password');
+  });
+
+  test('Open guide opens a private tab without posting credentials or downloading a file', async () => {
+    const tab = { document: { body: {} }, location: { replace: jest.fn() }, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValue(tab);
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      mount('/units/42/overview', true);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+      const files = within(screen.getByRole('group', { name: 'Listing files' }));
+      const guide = files.getByText('Open guide');
+      await waitFor(() => expect(guide).toBeEnabled());
+      expect(files.queryByText('Download Airbnb Guide')).toBeNull();
+      fireEvent.click(guide);
+      expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+      await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('blob:preview'));
+      expect(click).not.toHaveBeenCalled();
+      const body = global.fetch.mock.calls.find(([path]) => path.endsWith('/export'))[1].body;
+      expect(JSON.parse(body)).toEqual({ format: 'guide', revision: 'v1' });
+    } finally {
+      open.mockRestore();
+      click.mockRestore();
+    }
+  });
+
+  test('Airbnb listing uses the tagged cover and order without changing labels', async () => {
     mount('/units/42/overview', true);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Guide' }));
-    expect(await screen.findByText('Recommended cover · Bedroom')).toBeVisible();
-    fireEvent.click(screen.getByText('Export recommended (2)'));
-    expect(await screen.findByText('001 · Bedroom')).toBeVisible();
-    expect(screen.getByText('002 · Shared · Pool')).toBeVisible();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    expect(screen.getByRole('tab', { name: 'Setup & Checklist' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(screen.getByText('Download Unit Brief')).toBeEnabled());
+    expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByText('Download Unit Brief'));
+    expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByLabelText('Import listing ZIP'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Photos' }));
+    expect(screen.queryByText('Español')).toBeNull();
+    expect(await screen.findByText('1 · Shared · Pool')).toBeVisible();
+    expect(screen.getByText('2 · Bedroom')).toBeVisible();
+    expect(screen.getByText('Export Airbnb Photos')).toBeEnabled();
+    expect(screen.getByText('Download Unit Brief')).not.toBeVisible();
     expect(edits).toEqual([]);
   });
 
@@ -161,9 +231,10 @@ describe('local admin workspace', () => {
     expect(screen.queryByText('Check spare keys')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Configuration' }));
     await screen.findByText('Property Layout');
+    expect(screen.queryByRole('button', { name: 'Edit Unit' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'View Calendar' })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Configuration' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Property Layout')).toBeVisible();
-    fireEvent.click(screen.getByLabelText('Edit Property Layout'));
     fireEvent.change(screen.getByLabelText('Guest capacity'), { target: { value: '4' } });
     expect(screen.getByLabelText('Edit Internal Notes')).toBeDisabled();
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
@@ -171,6 +242,28 @@ describe('local admin workspace', () => {
     expect(confirm).toHaveBeenCalled();
     expect(screen.getByLabelText('Guest capacity')).toHaveValue(4);
     confirm.mockRestore();
+  });
+
+  test('Airbnb setup keeps host and payment controls separate from unit fees', async () => {
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Setup & Checklist' }));
+    const card = within(await screen.findByRole('region', { name: 'Management & Financial' }));
+    const missing = card.getAllByText('Missing');
+    expect(missing).toHaveLength(3);
+    missing.forEach(value => expect(value).toHaveClass('uo-missing'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    for (const label of ['Host type', 'Payment type', 'Payment route']) {
+      expect(await dialog.findByLabelText(label)).toBeVisible();
+    }
+    expect(dialog.queryByLabelText('Cleaning fee')).toBeNull();
+  });
+
+  test('management end is hidden until a date is recorded', async () => {
+    mount('/units/42/overview', true, { ...unit, date_ended: null });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Configuration' }));
+    expect(await screen.findByRole('region', { name: 'Management & Financial' })).not.toHaveTextContent('Management end');
   });
 
   test('configuration cards open scoped dialogs, notes retain the drawer and access is visible', async () => {
@@ -181,9 +274,10 @@ describe('local admin workspace', () => {
       expect(screen.getByRole('region', { name })).toBeVisible();
     }
     const management = screen.getByRole('region', { name: 'Management & Financial' });
+    expect(management).toHaveTextContent('Management end09-01-2026');
     expect(management).toHaveTextContent('CC email—');
     expect(management).toHaveTextContent('Cleaning fee0.00');
-    expect(management).toHaveTextContent('Payment typeMissing');
+    expect(management).not.toHaveTextContent(/Host type|Payment type|Payment route/);
     const services = within(screen.getByRole('region', { name: 'Services' })).getAllByRole('listitem');
     expect(services).toHaveLength(4);
     const cfe = within(services[0]);
@@ -393,6 +487,7 @@ describe('local admin workspace', () => {
     fireEvent.click(screen.getByText('Cancel'));
     fireEvent.click(screen.getByLabelText('Edit Management & Financial'));
     expect(await screen.findByLabelText('Management end')).toHaveAttribute('readonly');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Host type|Payment type|Payment route/);
     expect(screen.getByLabelText('Management end')).toHaveValue('09-01-2026');
     expect(screen.getByDisplayValue('22-08-2025')).toBeInTheDocument();
   });
@@ -423,16 +518,16 @@ describe('local admin workspace', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(screen.getByText('Airbnb export (2)'));
     expect(await screen.findByText('001 · Shared · Pool')).toBeVisible();
-    expect(screen.getAllByText('Visual description (Alt text)')).toHaveLength(2);
-    fireEvent.click(screen.getByText('ES'));
-    expect(screen.getAllByRole('button', { name: 'Copy Visual description (Alt text)' })).toHaveLength(2);
+    expect(screen.getAllByText('Visual description')).toHaveLength(2);
+    expect(screen.queryByText('ES')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Copy Visual description' })).toHaveLength(2);
     const copy = jest.fn().mockResolvedValue(undefined);
     const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
     try {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Area' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Description' })[0]);
       await screen.findByText('Copied');
-      expect(copy).toHaveBeenCalledWith('Piscina compartida');
+      expect(copy).toHaveBeenCalledWith('Shared pool');
     } finally {
       if (previous) Object.defineProperty(navigator, 'clipboard', previous);
       else delete navigator.clipboard;
@@ -444,11 +539,11 @@ describe('local admin workspace', () => {
     mount('/units/42/overview?tab=pictures', true);
     fireEvent.click(await screen.findByRole('button', { name: 'Bedroom 1 0 photos' }));
     fireEvent.click(screen.getByText('Room description'));
-    fireEvent.change(screen.getByLabelText('Area description · ES'), { target: { value: 'Habitación' } });
+    fireEvent.change(screen.getByLabelText('Area description · EN'), { target: { value: 'Bedroom' } });
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(fetch).toHaveBeenCalledWith('/api/admin/property-photos/unit/42/areas', expect.objectContaining({
-      method: 'PUT', body: JSON.stringify({ key: 15, description: '', descriptionEs: 'Habitación' }),
+      method: 'PUT', body: JSON.stringify({ key: 15, description: 'Bedroom' }),
     }));
   });
 

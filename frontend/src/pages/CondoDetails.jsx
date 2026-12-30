@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Box, Breadcrumbs, Button, CircularProgress, Dialog, DialogContent, DialogTitle,
+  Alert, Box, Breadcrumbs, Button, Checkbox, CircularProgress, ClickAwayListener, Dialog, DialogContent, DialogTitle,
   IconButton, MenuItem, Tab, Tabs, TextField, Typography, useTheme,
 } from '@mui/material';
 import {
   AccountBalanceOutlined, Add, ApartmentOutlined, ChevronRight, ContactsOutlined,
-  EditOutlined, HomeOutlined, OpenInNew, PlaceOutlined, PoolOutlined,
+  DownloadOutlined, EditOutlined, HomeOutlined, OpenInNew, PlaceOutlined, PoolOutlined,
 } from '@mui/icons-material';
 import api from '../api';
 import PageScaffold from '../components/layout/PageScaffold';
@@ -15,70 +15,174 @@ import CondoEdit from '../components/forms/CondoEdit_DrawerForm';
 import ContactNew from '../components/forms/CondoContactNewDrawerForm';
 import ContactEdit from '../components/forms/CondoContactEditDrawerForm';
 import MapPreview, { mapUrl } from './MapPreview';
-import CondoGuide from './CondoGuide';
+import { useListingDownload } from './unitOverview/ListingPhotos';
+import AirbnbContent, { CondoNeighborhoodNotes, useDraft, adminGuide } from './AirbnbContent';
+import { aboutHausIn } from './unitOverview/airbnbBrief';
+import CondoContent from './CondoContent';
+import ChatGPTImport from './unitOverview/ChatGPTImport';
 import { Gallery } from './PropertyPhotos';
 import CopyValue from './unitOverview/CopyValue';
-import { blank, fieldValue, missingAmenities } from './unitOverview/completion';
+import { blank, fieldValue, condoPhotoAreas, missingAmenities } from './unitOverview/completion';
 import { api as photos, request } from './photoLibrary';
 import './unitOverview/UnitOverview.css';
 import './CondoDetails.css';
 
 const fields = {
   pool: 'Regular pools', rooftopPool: 'Rooftop pools', work: 'Working area', gym: 'Gym',
-  kids: "Kids’ Club", spa: 'Spa', parking: 'Parking', security: 'Security', frontDesk: 'Front desk', laundryRoom: 'Laundry Room',
+  kids: "Kids’ Club", spa: 'Spa', parking: 'Parking', security: 'Security', frontDesk: 'Front desk', elevator: 'Elevator', laundryRoom: 'Laundry Room',
+  exterior: 'Exterior', gameRoom: 'Game room', garage: 'Garage', hotTub: 'Hot tub',
+  movieTheater: 'Movie theater', rooftop: 'Rooftop', patio: 'Patio',
 };
 const parking = { none: 'None', assigned: 'Assigned', firstCome: 'First come, first served' };
 const enabled = value => Boolean(value) && value !== 'none';
 const isCount = key => key === 'pool' || key === 'rooftopPool';
 const endpoint = id => '/api/admin/condo-details/' + id;
 
-function AmenitiesDialog({ profile, close, saved }) {
-  const [draft, setDraft] = useState({ ...profile.amenities });
-  const [notes, setNotes] = useState({ ...profile.amenityNotes });
+const descriptions = {
+  pool: 'Cool off with a swim in the shared pool.',
+  rooftopPool: 'Head up to the rooftop for a refreshing swim.',
+  work: 'Settle in for a few hours of work in the shared workspace.',
+  gym: 'Keep up with your workouts in the building’s gym.',
+  kids: 'Children can enjoy the shared play area during your stay.',
+  spa: 'Take time to unwind at the on-site spa.',
+  parking: 'Available on a first-come, first-served basis.',
+  security: 'The building has on-site security.',
+  frontDesk: 'A front desk is available in the building.',
+  elevator: 'Use the elevator to reach your floor.',
+  laundryRoom: 'A shared laundry room is available in the building.',
+  exterior: 'Enjoy a break outside in the shared outdoor space.',
+  gameRoom: 'Enjoy a game together in the shared game room.',
+  hotTub: 'Relax with a soak in the shared hot tub.',
+  movieTheater: 'Enjoy a movie in the building’s shared theater.',
+  rooftop: 'Enjoy some fresh air on the shared rooftop terrace.',
+};
+
+const guestLabels = {
+  pool: 'Swimming pool', rooftopPool: 'Rooftop pool', work: 'Workspace', kids: 'Kids’ club',
+  rooftop: 'Rooftop terrace', laundryRoom: 'Laundry room', exterior: 'Outdoor areas',
+};
+
+// Recognize explicit staffing notes only. Never publish raw notes or infer service from security hours.
+const fullDay = /^(?:(?:front desk|reception|recepción)\s*:?\s*)?(?:open\s+|staffed\s+)?(?:24\s*\/\s*7|24\s*[- ]?\s*(?:h|hrs?|hours?|horas)|00:00\s*(?:to|–|-)\s*24:00)\.?$/i;
+
+function guestAccess({ amenities, amenityNotes }) {
+  const lines = [];
+  for (const [key, description] of Object.entries(descriptions)) {
+    const value = amenities[key];
+    if (!enabled(value) || (key === 'parking' && value !== 'firstCome')) continue;
+    let name = guestLabels[key] || fields[key];
+    if (isCount(key) && Number(value) > 1) name = value + ' ' + name.toLowerCase() + 's';
+    const aroundClock = key === 'frontDesk' && fullDay.test(amenityNotes?.frontDesk?.trim() || '');
+    const sentence = aroundClock ? 'The front desk is staffed 24 hours a day.' : description;
+    lines.push('<b>' + name + ':</b> ' + sentence);
+  }
+  return lines.length ? [
+    '🔑 Guests have access to the following amenities:',
+    lines.join('\n'),
+    'Use of shared amenities is subject to the condominium’s rules and operating hours.',
+  ].join('\n\n') : '';
+}
+
+
+const absent = key => isCount(key) ? 0 : key === 'parking' ? 'none' : false;
+
+const invalidAmenities = values => values.parking === 'pending' || ['pool', 'rooftopPool'].some(key =>
+    values[key] != null && (!Number.isInteger(values[key]) || values[key] < 0 || values[key] > 99));
+
+function Amenities({ profile, saved, setLocked, gallery }) {
+  const [editing, setEditing] = useState(null);
+  const [changes, setChanges] = useState(null);
+  const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function save(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const { data } = await api.put(endpoint(profile.condo.id), { revision: profile.revision, amenities: draft, amenityNotes: notes });
-      saved(data);
-    } catch (e) {
-      setError(e.response?.status === 409 ? 'Another edit was saved. Reload the page and try again.' : 'Could not save amenities.');
-    } finally { setBusy(false); }
+  const values = changes?.amenities ?? Object.fromEntries(
+    Object.keys(fields).map(key => [key, profile.amenities[key] ?? absent(key)]));
+  const notes = changes?.amenityNotes ?? profile.amenityNotes ?? {};
+  const invalid = invalidAmenities(values);
+  function update(amenities, amenityNotes = notes) {
+    const draft = { revision: changes?.revision ?? profile.revision, amenities, amenityNotes };
+    setChanges(draft);
+    return draft;
   }
-  return <Dialog open fullWidth sx={dashboardFormSx} onClose={busy ? undefined : close} aria-labelledby="amenity-title">
-    <DialogTitle id="amenity-title">Amenities · {profile.condo.condoName}</DialogTitle>
-    <DialogContent>
-      <Typography variant="body2" sx={{ mb: 2 }}>Leave pool counts blank if unknown. Enter zero for none.</Typography>
-      <Box component="form" id="amenity-form" onSubmit={save} sx={{ display: 'grid', gridTemplateColumns: 'minmax(155px, 2fr) 3fr', gap: 2 }}>
-        {Object.entries(fields).map(([key, label]) => {
-          const options = key === 'parking' ? parking : { yes: 'Yes', no: 'No' };
-          const value = draft[key];
-          return <React.Fragment key={key}>
-            {isCount(key) ? <TextField type="number" label={label} value={value ?? ''}
-              inputProps={{ min: 0, max: 99, step: 1 }} disabled={busy}
-              onChange={e => setDraft({ ...draft, [key]: e.target.value === '' ? null : Number(e.target.value) })} /> :
-              <TextField select label={label} disabled={busy}
-                value={value == null ? 'unknown' : key === 'parking' ? value : value ? 'yes' : 'no'}
-                onChange={e => {
-                  const next = e.target.value;
-                  setDraft({ ...draft, [key]: next === 'unknown' ? null : key === 'parking' ? next : next === 'yes' });
-                }}>
-                <MenuItem value="unknown" disabled={key === 'laundryRoom'}>Unknown</MenuItem>
-                {Object.entries(options).map(([code, text]) => <MenuItem key={code} value={code}>{text}</MenuItem>)}
-              </TextField>}
-            {enabled(value) ? <TextField label={label + ' notes'} multiline maxRows={3}
-              inputProps={{ maxLength: 500 }} disabled={busy} value={notes[key] ?? ''}
-              onChange={e => setNotes({ ...notes, [key]: e.target.value })} /> : <span />}
-          </React.Fragment>;
-        })}
-      </Box>
-      {error && <Alert severity="error">{error}</Alert>}
-    </DialogContent>
-    <DashboardFormActions formId="amenity-form" onCancel={close} saving={busy} />
-  </Dialog>;
+  function toggle(key, checked) {
+    if (checked && editing !== key) leave(editing);
+    setEditing(checked ? key : null);
+    const previous = profile.amenities[key];
+    const initial = enabled(previous) ? previous : isCount(key) ? 1 : key === 'parking' ? 'pending' : true;
+    const draft = update({ ...values, [key]: checked ? initial : absent(key) });
+    if (!checked) setPending(draft);
+  }
+  function leave(key) {
+    if (editing !== key) return;
+    setEditing(null);
+    if (changes && !invalid) setPending(changes);
+  }
+  useEffect(() => {
+    setLocked(Boolean(changes));
+  }, [changes, setLocked]);
+
+  // Serialize writes so another amenity can be edited while the first request finishes.
+  useEffect(() => {
+    if (!pending || busy || error || invalidAmenities(pending.amenities)) return;
+    setBusy(true);
+    api.put(endpoint(profile.condo.id), pending).then(({ data }) => {
+      saved(data);
+      const advance = draft => {
+        if (!draft || (draft.amenities === pending.amenities && draft.amenityNotes === pending.amenityNotes)) return null;
+        return { ...draft, revision: data.revision };
+      };
+      setChanges(advance);
+      setPending(advance);
+    }).catch(e => {
+      setPending(null);
+      setError(e.response?.status === 409 ? 'Another edit was saved. Reload the page and try again.' : 'Could not save amenities.');
+    }).finally(() => setBusy(false));
+  }, [pending, busy, error, profile.condo.id, saved]);
+
+  const isChecked = key => enabled(values[key]) || (isCount(key) && values[key] === '');
+  const orderedFields = Object.entries(fields)
+    .filter(([key]) => key !== 'patio' && key !== 'garage')
+    .sort(([a], [b]) => Number(isChecked(b)) - Number(isChecked(a)));
+
+  return <Card className="condo-amenities" icon={<PoolOutlined />} title="Amenities">
+    <div className="condo-amenity-grid">
+      {orderedFields.map(([key, label]) => {
+        const value = values[key];
+        const checked = isChecked(key);
+        return <div key={key} className="condo-amenity">
+          <label>
+            <Checkbox size="small" checked={checked}
+              inputProps={{ 'aria-label': label }}
+              onChange={e => toggle(key, e.target.checked)} />
+            {label}
+          </label>
+          {checked && editing !== key && <button type="button" className="condo-amenity-summary"
+            aria-label={'Edit ' + label} onClick={() => { leave(editing); setEditing(key); }}>
+            {[isCount(key) ? 'Qty: ' + (value || '—') : key === 'parking' ? parking[value] || 'Choose parking type' : '',
+              notes[key]?.trim()].filter(Boolean).join(' · ') || 'Add notes'}
+          </button>}
+          {checked && editing === key && <ClickAwayListener mouseEvent="onMouseDown" touchEvent="onTouchStart"
+            onClickAway={() => leave(key)}>
+          <div className="condo-amenity-editor">
+            {isCount(key) && <TextField type="number" size="small" label="Qty" InputLabelProps={{ shrink: true }}
+              inputProps={{ 'aria-label': label + ' count', min: 1, max: 99 }} value={value}
+              onChange={e => update({ ...values, [key]: Number(e.target.value) > 0 ? Number(e.target.value) : '' })} />}
+            {key === 'parking' && <TextField select size="small" label="Parking type"
+              value={values.parking === 'pending' ? '' : values.parking}
+              onChange={e => update({ ...values, parking: e.target.value })}>
+              {['assigned','firstCome'].map(mode => <MenuItem key={mode} value={mode}>{parking[mode]}</MenuItem>)}
+            </TextField>}
+            <TextField size="small" multiline label={label + ' notes'} inputProps={{ maxLength: 500 }}
+              value={notes[key] ?? ''} onChange={e => update(values, { ...notes, [key]: e.target.value })} />
+          </div></ClickAwayListener>}
+        </div>;
+      })}
+    </div>
+    {invalid && <Alert severity="warning">{values.parking === 'pending' ? 'Choose a parking type.' : 'Enter a pool count from 1 to 99.'}</Alert>}
+    {error && <Alert severity="error" action={error === 'Could not save amenities.' &&
+      <Button disabled={invalid} onClick={() => { setError(''); setPending(changes); }}>Retry</Button>}>{error}</Alert>}
+    {Object.values(profile.amenities).some(enabled) && <AmenityWarning gallery={gallery} />}
+  </Card>;
 }
 
 function Card({ icon, title, action, children, className = '' }) {
@@ -191,16 +295,9 @@ function LocationCard({ profile, saved }) {
   </Card>;
 }
 
-function AmenityWarning({ id }) {
+function AmenityWarning({ gallery }) {
   const [, setParams] = useSearchParams();
-  const [missing, setMissing] = useState(null);
-  useEffect(() => {
-    let live = true;
-    request(photos + '/condo/' + id).then(response => response.json())
-      .then(data => { if (live) setMissing(missingAmenities(data)); })
-      .catch(() => { if (live) setMissing(false); });
-    return () => { live = false; };
-  }, [id]);
+  const missing = gallery && missingAmenities(gallery);
   if (missing === false) return <Link to="?tab=pictures">Unable to check photos · Open Pictures</Link>;
   if (!missing?.length) return null;
   return <button type="button" className="uo-photo-warning" title={missing.join(', ')}
@@ -209,8 +306,105 @@ function AmenityWarning({ id }) {
   </button>;
 }
 
-function Overview({ profile, edit, saved }) {
-  const { condo: c, units, contacts, amenities } = profile;
+function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
+  const options = [...new Set([...condoPhotoAreas(gallery), 'Other'])].map(name => ({ id: name, name }));
+  const [open, setOpen] = useState(false);
+  const id = profile.condo.id;
+  const { saved: draft } = useDraft('condo-' + id);
+  const closing = aboutHausIn(useDraft('global').saved);
+  const hasContent = gallery?.active?.length || gallery?.archive?.length ||
+    gallery?.areas?.some(a => a.description || a.descriptionEs) || draft?.access?.en || draft?.neighborhoodOutput || draft?.otherThingsToNote;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  async function download() {
+    setLoading(true);
+    setError('');
+    try {
+      const { condo, location } = profile;
+      const draft = JSON.parse(localStorage.getItem('hausin:listing:v1:condo-' + condo.id) || '{}');
+      const response = await request(photos + '/condo/' + condo.id + '/snapshot', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format: 'brief', guestAccess: draft.access?.en || '', city: condo.city, googleMaps: condo.googleMaps || (location && mapUrl(location)),
+          coordinates: location && { latitude: location.latitude, longitude: location.longitude },
+          neighborhoodNotes: draft.neighborhoodNotes ?? [draft.neighborhood?.en, draft.otherDetails?.en].filter(Boolean).join('\n\n'),
+          neighborhoodOutput: draft.neighborhoodOutput || '',
+          otherThingsToNote: draft.otherThingsToNote || '', aboutHausIn: closing,
+        }),
+      });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = 'HausIn-condo-' + condo.id + '-brief.zip';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch { setError('Could not create the download. Check that all stored photos are available and retry.'); }
+    finally { setLoading(false); }
+  }
+  return <>
+    {error && <Alert severity="error">{error}</Alert>}
+    <Box display="flex" alignItems="center" gap={0.5} mt={1}>
+      <Button size="small" disabled={disabled || loading} variant="outlined" startIcon={<DownloadOutlined />}
+        onClick={download}>Download Brief</Button>
+      {!!hasContent && <Button size="small" disabled={disabled || loading} onClick={() => setOpen(true)}>Condo Content</Button>}
+      <ChatGPTImport condo={{ id, name: profile.condo.condoName }} areas={gallery?.areas}
+        plan={{ options }} refresh={refresh} disabled={disabled || loading || !gallery} />
+    </Box>
+    {open && <CondoContent closing={closing} id={id} gallery={gallery} setGallery={setGallery}
+      suggestion={guestAccess(profile)} close={() => setOpen(false)} />}
+  </>;
+}
+
+function UnitUpdates({ condo, unit, status }) {
+  const { download, failure, exportZip } = useListingDownload({ id: unit.id, condoId: condo.id });
+  const open = () => exportZip('guide', () => adminGuide({
+    unitId: unit.id, unitNumber: unit.unitNumber, unitFloor: unit.unitFloor,
+    unitName: unit.unitName, city: condo.city, capacity: unit.pax,
+    condoId: condo.id, condoName: condo.condoName,
+  }));
+  const label = status?.pending ? status.pending + ' pending' + (status.review ? ' · ' + status.review : '')
+    : status?.optional ? status.optional + ' optional' : 'Up to date';
+  return <div className="condo-unit-row">
+    <Link to={'/units/' + unit.id + '/overview'}>
+      <strong>{unit.unitName}</strong>
+      <span>{[unit.unitNumber && 'Unit ' + unit.unitNumber, unit.unitFloor && 'Floor ' + unit.unitFloor].filter(Boolean).join(' · ')}</span>
+      <ChevronRight fontSize="small" />
+    </Link>
+    {status && <Button size="small" disabled={!!download} onClick={open}
+      aria-label={'Open Airbnb Listing Guide for ' + unit.unitName + ' · ' + label}
+      sx={{ color: status.pending ? 'warning.dark' : 'var(--teal)' }}>{download ? 'Opening…' : label}</Button>}
+    {failure && <Alert severity="error">{failure}</Alert>}
+  </div>;
+}
+
+function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
+  const { condo: c, units, contacts } = profile;
+  const [gallery, setGallery] = useState(null);
+  const [importRevision, setImportRevision] = useState(0);
+  const [updates, setUpdates] = useState(null);
+  useEffect(() => {
+    if (!units.length) return;
+    let version = 0;
+    async function load() {
+      const current = ++version;
+      try {
+        const statuses = await (await request(photos + '/condo/' + c.id + '/airbnb-progress')).json();
+        if (version === current) setUpdates(statuses);
+      } catch {
+        if (version === current) setUpdates(false);
+      }
+    }
+    load();
+    window.addEventListener('focus', load);
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 30000);
+    return () => { version++; clearInterval(timer); window.removeEventListener('focus', load); };
+  }, [c.id, units.length, gallery?.revision, importRevision]);
+  useEffect(() => {
+    let live = true;
+    request(photos + '/condo/' + c.id).then(response => response.json())
+      .then(data => { if (live) setGallery(data); })
+      .catch(() => { if (live) setGallery(false); });
+    return () => { live = false; };
+  }, [c.id, profile.revision, importRevision]);
   const pencil = (name, target) => <IconButton size="small" aria-label={'Edit ' + name} onClick={() => edit(target)}>
     <EditOutlined fontSize="small" />
   </IconButton>;
@@ -218,6 +412,7 @@ function Overview({ profile, edit, saved }) {
     <Card icon={<ApartmentOutlined />} title="Condo Information" action={pencil('condo information', 'condo')}>
       <Details rows={[['Name', c.condoName], ['City', c.city], ['Door code', c.doorCode],
         ['Google Maps', <MapLink url={c.googleMaps} />], ['Notes', c.notes, true]]} />
+      <CondoBrief refresh={() => setImportRevision(n => n + 1)} gallery={gallery} setGallery={setGallery} disabled={busy} profile={profile} />
     </Card>
     <Card icon={<AccountBalanceOutlined />} title="HOA Payments" action={pencil('HOA payments', 'condo')}>
       <Details rows={[['Bank', c.hoaBank], ['Account name', c.hoaAccountName], ['CLABE', c.hoaAccountNr],
@@ -225,24 +420,16 @@ function Overview({ profile, edit, saved }) {
     </Card>
     <Card icon={<HomeOutlined />} title={'Active Units (' + units.length + ')'}>
       {!units.length ? 'No active units.' : <div className="condo-units">
-        {units.map(u => <Link key={u.id} to={'/units/' + u.id + '/overview'}>
-          <strong>{u.unitName}</strong>
-          <span>{[u.unitNumber && 'Unit ' + u.unitNumber, u.unitFloor && 'Floor ' + u.unitFloor].filter(Boolean).join(' · ')}</span>
-          <ChevronRight fontSize="small" />
-        </Link>)}
+        <Typography variant="caption">Airbnb photo updates</Typography>
+        {updates === false && <Alert severity="warning">Photo progress unavailable</Alert>}
+        {units.map(u => <UnitUpdates key={u.id} unit={u} condo={c} status={updates?.[u.id]} />)}
       </div>}
     </Card>
     <LocationCard profile={profile} saved={saved} />
-    <Card icon={<PoolOutlined />} title="Amenities" action={pencil('amenities', 'amenities')}>
-      <Details rows={Object.entries(fields).map(([key, label]) => {
-        const value = amenities[key];
-        const display = value == null ? null :
-          isCount(key) ? value : key === 'parking' ? parking[value] : value ? 'Yes' : 'No';
-        const note = enabled(value) && profile.amenityNotes?.[key];
-        return [label, note ? <>{display}<div className="condo-unknown">{note}</div></> : display];
-      })} />
-      {Object.values(amenities).some(enabled) && <AmenityWarning key={profile.revision} id={c.id} />}
-    </Card>
+    <Amenities gallery={gallery} profile={profile} saved={saveAmenities} setLocked={setLocked} />
+    {process.env.NODE_ENV !== 'production' && <Card className="condo-neighborhood" icon={<PlaceOutlined />} title="Neighborhood & Other Details">
+      <CondoNeighborhoodNotes condoId={c.id} />
+    </Card>}
     <Card className="condo-contacts" icon={<ContactsOutlined />} title={'Contacts (' + contacts.length + ')'}
       action={<Button size="small" startIcon={<Add />} onClick={() => edit('new')}>Add contact</Button>}>
       {!contacts.length ? 'No contacts yet.' : <div className="condo-directory">
@@ -260,7 +447,6 @@ function Overview({ profile, edit, saved }) {
 function CondoPage({ id }) {
   const { colors } = useTheme().hausin;
   const [params, setParams] = useSearchParams();
-  const guide = params.get('tab') === 'airbnb';
   const pictures = params.get('tab') === 'pictures';
   const [profile, setProfile] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -296,29 +482,32 @@ function CondoPage({ id }) {
                 </Breadcrumbs>
                 <span>{condo.city}</span>
               </div>
-              <div className="uo-buttons">
-                <Button disabled={busy} variant="outlined" startIcon={<EditOutlined />} onClick={() => edit('condo')}>Edit Condo</Button>
-              </div>
             </div>
-            <Tabs value={guide ? 'airbnb' : pictures ? 'pictures' : 'overview'} aria-label="Condo sections"
+            <Tabs value={pictures ? 'pictures' : 'overview'} aria-label="Condo sections"
               onChange={(_, tab) => setParams(tab === 'overview' ? {} : { tab })}>
               <Tab disabled={busy} value="overview" label="Overview" />
               <Tab disabled={busy} value="pictures" label="Pictures" />
-              <Tab disabled={busy} value="airbnb" label="Airbnb guide" />
             </Tabs>
           </header>
           <div className="condo-panel" key={params.get('tab') || 'overview'}>
-            {guide ? <CondoGuide id={condo.id} /> : pictures ? <Box sx={{ pt: 2 }}>
+            {pictures ? <Box sx={{ pt: 2 }}>
               <Gallery type="condo" ownerId={condo.id} path={photos + '/condo/' + condo.id}
                 name={condo.condoName} onBusy={setBusy} />
-            </Box> : <Overview profile={profile} edit={edit} saved={(location, revision) => setProfile(p => ({ ...p, location, revision: revision ?? p.revision }))} />}
+            </Box> : <>
+              <Overview key={condo.id} busy={busy} profile={profile} edit={edit} setLocked={setBusy}
+              saveAmenities={data => setProfile(p => ({ ...p, ...data }))} saved={(location, revision) => setProfile(p => ({ ...p, location, revision: revision ?? p.revision }))} />
+              {process.env.NODE_ENV !== 'production' && params.get('content') === 'location' && <AirbnbContent condoId={condo.id} condoName={condo.condoName} editCondo
+                openContent={params.get('content') === 'location'} suggestion={guestAccess(profile)}
+                facts={Object.entries(fields).filter(([key]) => enabled(profile.amenities[key])).map(([key, label]) => {
+                  const value = profile.amenities[key];
+                  return [label, isCount(key) ? value : parking[value], profile.amenityNotes?.[key]].filter(Boolean).join(' · ');
+                }).join(', ') || 'None confirmed'} />}
+            </>}
           </div>
           {editing === 'condo' && <CondoEdit open condo={condo} onClose={close} onUpdated={refresh} />}
           {editing === 'new' && <ContactNew open condoId={condo.id} condoIri={'/api/condos/' + id} onClose={close} onCreated={refresh} />}
           {editing?.id && <ContactEdit open contact={{ ...editing, condo: '/api/condos/' + id }}
             onClose={close} onUpdated={refresh} onDeleted={refresh} />}
-          {editing === 'amenities' && <AmenitiesDialog profile={profile} close={close}
-            saved={data => { setProfile({ ...profile, ...data }); close(); }} />}
         </>}
     </div>
   </PageScaffold>;

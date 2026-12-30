@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HausIn · Condo review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#183932;font:15px/1.5 system-ui}
+main,header>div{margin:auto;max-width:1450px;padding:16px 4vw}header{position:sticky;top:0;background:#fff;border-bottom:1px solid #d1ddd8;z-index:1}
+header>div,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}strong{margin-right:auto}
+h1,h2{font-family:Georgia,serif;font-weight:500;margin:20px 0 10px}h1{font-size:34px}h2{font-size:26px}
+input,select,textarea,button{font:inherit;color:inherit;border:1px solid #bbcac6;border-radius:7px;background:white;padding:7px}
+button{cursor:pointer;background:#146c61;color:white;padding:8px 15px}textarea{width:100%;min-height:95px}label{display:grid;gap:4px;font-size:14px}
+.grid,.descriptions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.descriptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));margin-bottom:12px}
+article{background:white;padding:12px;border-radius:12px;border:1px solid #dde4df;overflow-wrap:anywhere}
+img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#edf0ed;border-radius:6px}
+small{display:block;color:#566962;margin:6px 0 12px}article[data-state=archive]{border-color:#d39857;background:#fffaf3}
+#warning{color:#92521a}#copy{white-space:pre-wrap}input{width:70px}details{margin:12px 0}
+</style></head>
+<body><header><div><strong>HausIn · Photo review</strong><span id="counts"></span>
+<button id="download">Approve &amp; download review</button></div></header>
+<main><h1 id="name"></h1><div id="copy"></div>
+<p>Check the areas and descriptions. Every kept photo is shared with all linked Airbnb listings. Unassigned appears in Additional photos. Archive to exclude a photo.</p>
+<p>Download your decisions and return the JSON file to the chat. Edits stay on this page until you download them.</p>
+<p>Choose <b>Before</b> to export the original or <b>After</b> to export the enhanced photo. Your last selection is saved with your approval.</p>
+<div class="line"><select id="area" aria-label="Filter by area"></select>
+<select id="status" aria-label="Filter by decision"></select></div>
+<details open><summary>Shared order inherited by units</summary><p>Order ranks photos within each area. The first rank sets the area order, followed by Front Desk, Exterior and Other. Place elevator photos in Other.</p><div id="sequence" style="display:flex;gap:10px;overflow:auto"></div></details><p id="warning"></p><div id="groups"></div>
+
+</main><!--comparison-->
+<script>
+'use strict';
+const data=/*DATA*/;
+const {review,enabled,images}=data;
+const el=id=>document.getElementById(id);
+function add(parent,tag,value){
+  const node=document.createElement(tag);
+  if(value!==undefined) node.textContent=value;
+  parent.append(node);
+  return node;
+}
+function choices(select,items,value,change){
+  for(const [key,label] of items) select.add(new Option(label,key));
+  select.value=value;
+  select.onchange=()=>{change(select.value);render()};
+}
+const spaces=[...enabled].sort((a,b)=>(a==="Other")-(b==="Other")).map(key=>[key,key]).concat([['','Unassigned']]);
+const decisions=[['use','Keep'],['archive','Archive']];
+el('name').textContent=data.name;
+el('copy').textContent=data.output;
+choices(el('area'),[['*','All areas'],...spaces],'*',()=>{});
+choices(el('status'),[['*','All decisions'],...decisions],'*',()=>{});
+const individual=room=>!room||/^(Exterior|Other)$/i.test(room);
+function checkCopy(){
+  const valid=s=>s.trim()&&[...s.trim()].length<=250;
+  el('download').disabled=review.photos.some(p=>p.decision==='use'&&
+    (!valid(p.alt)||!valid(individual(p.room)?p.caption:review.areas.find(a=>a.name===p.room)?.description||'')));
+}
+function render(){
+  checkCopy();
+  const groups=el('groups');
+  groups.replaceChildren();
+  const kept=review.photos.filter(p=>p.decision==='use');
+  const shared=[...kept];
+  const sequence=el('sequence');sequence.replaceChildren();
+  const groupsByRoom=new Map();
+  for(const p of shared.sort((a,b)=>a.order-b.order||a.id-b.id)){
+    if(!groupsByRoom.has(p.room||'Other'))groupsByRoom.set(p.room||'Other',[]);
+    groupsByRoom.get(p.room||'Other').push(p);
+  }
+  const priority=room=>['front desk','exterior','other'].indexOf(room.trim().toLowerCase());
+  [...groupsByRoom.keys()].sort((a,b)=>priority(a)-priority(b)).flatMap(k=>groupsByRoom.get(k)).forEach((p,i)=>{
+    const tile=add(sequence,'div');tile.style.flex='0 0 155px';
+    const img=add(tile,'img');img.alt=p.file;img.src='data:image/jpeg;base64,'+images[p.id][p.tone];
+    add(tile,'small',(i+1)+' · '+(p.room||'Unassigned')+' · #'+p.id);
+  });
+  const gaps=enabled.filter(key=>key!=='Other'&&!data.covered.includes(key)&&!shared.some(p=>p.room===key));
+  el('warning').textContent=gaps.length?'No shared photo yet · '+gaps.join(', '):'';
+  el('counts').textContent=shared.length+' shared · '+kept.filter(p=>!p.room).length+' unassigned · '+(review.photos.length-kept.length)+' archived';
+  for(const [key,label] of spaces){
+    if(el('area').value!=='*'&&el('area').value!==key) continue;
+    const photos=review.photos.filter(p=>(p.room||'')===key&&(el('status').value==='*'||p.decision===el('status').value)).sort((a,b)=>a.order-b.order||a.id-b.id);
+    const area=review.areas.find(a=>a.name===key);
+    if(!photos.length&&(!area?.description||el('status').value!=='*')) continue;
+    add(groups,'h2',label+' · '+photos.length);
+    if(area&&!individual(key)){
+      const block=add(groups,'div');block.className='descriptions';
+      const box=add(add(block,'label','Description · all photos in this space'),'textarea');
+      box.value=area.description;box.maxLength=250;box.oninput=()=>{area.description=box.value;checkCopy()};
+    }
+    const grid=add(groups,'div');grid.className='grid';
+    for(const photo of photos){
+      const card=add(grid,'article');card.dataset.state=photo.decision;
+      const img=add(card,'img');img.loading='lazy';img.alt=photo.file;img.src='data:image/jpeg;base64,'+images[photo.id][photo.tone];
+      compareVersions(card,photo,images[photo.id],img);
+      add(card,'b','#'+photo.id+' · '+photo.file);
+      add(card,'small',photo.reason);
+      for(const field of individual(photo.room)?['caption','alt']:['alt']){
+        const box=add(add(card,'label',field==='alt'?'Visual description':'Description'),'textarea');
+        box.value=photo[field];box.maxLength=250;
+        box.oninput=()=>{photo[field]=box.value;checkCopy()};
+      }
+      const line=add(card,'div');line.className='line';
+      const paired=review.photos.find(p=>p.replaces && p.replaces===photo.existingId);
+      const targets=review.photos.filter(p=>p.existingId && !p.archived);
+      function replace(id){
+        const previous=targets.find(p=>p.existingId===photo.replaces);
+        if(previous)previous.decision=photo.priorDecision||'use';
+        photo.replaces=id||null;
+        const old=targets.find(p=>p.existingId===id);
+        if(old){photo.priorDecision=old.decision;old.decision='archive';photo.order=old.order}
+      }
+      if(paired)add(line,'strong','Archived · replaced by #'+paired.id);
+      else choices(add(add(line,'label','Decision'),'select'),decisions,photo.decision,v=>{
+        if(v==='archive'&&photo.replaces)replace(null);
+        photo.decision=v;
+      });
+      if(!photo.existingId && photo.decision==='use' && targets.length){
+        const options=targets.filter(t=>!review.photos.some(p=>p!==photo&&p.replaces===t.existingId));
+        choices(add(add(card,'label','Update linked listings'),'select'),
+          [['','Add photo'],...options.map(t=>[t.existingId,'Replace #'+t.id+' · '+(t.room||'Unassigned')])],photo.replaces||'',replace);
+      }
+      choices(add(add(line,'label','Area'),'select'),spaces,photo.room||'',v=>photo.room=v||null);
+      const rank=add(add(line,'label','Order'),'input');rank.type='number';rank.min=1;rank.value=photo.order;
+      rank.onchange=()=>{if(Number.isSafeInteger(+rank.value)&&+rank.value>0)photo.order=+rank.value;render()};
+    }
+  }
+}
+el('download').onclick=()=>{
+  if(review.areas.some(a=>!a.description.trim()))return alert('Complete the description for each area.');
+  const link=document.createElement('a');
+  link.download='HausIn-condo-'+review.condoId+'-review.json';
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({...review,approved:true},null,2)],{type:'application/json'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+render();
+</script></body></html>

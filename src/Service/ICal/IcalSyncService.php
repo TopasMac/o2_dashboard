@@ -20,6 +20,11 @@ class IcalSyncService
         private HttpClientInterface $http,
     ) {}
 
+    public static function privateFeedUrl(int $unitId, string $token): string
+    {
+        return 'https://dashboard.myhausin.com/ical/export/unit/'.$unitId.'.ics?token='.rawurlencode($token);
+    }
+
     /**
      * Sync a single unit using its airbnb_ical URL.
      *
@@ -31,6 +36,9 @@ class IcalSyncService
             return ['ok' => true, 'unchanged' => true, 'reason' => 'inactive', 'count' => 0];
         }
 
+        if (!$unit->isPrivateIcalEnabled()) {
+            return ['ok'=>true, 'unchanged'=>true, 'reason'=>'disabled', 'count'=>0];
+        }
         $runStartedAt = new \DateTimeImmutable(); // mark start to detect stale events
         $url = method_exists($unit, 'getAirbnbIcal') ? $unit->getAirbnbIcal() : null;
         if (!$url) {
@@ -143,9 +151,7 @@ class IcalSyncService
         if (method_exists($unit, 'getIcalExportToken')) {
             $token = (string) $unit->getIcalExportToken();
             if ($token !== '') {
-                $o2Url = 'https://dashboard.owners2.com/ical/export/unit/'
-                    . rawurlencode((string)$unit->getId())
-                    . '.ics?token=' . rawurlencode($token);
+                $o2Url = self::privateFeedUrl($unit->getId(), $token);
                 try {
                     $resp2 = $this->http->request('GET', $o2Url, [ 'timeout' => 20 ]);
                     if ($resp2->getStatusCode() === 200) {
@@ -217,15 +223,13 @@ class IcalSyncService
                     if (property_exists($this, 'logger') && $this->logger) {
                         $this->logger->info('Synced Owners2 Private ICS', [
                             'unit' => method_exists($unit, 'getId') ? $unit->getId() : null,
-                            'url'  => $o2Url,
                         ]);
                     }
                 } catch (\Throwable $e) {
                     if (property_exists($this, 'logger') && $this->logger) {
                         $this->logger->warning('Owners2 Private ICS sync failed', [
                             'unit' => method_exists($unit, 'getId') ? $unit->getId() : null,
-                            'url'  => $o2Url,
-                            'error'=> $e->getMessage(),
+                            'error'=> $e::class,
                         ]);
                     }
                 }

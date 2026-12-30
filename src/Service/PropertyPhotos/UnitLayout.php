@@ -25,6 +25,7 @@ final class UnitLayout
             'outdoor' => isset($counts['balcony'], $counts['terrace']) ? 'both'
                 : (isset($counts['balcony']) ? 'balcony' : (isset($counts['terrace']) ? 'terrace' : null)),
         ];
+        if (isset($counts['patio'])) $layout['outdoor'] = 'patio';
         foreach (self::AREAS as $code) {
             $layout[$code] = isset($counts[$code]) ? 1 : null;
         }
@@ -48,7 +49,10 @@ final class UnitLayout
         if (array_key_exists('parking', $layout)) {
             $limits['parking'] = 1;
         }
-        $choices = ['pool'=>[0,1,2], 'dining'=>[0,2,1], 'office'=>[0,2,1], 'cooking'=>['kitchen','kitchenette'], 'outdoor'=>['none','balcony','terrace','both']];
+        if (array_key_exists('dining_seats', $layout)) {
+            $limits['dining_seats'] = empty($layout['dining']) ? 0 : 999;
+        }
+        $choices = ['pool'=>[0,1,2], 'dining'=>[0,1,2,3], 'office'=>[0,2,1], 'cooking'=>['none','kitchen','kitchenette'], 'outdoor'=>['none','balcony','terrace','both','patio']];
         if (array_diff_key($layout, $limits + $choices) || array_diff_key($limits + $choices, $layout)) {
             throw new BadRequestHttpException('Invalid layout fields.');
         }
@@ -56,7 +60,7 @@ final class UnitLayout
             if ($value === null) {
                 continue;
             }
-            if (isset($limits[$key]) ? !is_int($value) || $value < (int)($key === 'pax') || $value > $limits[$key]
+            if (isset($limits[$key]) ? !is_int($value) || $value < (int)in_array($key, ['pax','dining_seats'], true) || $value > $limits[$key]
                 : !in_array($value, $choices[$key], true)) {
                 throw new BadRequestHttpException('Check the property layout values.');
             }
@@ -70,11 +74,12 @@ final class UnitLayout
         $present['jacuzzi'] = $layout['pool'] === 2;
         foreach (['office', 'dining'] as $code) {
             $present[$code] = $layout[$code] === 1;
-            $present[$code.'_area'] = $layout[$code] === 2;
+            $present[$code.'_area'] = $layout[$code] === 2 || ($code === 'dining' && $layout[$code] === 3);
         }
         foreach (['kitchen','kitchenette'] as $code) {
             $present[$code] = $layout['cooking'] === $code;
         }
+        $present['patio'] = $layout['outdoor'] === 'patio';
         foreach (['balcony','terrace'] as $code) {
             $present[$code] = in_array($layout['outdoor'], [$code,'both'], true);
         }

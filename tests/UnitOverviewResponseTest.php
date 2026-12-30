@@ -116,12 +116,14 @@ final class UnitOverviewResponseTest extends TestCase
     {
         $service = $this->createMock(UnitDetailsService::class);
         $service->method('getDetails')->willReturn([
+            'private_ical_enabled'=>true, 'airbnb_ical'=>'https://airbnb.com/calendar/ical/42.ics?s=private',
             'notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false, 'wifi_password'=>'private', 'door_code'=>'0012', 'airbnb_pass'=>'private',
         ]);
         $controller = new UnitsController();
         $summary = $controller->getAdminOverview(42, $service, $this->createMock(EntityManagerInterface::class));
         self::assertTrue($summary->headers->hasCacheControlDirective('no-store'));
-        self::assertSame(['notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false, 'available'=>[
+        self::assertSame(['notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false,
+            'calendar_sync'=>['enabled'=>true, 'configured'=>true, 'last_success'=>null], 'available'=>[
             'access_code'=>false, 'backup_lockbox'=>false, 'door_code'=>true, 'wifi_password'=>true,
         ]], json_decode($summary->getContent(), true));
         $access = $controller->getUnitAccess(42, 'door_code', $service);

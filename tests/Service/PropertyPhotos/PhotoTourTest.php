@@ -55,7 +55,7 @@ final class PhotoTourTest extends TestCase
         $apply('tourCover', [$a]);
         $apply('archive', [$a,$b]);
         self::assertSame([$c], $view['channels']['Internal']['order']);
-        self::assertSame([null,null], array_column($view['archive'], 'roomId'));
+        self::assertSame('other', array_column($view['archive'], 'roomId', 'id')[$a]);
         $apply('restore', [$a,$b], ['roomId'=>'other']);
         self::assertSame(['other','other'], array_column(array_slice($view['active'],0,2),'roomId'));
         $apply('archive', [$a]);
