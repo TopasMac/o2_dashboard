@@ -118,6 +118,12 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-28 · #224** — Server and dashboard `94bb409` deployed from `c5def69`. Both login pages matched the build, unauthenticated session checks returned 401, Nginx was active and the checkout was clean. The website delivery timer remained active and its last run succeeded. No website publishing. npm reported 74 findings including one critical.
+- Doctrine remained at 274/274. No migration, backfill or local refresh. Latest verified backup at preflight was `owners2_dashboard_2026-12-27-19-16.sql`. Server rollback point is `c5def69`.
+- **Mobile v2026.226** — Published build `1798443482103` from `94bb409` to app.myhausin.com, supporting files first and no-cache index last. CloudFront invalidation `I5IEPQU96RV4LFY601ZL57ACQM` completed. Verified five clean routes, legacy /m/v2, manifest, JS, CSS and unauthenticated session rejection. Owner confirmed desktop and mobile smoke tests. Mobile rollback point is v2026.212 (`6489c5a`). Follow [rollback instructions](DEPLOYMENT.md#5-rollback) for either target.
+- **Utility activation pending.** Production Graph authentication and folder access succeeded. The first [read-only preview](docs/api/dashboard-notifications.md#production-utility-preview) found zero eligible emails. Wait for the first eligible bill before repeating the preview. No import, Outlook acknowledgement, checkpoint or production polling schedule. Power Automate flows unchanged.
+- **Xifra automatic sending remains disabled.** Continue manual Copy. Utility activation does not authorize Xifra delivery.
+
 - **2026-12-28 · #223** — Deployed server and dashboard `c5def69` from `9a670f2`. Clean checkout, active Nginx, both login pages matched the build and unauthenticated session checks returned HTTP 401. The delivery timer was active and its last run succeeded. All four visitor variants rendered as the worker user without submitted free text. The owner confirmed smoke tests. npm reported 74 findings including one critical.
 - Doctrine remained at 274/274. No migration, backfill or local refresh. Latest verified backup at preflight was `owners2_dashboard_2026-12-27-19-16.sql`. For rollback restore `9a670f2` and preserve the queue and delivery credentials.
 - No mobile or website publication. Before deployment all 27 Amplify files matched the indexing-enabled website build. The preview allowed indexing at review time.
