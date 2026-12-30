@@ -709,6 +709,19 @@ To resume with the existing plist, use `launchctl bootstrap "gui/$(id -u)" "$job
 
 ### Production utility preview
 
+**2026-12-28 · #224 — configured, activation pending.** Verified the enabled Admin
+recipient, private mappings and six referenced active units. EC2 authenticated
+to the Administration mailbox and resolved Accounting/Utilities. Removed the
+misplaced Email Notifications certificate registration from Email Automation
+and verified EC2 authentication again. Keep the development and production
+certificates separate. The EC2 certificate expires on 2027-12-28.
+
+The initial preview returned zero eligible messages across all four providers.
+Live parsing and Outlook write access remain unverified. Wait for the first
+eligible bill and repeat this preview before the staged activation below.
+Keep Xifra disabled and leave existing Power Automate flows unchanged until
+a separately approved cutover.
+
 Run from the deployed application root as the intended job user, with its private
 mapping, Graph certificate and dashboard admin recipient already configured.
 
@@ -776,7 +789,7 @@ Recommended activation sequence, subject to separate production approval at each
    mode starts a fresh eligible scan. Verify mailbox results and checkpoint
    success before enabling the separately managed recurring job.
 
-### Production utility acknowledgement (pending deployment)
+### Production utility acknowledgement (pending activation)
 
 The command is now named `app:utilities:sync`. The dev launch agent retains its old alias.
 No production schedule is installed. Before activation verify the private mapping file, recipient,
