@@ -118,6 +118,12 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-30 · #226** — Server and desktop v2026.228 deployed at `d4d730a` from `94bb409`. The dashboard served the expected commit, Git was clean, Nginx was active and the owner confirmed smoke tests. The photo API returned 401 without authentication. Website delivery timer active, last run successful. No mobile or website publishing. The build completed with warnings and npm reported 75 findings including one critical.
+- Doctrine applied `20261229000100`, `20261229000200`, `20261229000300` and `20261230000100` (278/278). Verified expanded checks and listing guide foreign key. Counts held at 28 layouts, 250 condo areas, 83 photo assets, 249 variants and 20 channel selections. Before reverting to `94bb409`, review any new configuration values and saved guide progress against the rollback guards.
+- Verified pre-release backup `owners2_dashboard_2026-12-30-02-58.sql` and post-release backup `owners2_dashboard_2026-12-30-03-05.sql`. The downloaded post-release copy matched S3 by size and SHA-256. Local refresh deferred because development servers were active.
+
+### Previous server release and current mobile build
+
 - **2026-12-28 · #224** — Server and dashboard `94bb409` deployed from `c5def69`. Both login pages matched the build, unauthenticated session checks returned 401, Nginx was active and the checkout was clean. The website delivery timer remained active and its last run succeeded. No website publishing. npm reported 74 findings including one critical.
 - Doctrine remained at 274/274. No migration, backfill or local refresh. Latest verified backup at preflight was `owners2_dashboard_2026-12-27-19-16.sql`. Server rollback point is `c5def69`.
 - **Mobile v2026.226** — Published build `1798443482103` from `94bb409` to app.myhausin.com, supporting files first and no-cache index last. CloudFront invalidation `I5IEPQU96RV4LFY601ZL57ACQM` completed. Verified five clean routes, legacy /m/v2, manifest, JS, CSS and unauthenticated session rejection. Owner confirmed desktop and mobile smoke tests. Mobile rollback point is v2026.212 (`6489c5a`). Follow [rollback instructions](DEPLOYMENT.md#5-rollback) for either target.
