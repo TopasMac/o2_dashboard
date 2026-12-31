@@ -15,7 +15,6 @@ This is the sole register for deployed functionality awaiting a decision, enable
 | [Utilities email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224 `94bb409` | 🟡 Awaiting verification | Graph access and four CFE exclusions verified. No eligible mail yet. Import, Outlook acknowledgement and polling off. | Repeat the read-only preview on the first genuine bill and check mapping, amount and due date. | 2026-12-30 |
 | [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224 `94bb409` | 🟡 Awaiting verification | Manual Copy active. Plain-text test received. Automatic sending off. Branded revision still separate. | Review and deploy the revision separately, then obtain approval for a controlled retest. | 2026-12-30 |
 | [Communications Inbox sync](docs/website-inquiries.md) | #214 in `d120ec3` | 🔵 Awaiting decision | Storage deployed. Outbound delivery works independently. Inbound sync off. | Decide whether to enable inbound sync and define mailbox scope. | 2026-12-30 |
-| [Structured Airbnb import](docs/api/airbnb-reservations-import.md) | #199 `780a0d5`, #201 `760a6d6` | 🟡 Awaiting verification | Owner reports preview flag removed and legacy flow delayed 15 minutes. Live outcome unconfirmed. | Trace one genuine structured import and confirm the delayed fallback created no duplicate. | 2026-12-30 |
 | [Public website launch](DEPLOYMENT.md#3a-astro-website-publishing-separate-authorization) | #214 in `d120ec3` | 🔵 Awaiting decision | Connected preview and both forms verified. Wix still serves the public site. | Review content and indexing readiness before deciding on a separately authorized DNS cutover. | 2026-12-30 |
 
 ## Architecture
@@ -58,7 +57,7 @@ external sender (believed to be Power Automate)
 
 The external sender and its authentication are not implemented in this repository. Test changes locally with synthetic or sanitized imports before production rollout.
 
-The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) was deployed in #199. Release #201 rejects negative adjusted room totals, coordinates writers by confirmation code and applies shared calendar safeguards to legacy fallback and batch enrichment. The owner tested Power Automate preview before #201. See [the register](#pending-production-activations) for subsequent flow changes and live verification. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
+The [structured reservation endpoint](docs/api/airbnb-reservations-import.md) was deployed in #199. Release #201 rejects negative adjusted room totals, coordinates writers by confirmation code and applies shared calendar safeguards to legacy fallback and batch enrichment. The owner tested Power Automate preview before #201. The owner confirmed automatic imports are working in production on 2026-12-30. Migration `Version20261219000500` adds nullable structured inputs and withholding details to `airbnb_email_import` without backfilling legacy rows.
 
 ### Airbnb calendar synchronization
 
@@ -182,6 +181,7 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 - The frontend compiled with warnings. Doctrine remained at 267/267. No migration, historical data changes, local database refresh or mobile publication.
 - **Earlier release #203** — On 2026-12-20 (America/Cancun), EC2 deployed `f26655a` on clean main. Rollback point `760a6d6`. Both dashboard domains served the expected build, Nginx was active, Symfony registered manual Airbnb creation and commission lookup, and the owner confirmed smoke tests passed.
 - Doctrine remained at 267/267. No migration, historical recalculation or local database refresh. Mobile publication was deferred by request. The shared form changes will ship with the next mobile build.
+- **2026-12-30 · Airbnb import verification (#199 and #201)** — The owner confirmed automatic structured reservations are importing correctly in production after removing `dryRun` and setting the legacy flow delay to 15 minutes.
 - **Earlier release #201** — On 2026-12-20 (America/Cancun), EC2 deployed `760a6d6` on clean main. Nginx was active, the dashboard served the expected build, both Airbnb POST routes matched and the owner confirmed smoke tests passed. Rollback point `780a0d5`. Keep the structured flow in preview if reverting.
 - Doctrine remained at 267/267. No migration, backfill, local database refresh or mobile publication. The staging table held 1,152 distinct confirmation codes across 1,152 rows, with zero structured imports. Power Automate was unchanged during deployment.
 - **Earlier release #199** — On 2026-12-19, EC2 deployed `780a0d5` on clean main. Nginx was active, Dashboard returned HTTP 200, Symfony matched the POST route and the owner confirmed smoke tests passed. Mobile stayed on v2026.184.
