@@ -1,4 +1,4 @@
-import { downloadPhoto, uploadPhoto } from './photoLibrary';
+import { downloadPhoto, uploadPhoto, previewBlob } from './photoLibrary';
 import { renderCopy } from './unitOverview/enhance';
 
 jest.mock('./unitOverview/enhance', () => ({ renderCopy: jest.fn() }));
@@ -40,4 +40,34 @@ test('original and enhanced downloads use the server’s current room and sequen
   expect(names).toEqual(['5aLia_13_Bedroom_1_02.jpg', '5aLia_13_Bedroom_1_02_enhanced.png']);
   expect(URL.createObjectURL.mock.calls[0][0]).toBe(original);
   expect(URL.createObjectURL.mock.calls[1][0]).toBe(enhanced);
+});
+
+test('private previews fetch directly without credentials and verify the snapshot checksum', async () => {
+  const bytes = Buffer.from('synthetic preview');
+  const blob = { arrayBuffer: async () => bytes };
+  const url = 'https://hausin-property-media.s3.us-east-2.amazonaws.com/production/media/' +
+    'a'.repeat(32) + '-' + 'b'.repeat(32) + '-thumbnail?signature=fixture';
+  const response = { headers: new Headers({ 'X-Local-Preview': 'signed' }), json: jest.fn() };
+  const sha256 = require('crypto').createHash('sha256').update(bytes).digest('hex');
+  const signal = new AbortController().signal;
+  const previous = Object.getOwnPropertyDescriptor(window, 'crypto');
+  Object.defineProperty(window, 'crypto', { configurable: true, value: require('crypto').webcrypto });
+  try {
+    global.fetch = jest.fn(async () => ({ ok: true, blob: async () => blob }));
+    response.json.mockResolvedValue({ url, sha256 });
+    expect(await previewBlob(response, signal)).toBe(blob);
+    expect(fetch).toHaveBeenCalledWith(url, {
+      credentials: 'omit', mode: 'cors', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error', signal,
+    });
+    response.json.mockResolvedValue({ url, sha256: 'wrong' });
+    await expect(previewBlob(response, signal)).rejects.toThrow(/checksum/);
+    for (const bad of [url.replace('thumbnail','original'), url.replace('amazonaws.com','example.org')]) {
+      response.json.mockResolvedValue({ url: bad, sha256 });
+      await expect(previewBlob(response, signal)).rejects.toThrow(/location/);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    if (previous) Object.defineProperty(window, 'crypto', previous);
+    else delete window.crypto;
+  }
 });

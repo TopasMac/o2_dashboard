@@ -8,6 +8,7 @@ import {
   ArrowBack, ArrowDropDown, ArrowForward, CloudUploadOutlined, LockOutlined, MoreHoriz, PhotoLibraryOutlined,
   Star, StarBorder,
 } from '@mui/icons-material';
+import PreviewGallery from './PreviewGallery';
 import PageScaffold from '../components/layout/PageScaffold';
 
 import { amenityOnly, condoPhotoAreas, missingAmenities } from './unitOverview/completion';
@@ -357,6 +358,7 @@ export function Gallery({ path, type, name, onBusy, ownerId }) {
     finally { setError(failures.join('\n')); working(false); }
   }
 
+  if (data?.previewOnly) return <PreviewGallery data={data} path={path} />;
   const fileInput = <input aria-label="Upload photos" ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || !data}
             onChange={e => { upload(Array.from(e.target.files)); e.target.value = ''; }} />;
   const uploadButton = !selecting && !archive && <Button component="label" variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy || !data}>

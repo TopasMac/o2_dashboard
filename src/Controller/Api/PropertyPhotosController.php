@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Entity\Condo;
 use App\Service\Storage\ProductionStorage;
+use App\Service\Storage\DevelopmentPreviews;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use App\Service\PropertyPhotos\PropertyWarnings;
 use App\Service\PropertyPhotos\CondoAmenities;
@@ -41,6 +42,7 @@ final class PropertyPhotosController extends AbstractController
         #[AutowireServiceClosure(SharedGallery::class)] private readonly \Closure $shared,
         #[AutowireServiceClosure(Gallery::class)] private readonly \Closure $gallery,
         private readonly ?ProductionStorage $production = null,
+        private readonly ?DevelopmentPreviews $previews = null,
     )
     {
     }
@@ -111,6 +113,7 @@ final class PropertyPhotosController extends AbstractController
             : $pictures->view($owner, $unit['condoId']);
 
         $amenities = $unit['condoId'] ? CondoAmenities::read($files->db, $unit['condoId'])['amenities'] : [];
+        if ($files->previewOnly) $view['previewOnly'] = true;
         $view['condoAmenities'] = $amenities;
         $view['sharedLaundry'] = $amenities['laundryRoom'] ?? false;
         $view['condoParking'] = $amenities['parking'] ?? null;
@@ -211,10 +214,10 @@ final class PropertyPhotosController extends AbstractController
     {
         $this->checkOwner($type, $owner);
 
-        if ($type === 'condo') {
-            return $this->json(($this->shared)()->read($owner), 200, self::HEADERS);
-        }
-        return $this->json(['areas'=>$gallery->areas($type, $owner), 'active'=>$gallery->photos($type, $owner), 'archive'=>$gallery->photos($type, $owner, true)], 200, self::HEADERS);
+        $view = $type === 'condo' ? ($this->shared)()->read($owner)
+            : ['areas'=>$gallery->areas($type, $owner), 'active'=>$gallery->photos($type, $owner), 'archive'=>$gallery->photos($type, $owner, true)];
+        if ($files->previewOnly) $view['previewOnly'] = true;
+        return $this->json($view, 200, self::HEADERS);
     }
 
     #[Route('/{type}/{owner}', methods: ['POST'])]
@@ -280,6 +283,10 @@ final class PropertyPhotosController extends AbstractController
     public function image(string $type, int $owner, string $id, string $variant): Response
     {
         $name = $this->checkOwner($type, $owner);
+        if ($this->previews?->enabled()) {
+            return new JsonResponse($this->previews->preview($type, $owner, $id, $variant), 200,
+                self::HEADERS + ['X-Local-Preview'=>'signed', 'Referrer-Policy'=>'no-referrer']);
+        }
         if ($this->production && in_array($variant,['thumbnail','preview'],true)) {
             try {
                 $image = $this->production->photos()->preview($type,$owner,$id,$variant);

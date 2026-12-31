@@ -30,12 +30,17 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class PrivateFiles
 {
     public readonly Connection $db;
+    public readonly bool $previewOnly;
     private readonly ?DashboardMedia $media;
     public readonly ?\App\Service\PropertyConfiguration\DashboardConfiguration $configuration;
 
     public function __construct(#[Autowire('%kernel.project_dir%/var/private/property-photos')] string $directory, ?LocalConfiguration $configuration = null, ?DashboardMedia $projection = null,
-        #[Autowire('%kernel.environment%')] string $environment = 'dev', ?MysqlWorkspace $workspace = null, ?ProductionStorage $production = null)
+        #[Autowire('%kernel.environment%')] string $environment = 'dev', ?MysqlWorkspace $workspace = null, ?ProductionStorage $production = null,
+        ?DevelopmentPreviews $previews = null)
     {
+        $preview = $environment === 'dev' ? $previews?->workspace() : null;
+        $this->previewOnly = $preview !== null;
+        if ($preview) $workspace = $preview;
         if ($environment === 'prod' && $production) {
             $workspace = $production->workspace();
         }
@@ -91,6 +96,7 @@ final class PrivateFiles
 
     public function write(callable $operation, ?callable $beforeCommit = null): mixed
     {
+        if ($this->previewOnly) throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException();
         if ($this->media) return $this->media->write($this->db, $operation, $beforeCommit);
         return $this->db->transactional(static function ($db) use ($operation, $beforeCommit) {
             $result = $operation($db);

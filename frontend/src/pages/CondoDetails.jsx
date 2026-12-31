@@ -10,6 +10,7 @@ import {
   DownloadOutlined, EditOutlined, HomeOutlined, OpenInNew, PlaceOutlined, PoolOutlined,
 } from '@mui/icons-material';
 import api from '../api';
+import PropertySelector from './PropertySelector';
 import PageScaffold from '../components/layout/PageScaffold';
 import { dashboardFormSx, DashboardFormActions } from '../components/layout/DashboardForm';
 import CondoEdit from '../components/forms/CondoEdit_DrawerForm';
@@ -345,11 +346,11 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
   return <>
     {error && <Alert severity="error">{error}</Alert>}
     <Box display="flex" alignItems="center" gap={0.5} mt={1}>
-      <Button size="small" disabled={disabled || loading} variant="outlined" startIcon={<DownloadOutlined />}
+      <Button size="small" disabled={disabled || loading || gallery?.previewOnly} variant="outlined" startIcon={<DownloadOutlined />}
         onClick={download}>Download Brief</Button>
       {!!hasContent && <Button size="small" disabled={disabled || loading} onClick={() => setOpen(true)}>Condo Content</Button>}
       <ChatGPTImport condo={{ id, name: profile.condo.condoName, exterior: profile.amenities.exterior }} areas={gallery?.areas}
-        plan={{ options }} refresh={refresh} disabled={disabled || loading || !gallery} />
+        plan={{ options }} refresh={refresh} disabled={disabled || loading || !gallery || gallery.previewOnly} />
     </Box>
     {open && <CondoContent closing={closing} id={id} gallery={gallery} setGallery={setGallery}
       suggestion={guestAccess(profile)} close={() => setOpen(false)} />}
@@ -483,7 +484,8 @@ function CondoPage({ id }) {
               <div className="uo-identity">
                 <Breadcrumbs separator={<ChevronRight fontSize="small" />} aria-label="Breadcrumb">
                   <Link to="/condos" onClick={e => { if (busy) e.preventDefault(); }}>Condos</Link>
-                  <h1>{condo.condoName}</h1>
+                  <h1><PropertySelector type="condo" id={id} name={condo.condoName}
+                    tab={pictures ? 'pictures' : 'overview'} busy={busy} /></h1>
                 </Breadcrumbs>
                 <span>{condo.city}</span>
               </div>

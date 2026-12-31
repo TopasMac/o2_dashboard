@@ -143,7 +143,7 @@ class UnitsController extends AbstractController
     public function getUnitDetails(int $id, UnitDetailsService $unitDetailsService): JsonResponse
     {
         $fields = ['id','unit_name','type','condo_id','condo_name','unit_number','unit_floor',
-            'access_type','access_code','parking','wifi_name','wifi_password','notes'];
+            'access_type','access_code','parking','wifi_name','wifi_password','notes','city','door_code','condo_google_maps'];
         return new JsonResponse(array_intersect_key($unitDetailsService->getDetails($id), array_flip($fields)), 200, self::PRIVATE_HEADERS);
     }
 

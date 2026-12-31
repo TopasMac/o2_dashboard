@@ -22,6 +22,24 @@ final class UnitOverviewResponseTest extends TestCase
         }
     }
 
+    public function testDrawerReturnsJoinedAccessFieldsOnlyForAdmin(): void
+    {
+        $method = new \ReflectionMethod(UnitsController::class, 'getUnitDetails');
+        $access = $method->getAttributes(\Symfony\Component\Security\Http\Attribute\IsGranted::class);
+        self::assertSame('ROLE_ADMIN', $access[0]->newInstance()->attribute);
+        $details = $this->createMock(UnitDetailsService::class);
+        $details->method('getDetails')->willReturn([
+            'id'=>42, 'city'=>'Tulum', 'door_code'=>'0004#', 'condo_google_maps'=>'https://example.org/map',
+            'wifi_password'=>'test', 'backup_lockbox'=>'private', 'airbnb_pass'=>'private',
+        ]);
+        $controller = new UnitsController();
+        $response = $controller->getUnitDetails(42, $details);
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertEquals(['id'=>42, 'city'=>'Tulum', 'door_code'=>'0004#',
+            'condo_google_maps'=>'https://example.org/map', 'wifi_password'=>'test'], json_decode($response->getContent(), true));
+        self::assertEquals(['id'=>42, 'city'=>'Tulum'], json_decode($controller->getUnitOverview(42, $details)->getContent(), true));
+    }
+
     public function testAdminDrawerAndCalendarAreSeparate(): void
     {
         $details = $this->createMock(UnitDetailsService::class);

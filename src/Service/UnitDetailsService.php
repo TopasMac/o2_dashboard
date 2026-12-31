@@ -136,6 +136,7 @@ class UnitDetailsService
             // joined extras (names for display)
             'condo_name'      => $condo?->getCondoName() ?? '',
             'door_code'       => $condo?->getDoorCode() ?? '',
+            'condo_google_maps' => $condo?->getGoogleMaps(),
             'client_name'     => $client?->getName() ?? '',
             'cc_email'        => $unit->getCcEmail(),
         ];

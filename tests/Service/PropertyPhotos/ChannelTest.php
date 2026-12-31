@@ -78,11 +78,12 @@ final class ChannelTest extends TestCase
 
     public function testAirbnbTourOrder(): void
     {
-        $areas = ['Living Room','Kitchen','Dining Room','Bedroom 2','Bedroom 10','Bathroom 1',
+        $areas = ['Living Room','Kitchen','Kitchenette','Dining Room','Bedroom 2','Bedroom 10','Bathroom 1',
             'Working Area','Balcony','Terrace','Rooftop','Garage','Laundry Room','Gym',
             'Exterior','Rooftop Pool','Jacuzzi','Game Room','Other'];
         $folders = array_map(static fn ($area) => \App\Service\PropertyPhotos\AirbnbPackage::roomFolder(
             \App\Service\PropertyPhotos\AirbnbPackage::name($area)), $areas);
+        self::assertSame('02 - Kitchenette', $folders[2]);
         $sorted = array_reverse($folders);
         usort($sorted, 'strnatcasecmp');
         self::assertSame($folders, $sorted);

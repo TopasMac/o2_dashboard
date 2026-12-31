@@ -493,3 +493,23 @@ test('an archived condo photo can be restored into Other without an Elevator des
     expect(await screen.findByRole('button', { name: 'Other 1 photo' })).toBeVisible();
   } finally { confirm.mockRestore(); }
 });
+
+test('switch condos by keyboard after retrying the list and keep Pictures open', async () => {
+  mount('/condos/7/overview?tab=pictures');
+  const trigger = await screen.findByRole('button', { name: 'Garden' });
+  const next = { ...condo, id: 8, condoName: 'Beach' };
+  api.get.mockRejectedValueOnce(new Error('offline')).mockImplementation(async url => ({
+    data: url === '/api/condos-list' ? [condo, next] : { ...profile, condo: next },
+  }));
+  fireEvent.click(trigger);
+  const input = screen.getByRole('combobox', { name: 'Search condos' });
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.change(input, { target: { value: 'beach' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await screen.findByRole('option', { name: /Beach/ });
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(await screen.findByRole('heading', { name: 'Beach' })).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'Pictures', selected: true })).toBeVisible();
+  expect(api.get).toHaveBeenCalledWith('/api/admin/condo-details/8');
+});

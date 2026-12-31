@@ -146,7 +146,7 @@ export default function ListingPhotos({ library, unit, plan }) {
   const tagged = [...new Set([saved.main, ...saved.order])].map(id => byId.get(id)).filter(Boolean);
   const photos = tagged.filter(p => p.division?.trim() && !/^(unassigned|archived)$/i.test(p.division.trim()));
   const ids = photos.map(p => p.id);
-  const locked = busy || Boolean(download);
+  const locked = busy || Boolean(download) || data.previewOnly;
   const missing = [
     ...(plan?.revision ? plan.rooms || [] : []).filter(room => !photos.some(p =>
       p.type === 'unit' && p.roomId === room.id)).map(room => room.name),
@@ -176,7 +176,7 @@ export default function ListingPhotos({ library, unit, plan }) {
   return <Stack gap={1.5}>
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
       <Typography variant="subtitle2" sx={{ flex: 1 }}>Airbnb photos ({photos.length})</Typography>
-      <Button size="small" disabled={locked} onClick={refresh}>Refresh</Button>
+      <Button size="small" disabled={busy || Boolean(download)} onClick={refresh}>Refresh</Button>
       <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
         disabled={locked || !ids.length} onClick={() => exportZip('pending')}>
         {download === 'pending' ? 'Exporting…' : 'Export pending photos'}</Button>
@@ -187,7 +187,7 @@ export default function ListingPhotos({ library, unit, plan }) {
         {download === 'photos' ? 'Exporting…' : 'Export Airbnb Photos'}</Button>
     </Stack>
     {(failure || error) && <Alert severity="error">{failure || error}</Alert>}
-    <Typography variant="body2">The brief includes all active unit and condo photos. Import the reviewed ZIP to apply the first five and automatic order.</Typography>
+    {data.previewOnly ? <Alert severity="info">Read-only development previews</Alert> : <Typography variant="body2">The brief includes all active unit and condo photos. Import the reviewed ZIP to apply the first five and automatic order.</Typography>}
     {tagged.length > photos.length && <Alert severity="info">Assign tagged photos to a room or Other in Pictures before export.</Alert>}
     {!!missing.length && <Alert severity="warning">No Airbnb photo · {missing.join(', ')}</Alert>}
     {!photos.length ? <Alert severity="info">Tag photos as Airbnb in Pictures to start your gallery.</Alert> : <>

@@ -1,5 +1,13 @@
 # HausIn UI Design-System Implementation Status
 
+## Unit and condo details
+
+The first icon in each Units row opens a quick-access drawer. ES and EN copy WhatsApp-ready details, the pin copies the map link, and Wi-Fi has its own ES and EN actions. The drawer ends after Wi-Fi. Internal notes, parking and type are excluded from messages.
+
+The property name in the breadcrumb opens a compact selector with name and city search. Switching keeps the active tab and Airbnb Listing section. When a ZIP changes existing photos, the required confirmation appears beside Import in the dialog footer. Kitchenette shares position 02 with Full kitchen in the Airbnb Photo Tour, Listing Guide and ZIP folders.
+
+The optional development preview gallery shows unit, shared and archived photos without editing or original download controls.
+
 ## Local Airbnb listing
 
 Setup & Checklist opens first and groups Download Unit Brief and Import listing ZIP. All photos pins the current branded cover first. Choosing another cover restores the previous photo to its saved order.

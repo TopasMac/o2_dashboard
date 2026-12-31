@@ -135,6 +135,8 @@ Real photo management takes place in production only. Keep development S3 off fo
 3. Do not automatically run the pilot transfer, reconcile generations, fetch or duplicate images, retry media jobs or alter restored records. Preserve the original SQLite databases, pilot packages, markers and source files through cleanup and refresh. Any exception requires separate explicit owner authorization for that action.
 4. For photo tests, use synthetic files and isolated local storage with no AWS access. The historical [pilot handover](docs/property-release.md) and [storage notes](docs/private-photo-storage.md) describe separate operations and do not authorize them.
 
+A separate [read-only preview integration](docs/local-photo-previews.md) is disabled by default. This does not change the approval requirement for live storage access.
+
 ### Local configuration bridge
 
 See [activation and recovery](docs/property-configuration.md) before refreshing the shared database. With the existing `mysql.enabled` worktree marker enabled, configuration writes go to local MySQL and the photo library keeps a revision-checked SQLite copy. Without markers, the photo library uses the ignored `var/private/property-photos/library.sqlite` file. Do not copy the marker across worktrees.

@@ -113,9 +113,9 @@ export default function CondoContent({ id, closing, gallery, setGallery, suggest
               <Photo fill path={path + '/' + covers.get(key).id} alt={covers.get(key).alt || key} />
             </Box>
             <Typography variant="subtitle2" flex={1}>{key}</Typography>
-            <Button size="small" disabled={busy || !changed(key)} onClick={() => saveArea(key)}>Save {key}</Button>
+            <Button size="small" disabled={busy || gallery?.previewOnly || !changed(key)} onClick={() => saveArea(key)}>Save {key}</Button>
           </Stack>
-          <ContentField {...props} limit={2000} label={key + ' · English'} value={value(key, 'description')}
+          <ContentField {...props} disabled={busy || gallery?.previewOnly} limit={2000} label={key + ' · English'} value={value(key, 'description')}
             change={text => { setNotice(''); setEdits({ ...edits, [key]: { description: text } }); }} />
         </Box>)}
       </Stack> : tab === 1 ? <Stack spacing={2} pt={2}>
