@@ -584,7 +584,8 @@ test using production Graph authentication. Automatic delivery remained off
 and the activation timestamp unset. This test did not verify reception delivery
 or the proposed branded template. See the [register](../../PROJECT_STATUS.md#pending-production-activations).
 
-Production defaults to manual Copy. Deploy with XIFRA_SEND_ENABLED=0. Verify the
+Manual Copy is the fallback. For initial provisioning use XIFRA_SEND_ENABLED=0.
+On subsequent deployments preserve the approved live flag and original cutoff. Verify the
 dashboard admin recipient and provision XIFRA_CERTIFICATE_DIR outside the web root
 (private.pem restricted to the service user and certificate.pem for HausIn - Email
 Notifications). Verify the mailbox scope and separately authorize a controlled

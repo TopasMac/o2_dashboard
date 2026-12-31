@@ -13,7 +13,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 | Feature | Deployment reference | Status | Remaining requirements | Next action | Last reviewed |
 | --- | --- | --- | --- | --- | --- |
 | [Utilities email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224 `94bb409` | 🟡 Awaiting verification | Graph access and four CFE exclusions verified. No eligible mail yet. Import, Outlook acknowledgement and polling off. | Repeat the read-only preview on the first genuine bill and check mapping, amount and due date. | 2026-12-30 |
-| [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224 `94bb409` | 🟡 Awaiting verification | Manual Copy active. Plain-text test received. Automatic sending off. Branded revision still separate. | Review and deploy the revision separately, then obtain approval for a controlled retest. | 2026-12-30 |
+| [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224, #235 `3bd2a8a` | 🟣 Activated (monitoring) | Branded test received. Automatic sending enabled for 4C, 5A and 5C. No eligible live event observed at review. | Check the first genuine event, dashboard outcome, Sent Items and any bounce. Confirm one delivery before closing. | 2026-12-30 |
 | [Communications Inbox sync](docs/website-inquiries.md) | #214 in `d120ec3` | 🔵 Awaiting decision | Storage deployed. Outbound delivery works independently. Inbound sync off. | Decide whether to enable inbound sync and define mailbox scope. | 2026-12-30 |
 | [Public website launch](DEPLOYMENT.md#3a-astro-website-publishing-separate-authorization) | #214 in `d120ec3` | 🔵 Awaiting decision | Connected preview and both forms verified. Wix still serves the public site. | Review content and indexing readiness before deciding on a separately authorized DNS cutover. | 2026-12-30 |
 
@@ -130,6 +130,9 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 Since #189, the [published review notification](docs/api/dashboard-notifications.md#permanent-ratings-on-featureconflicts) also saves permanent ratings. All review reports read from `reviews_airbnb_rating`.
 
 ## Current production release
+
+- **2026-12-30 · #235** — Both dashboard domains served v2026.236 (`3bd2a8a`, rollback `c6041c0`). Clean checkout, active Nginx, 279/279 migrations unchanged. Latest preflight backup listed on Dec 30 at 04:24 UTC. Build warnings included 75 npm findings, one critical. No mobile or website publishing.
+- **Xifra activation** — Graph accepted one synthetic branded test (HTTP 202) and the owner confirmed receipt and appearance. Automatic sending started at `2026-12-31T02:56:58Z` (Dec 30, 21:56:58 Cancún). Graph authentication and Admin 1 verified. The live PHP-FPM listener accepted all three units in memory and rejected a control unit, existing events, unknown origins, future times and times at or before cutover. No historical scan or replay. To pause, disable sending per the [runbook](docs/api/dashboard-notifications.md#xifra-reception-mail) under owner authorization before reverting code.
 
 - **2026-12-30 · #232** — Server and desktop v2026.233 (`c6041c0`) deployed from `a996ba7`. Both Condo Brief and Airbnb progress routes resolved 5aLia as condo 3. The owner confirmed smoke tests passed and the downloaded ZIP contained all seven shared photos. Production was clean, Nginx active and Doctrine unchanged at 279/279. No backfill, local database refresh, mobile publishing or website publishing. The build completed with warnings. npm reported 75 findings including one critical.
 
