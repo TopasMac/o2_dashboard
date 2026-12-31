@@ -173,6 +173,8 @@ remain unverified in production. See [the delivery contract](docs/api/completion
 
 ### Condo overview
 
+Since #232, Condo Brief exports and Airbnb progress use the requested condominium and its linked units even when a unit has the same numeric ID as the condominium.
+
 Overview exports a [Condo Brief](docs/PHOTO_PACKAGE.md) with public location context, manual notes, amenities, current photos and archive thumbnails. The ZIP contains the offline HTML guide. Condo Content edits allocated area descriptions and shared guest access and location copy. Saved Other things to note flows to associated units with the shared About HausIn template. Reviewed imports can update, move, archive or restore existing condo photos by ID. The local photo skill reviews neighborhood text and photo allocation separately. Condo Overview accepts numbered ZIPs, previews approved archive decisions and stores accepted neighborhood output for the Unit Brief.
 
 Desktop admins select a condo row for a profile with Google Maps, HOA details, active units, contacts and amenities. Existing MySQL condo and contact drawers remain available. The local SQLite amenity settings supply shared area options to condo galleries and linked unit tours. The Pictures tab groups the private source gallery by shared area, Other and Archived and supports local condo briefs and reviewed English ZIP imports matched to enabled amenities. The condo Airbnb guide reads saved shared media and English text, with optional reviewed updates for matching images. Unit Details combines private and shared recommendations into a separate Airbnb guide with an ordered export. The optional shared location is keyed by condo ID in local SQLite and can be entered manually or reviewed from a Maps link.

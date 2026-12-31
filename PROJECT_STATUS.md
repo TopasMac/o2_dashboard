@@ -122,6 +122,10 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-30 · #232** — Server and desktop v2026.233 (`c6041c0`) deployed from `a996ba7`. Both Condo Brief and Airbnb progress routes resolved 5aLia as condo 3. The owner confirmed smoke tests passed and the downloaded ZIP contained all seven shared photos. Production was clean, Nginx active and Doctrine unchanged at 279/279. No backfill, local database refresh, mobile publishing or website publishing. The build completed with warnings. npm reported 75 findings including one critical.
+
+### Listing editor rollout and hotfix
+
 - **2026-12-30 · #230** — Server and desktop v2026.231 (`a996ba7`) fixed the listing load failure found during #229 smoke testing. The deployed controller returned HTTP 200 with `{}` for empty unit and condo drafts. Unauthenticated access returned 401. The dashboard served the expected commit, the checkout was clean, Nginx and the website delivery timer were active, and the owner confirmed smoke tests. No further migration or backfill. Reverting to `e400cfc` would restore the empty-draft bug.
 - **2026-12-30 · #229** — Server and desktop v2026.230 (`e400cfc`) enabled the Airbnb listing editor. Migration `20261231000100` created `airbnb_listing_draft` (279/279). Preserve populated drafts on rollback. The previous desktop revision was `d4d730a`. The pre-release backup was `owners2_dashboard_2026-12-30-04-18.sql`. The post-migration backup `owners2_dashboard_2026-12-30-04-24.sql` matched S3 by size and SHA-256 and was imported into Docker `owners2_dev` before #230. Local verification found 279 migrations and zero drafts.
 - Neither release published mobile or the website. Both desktop builds completed with warnings. npm reported 75 findings including one critical.
