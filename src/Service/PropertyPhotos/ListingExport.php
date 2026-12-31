@@ -84,10 +84,7 @@ final class ListingExport
                     'image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp',
                 };
                 if ($brief || $listing) {
-                    $room = AirbnbPackage::name($photo['division'] ?? '');
-                    $space = match ($room) {
-                        'Rooftop Pool'=>'Pool', default=>$room,
-                    };
+                    $space = AirbnbPackage::name($photo['division'] ?? '');
                     if ($listing) {
                         $space = ucfirst(strtolower($space));
                         if ($branded && $index === 0) {
