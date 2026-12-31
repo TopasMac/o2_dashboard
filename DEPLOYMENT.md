@@ -20,6 +20,8 @@ Combine rows for mixed releases. Check compatibility with every client that will
 
 ## Completion rule
 
+**Merged** means integrated into main. **Deployed** means installed on the relevant production target. **Activated** means enabled for intended use. **Operationally verified** means the intended production behavior has been observed. Record each stage independently for each affected capability.
+
 `deploy.sh` completes only the server step. It publishes neither the mobile app nor the Astro website. Each authorized target needs its own verification and rollback point. When the owner defers mobile or website publishing, record the outstanding changes and keep the previous version live. A pending mobile rollout requires S3 publication, completed invalidation and device checks before it can be marked complete.
 
 ## Verified environment
@@ -39,6 +41,8 @@ These values were verified during the 2026-11-02 release (`9a39e7a`). Re-check t
 `dashboard.myhausin.com` and `dashboard.owners2.com` both serve the existing production application. The new hostname has a separate Nginx site and certificate. This infrastructure change did not deploy application code or migrate external callers. See [the domain activation record](docs/operations/dashboard-domain-migration.md) for verification, outstanding dependencies, and the authorized-change rollback procedure. Re-check live configuration before future changes.
 
 ## 1. Pre-deployment checks (production server)
+
+Review [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) against the target diff. Identify dependencies, conflicts, new activation requirements, current settings to preserve and rollback options. Keep deferred capabilities in their approved state.
 
 1. Run `git status --short --branch`. If the checkout is dirty, stop; inventory and review the changes before pulling or deploying.
 2. Record the current production commit with `git rev-parse --short HEAD`. This is the rollback point.
@@ -210,6 +214,8 @@ Keep Wix serving the existing domains until an explicitly approved cutover. An A
 
 ## 4. Verification
 
+Check which parts are enabled and which remain deferred. Separate configuration and controlled test results from evidence of real operation. Record uncertainty explicitly and verify that unrelated integrations retained their prior state.
+
 - **Server:** verify exact SHA, clean checkout, production Doctrine status including zero unexpected pending or unavailable versions, active Nginx, desktop login and affected workflows. Check compatibility with existing mobile and website clients when shared APIs change.
 - **Mobile:** verify the approved published build and completed invalidation. Smoke-test login, navigation, refresh and affected API workflows at `https://app.myhausin.com` in Safari and the installed Home Screen app.
 - **Website:** check direct navigation and refresh at `/`, `/en/`, `/aviso-de-privacidad/` and `/en/privacy/`, images, language links, forms and mobile layout. Verify preview pages contain `noindex` and simulation makes no submission. For connected tests use the approved checklist. Verify robots, sitemap and canonical URLs for the selected mode. Confirm Wix remains live during preview.
@@ -227,3 +233,23 @@ With explicit rollback authorization, restore only affected targets and check co
 ## 6. After the release
 
 Record the verified SHA, rollback point, checks and any deferred work for each target in `PROJECT_STATUS.md`. Include migration and backup evidence, mobile build and invalidation ID, website artifact, destination and activation state where applicable. Keep secrets and personal data out of release records. Update `FEATURE_INVENTORY.md` for kept, retired or redesigned features. Follow the post-release procedures in `AGENTS.md` for documentation, local main synchronization and qualifying local database refreshes.
+
+Update [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) after deployment and meaningful standalone progress. Keep one row per outstanding deployed capability, identifying active and inactive parts, evidence, next action and review date. Preserve unrelated entries. Exclude future work, ordinary bugs and retired functionality. Use the following statuses.
+
+- 🔵 Awaiting decision — scope or business intent is undecided.
+- 🟡 Awaiting verification — evidence or a test is missing.
+- 🟠 Ready to activate — prerequisites verified, awaiting explicit approval.
+- 🔴 Blocked — document the specific obstacle and how to resolve it.
+- 🟣 Activated (monitoring) — enabled, awaiting confirmation of real operation.
+
+On successful operational verification record the date, scope, deployed revision and sanitized evidence in release history and remove the row. Retain the heading and write “No pending production activations.” when empty. At the end of every successful deployment or standalone activation review, the release chat reports each outstanding feature, status and next action, or explicitly reports none.
+
+## Standalone activation
+
+For a later activation without a code change, use the deployed revision and the relevant feature runbook. No redeployment is required.
+
+1. Verify the deployed capability, current configuration, dependencies and live state. Identify the precise scope, success criteria, side effects, prior settings and rollback plan. Stop on unexpected drift.
+2. Obtain approval for any configuration changes and controlled tests within their stated scope. Keep automatic behavior disabled during preparation. Record evidence and any gaps.
+3. Require separate explicit owner authorization to enable the specified scope. Apply only approved changes and record the actual cutover time and boundary. Never infer permission from a test, register status or deployment.
+4. Verify real production outcomes, duplicate protection and failure handling as applicable. While awaiting real activity keep the row under monitoring. On failure report impact, seek authorization for any pause or rollback outside existing approval, preserve evidence and verify recovery before retrying.
+5. Update and report the register per §6 even if activation is deferred. Follow the documentation and synchronization rules in AGENTS.md. A read-only review stays read-only when the owner restricts writes.
