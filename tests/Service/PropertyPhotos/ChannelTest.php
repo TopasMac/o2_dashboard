@@ -67,12 +67,65 @@ final class ChannelTest extends TestCase
             } else {
                 self::assertSame(3, $zip->numFiles);
                 self::assertSame(1, substr_count($zip->getFromName('Airbnb Listing Guide - HausIn.html'), 'Swim upstairs'));
-                self::assertSame('00 - First 5/01 - Pool - Cover.png', $zip->getNameIndex(0));
+                self::assertSame('00 - First 5/01 - Rooftop pool - Cover.png', $zip->getNameIndex(0));
                 self::assertSame($bytes, $zip->getFromName('00 - First 5/02 - Additional photos.png'));
                 self::assertStringNotContainsString('<script>bad()', $zip->getFromName('Airbnb Listing Guide - HausIn.html'));
             }
             $zip->close();
             fclose($file);
+        }
+    }
+
+    public function testSharedPoolsKeepSeparateFoldersAndGuideDescriptions(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $view = ['unitId'=>1, 'revision'=>'v', 'areas'=>[], 'active'=>[], 'sharedAreas'=>[
+            ['key'=>'Pool', 'description'=>'Courtyard waterfall'],
+            ['key'=>'Rooftop Pool', 'description'=>'Treetop views'],
+        ]];
+        foreach (['Other','Gym','Rooftop Pool','Rooftop','Pool','Rooftop Pool','Pool'] as $i=>$area) {
+            ob_start();
+            imagepng(imagecreatetruecolor(20+$i, 30));
+            $id = $gallery->upload('condo', 2, 7, ob_get_clean(), area: $area);
+            $view['active'][] = ['id'=>$id, 'type'=>'condo', 'owner'=>2, 'division'=>$area,
+                'hasEnhanced'=>false, 'alt'=>'Scene '.$i, 'caption'=>'Fallback'];
+        }
+        $order = array_column($view['active'], 'id');
+        $view['channels']['Airbnb'] = ['order'=>$order, 'main'=>$order[0]];
+        $export = new ListingExport($gallery);
+        foreach (['photos','pending','guide','listing'] as $format) {
+            $checks = $format === 'pending' ? ['photo:'.$order[2].':0'=>true] : [];
+            $response = $export->download($view, ['revision'=>'v','format'=>$format], $checks);
+            ob_start();
+            $response->sendContent();
+            $html = ob_get_clean();
+            if ($format !== 'guide') {
+                $file = tmpfile();
+                fwrite($file, $html);
+                fflush($file);
+                $zip = new \ZipArchive();
+                self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+                self::assertNotFalse($zip->locateName('02 - Shared/13 - Pool/07 - Pool.png'));
+                self::assertNotFalse($zip->locateName('02 - Shared/13 - Rooftop pool/06 - Rooftop pool.png'));
+                if ($format === 'pending') {
+                    self::assertFalse($zip->locateName('02 - Shared/13 - Rooftop pool/03 - Rooftop pool.png'));
+                    self::assertNotFalse($zip->locateName('02 - Shared/13 - Pool/05 - Pool.png'));
+                } else {
+                    self::assertNotFalse($zip->locateName('00 - First 5/03 - Rooftop pool.png'));
+                    self::assertNotFalse($zip->locateName('00 - First 5/05 - Pool.png'));
+                }
+                if ($format === 'listing') $html = $zip->getFromName('Airbnb Listing Guide - HausIn.html');
+                $zip->close();
+                fclose($file);
+                if ($format !== 'listing') continue;
+            }
+            foreach (['Pool'=>'Courtyard waterfall', 'Rooftop pool'=>'Treetop views'] as $room=>$text) {
+                self::assertSame(1, preg_match('~<h3>'.$room.'</h3>(.*?)</section>~s', $html, $card));
+                self::assertStringContainsString('Upload 1 from 02 - Shared/13 - '.$room, $card[1]);
+                self::assertSame(2, substr_count($card[1], '<article>'));
+                self::assertSame(1, substr_count($card[1], $text));
+                self::assertSame(1, substr_count($html, $text));
+            }
         }
     }
 
@@ -115,6 +168,41 @@ final class ChannelTest extends TestCase
         self::assertSame('Other', $gallery->photos('condo', 2)[0]['division']);
         $gallery->change('condo',2,1,$id,$edit+['tag'=>'']);
         self::assertNull($gallery->photos('condo', 2)[0]['tag']);
+    }
+
+    public function testStudioSleepingAreaHasItsOwnGuideAndPhotoFolder(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $view = ['unitId'=>1, 'revision'=>'v', 'areas'=>[], 'sharedAreas'=>[], 'active'=>[]];
+        foreach (['Other','Kitchenette','Bathroom','Balcony','Dining Area','Sleeping Area'] as $i=>$division) {
+            ob_start();
+            imagepng(imagecreatetruecolor(20+$i, 30));
+            $id = $gallery->upload('unit', 1, 7, ob_get_clean());
+            $view['active'][] = ['id'=>$id,'type'=>'unit','owner'=>1,'division'=>$division,
+                'roomId'=>$division,'hasEnhanced'=>false,'alt'=>'Scene '.$i,'caption'=>'Caption '.$i];
+        }
+        $order = array_column($view['active'], 'id');
+        $view['channels']['Airbnb'] = ['order'=>$order,'main'=>$order[0]];
+        $export = new ListingExport($gallery);
+        foreach (['photos','guide'] as $format) {
+            $response = $export->download($view, ['revision'=>'v','format'=>$format]);
+            ob_start();
+            $response->sendContent();
+            $output = ob_get_clean();
+            if ($format === 'guide') {
+                preg_match_all('~<h3>([^<]+)</h3>~', $output, $headings);
+                self::assertSame(['Kitchenette','Dining area','Sleeping area','Full bathroom','Balcony','Additional photos'], $headings[1]);
+                continue;
+            }
+            $file = tmpfile();
+            fwrite($file, $output);
+            fflush($file);
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+            self::assertSame('01 - Unit/04 - Sleeping area/06 - Sleeping area.png', $zip->getNameIndex(5));
+            $zip->close();
+            fclose($file);
+        }
     }
 
     public function testMixedRoomFoldersKeepGlobalPositionsAndFirstBatchReferences(): void

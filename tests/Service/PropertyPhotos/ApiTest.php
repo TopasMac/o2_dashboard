@@ -73,10 +73,11 @@ final class ApiTest extends TestCase
         $db->executeStatement('CREATE TABLE user (id INTEGER PRIMARY KEY, email TEXT, roles TEXT, password TEXT, name TEXT, plain_password TEXT, is_enabled INTEGER, employee_id INTEGER)');
         $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT, condo_id INTEGER, type TEXT, baths INTEGER, beds INTEGER, pax INTEGER, bed_config TEXT, unit_number TEXT, unit_floor TEXT, status TEXT, date_ended TEXT,
             city TEXT, client_id INTEGER, date_started TEXT, payment_type TEXT, cleaning_fee REAL, linens_fee REAL,
-            access_type TEXT, access_code TEXT, wifi_name TEXT, wifi_password TEXT, parking TEXT, hoa INTEGER, hoa_amount REAL,
+            access_type TEXT, access_code TEXT, common_area_code TEXT, wifi_name TEXT, wifi_password TEXT, parking TEXT, hoa INTEGER, hoa_amount REAL,
             cfe INTEGER, cfe_name TEXT, cfe_reference TEXT, cfe_period TEXT, cfe_payment_day INTEGER, cfe_starting_month INTEGER,
             internet INTEGER, internet_isp TEXT, internet_reference TEXT, internet_cost REAL, internet_deadline INTEGER, internet_pago TEXT,
             water INTEGER, water_reference TEXT, water_deadline INTEGER)');
+        $db->executeStatement('CREATE TABLE airbnb_listing_draft(scope_key TEXT PRIMARY KEY, revision INT, payload TEXT)');
         $db->executeStatement('CREATE TABLE unit_listing_guide (unit_id INTEGER PRIMARY KEY, checks_json TEXT)');
         $db->executeStatement('CREATE TABLE client (id INTEGER PRIMARY KEY, name TEXT)');
         $db->executeStatement('CREATE TABLE condo (id INTEGER PRIMARY KEY, condo_name TEXT, city TEXT, notes TEXT, door_code TEXT, google_maps TEXT, hoa_bank TEXT, hoa_account_name TEXT, hoa_account_nr TEXT, hoa_due_day INTEGER, hoa_email TEXT)');
@@ -135,7 +136,6 @@ final class ApiTest extends TestCase
     public function testListingDraftHttpRoundTrip(): void
     {
         [$db, , $path, $tokens] = $this->bootProperties();
-        $db->executeStatement('CREATE TABLE airbnb_listing_draft(scope_key TEXT PRIMARY KEY, revision INT, payload TEXT)');
         $admin = $tokens['ADMIN'];
         $unit = "$path/unit/1/listing-drafts";
         $condo = "$path/condo/2/listing-drafts";
@@ -173,7 +173,11 @@ final class ApiTest extends TestCase
         $admin = $tokens['ADMIN'];
         $spoofed = ['unitName'=>'wrong', 'unitNumber'=>'wrong', 'access_code'=>'hidden'];
         foreach (['002B', null] as $number) {
-            $db->update('unit', ['unit_name'=>'Test_002B', 'unit_number'=>$number], ['id'=>1]);
+            $db->update('unit', ['unit_name'=>'Test_002B', 'unit_number'=>$number, 'common_area_code'=>$number === null ? null : 'hidden-code'], ['id'=>1]);
+            $progress = $this->call($album.'/guide-progress', $admin, 'PATCH', '{"changes":{"field:9":true,"field:8":true}}');
+            self::assertSame(200, $progress->getStatusCode());
+            self::assertStringNotContainsString('hidden-code', $progress->getContent());
+            self::assertSame($number !== null, json_decode($progress->getContent(), true)['hasCommonAreaCode']);
             $view = json_decode($this->call($album.'/workspace', $admin)->getContent(), true);
             $input = json_encode(['format'=>'brief', 'revision'=>$view['revision'], 'facts'=>$spoofed] + $spoofed);
             self::assertSame(403, $this->call($album.'/export', $tokens['EMPLOYEE'], 'POST', $input)->getStatusCode());
@@ -194,9 +198,62 @@ final class ApiTest extends TestCase
             self::assertSame('Test_002B', $manifest['unitName']);
             self::assertArrayHasKey('unitNumber', $manifest);
             self::assertSame($number, $manifest['unitNumber']);
+            self::assertSame($number !== null, $manifest['hasCommonAreaCode']);
             self::assertStringNotContainsString('hidden', $json);
             self::assertStringNotContainsString('wrong', $json);
         }
+        $this->kernel->shutdown();
+    }
+
+    public function testLegacyTourBeforeFirstGuideOpen(): void
+    {
+        [$db, , $path, $tokens] = $this->bootProperties();
+        $admin = $tokens['ADMIN'];
+        $album = $path.'/unit/1';
+        $checks = fn () => json_decode($this->call($album.'/guide-progress', $admin)->getContent(), true)['checks'];
+        $upload = function ($width) use ($album, $admin) {
+            ob_start();
+            imagejpeg(imagecreatetruecolor($width, 200));
+            $response = $this->call($album.'?roomId=other', $admin, 'POST', ob_get_clean(), 'image/jpeg');
+            self::assertSame(200, $response->getStatusCode());
+            return json_decode($response->getContent(), true)['id'];
+        };
+        $select = function ($id, $caption) use ($album, $admin) {
+            $input = ['action'=>'edit', 'labels'=>['Airbnb'], 'caption'=>$caption, 'alt'=>'Synthetic view'];
+            self::assertSame(204, $this->call($album.'/'.$id, $admin, 'PATCH', json_encode($input))->getStatusCode());
+        };
+        $first = $upload(300);
+        $select($first, 'Original');
+        $key = 'photo:'.$first;
+        $legacy = [$key.':0'=>true, $key.':1'=>true, $key.':2'=>true];
+        $db->insert('unit_listing_guide', ['unit_id'=>1, 'checks_json'=>json_encode($legacy)]);
+        $second = $upload(310);
+        $select($second, 'New photo');
+        self::assertSame(['photos:ready'=>true] + $legacy, $checks());
+        self::assertArrayNotHasKey('photo:'.$second.':0', $checks());
+
+        // Identical saved checks with two photos already selected means partial setup.
+        $db->update('unit_listing_guide', ['checks_json'=>json_encode($legacy)], ['unit_id'=>1]);
+        $select($upload(320), 'Another photo');
+        self::assertSame($legacy, $checks());
+        $view = json_decode($this->call($album.'/workspace', $admin)->getContent(), true);
+        foreach ($view['channels']['Airbnb']['order'] as $id) {
+            $legacy["photo:$id:0"] = $legacy["photo:$id:1"] = true;
+        }
+        $db->insert('airbnb_listing_draft', ['scope_key'=>'cover-1','revision'=>1,'payload'=>'{"layer":"synthetic"}']);
+        $db->update('unit_listing_guide', ['checks_json'=>json_encode($legacy)], ['unit_id'=>1]);
+        $select($first, 'Revised');
+        self::assertArrayNotHasKey('photos:ready', $checks());
+        $cover = 'cover:'.$view['channels']['Airbnb']['main'];
+        $legacy += [$cover.':0'=>true, $cover.':1'=>true];
+        $db->update('unit_listing_guide', ['checks_json'=>json_encode($legacy)], ['unit_id'=>1]);
+        $select($first, 'Revised again');
+        $after = $checks();
+        self::assertTrue($after['photos:ready']);
+        self::assertArrayNotHasKey($key.':1', $after);
+        self::assertTrue($after[$key.':0']);
+        self::assertTrue($after[$key.':2']);
+        self::assertTrue($after['photo:'.$second.':1']);
         $this->kernel->shutdown();
     }
 
@@ -791,6 +848,13 @@ final class ApiTest extends TestCase
             self::assertContains($existingId, $photos($unit)['order']);
             self::assertSame(200, $progress($unit, [$key.':0'=>true,$key.':1'=>true,'review:cover'=>false,'review:first'=>false])->getStatusCode());
         }
+        // Simulate a fully checked legacy tour before a condo change, without opening the new guide.
+        $legacy = [];
+        foreach ($photos(5)['order'] as $legacyId) {
+            $legacy['photo:'.$legacyId.':0'] = $legacy['photo:'.$legacyId.':1'] = true;
+        }
+        $db->update('unit_listing_guide', ['checks_json'=>json_encode($legacy)], ['unit_id'=>5]);
+        $checksFor = fn ($id) => json_decode($this->call($path.'/unit/'.$id.'/guide-progress', $admin)->getContent(), true)['checks'];
         $complete = $status();
         self::assertSame(200, $bulk('archive', false, null, [$existingId])->getStatusCode());
         foreach ([1,5] as $unit) {
@@ -806,6 +870,7 @@ final class ApiTest extends TestCase
             self::assertContains($existingId, $photos($unit)['order']);
             $progress($unit, ['review:cover'=>false,'review:first'=>false]);
         }
+        self::assertTrue($checksFor(5)['photos:ready'] ?? false, 'Legacy completion must survive a gallery change before the first guide open');
         self::assertSame($complete[1], $status()[1]);
         self::assertSame($complete[5]['pending']+1, $status()[5]['pending']);
         $delta['baseRevision'] = $revision();

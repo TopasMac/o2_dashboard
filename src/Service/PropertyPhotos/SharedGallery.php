@@ -49,13 +49,32 @@ final class SharedGallery
         return $listings;
     }
 
-    private static function descriptions(array $photos, array $areas): array
+    // Track the final unit selection once, including multi-step ZIP imports.
+    public function writeUnit(int $unit, ?int $condo, callable $operation): mixed
+    {
+        $tour = $old = $new = [];
+        return $this->files->write(function () use ($unit, $condo, $operation, &$tour, &$old, &$new) {
+            $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
+            $before = $this->pictures->view($unit, $condo);
+            $result = $operation();
+            $after = $this->pictures->view($unit, $condo);
+            $tour = AirbnbPackage::ids($before, false);
+            $old = self::descriptions($before['active'], $before['areas'], true);
+            $new = self::descriptions($after['active'], $after['areas'], true);
+            return $result;
+        }, function () use ($unit, &$tour, &$old, &$new) {
+            $this->progress->galleryChanged($unit, $tour, [], $old, $new);
+        });
+    }
+
+    private static function descriptions(array $photos, array $areas, bool $unit = false): array
     {
         $description = array_column($areas, 'description', 'key');
         $result = [];
         foreach ($photos as $p) {
-            $room = $p['division'];
-            $caption = AirbnbPackage::individual($room) ? '' : trim($description[$room] ?? '');
+            if ($unit && $p['type'] !== 'unit') continue;
+            $room = $unit ? $p['roomId'] : $p['division'];
+            $caption = AirbnbPackage::individual($p['division']) ? '' : trim($description[$room] ?? '');
             $result[$p['id']] = [[$room, $caption ?: $p['caption']], $p['alt']];
         }
         return $result;
@@ -69,7 +88,6 @@ final class SharedGallery
         $removed = array_diff_key($old, $new);
         $db = $this->files->db;
         foreach ($listings as $unit=>$listing) {
-            $changes = [];
             foreach ($replacements as $from=>$to) {
                 if (!isset($removed[$from], $new[$to]) || !in_array($from, $listing['order'], true)) {
                     throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('Review the replacement pair again.');
@@ -86,17 +104,7 @@ final class SharedGallery
                     }
                 }
             }
-            $checks = $this->progress->read($unit);
-            foreach (array_intersect_key($new, $old) as $id=>[$description, $alt]) {
-                foreach (['photo:', 'cover:'] as $prefix) {
-                    $key = $prefix.$id;
-                    if ($old[$id][0] !== $description && isset($checks[$key.':1'])) $changes[$key.':1'] = false;
-                    if ($old[$id][1] !== $alt && isset($checks[$key.':2'])) {
-                        $changes[$key.':2'] = false;
-                        $changes['visual:'.$key] = true;
-                    }
-                }
-            }
+            $changes = [];
             foreach (array_slice($listing['tour'], 0, 5) as $index=>$id) {
                 if (!isset($removed[$id])) continue;
                 if ($index === 0) {
@@ -105,7 +113,7 @@ final class SharedGallery
                 }
                 if (!isset($replacements[$id])) $changes['review:first'] = true;
             }
-            if ($changes) $this->progress->update($unit, ['changes'=>$changes]);
+            $this->progress->galleryChanged($unit, $listing['tour'], $changes, $old, $new);
         }
     }
 

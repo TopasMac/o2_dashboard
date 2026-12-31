@@ -36,11 +36,11 @@ final class AirbnbPackage
     public static function tourRank(string $space): int
     {
         return match (preg_replace('/ [0-9]+$/', '', strtolower($space))) {
-            'living room'=>1, 'full kitchen', 'kitchenette'=>2, 'dining area'=>3, 'bedroom'=>4,
+            'living room'=>1, 'full kitchen', 'kitchenette'=>2, 'dining area'=>3, 'bedroom', 'sleeping area'=>4,
             'full bathroom'=>5, 'workspace'=>6, 'terrace', 'balcony'=>7, 'rooftop'=>8,
             'garage'=>9, 'laundry area'=>10, 'gym'=>11, 'exterior'=>12,
             'pool', 'rooftop pool'=>13, 'hot tub'=>14,
-            'additional photos', 'sleeping area'=>16, default=>15,
+            'additional photos'=>16, default=>15,
         };
     }
 
@@ -281,8 +281,13 @@ tabs.forEach(tab => tab.onclick = () => activate(tab.dataset.panel));
 if (tabs.length) activate('listing');
 const savedRooms = [...groups].flatMap(group =>
   [...group.querySelectorAll('section')].sort((a,b) => a.dataset.previous - b.dataset.previous));
-const boxes = [...document.querySelectorAll('[data-guide-check], #first'),
+// Keep legacy field IDs and local photo offsets stable despite the new row in Listing info.
+const legacyFields = [...document.querySelectorAll('[data-guide-check]')]
+  .filter(box => Number(box.dataset.guideCheck) <= 8)
+  .sort((a,b) => Number(a.dataset.guideCheck) - Number(b.dataset.guideCheck));
+const photoBoxes = [...document.querySelectorAll('#first'),
   ...savedRooms.flatMap(room => [...room.querySelectorAll('input')])];
+const boxes = [...document.querySelectorAll('[data-guide-check]'), ...photoBoxes];
 const firstBatch = document.getElementById('first');
 const firstUploads = [...document.querySelectorAll('[data-first-upload] input')];
 function applyBatch() {
@@ -299,7 +304,7 @@ function restoreRoomProgress(saved) {
     }
     offset += 3;
   }
-  document.querySelectorAll('[data-guide-check]').forEach((box, i) => box.checked = saved[offset + i] === true);
+  legacyFields.forEach((box, i) => box.checked = saved[offset + i] === true);
 }
 const unavailable = () => {
   const notice = document.querySelector('#storage') || document.createElement('small');
@@ -324,6 +329,21 @@ const currentPhotos = new Map([...document.querySelectorAll('article')].map(arti
 const formerNames = new Map([...document.querySelectorAll('[data-former]')].map(node =>
   [node.dataset.former, node.content.textContent]));
 let serverChecks = {};
+// An update may even predate deployment. A completed older guide on this browser
+// can reveal work, but never sets a check or writes a readiness marker.
+function hadCompletedGuide() {
+  const prefix = 'hausin:listing:v1:guide-progress:' + document.body.dataset.unit + ':';
+  const scope = document.querySelector('[data-progress-scope]')?.dataset.progressScope;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix) || key === 'hausin:listing:v1:' + scope) continue;
+      const summary = JSON.parse(localStorage.getItem(key));
+      if (summary?.done === summary?.total && summary.total > 8) return true;
+    }
+  } catch { return false; }
+  return false;
+}
+const previouslyComplete = hadCompletedGuide();
 function showPending() {
   const section = document.getElementById('pending');
   const list = section.querySelector('div');
@@ -368,6 +388,12 @@ function showPending() {
       syncProgress();
     };
     list.append(row);
+  }
+  // Original setup uses the normal cards. Keep explicit removals and review tasks actionable.
+  if (!serverChecks['photos:ready'] && !(previouslyComplete &&
+      Object.keys(serverChecks).some(key => /^(photo|cover):[^:]+:0$/.test(key) && serverChecks[key]))) {
+    section.hidden = !removals;
+    return removals;
   }
   for (const article of currentPhotos.values()) {
     const [upload, description, visual] = article.querySelectorAll('footer input');
@@ -435,7 +461,14 @@ function refresh() {
 }
 try {
   const saved = JSON.parse(localStorage.getItem(key));
-  if (Array.isArray(saved)) boxes.forEach((box,i) => box.checked = saved[i] === true);
+  if (Array.isArray(saved)) {
+    // Pre-upgrade arrays had eight fields plus the optional code, then the photo tasks.
+    const offset = saved.length - photoBoxes.length;
+    if ([0, 8, 9].includes(offset)) {
+      legacyFields.forEach(box => box.checked = box.dataset.guideCheck < offset && saved[box.dataset.guideCheck] === true);
+      photoBoxes.forEach((box,i) => box.checked = saved[offset + i] === true);
+    }
+  } else if (saved) boxes.forEach(box => box.checked = saved[taskId(box)] === true);
   else restoreRoomProgress(JSON.parse(localStorage.getItem(legacyKey) || '[]'));
 } catch { unavailable(); }
 applyBatch();
@@ -446,7 +479,7 @@ let initialized = false;
 const statusLine = document.getElementById('sync-status');
 function taskId(box) {
   if (box === firstBatch) return document.body.dataset.batch;
-  if (box.hasAttribute('data-guide-check')) return 'field:' + boxes.indexOf(box);
+  if (box.hasAttribute('data-guide-check')) return 'field:' + box.dataset.guideCheck;
   const footer = box.closest('footer');
   return box.closest('article').firstElementChild.dataset.photo + ':' + [...footer.querySelectorAll('input')].indexOf(box);
 }
@@ -480,6 +513,9 @@ async function syncProgress() {
     });
     if (firstBatch && firstUploads.some(box => !box.checked)) firstBatch.checked = false;
     serverChecks = checks || {};
+    // Remember completion across gallery revisions, including previously completed guides.
+    if (!serverChecks['photos:ready'] && currentPhotos.size && [...currentPhotos.keys()].every(id =>
+      serverChecks[id + ':0'] && serverChecks[id + ':1'])) pending.set('photos:ready', true);
     initialized = true;
     refresh();
     statusLine.textContent = pending.size ? 'Saving…' : 'Progress shared with administrators.';
@@ -518,16 +554,17 @@ document.addEventListener('change', ({ target }) => {
     syncProgress();
     return;
   }
-  try { localStorage.setItem(key, JSON.stringify(boxes.map(box => box.checked))); }
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(boxes.map(box => [taskId(box), box.checked])))); }
   catch { unavailable(); }
 });
 for (const button of document.querySelectorAll('button:not([data-panel])')) button.onclick = async () => {
   const paragraph = button.nextElementSibling;
+  const copyTarget = paragraph.querySelector('[data-copy]') || paragraph;
   const icon = button.querySelector('svg');
   const wasHidden = paragraph.hidden;
   button.disabled = true;
-  try { await navigator.clipboard.writeText(paragraph.textContent); button.textContent = 'Copied'; }
-  catch { paragraph.hidden = false; getSelection().selectAllChildren(paragraph); button.textContent = 'Selected — copy manually'; }
+  try { await navigator.clipboard.writeText(copyTarget.textContent); button.textContent = 'Copied'; }
+  catch { paragraph.hidden = false; getSelection().selectAllChildren(copyTarget); button.textContent = 'Selected — copy manually'; }
   setTimeout(() => {
     button.replaceChildren(icon || 'Copy');
     button.disabled = false;

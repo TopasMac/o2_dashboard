@@ -10,6 +10,9 @@ The optional development preview gallery shows unit, shared and archived photos 
 
 ## Local Airbnb listing
 
+Listing info shows Interaction with guests between Guest access and Other details to note. Custom links display in full and copy as slugs. During the stay keeps its internal headings. Studio bed photos use Sleeping area in position 04. Pool and Rooftop pool have separate guide cards and position 13 folders. The guide uses the normal photo cards for initial setup and tracks subsequent updates after every upload and description is checked. Visual descriptions remain optional. Guide field IDs stay fixed when Common area code (8) is absent. Interaction with guests uses 9. For older guides, a gallery edit checks the previous tour before clearing changed descriptions. An earlier completed browser summary can also reveal pending tasks without checking anything.
+
+
 Setup & Checklist opens first and groups Download Unit Brief and Import listing ZIP. All photos pins the current branded cover first. Choosing another cover restores the previous photo to its saved order.
 
 ## Unit city in both desktop editors

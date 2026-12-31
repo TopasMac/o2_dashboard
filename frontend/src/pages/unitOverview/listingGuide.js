@@ -8,12 +8,28 @@ function copyButton(label, value) {
         </button>`;
 }
 
+// IDs 0–8 are persisted by released guides. Never derive an ID from display order.
+const fieldIds = {
+  Title: 0, 'Listing description': 1, 'Your property': 2, 'Guest access': 3,
+  'Other details to note': 4, 'Custom link': 5, 'House Rules': 6, 'Arrival guide': 7,
+  'Common area code': 8, 'Interaction with guests': 9,
+};
+
+export function guideFieldKeys(hasCommonAreaCode) {
+  return Object.entries(fieldIds).filter(([label]) => hasCommonAreaCode || label !== 'Common area code')
+    .map(([, id]) => 'field:' + id);
+}
+
 function check(label) {
-  return `<input type="checkbox" data-guide-check aria-label="Mark ${escape(label)} complete">`;
+  if (!Number.isInteger(fieldIds[label])) throw new Error('Unknown guide field ' + label);
+  return `<input type="checkbox" data-guide-check="${fieldIds[label]}" aria-label="Mark ${escape(label)} complete">`;
 }
 
 function copyField(label, value, hidden = false, track = false) {
-  return `<div>${track ? check(label) : ''}<strong>${escape(label)}</strong>${copyButton(label, value)}<p${hidden ? ' hidden' : ''}>${escape(value || 'Missing')}</p></div>`;
+  const display = label === 'Custom link' && value
+    ? 'https://airbnb.com/h/<span data-copy>' + escape(value.split('/').pop()) + '</span>'
+    : escape(value || 'Missing');
+  return `<div>${track ? check(label) : ''}<strong>${escape(label)}</strong>${copyButton(label, value)}<p${hidden ? ' hidden' : ''}>${display}</p></div>`;
 }
 
 export function addGuideTabs(html, guide, progressScope = '') {

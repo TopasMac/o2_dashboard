@@ -67,7 +67,7 @@ final class PhotoPackage
                     ? $this->files->configuration->saveCondo($this->files, $owner, $input, false)
                     : CondoAmenities::save($this->files->db, $owner, $input);
             };
-            $result = $this->files->write(function () use (&$enableExterior, $zip, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
+            $import = function () use (&$enableExterior, $zip, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
                 $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
                 $view = $type === 'condo' ? $shared->read($owner) : ($pictures?->view($owner, $condoId) ?? []);
                 if (($pictures || $type === 'condo') && ($request['revision'] ?? null) !== $view['revision']) {
@@ -232,7 +232,10 @@ final class PhotoPackage
                     $this->applyGallery($pictures, $owner, $condoId, $actor, $workflow['gallery']);
                 }
                 return ['imported'=>$count] + ($updated ? ['updated'=>$updated] : []);
-            }, $type === 'condo' ? $saveExterior : null);
+            };
+            $result = $type === 'unit' && $shared
+                ? $shared->writeUnit($owner, $condoId, $import)
+                : $this->files->write($import, $type === 'condo' ? $saveExterior : null);
             return $profile ? $result + ['amenityProfile'=>$profile] : $result;
         } finally {
             $zip->close();

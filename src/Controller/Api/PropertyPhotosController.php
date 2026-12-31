@@ -109,7 +109,8 @@ final class PropertyPhotosController extends AbstractController
             throw $this->createNotFoundException();
         }
         $view = $request->isMethod('PATCH')
-            ? $pictures->update($owner, $unit['condoId'], $this->getUser()->getId(), $request->toArray())
+            ? ($this->shared)()->writeUnit($owner, $unit['condoId'],
+                fn () => $pictures->update($owner, $unit['condoId'], $this->getUser()->getId(), $request->toArray()))
             : $pictures->view($owner, $unit['condoId']);
 
         $amenities = $unit['condoId'] ? CondoAmenities::read($files->db, $unit['condoId'])['amenities'] : [];
@@ -121,6 +122,12 @@ final class PropertyPhotosController extends AbstractController
         return $this->json($view, 200, self::HEADERS);
     }
 
+    private function unitCondo(int $owner): ?int
+    {
+        return $this->em->createQuery('SELECT IDENTITY(u.condo) FROM '.Unit::class.' u WHERE u.id=:id')
+            ->setParameter('id', $owner)->getSingleScalarResult();
+    }
+
     #[Route('/{type}/{owner}/areas', methods: ['PUT'])]
     public function area(string $type, int $owner, Request $request, Gallery $gallery): Response
     {
@@ -130,7 +137,7 @@ final class PropertyPhotosController extends AbstractController
         if ($type === 'condo') {
             ($this->shared)()->write($owner, $input, $save);
         } else {
-            $save();
+            ($this->shared)()->writeUnit($owner, $this->unitCondo($owner), $save);
         }
 
         return $this->json($gallery->areas($type, $owner), 200, self::HEADERS);
@@ -181,15 +188,17 @@ final class PropertyPhotosController extends AbstractController
     #[Route('/unit/{owner}/guide-progress', methods: ['GET', 'PATCH'])]
     public function guideProgress(int $owner, Request $request, ListingGuideProgress $progress): Response
     {
-        $this->checkOwner('unit', $owner);
+        $unit = $this->em->createQuery('SELECT CASE WHEN LENGTH(TRIM(u.commonAreaCode)) > 0 THEN 1 ELSE 0 END AS hasCode FROM '.Unit::class.' u WHERE u.id=:id')
+            ->setParameter('id', $owner)->getOneOrNullResult();
+        if (!$unit) throw $this->createNotFoundException();
         $checks = $request->isMethod('GET') ? $progress->read($owner) : $progress->update($owner, $request->toArray());
-        return $this->json(['checks' => $checks === null ? null : (object) $checks], 200, self::HEADERS);
+        return $this->json(['checks' => $checks === null ? null : (object) $checks, 'hasCommonAreaCode'=>(bool) $unit['hasCode']], 200, self::HEADERS);
     }
 
     #[Route('/unit/{owner}/export', methods: ['POST'])]
     public function export(int $owner, Request $request, UnitPictures $pictures, ListingExport $export, ListingGuideProgress $progress): Response
     {
-        $unit = $this->em->createQuery('SELECT u.unitName, u.unitNumber, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
+        $unit = $this->em->createQuery('SELECT u.unitName, u.unitNumber, CASE WHEN LENGTH(TRIM(u.commonAreaCode)) > 0 THEN 1 ELSE 0 END AS hasCommonAreaCode, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
             ->setParameter('id', $owner)->getOneOrNullResult();
         if (!$unit) {
             throw $this->createNotFoundException();
@@ -200,6 +209,7 @@ final class PropertyPhotosController extends AbstractController
         if (($input['format'] ?? '') === 'brief') {
             $view['unitName'] = $unit['unitName'];
             $view['unitNumber'] = $unit['unitNumber'];
+            $view['hasCommonAreaCode'] = (bool) $unit['hasCommonAreaCode'];
         }
         return $export->download($view, $input, $checks ?? []);
     }
@@ -267,7 +277,7 @@ final class PropertyPhotosController extends AbstractController
         if ($type === 'condo') {
             ($this->shared)()->write($owner, $input, $save);
         } else {
-            $save();
+            ($this->shared)()->writeUnit($owner, $this->unitCondo($owner), $save);
         }
 
         return new Response(null, 204, self::HEADERS);
@@ -277,8 +287,7 @@ final class PropertyPhotosController extends AbstractController
     public function importPhotos(string $type, int $owner, Request $request, PhotoPackage $package): Response
     {
         $name = $this->checkOwner($type, $owner);
-        $condoId = $type === 'unit' ? $this->em->createQuery('SELECT IDENTITY(u.condo) FROM '.Unit::class.' u WHERE u.id=:id')
-            ->setParameter('id', $owner)->getSingleScalarResult() : null;
+        $condoId = $type === 'unit' ? $this->unitCondo($owner) : null;
         $result = $package->process($request->getContent(true), $owner, $name, $this->getUser()->getId(), $type, ($this->shared)(), $condoId);
 
         return $this->json($result, 200, self::HEADERS);

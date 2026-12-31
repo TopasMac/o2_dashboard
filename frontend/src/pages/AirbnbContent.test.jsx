@@ -323,9 +323,17 @@ test('shared guide checks override cached totals and count each complete photo o
     active: [{ id: 'a', division: 'Kitchen' }, { id: 'b', division: 'Other' }] };
   localStorage.setItem('hausin:listing:v1:guide-progress:26:rev', JSON.stringify({ done: 10, total: 10 }));
   render(<AirbnbContent unitId={26} library={{ data }} />);
-  expect(await screen.findByText('2 of 10 tasks')).toBeVisible();
+  expect(await screen.findByText('2 of 11 tasks')).toBeVisible();
   expect(screen.getByLabelText('Listing info')).not.toBeChecked();
 });
+
+test.each([[true, '2 of 10 tasks'], [false, '1 of 9 tasks']])(
+  'guide counts only present field IDs with common code %s', async (hasCommonAreaCode, expected) => {
+    const checks = { 'field:8': true, 'field:9': true };
+    api.get.mockImplementation(url => Promise.resolve({ data: url.endsWith('/guide-progress') ? { checks, hasCommonAreaCode } : {} }));
+    render(<AirbnbContent unitId={26} library={{ data: { revision: 'rev' } }} />);
+    expect(await screen.findByText(expected)).toBeVisible();
+  });
 
 test('listing checklist follows guide totals live and reverses completion', async () => {
   api.get.mockResolvedValue({ data: { private_ical_enabled: false } });
@@ -333,17 +341,17 @@ test('listing checklist follows guide totals live and reverses completion', asyn
     active: [{ id: 'a', division: 'Kitchen' }, { id: 'b', division: 'Other' }] };
   localStorage.setItem('hausin:airbnb:cover:v1:26', 'layer');
   const key = 'hausin:listing:v1:guide-progress:26:rev:cover';
-  localStorage.setItem(key, JSON.stringify({ done: 4, total: 11 }));
+  localStorage.setItem(key, JSON.stringify({ done: 4, total: 12 }));
   render(<AirbnbContent unitId={26} library={{ data }} />);
   const box = await screen.findByLabelText('Listing info');
   expect(box).toBeDisabled();
-  expect(screen.getByText('4 of 11 tasks')).toBeVisible();
-  for (const done of [11, 10]) {
-    localStorage.setItem(key, JSON.stringify({ done, total: 11 }));
+  expect(screen.getByText('4 of 12 tasks')).toBeVisible();
+  for (const done of [12, 11]) {
+    localStorage.setItem(key, JSON.stringify({ done, total: 12 }));
     fireEvent(window, new StorageEvent('storage', { key }));
-    expect(box.checked).toBe(done === 11);
-    expect(screen.getByText('Listing checklist · ' + (done === 11 ? 1 : 0) + ' of 8')).toBeVisible();
-    expect(screen.getByRole('progressbar', { name: 'Airbnb guide progress' })).toHaveAttribute('aria-valuenow', String(Math.round(100 * done / 11)));
+    expect(box.checked).toBe(done === 12);
+    expect(screen.getByText('Listing checklist · ' + (done === 12 ? 1 : 0) + ' of 8')).toBeVisible();
+    expect(screen.getByRole('progressbar', { name: 'Airbnb guide progress' })).toHaveAttribute('aria-valuenow', String(Math.round(100 * done / 12)));
   }
 });
 
@@ -441,7 +449,7 @@ test('listing descriptions wrap and all fields expose a copy control', () => {
   expect(screen.getByLabelText('Copy Your property')).toBeEnabled();
 });
 
-test('house rules copy only the instructions while keeping headings on screen', () => {
+test('house rules preserve internal headings and omit the field label', () => {
   const original = navigator.clipboard;
   const writeText = jest.fn(() => new Promise(() => {}));
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -454,9 +462,10 @@ test('house rules copy only the instructions while keeping headings on screen', 
     const [lock, checkout, stay] = writeText.mock.calls.map(([text]) => text);
     expect(lock).toMatch(/^Before leaving, please make sure/);
     expect(checkout).toMatch(/^Before leaving, please turn off/);
-    expect(stay).toMatch(/^Only guests included/);
-    expect(stay.split('\n\n')).toHaveLength(4);
-    expect(stay).not.toMatch(/VISITORS|CARE OF THE HOME|ENERGY USE|SHARED AREAS/);
+    expect(stay).not.toMatch(/During the stay/i);
+    expect(stay.split('\n\n').filter((_, i) => i % 2 === 0)).toEqual([
+      'VISITORS', 'CARE OF THE HOME', 'ENERGY USE', 'SHARED AREAS',
+    ]);
     expect(screen.queryByText(/VISITORS/)).toBeNull();
   } finally {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: original });
@@ -662,7 +671,15 @@ test('four-field ZIP keeps the exact sharing link and inherits condo copy', asyn
   expect(await screen.findByDisplayValue('Near the beach')).toBeVisible();
   expect(screen.getByLabelText('Imported Custom link')).toHaveTextContent(listing.customLink);
   expect(screen.getByLabelText('Public alias')).toHaveValue(listing.customLink);
-  expect(screen.getByLabelText('Copy Custom link')).toBeEnabled();
+  const original = navigator.clipboard;
+  const writeText = jest.fn(() => new Promise(() => {}));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    fireEvent.click(screen.getByLabelText('Copy Custom link'));
+    expect(writeText).toHaveBeenCalledWith('hausin-garden203');
+  } finally {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: original });
+  }
   expect(screen.getByLabelText('Guest access')).toHaveValue('Shared pool');
   expect(screen.getByLabelText('Other things to note').value).toContain('Nearby park');
 });
@@ -672,7 +689,7 @@ test('admin export uses current overrides and inherited fields, with private arr
   save('listing-26', { imported: { summary: 'Stale import' }, summary: { en: 'Latest copy' },
     accessCondo: 19, access: { en: 'Unit access' }, publicAlias: 'https://airbnb.com/h/hausin-example203' });
   save('condo-19', { access: { en: 'Default access' }, otherThingsToNote: 'Latest location' });
-  save('global', { about: { en: 'Team closing' } });
+  save('global', { about: { en: 'Team closing' }, interaction: { en: 'Message our team' } });
   save('quiet-hours-19', { start: '21:00', end: '07:00' });
   save('rules', { stay: 'No visitors' });
   save('manual', { manual: { en: 'Revised manual' } });
@@ -684,7 +701,9 @@ test('admin export uses current overrides and inherited fields, with private arr
   expect(Object.fromEntries(guide.listing)).toMatchObject({ 'Listing description': 'Latest copy', 'Guest access': 'Unit access',
     'Other details to note': 'Latest location\n\nTeam closing', 'Custom link': 'https://airbnb.com/h/hausin-example203' });
   const html = new DOMParser().parseFromString(addGuideTabs('<!--listing-tabs-->', guide), 'text/html');
-  expect(html.querySelectorAll('#listing input + strong + button svg')).toHaveLength(6);
+  expect(html.querySelectorAll('#listing input + strong + button svg')).toHaveLength(7);
+  expect(guide.listing[4]).toEqual(['Interaction with guests', 'Message our team']);
+  expect(html.querySelector('#listing [data-copy]').textContent).toBe('hausin-example203');
   for (const section of ['rules', 'arrival']) {
     expect(html.querySelectorAll('#' + section + ' input')).toHaveLength(1);
     expect(html.querySelector('#' + section + ' h1 input')).not.toBeNull();

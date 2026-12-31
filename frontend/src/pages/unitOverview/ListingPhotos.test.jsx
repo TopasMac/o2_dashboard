@@ -160,15 +160,15 @@ test('photo export cancels before fetching and streams the ZIP to the chosen fil
 });
 
 test('Photo tour ranks rooms within unit and shared groups independently of the cover', () => {
-  const active = [['Pool',13],['Bedroom 10',4],['Other',16],['Bedroom 2',4],['Living Room',1],['Dining Area',3],['Kitchenette',2],
+  const active = [['Pool',13],['Bedroom 10',4],['Other',16],['Bedroom 2',4],['Living Room',1],['Dining Area',3],['Kitchenette',2],['Sleeping Area',4],
     ['Game Room',15],['Gym',11],['Hot Tub',14]].map(([division, tourRank], i) => ({
-    id: String(i), type: i > 6 || i === 0 ? 'condo' : 'unit', division, roomId: division, tourRank,
+    id: String(i), type: i > 7 || i === 0 ? 'condo' : 'unit', division, roomId: division, tourRank,
   }));
   const data = { active, channels: { Airbnb: { order: active.map(p => p.id), main: '0' } } };
   render(<ListingPhotos library={{ data }} unit={{ id: 1 }} />);
   fireEvent.click(screen.getByText('Photo tour'));
   expect(screen.getAllByText(/ \(1\)$/).map(el => el.textContent)).toEqual([
-    'Living Room (1)', 'Kitchenette (1)', 'Dining Area (1)', 'Bedroom 2 (1)', 'Bedroom 10 (1)', 'Additional photos (1)',
+    'Living Room (1)', 'Kitchenette (1)', 'Dining Area (1)', 'Bedroom 2 (1)', 'Bedroom 10 (1)', 'Sleeping area (1)', 'Additional photos (1)',
     'Shared · Gym (1)', 'Shared · Pool (1)', 'Shared · Hot Tub (1)', 'Shared · Game Room (1)',
   ]);
 });

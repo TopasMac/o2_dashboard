@@ -84,10 +84,7 @@ final class ListingExport
                     'image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp',
                 };
                 if ($brief || $listing) {
-                    $room = AirbnbPackage::name($photo['division'] ?? '');
-                    $space = match ($room) {
-                        'Rooftop Pool'=>'Pool', 'Sleeping Area'=>'Additional Photos', default=>$room,
-                    };
+                    $space = AirbnbPackage::name($photo['division'] ?? '');
                     if ($listing) {
                         $space = ucfirst(strtolower($space));
                         if ($branded && $index === 0) {
@@ -163,6 +160,7 @@ final class ListingExport
                 'pending','photos'=>[null, null],
                 'brief'=>['brief.json', AirbnbPackage::manifest($input, $photos, $view['unitId'], [
                     'unitName'=>$view['unitName'] ?? null, 'unitNumber'=>$view['unitNumber'] ?? null,
+                    'hasCommonAreaCode'=>$view['hasCommonAreaCode'] ?? false,
                     'revision'=>$view['revision'], 'airbnbOrder'=>AirbnbPackage::ids($view, false),
                     'branded'=>($input['branded'] ?? false) === true,
                 ])],
