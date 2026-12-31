@@ -173,6 +173,8 @@ remain unverified in production. See [the delivery contract](docs/api/completion
 
 ### Condo overview
 
+The desktop Condos directory links to active units by name, groups contact cards under the main contact and summarizes shared photo coverage and Airbnb guide updates. The admin-only condo table summary reads existing metadata in batches. HOA and access details remain in Overview.
+
 Since #232, Condo Brief exports and Airbnb progress use the requested condominium and its linked units even when a unit has the same numeric ID as the condominium.
 
 Overview exports a [Condo Brief](docs/PHOTO_PACKAGE.md) with public location context, manual notes, amenities, current photos and archive thumbnails. The ZIP contains the offline HTML guide. Condo Content edits allocated area descriptions and shared guest access and location copy. Saved Other things to note flows to associated units with the shared About HausIn template. Reviewed imports can update, move, archive or restore existing condo photos by ID. The local photo skill reviews neighborhood text and photo allocation separately. Condo Overview accepts numbered ZIPs, previews approved archive decisions and stores accepted neighborhood output for the Unit Brief.
@@ -180,6 +182,8 @@ Overview exports a [Condo Brief](docs/PHOTO_PACKAGE.md) with public location con
 Desktop admins select a condo row for a profile with Google Maps, HOA details, active units, contacts and amenities. Existing MySQL condo and contact drawers remain available. The local SQLite amenity settings supply shared area options to condo galleries and linked unit tours. The Pictures tab groups the private source gallery by shared area, Other and Archived and supports local condo briefs and reviewed English ZIP imports matched to enabled amenities. The condo Airbnb guide reads saved shared media and English text, with optional reviewed updates for matching images. Unit Details combines private and shared recommendations into a separate Airbnb guide with an ordered export. The optional shared location is keyed by condo ID in local SQLite and can be entered manually or reviewed from a Maps link.
 
 ### Unit overview
+
+The desktop Units table keeps the quick access drawer, edit and overview shortcuts. Admins can filter by connection, checklist or guide progress, services and alerts. The admin table summary reads existing gallery and checklist metadata in batches. The dashboard uses one Internal thumbnail per unit, falling back to its clean private Airbnb cover, first active private picture or a placeholder. Room and listing covers remain independent. Only configured private rooms count toward unit photo alerts. Shared areas are checked on Condos. Condo entry codes are optional.
 
 Select a unit row for a read-only summary and calendar link. Local admins edit through Configuration. The top four dialogs load their own fields and submit only changes to development-only admin endpoints. Saving updates the existing unit in owners2_dev. The overview response is limited to display fields. The original form endpoint remains unchanged.
 

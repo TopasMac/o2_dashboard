@@ -1,7 +1,7 @@
 import { readDraft, writeDraft } from './ListingDraftStore';
 import ChatGPTImport from './unitOverview/ChatGPTImport';
 import { roomAmenities, defaultAbout, condoNotes, aboutHausIn } from './unitOverview/airbnbBrief';
-import { guideFieldKeys } from './unitOverview/listingGuide';
+import { checklistState, guideTotals } from './unitOverview/listingChecklist';
 import { guideProgress, useListingDownload } from './unitOverview/ListingPhotos';
 import { flushSync } from 'react-dom';
 import ListingSetup from './ListingSetup';
@@ -666,7 +666,7 @@ function HouseRules({ capacity, condoId, condoName }) {
 }
 
 function ListingChecklist({ unitId, cleaningFee, setup, data }) {
-  const { scope, photos, photoKeys } = guideProgress(unitId, data);
+  const { scope, photoKeys } = guideProgress(unitId, data);
   const [remote, setRemote] = useState(null);
   const ready = Boolean(unitId && data);
   useEffect(() => {
@@ -695,18 +695,11 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
   }, [ready, unitId, scope]);
   const checks = remote?.unitId === unitId ? remote.checks : null;
   const { saved: progress } = useDraft(scope);
-  // Each listing field, one task per rules/arrival section and one per photo.
-  const removals = Object.keys(checks || {}).filter(key => /^(photo|cover):[^:]+:0$/.test(key) && checks[key] && !photoKeys.includes(key.slice(0, -2))).length;
-  const review = Number(Boolean(checks?.['review:cover'] || checks?.['review:first']));
-  const fields = guideFieldKeys(remote?.unitId === unitId && remote.hasCode);
-  const total = fields.length + photos + removals + review;
-  const localDone = progress?.total === total && Number.isInteger(progress.done)
-    && progress.done >= 0 && progress.done <= total ? progress.done : 0;
-  const done = checks ? fields.filter(key => checks[key]).length
-    + photoKeys.filter(key => checks[key + ':0'] && checks[key + ':1']).length : localDone;
+  const guide = guideTotals(photoKeys, checks, remote?.unitId === unitId && remote.hasCode, progress);
+  const { done, total } = guide;
   const { saved, error, persist } = useDraft('checklist:' + unitId);
   if (!saved) return unavailable;
-  const fee = String(cleaningFee ?? '').trim();
+  const { fee, outbound, checked } = checklistState(saved, setup, cleaningFee, guide);
   const tasks = [
     ['guide', 'Listing info', <Stack direction="row" alignItems="center" spacing={1.5}>
       <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{done} of {total} tasks</Typography>
@@ -724,11 +717,6 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
     ['hosts', 'Co-hosts', 'Invite the clients as co-hosts and confirm their permissions.'],
     ['pricing', 'Dynamic pricing', 'Connect the listing and verify the rates'],
   ];
-  const outbound = setup?.private_ical_enabled && setup.export_ready;
-  const checked = key => key === 'guide' ? done === total
-    : key === 'inbound' ? Boolean(setup?.private_ical_enabled && setup.airbnb_ical && setup.last_success)
-    : key === 'outbound' ? Boolean(outbound && saved.outbound === true)
-    : key === 'cleaning' ? Boolean(fee) && saved.cleaning === fee : saved[key] === true;
   return <Box className="uo-card">
     <Typography fontWeight={600}>Listing checklist · {tasks.filter(([key]) => checked(key)).length} of {tasks.length}</Typography>
     <Typography variant="caption">Manual checks for this unit. Use only live calendar links when connecting Airbnb.</Typography>

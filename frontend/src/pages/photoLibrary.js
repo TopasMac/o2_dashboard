@@ -72,7 +72,7 @@ export async function previewBlob(response, signal) {
   return blob;
 }
 
-export function Photo({ path, alt, adjustments, preview = false, fill = false }) {
+export function Photo({ path, alt, adjustments, preview = false, fill = false, fallback = 'Preview unavailable' }) {
   // Refreshing a gallery replaces photo objects, even when their settings did not change.
   const recipe = adjustments ? JSON.stringify(adjustments) : '';
   const element = useRef(null);
@@ -135,7 +135,7 @@ export function Photo({ path, alt, adjustments, preview = false, fill = false })
       ...(fill ? { height: '100%' } : preview ? { height: 'min(55vh, 540px)' } : { aspectRatio: '4/3' }) }}>
       {url ? <Box component="img" src={url} alt={alt} sx={{ width: '100%', height: '100%', minHeight: 0,
         objectFit: preview ? 'contain' : 'cover' }} />
-        : failed ? 'Preview unavailable' : near && <CircularProgress size={22} />}
+        : failed ? fallback : near && <CircularProgress size={22} />}
     </Box>
   );
 }

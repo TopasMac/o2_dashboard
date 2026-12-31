@@ -88,7 +88,7 @@ describe('local admin workspace', () => {
     const picture = { division: 'Bedroom', caption: '', alt: 'Pillows', labels: ['Airbnb'], size: 2048, created: '2026-02-10' };
     const gallery = {
       sharedAreas: [{ key: 'Pool', configured: true, description: 'Shared pool', descriptionEs: 'Piscina compartida' }],
-      revision: 'v1', condoId: 9, condoLocation: { latitude: 20, longitude: -87 }, archive: [{ ...picture, id: 'old', type: 'unit', owner: 42 }],
+      thumbnailSelected: false, revision: 'v1', condoId: 9, condoLocation: { latitude: 20, longitude: -87 }, archive: [{ ...picture, id: 'old', type: 'unit', owner: 42 }],
       active: [{ ...picture, id: 'a', type: 'unit', owner: 42 },
         { ...picture, id: 'b', type: 'condo', owner: 9, division: 'Pool', alt: 'Water', recommendation: { decision: 'use', order: 1, reason: 'Pool deck' } }],
       channels: {
@@ -225,6 +225,13 @@ describe('local admin workspace', () => {
     expect(await screen.findByText('Photo Tour')).toBeVisible();
     expect(screen.getAllByText('Missing photo')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Bedroom 1 0 photos' })).toHaveTextContent('Missing photo');
+  });
+
+  test('can explicitly keep the automatic thumbnail before changing the Airbnb cover', async () => {
+    mount('/units/42/overview', true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose unit thumbnail' }));
+    fireEvent.click(await screen.findByText('Set thumbnail'));
+    await waitFor(() => expect(edits).toEqual([{ action: 'cover', channel: 'Internal', ids: ['a'], revision: 'v1' }]));
   });
 
   test('a single overview thumbnail can change without editing listing covers', async () => {

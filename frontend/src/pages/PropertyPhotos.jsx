@@ -229,7 +229,9 @@ function CondoTiles({ photos, path, busy, checked, toggle, edit, change }) {
     </div>
     {current && <Menu open anchorEl={menu.anchor} onClose={() => setMenu(null)}>
       <MenuItem onClick={() => act('edit')}>Photo details</MenuItem>
-      <MenuItem disabled={current.inArchive || current.cover} onClick={() => act('cover')}>Make cover</MenuItem>
+      <MenuItem disabled={current.inArchive || (current.cover && current.manualCover !== false)} onClick={() => act('cover')}>
+        {current.cover && current.manualCover === false ? 'Use as condo thumbnail' : 'Make cover'}
+      </MenuItem>
     </Menu>}
   </div>;
 }

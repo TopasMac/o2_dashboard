@@ -55,31 +55,25 @@ final class UnitPictures
                 }
             }
         }
+        $private = [];
         foreach (self::CHANNELS as $name) {
             $eligible = [];
-            $fallback = null;
             foreach ($view['active'] as $photo) {
                 if ($name !== 'Airbnb' && !empty($photo['airbnbOnly'])) continue;
                 if ($name !== 'Internal' && !in_array($name, $photo['labels'], true)) {
                     continue;
                 }
                 $eligible[$photo['id']] = true;
-                if ($name === 'Internal' && $photo['cover']) {
-                    $fallback ??= $photo['id'];
+                if ($name === 'Internal' && $photo['type'] === 'unit') {
+                    $private[$photo['id']] = true;
                 }
             }
-            $known = array_intersect_key($saved[$name] ?? [], $eligible);
-            if ($name === 'Airbnb') {
-                $shared = array_fill_keys(AirbnbPackage::sharedIds($view), true);
-                $eligible = array_diff_key($eligible, $shared) + $shared;
-            }
-            $order = array_keys($known + $eligible);
-            $main = array_search(true, $known, true);
-            $view['channels'][$name] = [
-                'order'=>$order,
-                'main'=>$main !== false ? $main : ($fallback ?? ($order[0] ?? null)),
-            ];
+            $view['channels'][$name] = self::channel($saved[$name] ?? [], $eligible,
+                $name === 'Airbnb' ? AirbnbPackage::sharedIds($view) : []);
         }
+        [$view['channels']['Internal']['main'], $view['thumbnailSelected']] = self::thumbnail(
+            $view['channels']['Internal']['order'], $saved['Internal'] ?? [], $private, $view['channels']['Airbnb']['main']
+        );
         $view['revision'] = hash('sha256', json_encode($view, JSON_THROW_ON_ERROR));
 
         foreach ($view['active'] as $i=>$photo) {
@@ -90,6 +84,27 @@ final class UnitPictures
                 ? 15 : AirbnbPackage::tourRank($space);
         }
         return $view;
+    }
+
+    /** Only a saved Internal main is explicit. Shared images are never automatic defaults. */
+    public static function thumbnail(array $order, array $saved, array $private, ?string $airbnb): array
+    {
+        $first = null;
+        foreach ($order as $id) {
+            if (!empty($saved[$id])) return [$id, true];
+            if (isset($private[$id])) $first ??= $id;
+        }
+        return [isset($private[$airbnb]) ? $airbnb : $first, false];
+    }
+
+    public static function channel(array $saved, array $eligible, array $sharedIds): array
+    {
+        $shared = array_fill_keys($sharedIds, true);
+        $eligible = array_diff_key($eligible, $shared) + $shared;
+        $known = array_intersect_key($saved, $eligible);
+        $order = array_keys($known + $eligible);
+        $main = array_search(true, $known, true);
+        return ['order'=>$order, 'main'=>$main !== false ? $main : ($order[0] ?? null)];
     }
 
     public function update(int $unit, ?int $condo, int $actor, array $input): array
@@ -164,6 +179,9 @@ final class UnitPictures
                     }
                     $order = $action === 'order' ? $ids : $current['order'];
                     $main = $action === 'cover' ? $ids[0] : $current['main'];
+                    if ($action === 'order' && $channel === 'Internal' && !$view['thumbnailSelected']) {
+                        $main = null;
+                    }
                 }
                 $db->update('picture_channels', ['main'=>0], ['unit_id'=>$unit,'channel'=>$channel]);
                 foreach ($order as $position=>$id) {

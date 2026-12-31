@@ -6,7 +6,7 @@ import {
   LockOutlined, NotesOutlined, PlaceOutlined,
 } from '@mui/icons-material';
 import CopyValue from './CopyValue';
-import UnitThumbnail, { unitThumbnail } from './UnitThumbnail';
+import UnitThumbnail from './UnitThumbnail';
 import { blank, fieldValue, missingPhotoAreas } from './completion';
 import MapPreview, { mapUrl } from '../MapPreview';
 import api from '../../api';
@@ -43,7 +43,7 @@ function AccessCard({ unit, edit, locked }) {
   const copyable = (label, value, optional, truncate) => [label, blank(value) ? null : <CopyValue label={label} value={value} truncate={truncate} />, optional];
   return <Card title="Access & Connectivity" icon={LockOutlined} locked={locked} edit={() => edit('access')} rows={access && [
     ['Access type', access.access_type], copyable('Access code', access.access_code),
-    copyable('Backup lockbox', access.backup_lockbox, true), copyable('Building code (condo)', access.door_code, !unit.condo_name),
+    copyable('Backup lockbox', access.backup_lockbox, true), copyable('Building code (condo)', access.door_code, true),
     copyable('Common area code', access.common_area_code, true, true),
     ['Wi-Fi name', access.wifi_name], copyable('Wi-Fi password', access.wifi_password, false, true),
   ]}>
@@ -97,7 +97,7 @@ export function Summary({ unit, calendarBadge, plan, library, viewAll, viewTour 
     ['Laundry Machine', { 0: 'No', 1: 'Yes' }[layout?.laundry]],
     ...(library?.data?.sharedLaundry ? [['Shared Laundry Room', 'Yes']] : []),
   ]];
-  const hasPhoto = !!unitThumbnail(library?.data);
+  const hasPhoto = Boolean(library?.data?.channels?.Internal);
   const missing = plan ? missingPhotoAreas(plan.revision ? plan.rooms : [], library?.data).size : 0;
   const warning = missing > 0 && <button type="button" className="uo-photo-warning" onClick={viewTour}>
     <span>{missing} {missing === 1 ? 'area' : 'areas'} missing photos</span> View details →

@@ -413,7 +413,7 @@ function Overview({ profile, busy, edit, saved, saveAmenities, setLocked }) {
   </IconButton>;
   return <div className="condo-grid">
     <Card icon={<ApartmentOutlined />} title="Condo Information" action={pencil('condo information', 'condo')}>
-      <Details rows={[['Name', c.condoName], ['City', c.city], ['Door code', c.doorCode],
+      <Details rows={[['Name', c.condoName], ['City', c.city], ['Door code', c.doorCode, true],
         ['Google Maps', <MapLink url={c.googleMaps} />], ['Notes', c.notes, true]]} />
       <WithListingDrafts><CondoBrief refresh={updated => {
         if (updated) saveAmenities(updated);

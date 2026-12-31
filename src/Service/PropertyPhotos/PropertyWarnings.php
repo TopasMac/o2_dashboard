@@ -43,7 +43,7 @@ final class PropertyWarnings
             foreach (CondoAmenities::NAMES as $key=>$area) {
                 if (CondoAmenities::photoArea($area) !== $area) continue;
                 if (!empty($values[$key]) && $values[$key] !== 'none' && empty($covered[$id][$area])) {
-                    $shared[$id] = ($shared[$id] ?? 0) + 1;
+                    $shared[$id][] = $area;
                 }
             }
         }
@@ -56,32 +56,41 @@ final class PropertyWarnings
                     $contacts[$row['condo_name_id']] = true;
                 }
             }
-            foreach ($main->iterateAssociative('SELECT id, condo_name, city, NULLIF(LENGTH(TRIM(door_code)),0) AS door_code, google_maps, hoa_bank,
+            foreach ($main->iterateAssociative('SELECT id, condo_name, city, google_maps, hoa_bank,
                 hoa_account_name, hoa_account_nr, hoa_due_day, hoa_email FROM condo') as $row) {
                 $id = $row['id'];
                 $sections = [
-                    'Condo Information'=>self::incomplete($row, 'condo_name city door_code google_maps'),
+                    'Condo Information'=>self::incomplete($row, 'condo_name city google_maps'),
                     'HOA Payments'=>self::incomplete($row, 'hoa_bank hoa_account_name hoa_account_nr hoa_due_day hoa_email'),
                     'Location'=>!isset($pins[$id]),
                     'Contacts'=>isset($contacts[$id]),
                 ];
-                $result[$id] = ['sections'=>array_keys(array_filter($sections)), 'areas'=>$shared[$id] ?? 0,
-                    'empty'=>empty($hasPhotos['condo'][$id])];
+                $result[$id] = ['sections'=>array_keys(array_filter($sections)), 'areas'=>count($shared[$id] ?? []),
+                    'empty'=>empty($hasPhotos['condo'][$id]), 'missingRooms'=>$shared[$id] ?? []];
             }
             return $result;
         }
 
         $layouts = $db->fetchAllKeyValue('SELECT unit_id, layout FROM unit_configuration');
-        $rooms = $db->fetchAllAssociativeIndexed("SELECT r.unit_id,
-            SUM(CASE WHEN r.type IN ('bedroom','studio') AND NOT EXISTS
-                (SELECT 1 FROM room_bed b WHERE b.room_id=r.id) THEN 1 ELSE 0 END) AS beds,
-            SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM photo_room pr JOIN photos p ON p.id=pr.photo_id
+        $missing = $beds = [];
+        foreach ($db->iterateAssociative("SELECT r.unit_id, r.type, r.sequence, r.custom_name, r.display_name,
+            NOT EXISTS (SELECT 1 FROM room_bed b WHERE b.room_id=r.id) AS no_beds,
+            NOT EXISTS (SELECT 1 FROM photo_room pr JOIN photos p ON p.id=pr.photo_id
                 JOIN objects o ON o.file_id=p.id AND o.variant='original'
-                WHERE pr.room_id=r.id AND p.owner_type='unit' AND p.owner_id=r.unit_id AND p.archived=0)
-                THEN 1 ELSE 0 END) AS missing
-            FROM unit_room r WHERE r.active=1 GROUP BY r.unit_id");
+                WHERE pr.room_id=r.id AND p.owner_type='unit' AND p.owner_id=r.unit_id AND p.archived=0) AS missing
+            FROM unit_room r WHERE r.active=1 ORDER BY r.unit_id, r.id") as $room) {
+            $id = $room['unit_id'];
+            if ($room['no_beds'] && in_array($room['type'], ['bedroom', 'studio'], true)) $beds[$id] = true;
+            if ($room['missing']) {
+                $missing[$id][] = match ($room['type']) {
+                    'bedroom'=>'Bedroom '.$room['sequence'],
+                    'studio'=>$room['custom_name'] ?: 'Sleeping Area',
+                    default=>$room['display_name'],
+                };
+            }
+        }
         foreach ($main->iterateAssociative('SELECT u.id, u.unit_name, u.city, u.unit_number, u.unit_floor, u.status,
-            u.condo_id, c.condo_name, NULLIF(LENGTH(TRIM(c.door_code)),0) AS door_code, c.hoa_bank, c.hoa_account_name, c.hoa_account_nr,
+            u.condo_id, c.condo_name, c.hoa_bank, c.hoa_account_name, c.hoa_account_nr,
             cl.name AS client_name, u.date_started, u.date_ended, u.payment_type, u.cleaning_fee, u.linens_fee,
             u.access_type, NULLIF(LENGTH(TRIM(u.access_code)),0) AS access_code, u.wifi_name,
             NULLIF(LENGTH(TRIM(u.wifi_password)),0) AS wifi_password, u.parking,
@@ -94,24 +103,30 @@ final class PropertyWarnings
             $layout = json_decode($layouts[$id] ?? '{}', true, 4, JSON_THROW_ON_ERROR);
             $parking = ($settings[$condo]['parking'] ?? null) === 'assigned' && !isset($layout['parking'])
                 && !in_array($row['parking'], ['Assigned','Not Assigned','Yes','No'], true);
-            $sections = [
-                'Unit Information'=>self::incomplete($row, 'unit_name city condo_name unit_number unit_floor status'),
-                'Management & Financial'=>self::incomplete($row, 'client_name date_started payment_type cleaning_fee linens_fee')
-                    || ($row['status'] === 'Inactive' && !$row['date_ended']),
-                'Access & Connectivity'=>self::incomplete($row, 'access_type access_code wifi_name wifi_password')
-                    || ($row['condo_name'] && self::incomplete($row, 'door_code')),
-                'HOA'=>$row['hoa'] && self::incomplete($row, 'hoa_amount hoa_bank hoa_account_name hoa_account_nr'),
-                'CFE'=>$row['cfe'] && self::incomplete($row, 'cfe_name cfe_reference cfe_period cfe_payment_day'
-                    .($row['cfe_period'] === 'BiMonthly' ? ' cfe_starting_month' : '')),
-                'Internet'=>$row['internet'] && self::incomplete($row, 'internet_isp internet_reference internet_cost internet_deadline internet_pago'),
-                'Water'=>$row['water'] && self::incomplete($row, 'water_reference water_deadline'),
-                'Property Layout'=>$parking || (!empty($layout['dining']) && empty($layout['dining_seats']))
-                    || self::incomplete($layout, 'bedroom bathroom half_bath pax cooking outdoor living dining pool rooftop office laundry'),
-                'Sleeping Arrangements'=>!empty($rooms[$id]['beds']),
+            $required = [
+                'Unit Information'=>'unit_name city condo_name unit_number unit_floor status',
+                'Management & Financial'=>'client_name date_started payment_type cleaning_fee linens_fee'
+                    .($row['status'] === 'Inactive' ? ' date_ended' : ''),
+                'Access & Connectivity'=>'access_type access_code wifi_name wifi_password',
+                'HOA'=>$row['hoa'] ? 'hoa_amount hoa_bank hoa_account_name hoa_account_nr' : '',
+                'CFE'=>$row['cfe'] ? 'cfe_name cfe_reference cfe_period cfe_payment_day'
+                    .($row['cfe_period'] === 'BiMonthly' ? ' cfe_starting_month' : '') : '',
+                'Internet'=>$row['internet'] ? 'internet_isp internet_reference internet_cost internet_deadline internet_pago' : '',
+                'Water'=>$row['water'] ? 'water_reference water_deadline' : '',
+                'Property Layout'=>'bedroom bathroom half_bath pax cooking outdoor living dining pool rooftop office laundry'
+                    .(!empty($layout['dining']) ? ' dining_seats' : '').($parking ? ' parking' : ''),
             ];
-            $result[$id] = ['sections'=>array_keys(array_filter($sections)),
-                'areas'=>(int) ($rooms[$id]['missing'] ?? 0) + ($shared[$condo] ?? 0),
-                'empty'=>empty($hasPhotos['unit'][$id])];
+            $fields = [];
+            foreach ($required as $section=>$keys) {
+                if (!$keys) continue;
+                $source = $section === 'Property Layout' ? $layout : $row;
+                foreach (explode(' ', $keys) as $key) {
+                    if (self::incomplete($source, $key)) $fields[$section][] = $key;
+                }
+            }
+            if (isset($beds[$id])) $fields['Sleeping Arrangements'][] = 'beds';
+            $result[$id] = ['sections'=>array_keys($fields), 'areas'=>count($missing[$id] ?? []),
+                'empty'=>empty($hasPhotos['unit'][$id]), 'missingRooms'=>$missing[$id] ?? [], 'fields'=>$fields];
         }
         return $result;
     }

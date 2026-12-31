@@ -354,6 +354,40 @@ final class ChannelTest extends TestCase
         $save(1, [$a], $next['revision']);
     }
 
+    public function testInternalThumbnailFollowsPrivateCoverUntilExplicitlyChosen(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        $pictures = new UnitPictures($files, $gallery);
+        $upload = function ($width) use ($gallery) {
+            ob_start();
+            imagepng(imagecreatetruecolor($width, 30));
+            return $gallery->upload('unit', 1, 7, ob_get_clean());
+        };
+        $a = $upload(20);
+        $b = $upload(25);
+        $view = $pictures->view(1, null);
+        $apply = function ($action, $ids, $channel = 'Internal') use ($pictures, &$view) {
+            $view = $pictures->update(1, null, 7, compact('action', 'ids') + ($channel === 'Internal' ? [] : compact('channel')) + ['revision'=>$view['revision']]);
+        };
+        self::assertSame($a, $view['channels']['Internal']['main']);
+        $apply('airbnbSelection', [$b, $a]);
+        self::assertSame($b, $view['channels']['Internal']['main']);
+        $apply('order', [$b, $a]);
+        $apply('cover', [$a], 'Airbnb');
+        self::assertSame($a, $view['channels']['Internal']['main']);
+        self::assertFalse($view['thumbnailSelected']);
+        $apply('cover', [$a]);
+        $apply('cover', [$b], 'Airbnb');
+        self::assertTrue($view['thumbnailSelected']);
+        self::assertSame($a, $view['channels']['Internal']['main']);
+        $apply('archive', [$a]);
+        self::assertSame($b, $view['channels']['Internal']['main']);
+        self::assertFalse($view['thumbnailSelected']);
+        $apply('archive', [$b]);
+        self::assertNull($view['channels']['Internal']['main']);
+    }
+
     public function testSharedSourceAndIndependentArrangements(): void
     {
         $files = new PrivateFiles(':memory:');
