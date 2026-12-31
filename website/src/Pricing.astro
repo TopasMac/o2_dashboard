@@ -1,11 +1,6 @@
 ---
+import MonthlyFees from './MonthlyFees.astro';
 const t = (es: string, en: string) => Astro.props.english ? en : es;
-const fees = [
-  [t('Estudio','Studio'), '800'],
-  [t('1 recámara','1 bedroom'), '950'],
-  [t('2 recámaras','2 bedrooms'), '1,250'],
-  [t('3 recámaras','3 bedrooms'), '1,400'],
-];
 const reports = [
   t('Detalle de reservas','Booking details'),
   t('Gastos desglosados','Itemized expenses'),
@@ -25,7 +20,7 @@ const reports = [
         <strong><b>=</b> {t('Ingreso neto','Net income')}</strong>
       </div>
     </div>
-    <p class="rate-note">{t('Solo sobre los ingresos netos de cada reserva.','Only on net income from each booking.')}</p>
+    <p class="rate-note">{t('Calculamos la comisión de administración de tu renta vacacional sobre el ingreso de cada reserva después de restar los impuestos.','We calculate your vacation rental management fee on each booking’s revenue after subtracting taxes.')}</p>
     <div class="pricing-detail">
       <h3>{t('Qué incluyen tus reportes','What your reports include')}</h3>
       <ul>{reports.map(item => <li>{item}</li>)}</ul>
@@ -41,11 +36,6 @@ const reports = [
       <h3>{t('Cuidado continuo de tu propiedad','Ongoing property care')}</h3>
       <p>{t('Revisamos toda la unidad, coordinamos el mantenimiento preventivo y supervisamos su estado de forma continua.','We inspect the entire property, coordinate preventive maintenance and monitor its condition over time.')}</p>
     </div>
-    <h3>{t('Costos operativos mensuales','Monthly operating fees')} (MXN)</h3>
-    <dl class="fees">
-      {fees.map(([unit, amount]) => (
-        <div><dt>{unit}</dt><dd>${amount}</dd></div>
-      ))}
-    </dl>
+    <MonthlyFees english={Astro.props.english} />
   </div>
 </section>

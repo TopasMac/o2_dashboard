@@ -1,26 +1,43 @@
 ---
 import './home.css';
+import CityContent from './CityContent.astro';
+
 import Metadata from './Metadata.astro';
 import PrivacySummary from './PrivacySummary.astro';
-import { routes } from './site';
+import { cities, routes, type City } from './site';
 import ContactIcons from './ContactIcons.astro';
 import Confirmation from './Confirmation.astro';
 import Pricing from './Pricing.astro';
-const en = Astro.props.english;
+import GettingStarted from './GettingStarted.astro';
+import Faq from './Faq.astro';
+interface Props { english?: boolean; city?: City }
+const { english: en, city } = Astro.props;
+const playa = city === 'playa';
+const tulum = city === 'tulum';
+const tulumUrl = routes.tulum[en ? 1 : 0];
+const home = routes.home[en ? 1 : 0];
+const playaUrl = routes.playa[en ? 1 : 0];
+const alternate = (city ? routes[city] : routes.home)[en ? 0 : 1];
 const t = (es: string, english: string) => en ? english : es;
 const services = [
   [t('Precios y posicionamiento','Pricing and positioning'),
-   t('Analizamos el mercado y ajustamos las tarifas para maximizar tus ingresos.','We track local demand and adjust rates to maximize your income.')],
+   t('Comparamos las tarifas de propiedades similares en tu zona y ajustamos el precio por noche según la temporada y la demanda.',
+     'We compare rates for similar homes nearby and adjust your nightly price as demand changes throughout the year.')],
   [t('Reservas y hospitalidad','Bookings and hospitality'),
-   t('Desde la reserva hasta la salida, cuidamos cada detalle para ofrecer una estancia de cinco estrellas.','We aim for a five-star stay by looking after every detail from booking to checkout.')],
+   t('Respondemos las preguntas de tus huéspedes, coordinamos su llegada y los acompañamos durante la estancia hasta la salida.',
+     'We answer guest questions, coordinate check-in and help with any issues during the stay, right through checkout.')],
   [t('Limpieza y lavandería','Cleaning and laundry'),
-   t('Preparamos cada estancia con limpieza profesional y estándares de calidad hotelera.','Professional cleaning and fresh linens bring hotel standards to every stay.')],
+   t('Entre reservas, coordinamos la limpieza de tu propiedad y el cambio de sábanas y toallas para que todo esté listo antes de la llegada.',
+     'Between bookings, we arrange professional cleaning and fresh sheets and towels so your home is ready for the next guests.')],
   [t('Mantenimiento','Maintenance'),
-   t('Prevenimos averías y coordinamos reparaciones cuando hacen falta.','We prevent breakdowns and arrange prompt repairs when needed.')],
+   t('Revisamos tu propiedad para detectar problemas a tiempo. Coordinamos el mantenimiento preventivo y las reparaciones necesarias.',
+     'We inspect your home to catch problems early, schedule preventive maintenance and arrange repairs when needed.')],
   [t('Reportes para propietarios','Owner reports'),
-   t('Recibes informes claros sobre rendimiento, reservas y finanzas.','Get clear reports on performance, reservations and finances.')],
+   t('Tus reportes muestran los ingresos de cada reserva, el desglose de gastos y los pagos procesados. Así puedes ver cuánto ganó tu propiedad.',
+     'Your reports show booking revenue, itemized expenses and payments processed so you can track your net earnings.')],
   [t('Marketing y visibilidad','Marketing and visibility'),
-   t('Optimizamos y promocionamos tu anuncio en las principales plataformas.','We optimize and promote your listing on leading booking platforms.')],
+   t('En Airbnb y otras plataformas de reservas, destacamos lo que distingue a tu propiedad y describimos los servicios que encontrarán tus huéspedes.',
+     'We highlight what makes your home stand out on Airbnb and other booking platforms, from its location to the amenities guests can expect.')],
 ];
 const servicePhotos = ['condo','welcome','bedroom','maintenance','reports','photography'];
 const benefits = [
@@ -34,47 +51,69 @@ const benefits = [
    t('Nuestro equipo local te acompaña y te mantiene al tanto de lo que ocurre en tu propiedad.','Our local team is here to help and keeps you informed about your home.')],
 ];
 const stats = [
-  ['40+', t('propiedades en la Riviera Maya','properties in the Riviera Maya')],
+  ['30+', t('propiedades en la Riviera Maya','properties in the Riviera Maya')],
   ['10+', t('años de experiencia en rentas vacacionales','years of vacation rental experience')],
   ['7+', t('años consecutivos como Superhost en Airbnb','consecutive years as Airbnb Superhost')],
   ['3,000+', t('huéspedes desde 2017','guests since 2017')],
 ];
-const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
+const proposal = t('Hablemos de tu propiedad','Let’s talk about your property');
+const contactMe = t('Quiero que me contacten','Contact me');
 ---
 <!doctype html>
 <html lang={en ? 'en' : 'es-MX'}>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <Metadata english={en} />
+  <Metadata city={city} english={en} services={services} />
 </head>
 <body id="top">
 <header><div class="wrap">
-  <a href="#top"><img src="/logo.png" alt="HausIn — Hospitality, well managed" width="212" height="63" /></a>
+  <a href={city ? home : '#top'}><img src="/logo.png" alt="HausIn — Hospitality, well managed" width="212" height="63" /></a>
   <nav>
     <a href="#about">{t('Nosotros','About us')}</a>
     <a href="#services">{t('Servicios','Services')}</a>
+    <details class="locations desktop-link">
+      <summary>{t('Ubicaciones','Locations')}</summary>
+      <div>
+        <a href={playaUrl} aria-current={playa ? 'page' : undefined}>Playa del Carmen</a>
+        <a href={tulumUrl} aria-current={tulum ? 'page' : undefined}>Tulum</a>
+      </div>
+    </details>
+    <a class="desktop-link" href="#pricing">{t('Comisión','Commission')}</a>
+    <a class="desktop-link" href="#faq">FAQs</a>
     <ContactIcons english={en} panelId="header-phone" />
-    <a class="lang" href={en ? '/' : '/en/'} hreflang={en ? 'es' : 'en'} aria-label={t('English','Español')}>
+    <a class="lang" href={alternate} hreflang={en ? 'es' : 'en'} aria-label={t('English','Español')}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
       {t('EN','ES')}
     </a>
   </nav>
 </div></header>
 <main>
-  <section class="hero">
+  <section class:list={["hero", city, { "city-page": city }]}>
     <div class="wrap split">
       <div class="pitch">
+        {city ? <>
+          <small>{cities[city]} · {t('México','Mexico')}</small>
+          <h1>{t('Administración de propiedades en','Property management in')} <em>{cities[city]}</em></h1>
+          <p>{tulum ? t('Gestionamos tu renta vacacional en Tulum, desde las tarifas en Airbnb hasta la llegada de tus huéspedes y el cuidado de tu propiedad.',
+            'We manage your Tulum vacation rental, from setting Airbnb rates to welcoming guests and looking after your home between bookings.')
+            : t('Nuestro equipo local gestiona tu anuncio en Airbnb, atiende a tus huéspedes y cuida tu propiedad entre reservas.',
+            'Our local team manages your Airbnb listing, looks after your guests and cares for your home between stays.')}</p>
+        </> : <>
         <small>HOSPITALITY, WELL MANAGED</small>
         <h1>{t('Tu propiedad puede','Your property can')} <em>{t('ganar más.','earn more.')}</em></h1>
-        <p>{t('Ayudamos a propietarios en Playa del Carmen y Tulum a maximizar sus ingresos, proteger su inversión y disfrutar de mayor tranquilidad.','We help property owners in Playa del Carmen and Tulum maximize their rental income, protect their investment and enjoy greater peace of mind.')}</p>
+        <p>{t('Administramos rentas vacacionales en','We manage vacation rentals in')} <a href={playaUrl}>Playa del Carmen</a> {t('y','and')} <a href={tulumUrl}>Tulum</a> {t('para ayudarte a maximizar tus ingresos, proteger tu inversión y disfrutar de mayor tranquilidad.',
+     'to help you maximize your rental income, protect your investment and enjoy greater peace of mind.')}</p>
+        </>}
         <div id="proposal-slot">
         <form id="proposal" method="post" autocomplete="off">
           <div class="entry">
             <h2 id="proposal-title">{proposal}</h2>
+            <p class="follow-up">{t('Nuestro equipo se pondrá en contacto contigo para conocer tu propiedad y resolver tus dudas.',
+              'Our team will get in touch to discuss your property and answer your questions.')}</p>
             <div class="fields">
               <label>
-                <select name="location" required><option value="" hidden></option><option>Playa del Carmen</option><option>Tulum</option><option value="other">{t('Otra','Other')}</option></select>
+                <select name="location" required><option value="" hidden></option><option selected={playa}>Playa del Carmen</option><option selected={tulum}>Tulum</option><option value="other">{t('Otra','Other')}</option></select>
                 <span>{t('Ubicación','Location')} *</span>
               </label>
               <label><input name="building" maxlength="150" placeholder={t('Ej. Ipana, Menesse','e.g. Ipana, Menesse')} /><span>{t('Condominio o edificio','Condo or building')}</span></label>
@@ -109,7 +148,7 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
               </label>
             </div>
             {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
-            <button disabled>{t('Solicitar propuesta','Request proposal')} <span>→</span></button>
+            <button disabled>{contactMe} <span>→</span></button>
             <output aria-live="polite"></output>
             <PrivacySummary english={en} />
           </div>
@@ -117,24 +156,26 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
         </form>
         </div>
       </div>
-      <section id="overview">
+      {!city && <section id="overview">
         <small>{t('HausIn en cifras','HausIn in numbers')}</small>
         <ul class="stats" aria-label={t('HausIn en cifras','HausIn in numbers')}>
           {stats.map(([value, label]) => <li><strong>{value}</strong> {label}</li>)}
         </ul>
         <a href="#services">{t('Descubre nuestros servicios','Explore our services')} <span aria-hidden="true">↓</span></a>
-      </section>
+      </section>}
     </div>
   </section>
+  {city ? <CityContent city={city} english={en} services={services} /> : <>
   <section id="about" class="wrap editorial">
     <div class="terrace">
-      <img src="/images/terrace.webp" alt="" loading="lazy" />
+      <img src="/images/terrace.webp" alt={t('Comedor abierto a una terraza arbolada','Dining area opening onto a leafy terrace')} loading="lazy" />
       <div class="photo"><img src={`/images/${benefits[0][0]}.webp`} alt="" loading="lazy" /></div>
     </div>
     <div>
       <small>{t('Nosotros','About us')}</small>
       <h2>{t('La diferencia','The')} <em>HausIn</em>{en && ' difference'}</h2>
-      <p>{t('Somos tu equipo local en Playa del Carmen y Tulum. Cuidamos tu propiedad y trabajamos para que cada estancia rinda más.','We’re your local team in Playa del Carmen and Tulum. We care for your home and help you earn more from every stay.')}</p>
+      <p>{t('Nuestro equipo local se especializa en la administración de propiedades vacacionales en la Riviera Maya. Nos encargamos de tu anuncio en Airbnb, atendemos a tus huéspedes y cuidamos tu propiedad entre estancias.',
+     'Our local team specializes in vacation rental management in the Riviera Maya. We manage your Airbnb listing, look after your guests and care for your home between stays.')}</p>
       {benefits.map(([photo, title, text], index) => (
         <details name="benefits" open={index === 0} data-photo={`/images/${photo}.webp`}>
           <summary>{title}</summary>
@@ -147,7 +188,7 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
     <div class="wrap editorial">
       <div>
         <small>{t('Servicios','Services')}</small>
-        <h2>{t('Lo que','What we')} <em>{t('gestionamos por ti','manage for you')}</em></h2>
+        <h2>{t('Gestión de','Vacation rental')} <em>{t('rentas vacacionales','management')}</em></h2>
         {services.map(([name, description], index) => (
           <details id={`service-${index + 1}`} name="services" data-photo={`/images/${servicePhotos[index]}.webp`} open={index === 0}>
             <summary><span>0{index + 1}</span>{name}</summary>
@@ -159,11 +200,14 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
     </div>
   </section>
   <Pricing english={en} />
+  <GettingStarted english={en} />
+  </>}
+  <Faq english={en} city={city} />
   <section class="coast">
     <img src="/images/coast.webp" alt="" loading="lazy" />
-    <h2>{t('¿Cuánto puede generar tu propiedad?','How much could your property earn?')}</h2>
+    <h2>{proposal}</h2>
     <div class="coast-actions">
-      <button type="button" aria-haspopup="dialog" aria-controls="proposal-dialog">{t('Solicitar propuesta','Request a proposal')} →</button>
+      <button type="button" aria-haspopup="dialog" aria-controls="proposal-dialog">{contactMe} →</button>
       <button type="button" aria-haspopup="dialog" aria-controls="message-dialog">{t('Envíanos un mensaje','Send us a message')} →</button>
     </div>
   </section>
@@ -198,17 +242,35 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
   </dialog>
 </main>
 <footer><div class="wrap">
-  <a href="#top"><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>
+  <a href={city ? home : '#top'}><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>
   <div class="footer-links">
     <a href="#about">{t('Nosotros','About us')}</a>
     <a href="#services">{t('Servicios','Services')}</a>
     <a href="#pricing">{t('Comisión','Commission')}</a>
+    <a href="#faq">FAQs</a>
     <a href={routes.privacy[en ? 1 : 0]}><span class="full-label">{t('Aviso de privacidad','Privacy notice')}</span><span class="short-label">{t('Privacidad','Privacy')}</span></a>
   </div>
+  <div class="footer-cities">
+    <a href={playaUrl} aria-current={playa ? 'page' : undefined}>Playa del Carmen</a>
+    <a href={tulumUrl} aria-current={tulum ? 'page' : undefined}>Tulum</a>
+  </div>
   <ContactIcons english={en} panelId="footer-phone" />
-  <a href={en ? '/' : '/en/'}>{t('EN','ES')}</a>
+  <a href={alternate}>{t('EN','ES')}</a>
 </div></footer>
 <script>
+  const locations = document.querySelector<HTMLDetailsElement>('.locations')!;
+  function dismissLocations(event: Event) {
+    if (!locations.contains(event.target as Node)) locations.open = false;
+  }
+  document.addEventListener('click', dismissLocations);
+  document.addEventListener('focusin', dismissLocations);
+  locations.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      locations.open = false;
+      locations.querySelector('summary')!.focus();
+    }
+  });
+
   const stacked = matchMedia('(max-width: 900px)');
   function bindPhotos(section: Element) {
     const frame = section.querySelector<HTMLElement>('.photo')!;
@@ -248,8 +310,7 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
     update();
   }
 
-  bindPhotos(document.querySelector('#about')!);
-  bindPhotos(document.querySelector('#services')!);
+  document.querySelectorAll('#about:has(details), #services:has(details), #neighborhoods').forEach(bindPhotos);
 
   const panels = document.querySelectorAll<HTMLDetailsElement>('#services details');
   function showLinkedService() {
@@ -260,14 +321,14 @@ const proposal = t('Obtén tu propuesta gratuita','Get your free proposal');
   }
   window.addEventListener('hashchange', showLinkedService);
   showLinkedService();
-  document.querySelectorAll<HTMLDetailsElement>('#about details, #services details').forEach(panel => {
+  document.querySelectorAll<HTMLDetailsElement>('#about details, #services details, #neighborhoods details').forEach(panel => {
     panel.querySelector('summary')!.addEventListener('click', event => {
       if (panel.open) {
         event.preventDefault();
         return;
       }
       if (stacked.matches) {
-        requestAnimationFrame(() => panel.scrollIntoView({block:panel.name === 'services' ? 'start' : 'nearest'}));
+        requestAnimationFrame(() => panel.scrollIntoView({block:panel.name === 'benefits' ? 'nearest' : 'start'}));
       }
       if (panel.name !== 'services') return;
       if (location.hash.startsWith('#service-')) history.replaceState(null, '', '#' + panel.id);

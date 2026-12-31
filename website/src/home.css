@@ -30,6 +30,7 @@ em { font-family:Georgia,serif; font-weight:400; color:#00867f; white-space:nowr
 p { margin:12px 0; line-height:1.6 }
 .pitch p { font-size:clamp(17px,1.36vw,20px); max-width:520px }
 .pitch p { margin:0 0 24px; font-size:17px }
+#proposal .follow-up { margin:-6px 0 16px; max-width:none; font-size:15px; line-height:1.4 }
 form h2 { font-size:24px; margin-bottom:16px }
 form p { font-size:15px; color:#51696b; margin:6px 0 20px }
 .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px 16px; font-size:13px; font-weight:600 }
@@ -120,6 +121,7 @@ output { display:block; text-align:center; font-size:12px; color:#093a3f }
 
 footer { padding:38px 0; background:#093a3f; color:white }
 @media(min-width:901px){
+  header nav { gap:clamp(14px,calc(16vw - 130px),36px) }
   header:not(.solid) nav {
     background:#ffffffdb;
     box-shadow:0 0 0 12px #ffffffdb;
@@ -214,6 +216,51 @@ summary::-webkit-details-marker { display:none }
 .editorial summary::after { content:'+'; font:24px/1 Arial; margin-left:auto; color:#00746f }
 .editorial details[open] summary::after { content:'−' }
 .editorial summary:hover,.editorial summary span { color:#00746f }
+@media(min-width:901px) {
+  #about { padding-block:clamp(32px,3.6vw,60px) }
+  #about h2 { margin-bottom:16px }
+  #about summary { padding-block:10px }
+  #about .terrace > img { aspect-ratio:1.45 }
+  #about .terrace .photo { width:36% }
+}
+#getting-started { background:#f8f1e8 }
+#getting-started .editorial { display:block; text-align:center }
+#getting-started small { justify-content:center }
+#getting-started small::after { content:""; width:36px; height:2px; background:currentColor }
+#start-title { margin-bottom:8px }
+#getting-started ol { display:grid; grid-template-columns:repeat(3,1fr); margin:28px 0; padding:0; list-style:none }
+#getting-started li { position:relative; padding-inline:6% }
+#getting-started li:not(:last-child)::after {
+  content:""; position:absolute; top:21px; left:calc(50% + 34px); width:calc(100% - 68px);
+  height:1px; background:#00746f50;
+}
+#getting-started li span { display:grid; place-items:center; width:42px; height:42px; margin:auto; border-radius:50%; background:#00746f; color:white; font:600 20px/1 "Avenir Next",Arial,sans-serif; font-variant-numeric:lining-nums tabular-nums }
+#getting-started h3 { margin:14px 0 6px; font-size:20px; line-height:1.3 }
+#getting-started p { margin:0 }
+.setup-cost { font-size:14px; line-height:1.45; display:flex; align-items:center; justify-content:center; gap:18px; text-align:left; border-top:1px solid #093a3f40; padding-top:20px }
+.setup-cost svg { color:#c65318; flex:none }
+#getting-started .setup-cost h3 { color:#a7420e; font-size:16px; margin:0 0 6px }
+@media(min-width:901px) {
+  #getting-started .editorial { display:grid; grid-template-columns:4fr minmax(180px,1fr); gap:0; align-items:start; padding-block:clamp(38px,4vw,64px) }
+  #getting-started .editorial > :is(small,h2,p) { grid-column:1/-1 }
+  #getting-started ol { margin:32px 0 0 4% }
+  .setup-cost { display:block; margin-top:32px; padding:0 0 0 8%; text-align:center; border-top:none; border-left:1px solid #c6531850 }
+  .setup-cost svg { display:block; width:32px; height:32px; margin:5px auto 19px }
+}
+@media(max-width:740px) {
+  #getting-started ol { grid-template-columns:1fr; gap:24px; margin:28px 0; text-align:left }
+  #getting-started li { padding:0 0 0 56px }
+  #getting-started li span { position:absolute; left:0 }
+  #getting-started li:not(:last-child)::after { top:50px; left:21px; width:1px; height:calc(100% - 34px) }
+  #getting-started h3 { margin-top:0 }
+  .setup-cost { align-items:flex-start; gap:14px; padding-left:5px }
+}
+#faq { display:block; max-width:900px }
+#faq-title { text-align:center; margin-top:0 }
+#faq details:first-of-type { border-top:1px solid #093a3f40 }
+#faq p button { display:block; width:fit-content; padding:0; margin:10px 0 0; background:none; font:inherit; font-weight:600; text-align:left }
+#faq p a,#faq p button { color:#00746f; text-decoration:underline; text-underline-offset:3px }
+#faq p { max-width:76ch; padding-right:24px }
 #services { background:#f8f1e8 }
 #services .editorial { position:relative; grid-template-columns:47% 47%; gap:6% }
 #services summary { padding-block:17px }
@@ -358,6 +405,7 @@ footer img { filter:brightness(0) invert(1) }
 }
 
 @media(max-width:900px) {
+  header .desktop-link { display:none }
   header .contact-icons::before,header .contact-icons .social { display:none }
   header .contact-icons { grid-template-columns:repeat(2,38px) }
 }
@@ -373,7 +421,7 @@ footer .short-label { display:none }
   footer img { width:clamp(128px,37vw,160px) }
   footer .contact-icons { margin-block:0 }
   footer .wrap > a:last-child { min-width:28px; text-align:center; font-weight:600; line-height:38px }
-  footer .footer-links { order:1; flex:0 0 100%; display:flex; justify-content:space-between; font-size:clamp(12px,3.4vw,14px) }
+  footer .footer-links { order:1; flex:0 0 100%; display:flex; justify-content:space-between; flex-wrap:wrap; column-gap:8px; font-size:clamp(12px,3.4vw,14px) }
   footer .footer-links a { padding:8px 0 }
 }
 @media(max-width:480px) {
@@ -404,6 +452,32 @@ dialog .done { width:min(100%,260px); margin:4px auto }
 dialog .confirmation .edit { margin:6px auto 0 }
 dialog .progress { position:absolute; bottom:0; left:0; height:5px; width:100%; background:#00867f; transform-origin:left }
 @media(prefers-reduced-motion:no-preference) {
+  html { scroll-behavior:smooth }
   .confirmation:not([hidden]) { animation:confirmation-in .35s ease-out }
   @keyframes confirmation-in { from { opacity:0 } to { opacity:1 } }
+}
+
+.pitch p a { color:#006962; text-decoration:underline; text-underline-offset:3px }
+.locations { position:relative }
+.locations summary { display:flex; align-items:center; gap:9px; cursor:pointer; list-style:none }
+.locations summary::-webkit-details-marker { display:none }
+.locations summary::after { content:''; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg) }
+.locations[open] summary::after { transform:translateY(2px) rotate(225deg) }
+.locations > div { position:absolute; top:calc(100% + 16px); left:50%; transform:translateX(-50%); width:212px; background:white; padding:6px; border-radius:12px; box-shadow:0 6px 28px #093a3f29 }
+.locations a { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:7px }
+.locations a:is(:hover,:focus-visible,[aria-current]) { background:#e2f2ef; color:#006962; text-decoration:none }
+.footer-cities { display:flex; gap:20px; align-items:center; border-left:1px solid #ffffff50; padding-left:20px; white-space:nowrap }
+@media(min-width:901px) and (max-width:1120px) {
+  header nav { gap:14px; font-size:14px }
+  header img { width:160px }
+  header .lang { padding-left:12px }
+}
+@media(min-width:1081px) and (max-width:1399px) {
+  footer .wrap { gap:14px; font-size:14px; width:94% }
+  footer img { width:140px }
+  .footer-cities { gap:12px; padding-left:12px }
+}
+@media(max-width:1080px) {
+  .footer-cities { order:2; flex:0 0 100%; justify-content:center; border:0; padding:0; margin-top:-6px }
+  .footer-cities a { padding:6px 0 }
 }

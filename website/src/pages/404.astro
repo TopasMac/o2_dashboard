@@ -1,0 +1,75 @@
+---
+import {routes} from '../site';
+const languages = [
+  {lang:'es-MX', title:'Página no encontrada', lead:'No encontramos', accent:'esta página.',
+   body:'Es posible que el enlace haya cambiado o que la página ya no exista.',
+   home:'Volver al inicio', services:'Ver servicios', alternate:'English'},
+  {lang:'en', title:'Page not found', lead:'We couldn’t find', accent:'this page.',
+   body:'The link may have changed or the page may no longer exist.',
+   home:'Back to home', services:'Explore services', alternate:'Español'},
+];
+---
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>{languages[0].title} | HausIn</title>
+  <!-- The hosting rewrite preserves the original missing URL. -->
+  <script is:inline define:vars={{englishTitle: languages[1].title}}>
+    if (/^\/en(?:\/|$)/i.test(location.pathname)) {
+      document.documentElement.lang = 'en';
+      document.title = englishTitle + ' | HausIn';
+    }
+  </script>
+</head>
+<body>
+  {languages.map((copy,i) => (
+    <div class="page" lang={copy.lang}>
+      <header>
+        <a href={routes.home[i]}><img src="/logo.png" width="180" alt="HausIn" /></a>
+        <a href={routes.home[1-i]} lang={languages[1-i].lang}>{copy.alternate}</a>
+      </header>
+      <main>
+        <strong>Error 404</strong>
+        <h1>{copy.lead} <em>{copy.accent}</em></h1>
+        <p>{copy.body}</p>
+        <nav>
+          <a class="primary" href={routes.home[i]}>{copy.home}</a>
+          <a href={routes.home[i] + '#services'}>{copy.services} →</a>
+        </nav>
+      </main>
+    </div>
+  ))}
+</body>
+</html>
+
+<style>
+  html[lang="en"] .page[lang="es-MX"], html[lang="es-MX"] .page[lang="en"] { display:none }
+  body {
+    margin:0; color:#093a3f; font:17px/1.6 "Avenir Next",Arial,sans-serif;
+    background:linear-gradient(105deg,#fffdf9 8%,#fffdf9ed 33%,#fffdf900 82%),
+      linear-gradient(#fffdf9e6,transparent 25%),url('/images/coast.webp') center/cover #faf6ef;
+  }
+  .page { width:min(88%,1320px); margin:auto; min-height:100svh; display:grid; grid-template-rows:auto 1fr }
+  header,nav { display:flex; align-items:center; gap:24px }
+  header { justify-content:space-between; padding:22px 0 }
+  img { display:block; max-width:45vw; height:auto }
+  main { align-self:center; padding:48px 0 12vh }
+  strong { color:#00766e; font-size:14px; letter-spacing:.16em; text-transform:uppercase }
+  strong::before { content:''; display:inline-block; vertical-align:middle; width:38px; height:2px; background:currentColor; margin-right:14px }
+  h1 { margin:18px 0; font-size:clamp(2.1rem,5vw,4.75rem); line-height:1.05; letter-spacing:-.045em }
+  em { display:block; font-family:Georgia,serif; color:#007c73; font-weight:400 }
+  p { max-width:40ch; margin:22px 0 32px }
+  nav { flex-wrap:wrap; row-gap:14px }
+  a { color:inherit; font-weight:600; font-size:16px; text-underline-offset:4px }
+  .primary { padding:13px 25px; background:#006e66; color:white; border-radius:8px; text-decoration:none }
+  .primary:hover { background:#093a3f }
+  @media(max-width:850px) {
+    body { background:linear-gradient(#fffdf9 10%,#fffdf9f5 55%,#fffdf9bd 72%,transparent),url('/images/coast.webp') center bottom/cover #faf6ef }
+    main { align-self:start; padding:7vh 0 28vh }
+    nav { align-items:flex-start; flex-direction:column }
+  }
+</style>

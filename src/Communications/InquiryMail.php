@@ -36,7 +36,7 @@ final class InquiryMail
             }
         } else {
             $subject = $proposal
-                ? $t('Recibimos tu solicitud de propuesta','We received your proposal request')
+                ? $t('Recibimos los datos de tu propiedad','We received your property details')
                 : $t('Recibimos tu mensaje','We received your message');
             return self::confirmation($data, $subject);
         }

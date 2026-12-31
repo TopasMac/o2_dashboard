@@ -1,4 +1,5 @@
 ---
+import { socialProfiles } from './site';
 interface Props { english?: boolean; panelId: string }
 const { english, panelId } = Astro.props;
 const phonePath = "M6 3H4a2 2 0 0 0-2 2c1 9 8 16 17 17a2 2 0 0 0 2-2v-3a2 2 0 0 0-1.5-2l-3.4-.9a2 2 0 0 0-2 .6l-1.3 1.4a16 16 0 0 1-5-5l1.4-1.3a2 2 0 0 0 .6-2L9 4.5A2 2 0 0 0 7 3Z";
@@ -6,10 +7,10 @@ const phone = "529841663140";
 const t = (es: string, en: string) => english ? en : es;
 ---
 <div class="contact-icons">
-  <a class="social" href="https://www.instagram.com/myhausin/" target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Instagram','HausIn on Instagram')}>
+  <a class="social" href={socialProfiles.instagram} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Instagram','HausIn on Instagram')}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg>
   </a>
-  <a class="social" href="https://www.facebook.com/myhausin" target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Facebook','HausIn on Facebook')}>
+  <a class="social" href={socialProfiles.facebook} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Facebook','HausIn on Facebook')}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 22v-9h3l.5-3.5H14V7c0-1 .5-1.5 1.7-1.5H18V2.3A20 20 0 0 0 15 2c-3.2 0-5 1.9-5 5v2.5H7V13h3v9Z"/></svg>
   </a>
   <a class="whatsapp" href={`https://wa.me/${phone}`} aria-label={t('Abrir chat con HausIn en WhatsApp','Chat with HausIn on WhatsApp')}>
