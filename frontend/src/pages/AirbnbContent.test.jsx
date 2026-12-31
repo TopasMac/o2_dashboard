@@ -327,6 +327,14 @@ test('shared guide checks override cached totals and count each complete photo o
   expect(screen.getByLabelText('Listing info')).not.toBeChecked();
 });
 
+test.each([[true, '2 of 10 tasks'], [false, '1 of 9 tasks']])(
+  'guide counts only present field IDs with common code %s', async (hasCommonAreaCode, expected) => {
+    const checks = { 'field:8': true, 'field:9': true };
+    api.get.mockImplementation(url => Promise.resolve({ data: url.endsWith('/guide-progress') ? { checks, hasCommonAreaCode } : {} }));
+    render(<AirbnbContent unitId={26} library={{ data: { revision: 'rev' } }} />);
+    expect(await screen.findByText(expected)).toBeVisible();
+  });
+
 test('listing checklist follows guide totals live and reverses completion', async () => {
   api.get.mockResolvedValue({ data: { private_ical_enabled: false } });
   const data = { revision: 'rev', channels: { Airbnb: { order: ['a','b'] } },

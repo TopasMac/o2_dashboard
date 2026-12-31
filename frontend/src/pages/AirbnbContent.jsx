@@ -1,6 +1,7 @@
 import { readDraft, writeDraft } from './ListingDraftStore';
 import ChatGPTImport from './unitOverview/ChatGPTImport';
 import { roomAmenities, defaultAbout, condoNotes, aboutHausIn } from './unitOverview/airbnbBrief';
+import { guideFieldKeys } from './unitOverview/listingGuide';
 import { guideProgress, useListingDownload } from './unitOverview/ListingPhotos';
 import { flushSync } from 'react-dom';
 import ListingSetup from './ListingSetup';
@@ -675,7 +676,7 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
       const current = ++version;
       try {
         const result = await api.get('/api/admin/property-photos/unit/' + unitId + '/guide-progress');
-        if (current === version && result.data.checks !== undefined) setRemote({ unitId, checks: result.data.checks });
+        if (current === version && result.data.checks !== undefined) setRemote({ unitId, checks: result.data.checks, hasCode: result.data.hasCommonAreaCode });
       } catch {
         if (current === version) setRemote(previous => ({ ...previous, failed: true }));
       }
@@ -697,10 +698,11 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
   // Each listing field, one task per rules/arrival section and one per photo.
   const removals = Object.keys(checks || {}).filter(key => /^(photo|cover):[^:]+:0$/.test(key) && checks[key] && !photoKeys.includes(key.slice(0, -2))).length;
   const review = Number(Boolean(checks?.['review:cover'] || checks?.['review:first']));
-  const total = unitFields.length + 2 + 2 + photos + removals + review;
+  const fields = guideFieldKeys(remote?.unitId === unitId && remote.hasCode);
+  const total = fields.length + photos + removals + review;
   const localDone = progress?.total === total && Number.isInteger(progress.done)
     && progress.done >= 0 && progress.done <= total ? progress.done : 0;
-  const done = checks ? Array.from({ length: total - photos - removals - review }, (_, i) => checks['field:' + i]).filter(Boolean).length
+  const done = checks ? fields.filter(key => checks[key]).length
     + photoKeys.filter(key => checks[key + ':0'] && checks[key + ':1']).length : localDone;
   const { saved, error, persist } = useDraft('checklist:' + unitId);
   if (!saved) return unavailable;
@@ -779,7 +781,7 @@ export async function adminGuide({ unitId, unitNumber, unitFloor, unitName, city
       ['Common area code', access.common_area_code],
       ['Wi-Fi network name', access.wifi_name], ['Wi-Fi password', access.wifi_password],
       ['House manual', saved('manual').manual?.en ?? manualDefault.manual.en],
-    ].filter(([label,value]) => label !== 'Common area code' || value),
+    ].filter(([label,value]) => label !== 'Common area code' || value?.trim()),
   };
 }
 
