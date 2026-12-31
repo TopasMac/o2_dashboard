@@ -21,7 +21,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 
 - **Airbnb listing editor** shipped in #229 with migration `Version20261231000100` and received the #230 loading fix. Production stores shared drafts and cover overlays separately from media and guide progress. Development retains browser drafts. Rollback refuses to drop populated draft storage.
 
-- **[Local read-only previews](docs/local-photo-previews.md)** remain off by default. The release team configured IAM, CORS and a dedicated identity and verified live read-only previews with temporary authentication. Each session requires explicit approval and manual authentication.
+- **[Local read-only previews](docs/local-photo-previews.md)** default to temporary, automatically renewed sessions for linked dashboard features on the operator Mac. Interactive MFA remains manual. Website, LAN/iPhone testing and the development S3 bridge are excluded.
 
 - **Local configuration and property photos** use SQLite by default. The opted-in pilot bridges configuration and media to local MySQL and stores media in private development S3. No public delivery is configured. Check LOCAL_DEVELOPMENT.md before refreshing or moving a worktree.
 
