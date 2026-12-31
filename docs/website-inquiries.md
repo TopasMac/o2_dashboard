@@ -51,16 +51,17 @@ name, full business address, provider disclosures and privacy contact. Use
 HAUSIN_LEGAL_ADDRESS only to override the published address at build time. Only for
 the approved public build set HAUSIN_INDEX_SITE=true. Serve /robots.txt,
 /sitemap.xml and /hero.jpg directly. Check the Spanish and English canonical
-URLs and link previews after the public domain switches. Review old Wix links
+URLs and link previews after publication. Review old Wix links
 for redirects and submit the sitemap to search engines after launch.
 
 ## Connected preview
 
-On 2026-12-27 the owner manually published `HausIn-connected-d120ec3.zip` to
+**Production mapping verified 2026-12-31.** The branch named `preview` now serves [www.myhausin.com](https://www.myhausin.com/) with indexing enabled. Its Amplify hostname redirects to www. Follow the [production publishing procedure](../DEPLOYMENT.md#3a-astro-website-publishing-separate-authorization).
+
+For the original preview on 2026-12-27 the owner manually published `HausIn-connected-d120ec3.zip` to
 [Amplify preview](https://preview.d16mi1r492iouw.amplifyapp.com/) on branch
 `preview` of `hausin-website-preview` (`d16mi1r492iouw`, `us-east-1`).
-Wix and DNS were unchanged. The preview has no password. Anyone can submit
-either form even though the pages request no indexing.
+Wix and DNS were unchanged. That build allowed public submissions with indexing disabled.
 
 - Source was the `website/` archive from `d120ec3`, Node 26.15.0, `npm ci` and
   `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build`.
@@ -69,7 +70,7 @@ either form even though the pages request no indexing.
 - Preserve the existing exact Amplify 200 rewrite from
   `/api/public/website/inquiries` to
   `https://dashboard.myhausin.com/api/public/website/inquiries` ahead of
-  the `/<*>` 404 fallback to `/index.html`. Do not forward other API paths.
+  the `/<*>` 404 fallback to `/404.html`. Do not forward other API paths.
 - Production `.env.prod.local` supplies `HAUSIN_WEBSITE_ACCESS=public` to
   PHP-FPM and the worker. Both forms accept any valid visitor address subject
   to validation and quotas. The optional single-address mode requires a
@@ -102,9 +103,7 @@ personal and business mailboxes. This did not test Inbox synchronization.
 
 ## Rollback
 
-With approval, restore the prior simulation artifact or rebuild from the same
-revision using `PUBLIC_FORM_DEMO=true HAUSIN_INDEX_SITE=false`. Preserve the
-pre-existing rewrite and leave Wix and DNS unchanged. Simulation alone does
+For a website rollback, restore the previous approved production build and its fallback as recorded in [project status](../PROJECT_STATUS.md). Preserve the inquiry rewrite and DNS. Simulation alone does
 not disable the API. To pause production separately with authorization, set
 `HAUSIN_WEBSITE_ACCESS=closed` for both processes, stop the timer, check for
 in-flight delivery and verify effective settings. Preserve records and review

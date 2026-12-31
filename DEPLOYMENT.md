@@ -192,7 +192,7 @@ URL is `/`. Dashboard-host installations retain their prefixed launch URL.
 
 ## 3a. Astro website publishing (separate authorization)
 
-Keep Wix serving the existing domains until an explicitly approved cutover. An Amplify preview, connected form test, email delivery, Inbox import, public launch and DNS changes are separate decisions. Skip this section entirely for a server or mobile release without website approval.
+The production site [www.myhausin.com](https://www.myhausin.com/) maps to branch `preview` of `hausin-website-preview` (`d16mi1r492iouw`, us-east-1), verified 2026-12-31. Treat every upload there as public. Use an independently verified isolated destination for simulation or preview. Skip publication without website approval. DNS, access, mail, Inbox and live form tests require separate authorization.
 
 1. Confirm the exact source SHA, intended mode, hosting account, application, branch and destination URL. Capture the previous artifact, hosting rules and access controls. Use a clean isolated checkout. Verify preview access restrictions independently of search indexing and the email allowlist.
 2. From the repository root, build a simulation only when requested with the website Node pin and lockfile. These commands do not publish anything.
@@ -210,7 +210,7 @@ Keep Wix serving the existing domains until an explicitly approved cutover. An A
 
 3. Inspect the generated pages and assets. Package only the **contents** of `website/dist/` with `index.html` at the archive root. Record the artifact checksum, mode and source SHA. Publish the reviewed artifact only to the authorized hosting target. Keep it separate from Symfony `public/`, React `frontend/build/`, the mobile bucket and its CloudFront distribution.
 4. For an approved **connected preview** build, use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` in place of the simulation build command above. Verify the exact API rewrite, web and worker access mode, and artifact against [website inquiries](docs/website-inquiries.md#connected-preview). Real submissions trigger production mail.
-5. For **public launch**, first approve content, privacy and retention, abuse controls, real delivery and replies, redirects, TLS, DNS and a tested return to Wix. Verify the live form and worker configuration plan. Only with launch approval use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build` and public inquiry access. Record prior DNS values and TTLs before any authorized switch. Verify both domains and indexing after cutover.
+5. For an approved **production release**, replace the simulation build line with `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build`. Verify the live domain mapping and connected inquiry settings before uploading. Preserve the exact inquiry rewrite and domain and legacy redirects. Keep the final `/<*>` fallback pointing to `/404.html` with a real HTTP 404. Verify both language paths, indexing and TLS after publication.
 
 ## 4. Verification
 
@@ -218,7 +218,7 @@ Check which parts are enabled and which remain deferred. Separate configuration 
 
 - **Server:** verify exact SHA, clean checkout, production Doctrine status including zero unexpected pending or unavailable versions, active Nginx, desktop login and affected workflows. Check compatibility with existing mobile and website clients when shared APIs change.
 - **Mobile:** verify the approved published build and completed invalidation. Smoke-test login, navigation, refresh and affected API workflows at `https://app.myhausin.com` in Safari and the installed Home Screen app.
-- **Website:** check direct navigation and refresh at `/`, `/en/`, `/aviso-de-privacidad/` and `/en/privacy/`, images, language links, forms and mobile layout. Verify preview pages contain `noindex` and simulation makes no submission. For connected tests use the approved checklist. Verify robots, sitemap and canonical URLs for the selected mode. Confirm Wix remains live during preview.
+- **Website:** check direct navigation and refresh at `/`, `/en/`, `/aviso-de-privacidad/` and `/en/privacy/`, images, language links, forms and mobile layout. Verify preview pages contain `noindex` and simulation makes no submission. For connected tests use the approved checklist. Verify robots, sitemap and canonical URLs for the selected mode. Check both city pages in each language and verify missing URLs return the custom page with status 404.
 
 Historical observation from a previous mobile release — Safari showed the new version while the existing Home Screen app kept the old one; deleting and reinstalling the shortcut resolved it. The cause was unconfirmed. Do not describe service-worker caching as confirmed, and do not make reinstalling the shortcut the normal update procedure.
 
@@ -228,7 +228,7 @@ With explicit rollback authorization, restore only affected targets and check co
 
 - **Server:** restore the recorded pre-release revision and compatible dependencies, refresh Symfony caches, rebuild and publish the matching React assets, restart Nginx and repeat server checks. Do not use a script that pulls the latest main to restore an older revision. Review database recovery separately. For #214 stop affected workers under authorization and preserve the tables, messages, jobs and checkpoint. Never automatically reverse the migrations or restore a dump over newer business data.
 - **Mobile:** if published, restore the prior approved mobile release using S3 versioning or a reviewed rebuild as described in §3. Invalidate CloudFront and repeat device verification.
-- **Website:** restore the previous artifact and only the changed routing and access settings. For a return to simulation, preserve the pre-existing API rewrite. Restoring static files alone leaves production intake and delivery active. Follow the [separate pause procedure](docs/website-inquiries.md#rollback). If a public cutover occurred, follow the approved DNS rollback plan and verify Wix and TLS after propagation. Preserve queued messages and review delivery state before resuming workers.
+- **Website:** restore the previous artifact and only the changed routing and access settings. For a return to simulation, preserve the pre-existing API rewrite. Restoring static files alone leaves production intake and delivery active. Follow the [separate pause procedure](docs/website-inquiries.md#rollback). When reverting to a build without `404.html`, restore its prior fallback before uploading. Leave DNS unchanged for artifact rollbacks. Preserve queued messages and review delivery state before resuming workers.
 
 ## 6. After the release
 
