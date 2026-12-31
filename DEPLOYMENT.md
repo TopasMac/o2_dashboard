@@ -194,23 +194,54 @@ URL is `/`. Dashboard-host installations retain their prefixed launch URL.
 
 The production site [www.myhausin.com](https://www.myhausin.com/) maps to branch `preview` of `hausin-website-preview` (`d16mi1r492iouw`, us-east-1), verified 2026-12-31. Treat every upload there as public. Use an independently verified isolated destination for simulation or preview. Skip publication without website approval. DNS, access, mail, Inbox and live form tests require separate authorization.
 
-1. Confirm the exact source SHA, intended mode, hosting account, application, branch and destination URL. Capture the previous artifact, hosting rules and access controls. Use a clean isolated checkout. Verify preview access restrictions independently of search indexing and the email allowlist.
-2. From the repository root, build a simulation only when requested with the website Node pin and lockfile. These commands do not publish anything.
+### Production website via AWS CLI
+
+Use [website_release.py](scripts/website_release.py) from the repository root. **Only an explicit owner request to publish the production website for the selected revision authorizes `publish`.** A merge, dashboard deployment, mobile approval, smoke confirmation, CLI login or successful preflight grants no publication permission. Never invoke publication from hooks, CI, timers or `deploy.sh`. There is no connected repository. Amplify reports the branch auto-build flag as true, so stop and review before connecting any repository.
+
+Use AWS CLI v2 with the dedicated local profile `hausin-website`, account `147997122630`, region `us-east-1`. The helper uses `aws` on PATH or the installed CLI binary below. It does not use the photo profile, EC2 role or default AWS profile. A profile name does not restrict IAM privileges. Use an authorized website operator with STS identity access and Amplify GetApp, GetBranch, GetDomainAssociation, ListJobs and GetJob. Only publishing requires CreateDeployment and StartDeployment. No direct S3 grants, mobile permissions or AWS configuration changes are needed.
+
+1. Run the read-only check. If the session has expired, use the [AWS CLI browser login](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) and retry. Never log signed upload URLs or run AWS debug tracing.
 
    ```bash
-   (
-     set -e
-     cd website
-     . "$HOME/.nvm/nvm.sh"
-     nvm use
-     npm ci
-     PUBLIC_FORM_DEMO=true HAUSIN_INDEX_SITE=false npm run build
-   )
+   python3 scripts/website_release.py preflight
+   # Only if authentication is needed
+   AWS_BIN=$(command -v aws || printf '%s' "$HOME/.local/hausin-previews/aws-cli/aws")
+   "$AWS_BIN" login --profile hausin-website --region us-east-1
+   python3 scripts/website_release.py preflight
    ```
 
-3. Inspect the generated pages and assets. Package only the **contents** of `website/dist/` with `index.html` at the archive root. Record the artifact checksum, mode and source SHA. Publish the reviewed artifact only to the authorized hosting target. Keep it separate from Symfony `public/`, React `frontend/build/`, the mobile bucket and its CloudFront distribution.
-4. For an approved **connected preview** build, use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` in place of the simulation build command above. Verify the exact API rewrite, web and worker access mode, and artifact against [website inquiries](docs/website-inquiries.md#connected-preview). Real submissions trigger production mail.
-5. For an approved **production release**, replace the simulation build line with `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build`. Verify the live domain mapping and connected inquiry settings before uploading. Preserve the exact inquiry rewrite and domain and legacy redirects. Keep the final `/<*>` fallback pointing to `/404.html` with a real HTTP 404. Verify both language paths, indexing and TLS after publication.
+2. Fetch main, review the changes since the last website release, check server compatibility and record the prior job, rules and access settings. Select the previous production ZIP from the release record. Set `SHA` to the exact reviewed commit and `ROLLBACK` to that ZIP's absolute path. Keep both ZIPs outside Git. The commands below make no AWS writes.
+
+   ```bash
+   git fetch origin main
+   ARCHIVES="$HOME/Library/CloudStorage/OneDrive-Owners2/4.CODEX/HausIn_Portal"
+   ZIP="$ARCHIVES/HausIn-Amplify-Production-${SHA:?set reviewed SHA}.zip"
+   python3 scripts/website_release.py verify "${ROLLBACK:?set previous ZIP}"
+   python3 scripts/website_release.py prepare "$SHA" "$ZIP"
+   ```
+
+   The script requires a commit reachable from fetched `origin/main`. It extracts only committed `website/` files into a temporary directory, uses the website Node pin and lockfile, and runs `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=true npm run build`. It checks the sitemap, robots, indexing, custom error page and inquiry endpoint and packages the contents of `dist/` without overwriting an existing file. Review the output and record the full SHA and ZIP SHA-256. Stop on any failed check. Set `DIGEST` to the reviewed **new** ZIP checksum.
+
+3. **Only after explicit production website approval**, run this command in a terminal. The release operator may enter the printed confirmation phrase on the owner's behalf only for the approved SHA. Never pipe or prefill confirmation.
+
+   ```bash
+   python3 scripts/website_release.py publish "$SHA" "$ZIP" --digest "${DIGEST:?set SHA-256}" --rollback "$ROLLBACK"
+   ```
+
+   Before creating a job, the helper checks the checksum and reproducible rebuild, verifies the production mapping, inquiry rewrite, final 404 and successful job, compares the rollback files with live responses and rechecks the job after confirmation. It calls Amplify CreateDeployment once, uploads the ZIP by signed HTTPS PUT, starts that job and polls GetJob. Record the job ID immediately. It changes no routing, DNS, access or mobile settings.
+
+4. Confirm success, record the artifact, checksum, job ID and rollback point, and perform §4 checks. The helper compares every file byte for byte and verifies missing Spanish and English URLs return HTTP 404 with `404.html`. It submits no forms. To repeat verification after CDN propagation, use `python3 scripts/website_release.py verify "$ZIP"` alone.
+
+5. On an ambiguous upload, start, timeout or verification failure, **do not republish automatically**. Inspect the recorded job in Amplify or run the following read-only check with the same CLI binary. If no job ID was returned, inspect the branch job list. Confirm the live version before deciding on recovery. A failed latest job blocks normal CLI publication. For an explicitly approved rollback, use Amplify's manual upload of the retained verified ZIP under §5, preserving the exact inquiry rewrite and compatible 404 fallback. Never infer rollback authority from publication approval.
+
+   ```bash
+   AWS_BIN=$(command -v aws || printf '%s' "$HOME/.local/hausin-previews/aws-cli/aws")
+   "$AWS_BIN" --profile hausin-website --region us-east-1 amplify get-job --app-id d16mi1r492iouw --branch-name preview --job-id "${JOB_ID:?set job ID}" --query job.summary.status --output text
+   ```
+
+### Isolated previews
+
+Use an independently verified destination and access controls. From a clean checkout in `website/`, use the Node pin, `npm ci` and `PUBLIC_FORM_DEMO=true HAUSIN_INDEX_SITE=false npm run build` for simulation. For separately approved connected tests use `PUBLIC_FORM_DEMO=false HAUSIN_INDEX_SITE=false npm run build` and the [inquiry checklist](docs/website-inquiries.md#connected-preview). Real submissions trigger email. Keep preview artifacts separate from the production CLI, Symfony public directory and mobile bucket.
 
 ## 4. Verification
 
