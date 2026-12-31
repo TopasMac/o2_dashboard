@@ -470,7 +470,7 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
             <Box ref={active === 'publicAlias' ? editor : null} sx={{ gridColumn: '10 / span 3', ...listingCell, gridRow: '1 / span 3' }}>
               <Stack direction="row" alignItems="center" sx={listingHeader}>
                 <Typography variant="body2" fontWeight={600}>Custom link</Typography>
-                <CopyValue iconOnly disabled={!link} label="Custom link" value={link} />
+                <CopyValue iconOnly disabled={!link} label="Custom link" value={link.split('/').pop()} />
                 {actions('publicAlias', 'Public alias')}
               </Stack>
               <TextField fullWidth size="small" disabled={importing || saving} {...inputEvents('publicAlias')} inputProps={{ 'aria-label': 'Public alias', readOnly: active !== 'publicAlias' }}
@@ -619,8 +619,7 @@ function resolvedRules(capacity, condoId, shared, condo) {
 }
 
 function ruleText(rules, key) {
-  const headings = [ruleLabels[key], ...(key === 'stay'
-    ? ['Visitors', 'Care of the home', 'Energy use', 'Shared areas'] : [])];
+  const headings = [ruleLabels[key]];
   return rules[key].split(/\r?\n/)
     .filter(line => !headings.some(heading => heading.toLowerCase() === line.trim().replace(/:$/, '').toLowerCase()))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -698,7 +697,7 @@ function ListingChecklist({ unitId, cleaningFee, setup, data }) {
   // Each listing field, one task per rules/arrival section and one per photo.
   const removals = Object.keys(checks || {}).filter(key => /^(photo|cover):[^:]+:0$/.test(key) && checks[key] && !photoKeys.includes(key.slice(0, -2))).length;
   const review = Number(Boolean(checks?.['review:cover'] || checks?.['review:first']));
-  const total = unitFields.length + 1 + 2 + photos + removals + review;
+  const total = unitFields.length + 2 + 2 + photos + removals + review;
   const localDone = progress?.total === total && Number.isInteger(progress.done)
     && progress.done >= 0 && progress.done <= total ? progress.done : 0;
   const done = checks ? Array.from({ length: total - photos - removals - review }, (_, i) => checks['field:' + i]).filter(Boolean).length
@@ -759,9 +758,12 @@ export async function adminGuide({ unitId, unitNumber, unitFloor, unitName, city
   const listing = saved('listing-' + unitId);
   const { initialValue } = resolvedCopy(listing, condoId, condoName, condoId && saved('condo-' + condoId), aboutHausIn(saved('global')));
   const { link, restricted } = listingPrivacy(listing, unitName, condoName, unitNumber, city);
-  const info = unitFields.map(([key, label]) => {
+  const info = unitFields.flatMap(([key, label]) => {
     const text = initialValue(key);
-    return [label, restricted(text) ? 'Check restricted details in Your listing before copying.' : text];
+    const entry = [label, restricted(text) ? 'Check restricted details in Your listing before copying.' : text];
+    if (key !== 'access') return [entry];
+    const interaction = saved('global').interaction?.en ?? defaults.interaction.en;
+    return [entry, [globalFields.interaction, interaction]];
   });
   const { standard, rules } = resolvedRules(capacity, condoId, saved('rules'), saved('quiet-hours-' + condoId));
   const times = saved('arrival-times-' + unitId);

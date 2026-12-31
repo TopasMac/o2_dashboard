@@ -10,7 +10,7 @@ import { coverLayer } from './airbnbCover';
 import { briefFacts } from './airbnbBrief';
 
 const area = p => (p.type === 'condo' ? 'Shared · ' : '') +
-  (!p.division || /^(other|unassigned)$/i.test(p.division) ? 'Additional photos' : p.division);
+  (!p.division || /^(other|unassigned)$/i.test(p.division) ? 'Additional photos' : p.division === 'Sleeping Area' ? 'Sleeping area' : p.division);
 const image = (p, preview = false) => <Photo preview={preview} path={filePath(p)} alt={p.alt || area(p)} adjustments={p.adjustments} fill />;
 const grid = { display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' };
 const frame = { overflow: 'hidden', borderRadius: 2, bgcolor: 'action.hover', position: 'relative' };

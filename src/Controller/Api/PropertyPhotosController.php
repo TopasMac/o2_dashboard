@@ -189,7 +189,7 @@ final class PropertyPhotosController extends AbstractController
     #[Route('/unit/{owner}/export', methods: ['POST'])]
     public function export(int $owner, Request $request, UnitPictures $pictures, ListingExport $export, ListingGuideProgress $progress): Response
     {
-        $unit = $this->em->createQuery('SELECT u.unitName, u.unitNumber, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
+        $unit = $this->em->createQuery('SELECT u.unitName, u.unitNumber, CASE WHEN LENGTH(TRIM(u.commonAreaCode)) > 0 THEN 1 ELSE 0 END AS hasCommonAreaCode, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
             ->setParameter('id', $owner)->getOneOrNullResult();
         if (!$unit) {
             throw $this->createNotFoundException();
@@ -200,6 +200,7 @@ final class PropertyPhotosController extends AbstractController
         if (($input['format'] ?? '') === 'brief') {
             $view['unitName'] = $unit['unitName'];
             $view['unitNumber'] = $unit['unitNumber'];
+            $view['hasCommonAreaCode'] = (bool) $unit['hasCommonAreaCode'];
         }
         return $export->download($view, $input, $checks ?? []);
     }

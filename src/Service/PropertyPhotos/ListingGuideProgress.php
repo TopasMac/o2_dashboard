@@ -25,7 +25,7 @@ final class ListingGuideProgress
             throw new BadRequestHttpException('Invalid guide progress.');
         }
         foreach ($changes as $key => $value) {
-            if (!is_bool($value) || !preg_match('/^(field:[0-7]|review:(cover|first)|visual:(photo|cover):[a-f0-9]{32}|batch:[a-f0-9]{64}|(cover|photo):[a-f0-9]{32}:[012])$/D', (string) $key)) {
+            if (!is_bool($value) || !preg_match('/^(field:[0-8]|photos:ready|review:(cover|first)|visual:(photo|cover):[a-f0-9]{32}|batch:[a-f0-9]{64}|(cover|photo):[a-f0-9]{32}:[012])$/D', (string) $key)) {
                 throw new BadRequestHttpException('Invalid guide task.');
             }
         }

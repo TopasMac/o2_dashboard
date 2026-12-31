@@ -36,11 +36,11 @@ final class AirbnbPackage
     public static function tourRank(string $space): int
     {
         return match (preg_replace('/ [0-9]+$/', '', strtolower($space))) {
-            'living room'=>1, 'full kitchen', 'kitchenette'=>2, 'dining area'=>3, 'bedroom'=>4,
+            'living room'=>1, 'full kitchen', 'kitchenette'=>2, 'dining area'=>3, 'bedroom', 'sleeping area'=>4,
             'full bathroom'=>5, 'workspace'=>6, 'terrace', 'balcony'=>7, 'rooftop'=>8,
             'garage'=>9, 'laundry area'=>10, 'gym'=>11, 'exterior'=>12,
             'pool', 'rooftop pool'=>13, 'hot tub'=>14,
-            'additional photos', 'sleeping area'=>16, default=>15,
+            'additional photos'=>16, default=>15,
         };
     }
 
@@ -281,8 +281,10 @@ tabs.forEach(tab => tab.onclick = () => activate(tab.dataset.panel));
 if (tabs.length) activate('listing');
 const savedRooms = [...groups].flatMap(group =>
   [...group.querySelectorAll('section')].sort((a,b) => a.dataset.previous - b.dataset.previous));
-const boxes = [...document.querySelectorAll('[data-guide-check], #first'),
-  ...savedRooms.flatMap(room => [...room.querySelectorAll('input')])];
+// Keep legacy field IDs and local photo offsets stable despite the new row in Listing info.
+const boxes = [...document.querySelectorAll('[data-guide-check=""], #first'),
+  ...savedRooms.flatMap(room => [...room.querySelectorAll('input')]),
+  ...document.querySelectorAll('[data-guide-check="8"]')];
 const firstBatch = document.getElementById('first');
 const firstUploads = [...document.querySelectorAll('[data-first-upload] input')];
 function applyBatch() {
@@ -299,7 +301,7 @@ function restoreRoomProgress(saved) {
     }
     offset += 3;
   }
-  document.querySelectorAll('[data-guide-check]').forEach((box, i) => box.checked = saved[offset + i] === true);
+  document.querySelectorAll('[data-guide-check=""]').forEach((box, i) => box.checked = saved[offset + i] === true);
 }
 const unavailable = () => {
   const notice = document.querySelector('#storage') || document.createElement('small');
@@ -368,6 +370,11 @@ function showPending() {
       syncProgress();
     };
     list.append(row);
+  }
+  // Original setup uses the normal cards. Keep explicit removals and review tasks actionable.
+  if (!serverChecks['photos:ready']) {
+    section.hidden = !removals;
+    return removals;
   }
   for (const article of currentPhotos.values()) {
     const [upload, description, visual] = article.querySelectorAll('footer input');
@@ -446,7 +453,7 @@ let initialized = false;
 const statusLine = document.getElementById('sync-status');
 function taskId(box) {
   if (box === firstBatch) return document.body.dataset.batch;
-  if (box.hasAttribute('data-guide-check')) return 'field:' + boxes.indexOf(box);
+  if (box.hasAttribute('data-guide-check')) return 'field:' + (box.dataset.guideCheck || boxes.indexOf(box));
   const footer = box.closest('footer');
   return box.closest('article').firstElementChild.dataset.photo + ':' + [...footer.querySelectorAll('input')].indexOf(box);
 }
@@ -480,6 +487,9 @@ async function syncProgress() {
     });
     if (firstBatch && firstUploads.some(box => !box.checked)) firstBatch.checked = false;
     serverChecks = checks || {};
+    // Remember completion across gallery revisions, including previously completed guides.
+    if (!serverChecks['photos:ready'] && currentPhotos.size && [...currentPhotos.keys()].every(id =>
+      serverChecks[id + ':0'] && serverChecks[id + ':1'])) pending.set('photos:ready', true);
     initialized = true;
     refresh();
     statusLine.textContent = pending.size ? 'Saving…' : 'Progress shared with administrators.';
@@ -523,11 +533,12 @@ document.addEventListener('change', ({ target }) => {
 });
 for (const button of document.querySelectorAll('button:not([data-panel])')) button.onclick = async () => {
   const paragraph = button.nextElementSibling;
+  const copyTarget = paragraph.querySelector('[data-copy]') || paragraph;
   const icon = button.querySelector('svg');
   const wasHidden = paragraph.hidden;
   button.disabled = true;
-  try { await navigator.clipboard.writeText(paragraph.textContent); button.textContent = 'Copied'; }
-  catch { paragraph.hidden = false; getSelection().selectAllChildren(paragraph); button.textContent = 'Selected — copy manually'; }
+  try { await navigator.clipboard.writeText(copyTarget.textContent); button.textContent = 'Copied'; }
+  catch { paragraph.hidden = false; getSelection().selectAllChildren(copyTarget); button.textContent = 'Selected — copy manually'; }
   setTimeout(() => {
     button.replaceChildren(icon || 'Copy');
     button.disabled = false;

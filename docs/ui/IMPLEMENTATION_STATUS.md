@@ -10,6 +10,9 @@ The optional development preview gallery shows unit, shared and archived photos 
 
 ## Local Airbnb listing
 
+Listing info shows Interaction with guests between Guest access and Other details to note. Custom links display in full and copy as slugs. During the stay keeps its internal headings. Studio bed photos use Sleeping area in position 04. The guide uses the normal photo cards for initial setup and tracks subsequent updates after every upload and description is checked. Visual descriptions remain optional.
+
+
 Setup & Checklist opens first and groups Download Unit Brief and Import listing ZIP. All photos pins the current branded cover first. Choosing another cover restores the previous photo to its saved order.
 
 ## Unit city in both desktop editors

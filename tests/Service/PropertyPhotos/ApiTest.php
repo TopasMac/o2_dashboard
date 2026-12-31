@@ -73,7 +73,7 @@ final class ApiTest extends TestCase
         $db->executeStatement('CREATE TABLE user (id INTEGER PRIMARY KEY, email TEXT, roles TEXT, password TEXT, name TEXT, plain_password TEXT, is_enabled INTEGER, employee_id INTEGER)');
         $db->executeStatement('CREATE TABLE unit (id INTEGER PRIMARY KEY, unit_name TEXT, condo_id INTEGER, type TEXT, baths INTEGER, beds INTEGER, pax INTEGER, bed_config TEXT, unit_number TEXT, unit_floor TEXT, status TEXT, date_ended TEXT,
             city TEXT, client_id INTEGER, date_started TEXT, payment_type TEXT, cleaning_fee REAL, linens_fee REAL,
-            access_type TEXT, access_code TEXT, wifi_name TEXT, wifi_password TEXT, parking TEXT, hoa INTEGER, hoa_amount REAL,
+            access_type TEXT, access_code TEXT, common_area_code TEXT, wifi_name TEXT, wifi_password TEXT, parking TEXT, hoa INTEGER, hoa_amount REAL,
             cfe INTEGER, cfe_name TEXT, cfe_reference TEXT, cfe_period TEXT, cfe_payment_day INTEGER, cfe_starting_month INTEGER,
             internet INTEGER, internet_isp TEXT, internet_reference TEXT, internet_cost REAL, internet_deadline INTEGER, internet_pago TEXT,
             water INTEGER, water_reference TEXT, water_deadline INTEGER)');
@@ -173,7 +173,7 @@ final class ApiTest extends TestCase
         $admin = $tokens['ADMIN'];
         $spoofed = ['unitName'=>'wrong', 'unitNumber'=>'wrong', 'access_code'=>'hidden'];
         foreach (['002B', null] as $number) {
-            $db->update('unit', ['unit_name'=>'Test_002B', 'unit_number'=>$number], ['id'=>1]);
+            $db->update('unit', ['unit_name'=>'Test_002B', 'unit_number'=>$number, 'common_area_code'=>$number === null ? null : 'hidden-code'], ['id'=>1]);
             $view = json_decode($this->call($album.'/workspace', $admin)->getContent(), true);
             $input = json_encode(['format'=>'brief', 'revision'=>$view['revision'], 'facts'=>$spoofed] + $spoofed);
             self::assertSame(403, $this->call($album.'/export', $tokens['EMPLOYEE'], 'POST', $input)->getStatusCode());
@@ -194,6 +194,7 @@ final class ApiTest extends TestCase
             self::assertSame('Test_002B', $manifest['unitName']);
             self::assertArrayHasKey('unitNumber', $manifest);
             self::assertSame($number, $manifest['unitNumber']);
+            self::assertSame($number !== null, $manifest['hasCommonAreaCode']);
             self::assertStringNotContainsString('hidden', $json);
             self::assertStringNotContainsString('wrong', $json);
         }

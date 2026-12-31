@@ -9,11 +9,14 @@ function copyButton(label, value) {
 }
 
 function check(label) {
-  return `<input type="checkbox" data-guide-check aria-label="Mark ${escape(label)} complete">`;
+  return `<input type="checkbox" data-guide-check="${label === 'Interaction with guests' ? '8' : ''}" aria-label="Mark ${escape(label)} complete">`;
 }
 
 function copyField(label, value, hidden = false, track = false) {
-  return `<div>${track ? check(label) : ''}<strong>${escape(label)}</strong>${copyButton(label, value)}<p${hidden ? ' hidden' : ''}>${escape(value || 'Missing')}</p></div>`;
+  const display = label === 'Custom link' && value
+    ? 'https://airbnb.com/h/<span data-copy>' + escape(value.split('/').pop()) + '</span>'
+    : escape(value || 'Missing');
+  return `<div>${track ? check(label) : ''}<strong>${escape(label)}</strong>${copyButton(label, value)}<p${hidden ? ' hidden' : ''}>${display}</p></div>`;
 }
 
 export function addGuideTabs(html, guide, progressScope = '') {

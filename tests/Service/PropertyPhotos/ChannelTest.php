@@ -117,6 +117,41 @@ final class ChannelTest extends TestCase
         self::assertNull($gallery->photos('condo', 2)[0]['tag']);
     }
 
+    public function testStudioSleepingAreaHasItsOwnGuideAndPhotoFolder(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $view = ['unitId'=>1, 'revision'=>'v', 'areas'=>[], 'sharedAreas'=>[], 'active'=>[]];
+        foreach (['Other','Kitchenette','Bathroom','Balcony','Dining Area','Sleeping Area'] as $i=>$division) {
+            ob_start();
+            imagepng(imagecreatetruecolor(20+$i, 30));
+            $id = $gallery->upload('unit', 1, 7, ob_get_clean());
+            $view['active'][] = ['id'=>$id,'type'=>'unit','owner'=>1,'division'=>$division,
+                'roomId'=>$division,'hasEnhanced'=>false,'alt'=>'Scene '.$i,'caption'=>'Caption '.$i];
+        }
+        $order = array_column($view['active'], 'id');
+        $view['channels']['Airbnb'] = ['order'=>$order,'main'=>$order[0]];
+        $export = new ListingExport($gallery);
+        foreach (['photos','guide'] as $format) {
+            $response = $export->download($view, ['revision'=>'v','format'=>$format]);
+            ob_start();
+            $response->sendContent();
+            $output = ob_get_clean();
+            if ($format === 'guide') {
+                preg_match_all('~<h3>([^<]+)</h3>~', $output, $headings);
+                self::assertSame(['Kitchenette','Dining area','Sleeping area','Full bathroom','Balcony','Additional photos'], $headings[1]);
+                continue;
+            }
+            $file = tmpfile();
+            fwrite($file, $output);
+            fflush($file);
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+            self::assertSame('01 - Unit/04 - Sleeping area/06 - Sleeping area.png', $zip->getNameIndex(5));
+            $zip->close();
+            fclose($file);
+        }
+    }
+
     public function testMixedRoomFoldersKeepGlobalPositionsAndFirstBatchReferences(): void
     {
         $gallery = new Gallery(new PrivateFiles(':memory:'));

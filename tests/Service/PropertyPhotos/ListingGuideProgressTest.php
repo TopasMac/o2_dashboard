@@ -18,11 +18,11 @@ final class ListingGuideProgressTest extends TestCase
             'unit_id'=>1, 'checks_json'=>'{"field:0":true}',
         ]);
         $db->expects(self::once())->method('update')->with('unit_listing_guide',
-            ['checks_json'=>'{"field:1":true,"field:0":true}'], ['unit_id'=>1]);
+            ['checks_json'=>'{"field:8":true,"photos:ready":true,"field:0":true}'], ['unit_id'=>1]);
         $progress = new ListingGuideProgress($db);
         $seed = ['seed'=>true, 'changes'=>['field:0'=>true]];
         self::assertSame(['field:0'=>true], $progress->update(1, $seed));
-        self::assertCount(2, $progress->update(1, ['changes'=>['field:1'=>true]]));
+        self::assertCount(3, $progress->update(1, ['changes'=>['field:8'=>true, 'photos:ready'=>true]]));
         self::assertSame([], $progress->update(1, $seed));
     }
 
