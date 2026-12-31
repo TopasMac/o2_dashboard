@@ -36,7 +36,7 @@ class XifraGraph
         return GraphCertificate::authenticate($http,$this->directory,self::CLIENT);
     }
 
-    public function send(string $body, int $origin): void
+    public function send(array $message, int $origin): void
     {
         if (!$this->eligible($origin)) throw new \LogicException('Xifra sending disabled.');
         $http = $this->http ?? HttpClient::create(['max_redirects'=>0,'max_duration'=>25]);
@@ -45,8 +45,13 @@ class XifraGraph
             'max_redirects'=>0,
             'json'=>[
                 'message'=>[
-                    'subject'=>'Nueva Reserva',
-                    'body'=>['contentType'=>'Text','content'=>$body],
+                    'subject'=>$message['subject'],
+                    'body'=>['contentType'=>'HTML','content'=>$message['html']],
+                    'attachments'=>[[
+                        '@odata.type'=>'#microsoft.graph.fileAttachment', 'contentType'=>'image/png',
+                        'name'=>'hausin.png', 'contentId'=>XifraMessage::LOGO_CID, 'isInline'=>true,
+                        'contentBytes'=>base64_encode($message['logo']),
+                    ]],
                     'toRecipients'=>[['emailAddress'=>['address'=>self::TO]]],
                     'replyTo'=>[['emailAddress'=>['address'=>'admin@myhausin.com']]],
                 ],

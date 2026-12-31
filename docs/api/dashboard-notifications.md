@@ -579,12 +579,18 @@ without guest details. There is no automatic retry for a missing recipient.
 
 ### Xifra reception mail
 
-Production defaults to manual Copy. Deploy with XIFRA_SEND_ENABLED=0. Verify the
+On 2026-12-31 UTC the owner confirmed receipt of one controlled plain-text
+test using production Graph authentication. Automatic delivery remained off
+and the activation timestamp unset. This test did not verify reception delivery
+or the proposed branded template. See the [register](../../PROJECT_STATUS.md#pending-production-activations).
+
+Manual Copy is the fallback. For initial provisioning use XIFRA_SEND_ENABLED=0.
+On subsequent deployments preserve the approved live flag and original cutoff. Verify the
 dashboard admin recipient and provision XIFRA_CERTIFICATE_DIR outside the web root
 (private.pem restricted to the service user and certificate.pem for HausIn - Email
 Notifications). Verify the mailbox scope and separately authorize a controlled
 test before enabling. The automatic sender always targets reception, so never
-enable it for a smoke test. After the test, set XIFRA_ACTIVATED_AT to the actual
+enable it for a smoke test. Only with separate owner approval after testing, set XIFRA_ACTIVATED_AT to the actual
 cutover instant in UTC (YYYY-MM-DDTHH:MM:SSZ) and XIFRA_SEND_ENABLED=1, then
 reload the production configuration. Never backdate this timestamp. To pause,
 set the flag to 0 and reload. Use a fresh cutoff on reactivation.
@@ -601,6 +607,23 @@ admin@myhausin.com and saves a Sent Items copy. HTTP 202 means accepted for
 processing. Check Sent Items and bounce messages before manually handling an
 uncertain result. No automatic retry or production resend command.
 
+#### Xifra message format
+
+The subject is `Nueva Reserva - Xifra 4C` for unit 53, `Nueva Reserva - Xifra 5A`
+for 46 and `Nueva Reserva - Xifra 5C` for 54. Internal unit names never supply
+the subject. Both transports use the same escaped Twig template and the official
+horizontal logo from `website/public/logo.png`. The backend release must include
+that file. It travels as an inline PNG with a matching CID, without remote image
+requests. The signature includes a clickable +52 984 165 3140.
+
+Mailpit receives multipart text and HTML. The Graph JSON message uses HTML with
+an inline attachment. Delivery history stores the submitted subject and the five
+plain reservation fields only in `deliveries[].body`, with no HTML or logo bytes.
+Existing history is unchanged. The heading, department, first and last guest names,
+pax and Spanish dates can be checked locally using synthetic data and mocked Graph
+responses with `php vendor/bin/phpunit tests/Service/XifraMailTest.php tests/Service/XifraGraphTest.php`.
+This format change does not enable automatic sending.
+
 #### Local verification
 
 In dev, new front desk events for IDs 53 (4C), 46 (5A) and 54 (5C) queue a
@@ -611,7 +634,7 @@ booking again before sending to 127.0.0.1:1025. No backfill, alteration or
 cancellation emails. Development never uses the Graph sender.
 
 Successful delivery leaves a normal-priority confirmation in the active inbox with
-the submitted message and timestamp for each attempt. The existing read and archive
+the subject, plain reservation summary and timestamp for each successful submission. The existing read and archive
 state survives a resend. Xifra mail and booking rows use first and last names,
 while the manual Spanish copy action for other properties retains the full name. Missing guest details and SMTP failures leave High alerts.
 Inspect Mailpit before retrying an uncertain send. A process interrupted before
@@ -721,6 +744,15 @@ Live parsing and Outlook write access remain unverified. Wait for the first
 eligible bill and repeat this preview before the staged activation below.
 Keep Xifra disabled and leave existing Power Automate flows unchanged until
 a separately approved cutover.
+
+On 2026-12-31 UTC the production mapping review excluded four CFE references.
+Three belonged to inactive units (Macondo_304, NickPrice_302A and Solemn_203).
+The fourth was the erroneous duplicate for 5aLia_13. Its correct reference
+remained included. The resulting map had 14 included references, all active,
+seven excluded and zero ambiguous. Keep full service numbers outside Git.
+The repeat read-only preview found zero eligible emails across all four
+providers, including the secondary Totalplay format. No import, read-status
+change, checkpoint or schedule resulted. See the [register](../../PROJECT_STATUS.md#pending-production-activations).
 
 Run from the deployed application root as the intended job user, with its private
 mapping, Graph certificate and dashboard admin recipient already configured.

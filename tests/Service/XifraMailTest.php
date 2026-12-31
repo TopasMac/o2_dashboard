@@ -30,12 +30,43 @@ final class XifraMailTest extends TestCase
         $this->exercise($smtp);
         foreach (['4C', '5A', '5C'] as $i => $unit) {
             $mail = $messages[$i];
-            self::assertSame('Nueva Reserva', $mail->getSubject());
+            self::assertSame("Nueva Reserva - Xifra $unit", $mail->getSubject());
             self::assertSame('notifications@myhausin.com', $mail->getFrom()[0]->getAddress());
             self::assertSame('admin@myhausin.com', $mail->getReplyTo()[0]->getAddress());
             self::assertSame('xifrarecepcion@gmail.com', $mail->getTo()[0]->getAddress());
-            self::assertSame("Departamento: $unit\nNombre: Synthetic Guest\nPax: 2\nCheck In: 19/Nov\nCheck Out: 17/Dic", $mail->getTextBody());
+            $summary = "Departamento: $unit\nNombre: Synthetic Guest\nPax: 2\nCheck In: 19/Nov\nCheck Out: 17/Dic";
+            self::assertStringContainsString($summary, $mail->getTextBody());
+            self::assertStringContainsString("HausIn\nRental Management Services\nAntónio Pedro\n+52 984 165 3140", $mail->getTextBody());
+            $html = $mail->getHtmlBody();
+            foreach (explode("\n", $summary) as $line) {
+                [$label,$value] = explode(': ', $line);
+                self::assertStringContainsString("<strong>$label:</strong> $value", $html);
+            }
+            self::assertStringContainsString('Nueva Reserva</h1>', $html);
+            self::assertStringContainsString('Rental Management Services', $html);
+            self::assertStringContainsString('António Pedro', $html);
+            self::assertStringContainsString('href="tel:+529841653140"', $html);
+            self::assertStringContainsString('+52 984 165 3140', $html);
+            self::assertStringNotContainsString('https://', $html);
+            self::assertCount(1, $mail->getAttachments());
+            $logo = $mail->getAttachments()[0];
+            self::assertStringContainsString('src="cid:'.$logo->getContentId().'"', $html);
+            self::assertStringContainsString('alt="HausIn"', $html);
+            self::assertSame(file_get_contents(dirname(__DIR__,2).'/website/public/logo.png'), $logo->getBody());
+            $mime = $mail->toString();
+            foreach (['multipart/related', 'multipart/alternative', 'Content-Disposition: inline', 'Content-ID: <'.$logo->getContentId().'>'] as $part) {
+                self::assertStringContainsString($part, $mime);
+            }
         }
+    }
+
+    public function testTemplateEscapesDynamicValues(): void
+    {
+        $message = \App\Communications\XifraMessage::render('5C', 'O\'Neil & <img>', 2, '<b>19</b>', '17/Dic');
+        self::assertStringContainsString('O&#039;Neil &amp; &lt;img&gt;', $message['html']);
+        self::assertStringContainsString('&lt;b&gt;19&lt;/b&gt;', $message['html']);
+        self::assertSame(1, substr_count($message['html'], '<img'));
+        self::assertStringContainsString("O'Neil & <img>", $message['summary']);
     }
 
     public function testFailureRetryAndExplicitResend(): void
@@ -63,7 +94,12 @@ final class XifraMailTest extends TestCase
         self::assertTrue($mail->deliver($id,true));
         self::assertFalse($mail->deliver($id,true));
         self::assertTrue($mail->deliver($id,false,true));
-        self::assertCount(2,json_decode($db->fetchOne('SELECT payload FROM notification'),true)['deliveries']);
+        $history = json_decode($db->fetchOne('SELECT payload FROM notification'),true)['deliveries'];
+        self::assertCount(2,$history);
+        foreach ($history as $entry) {
+            self::assertSame('Nueva Reserva - Xifra 5C', $entry['subject']);
+            self::assertSame("Departamento: 5C\nNombre: Synthetic\nPax: 2\nCheck In: 19/Nov\nCheck Out: 17/Dic", $entry['body']);
+        }
     }
 
     public function testMailpit(): void
