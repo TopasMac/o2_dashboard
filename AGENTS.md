@@ -140,6 +140,8 @@ Use `feature/webXXX` for the public HausIn website, e.g. `feature/webHomepage` a
 
 ### Start feature/<name>
 
+Read [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) from the refreshed main revision. Flag dependencies or conflicts once the scope is known. Keep setup-only requests limited to setup. Never activate anything during Start.
+
 Also accept `Start /feature/<name>`. Use the supplied name once under `feature/`. For bare `Start`, ask for the name. Keep requests like “start local” under Starting local servers.
 
 1. Report the path, branch and worktree role using `pwd`, `git worktree list` and `git branch --show-current`. Run `git fetch origin --prune`. Stop on fetch failure, a nonempty `git status --short` or `git log origin/main..HEAD`, or detached HEAD outside a linked worktree. Never reset or repurpose main, an existing feature or another worktree.
@@ -157,6 +159,8 @@ Also accept `Start /feature/<name>`. Use the supplied name once under `feature/`
 ### Finish
 
 Also accept `Finish feature`. This authorizes review, tests, commit and normal push of the current feature branch only.
+
+Include any separate activation requirements, dependencies, verification and rollback in the PR description and release handoff. Keep undeployed work out of the register. Finish and Cleanup never change activation state.
 
 1. Verify the intended repository and current `feature/` branch. Fetch and prune origin. Inspect status, staged, unstaged and untracked files, commits ahead of main and the complete feature diff against `origin/main`. Check for conflicts, unrelated edits, secrets and regressions. Preserve unrelated work. Stop before committing or pushing if scope is uncertain, checks fail, or blocking findings remain. Report any main drift without silently merging or rebasing.
 2. Run appropriate focused tests and broader checks as warranted under Working method, including relevant builds. Choose checks from the complete diff regardless of branch name. For website changes use the website Node pin in `website/`, run available relevant tests and `npm run build`, and check affected routes and responsive layouts for UI changes. For dashboard/mobile changes run affected React tests and the frontend production build with the root Node pin. For Symfony or shared API changes test the backend and each affected consumer, including both builds when both are affected. For documentation-only changes validate the documentation. Exclude generated output, caches and private configuration. Report failures, retries, skipped checks and limitations. If unrelated changes are already staged, stop without changing the index. Stage only reviewed feature files, inspect the staged diff and run `git diff --cached --check`. Commit with a descriptive message if needed. Never create an empty commit.
@@ -197,6 +201,8 @@ Merging into `main` is not itself a deployment. The current deployment script pu
 
 **Read `DEPLOYMENT.md` before any deployment work.** It is the single authoritative procedure, including the separate mobile S3 publishing and CloudFront invalidation that `deploy.sh` does not perform. The `deploy.sh` completion message covers the server deployment only.
 
+Review [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) against the release diff and identify new activation requirements. Follow the activation procedure in DEPLOYMENT.md. Configuration, testing, activation and operational verification are separate steps. Require explicit owner approval for activation.
+
 Before every production deployment:
 
 1. Run `git status --short --branch` and record the current production commit.
@@ -226,7 +232,13 @@ This authority covers only the specified production backup, download and local r
 
 Once the owner confirms production smoke tests passed and the release chat verifies the deployed SHA, clean checkout, migration status, Nginx status, and any required mobile publishing, the release chat may complete the release record without another approval. From the linked release worktree, create `docs/record-release-<sha>`, commit and push the documentation recording the verified release, open a PR into `main`, verify its scope and required checks, squash-merge, and delete its remote branch. Fetch and verify the merge, detach at `origin/main`, and delete the local docs branch. Stop before merging for unrelated changes, conflicts, or failing required checks. This standing authorization covers only release records. Feature merges, deployments, mobile publishing, and changes to these rules require separate authorization.
 
+Maintain the register with every verified deployment and after meaningful standalone progress, including configuration, tests, activation or suspension. Preserve unrelated entries. Record completion in release history and remove a row only after operational verification. Report outstanding items per DEPLOYMENT.md.
+
+For verified standalone progress the release chat may follow the same documentation-only workflow above using `docs/record-activation-<topic>-<date>`. Verify the affected production scope and evidence in place of a new deployment and its smoke checks. Apply the same PR checks, squash merge, branch cleanup and safe local main synchronization. Respect any owner review hold. This covers factual records only. It grants no authority for production actions, workflow changes, feature merges or database refreshes.
+
 ### Standing authorization to synchronize local main after release documentation
+
+The same synchronization rules cover completed standalone activation records under the preceding documentation procedure.
 
 After verifying the release documentation merge and cleaning up its branches, the release chat must automatically synchronize the primary local checkout without another approval when safe. This applies only to the release documentation workflow, never to feature `Cleanup`.
 

@@ -579,12 +579,17 @@ without guest details. There is no automatic retry for a missing recipient.
 
 ### Xifra reception mail
 
+On 2026-12-31 UTC the owner confirmed receipt of one controlled plain-text
+test using production Graph authentication. Automatic delivery remained off
+and the activation timestamp unset. This test did not verify reception delivery
+or the proposed branded template. See the [register](../../PROJECT_STATUS.md#pending-production-activations).
+
 Production defaults to manual Copy. Deploy with XIFRA_SEND_ENABLED=0. Verify the
 dashboard admin recipient and provision XIFRA_CERTIFICATE_DIR outside the web root
 (private.pem restricted to the service user and certificate.pem for HausIn - Email
 Notifications). Verify the mailbox scope and separately authorize a controlled
 test before enabling. The automatic sender always targets reception, so never
-enable it for a smoke test. After the test, set XIFRA_ACTIVATED_AT to the actual
+enable it for a smoke test. Only with separate owner approval after testing, set XIFRA_ACTIVATED_AT to the actual
 cutover instant in UTC (YYYY-MM-DDTHH:MM:SSZ) and XIFRA_SEND_ENABLED=1, then
 reload the production configuration. Never backdate this timestamp. To pause,
 set the flag to 0 and reload. Use a fresh cutoff on reactivation.
@@ -721,6 +726,15 @@ Live parsing and Outlook write access remain unverified. Wait for the first
 eligible bill and repeat this preview before the staged activation below.
 Keep Xifra disabled and leave existing Power Automate flows unchanged until
 a separately approved cutover.
+
+On 2026-12-31 UTC the production mapping review excluded four CFE references.
+Three belonged to inactive units (Macondo_304, NickPrice_302A and Solemn_203).
+The fourth was the erroneous duplicate for 5aLia_13. Its correct reference
+remained included. The resulting map had 14 included references, all active,
+seven excluded and zero ambiguous. Keep full service numbers outside Git.
+The repeat read-only preview found zero eligible emails across all four
+providers, including the secondary Totalplay format. No import, read-status
+change, checkpoint or schedule resulted. See the [register](../../PROJECT_STATUS.md#pending-production-activations).
 
 Run from the deployed application root as the intended job user, with its private
 mapping, Graph certificate and dashboard admin recipient already configured.
