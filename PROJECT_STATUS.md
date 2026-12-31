@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Objective
 
@@ -132,6 +132,12 @@ PRs #119 and #120 deployed the ratings entity, import endpoint, preview and dupl
 Since #189, the [published review notification](docs/api/dashboard-notifications.md#permanent-ratings-on-featureconflicts) also saves permanent ratings. All review reports read from `reviews_airbnb_rating`.
 
 ## Current production release
+
+- **2026-12-31 · Dashboard v2026.240** — EC2 deployed `c67e258` from rollback point `3bd2a8a`. Includes property details improvements (#237) and saved unit identity in Unit Brief exports (#239). Preview credential renewal (#238) is local only.
+- **Verification** — The owner confirmed smoke tests passed. Live dashboard HTML, JavaScript and CSS matched the build. The anonymous session endpoint returned HTTP 401 JSON. Production was clean with active Nginx and PHP-FPM. Doctrine remained at 279/279 through `Version20261231000100`, with no unavailable versions. S3 metadata confirmed `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes, 10:24 UTC).
+- **Scope** — No migrations, backfill, local database refresh, mobile publishing, website publishing or activation changes. The build completed with warnings. npm reported 75 findings, including one critical.
+
+### Earlier dashboard releases
 
 - **2026-12-30 · #235** — Both dashboard domains served v2026.236 (`3bd2a8a`, rollback `c6041c0`). Clean checkout, active Nginx, 279/279 migrations unchanged. Latest preflight backup listed on Dec 30 at 04:24 UTC. Build warnings included 75 npm findings, one critical. No mobile or website publishing.
 - **Xifra activation** — Graph accepted one synthetic branded test (HTTP 202) and the owner confirmed receipt and appearance. Automatic sending started at `2026-12-31T02:56:58Z` (Dec 30, 21:56:58 Cancún). Graph authentication and Admin 1 verified. The live PHP-FPM listener accepted all three units in memory and rejected a control unit, existing events, unknown origins, future times and times at or before cutover. No historical scan or replay. To pause, disable sending per the [runbook](docs/api/dashboard-notifications.md#xifra-reception-mail) under owner authorization before reverting code.
