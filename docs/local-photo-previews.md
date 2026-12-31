@@ -1,6 +1,6 @@
 # Local property photo previews
 
-The release team completed AWS IAM and CORS setup, configured a dedicated identity and successfully verified live read-only previews using temporary authentication. This development feature remains off by default. Normal startup, database refresh and cleanup never activate it. Live use requires separate owner approval under the property photo safeguards.
+The release team completed AWS IAM and CORS setup, configured a dedicated identity and successfully verified live read-only previews using temporary authentication. The [dashboard startup workflow](../LOCAL_DEVELOPMENT.md#dashboard-photo-previews) enables this exception on trusted linked dashboard feature worktrees. The application itself defaults off. Database imports and cleanup never start a session.
 
 ## Access and verification
 
@@ -10,11 +10,15 @@ The release team completed AWS IAM and CORS setup, configured a dedicated identi
 
 ## Local session
 
-Authentication is manual. The application does not renew credentials. When the session expires, previews become unavailable until the operator obtains fresh temporary credentials through the approved process.
+The reviewed [Mac helper](../scripts/hausin_preview.py) runs outside Symfony. On the configured operator Mac only, install from a reviewed revision, never from an arbitrary feature branch. Verify that `~/.local/bin` is operator-controlled. With the backend stopped, run from the repository root.
 
-After approval only, use the normal loopback Symfony command with the process-only environment variable `HAUSIN_LOCAL_PHOTO_PREVIEWS=1`. Never persist this flag in shared configuration. Use the normal React dev server at http://localhost:3000 without a LAN proxy. Leave `development-s3.enabled` absent. No configuration bridge or media generation marker is required.
+```bash
+/usr/bin/python3 -B tests/scripts/test_hausin_preview.py
+install -m 700 scripts/hausin_preview.py "$HOME/.local/bin/hausin-preview"
+cmp scripts/hausin_preview.py "$HOME/.local/bin/hausin-preview"
+```
 
-The signer expects a private current-user regular file at `var/private/property-photos/preview-session.json` with mode 0600 containing the temporary STS AssumeRole JSON response for the dedicated role. Provision it outside the web application in an approved session. Do not use static keys, an existing write-capable profile, a production application session or the old pilot login. Replace expired sessions atomically. Stop the opt-in process, remove only that session file and restart normally to return to local galleries.
+The helper is pinned to the primary checkout under `~/VSCODE/owners2_dashboard_dev/owners2_dashboard` and the isolated AWS CLI installation under `~/.local/hausin-previews/` with its own config and login cache. Do not copy these to worktrees. It verifies the dedicated user before assuming the preview role. Only the temporary role response is atomically written to the ignored, operator-owned `var/private/property-photos/preview-session.json` (0600). Never commit, copy or display it. The Symfony signer reads this file per request. Stopping the supervisor clears the worktree session without signing out the operator. No permanent credentials or machine-wide background job are required.
 
 The normal admin API checks the local owner against the restored MySQL database. Gallery reads use session-local temporary tables. Other configuration screens retain their existing local sources and may differ from the snapshot. Private image requests verify the dedicated STS identity before signing one thumbnail or preview for 60 seconds. Anyone holding a URL can use it until it expires. The browser requests the image without dashboard credentials, verifies SHA-256 and uses the existing short-lived in-memory display cache. No photo library is mirrored. A missing object, changed checksum, expired role or blocked CORS request leaves the preview unavailable.
 

@@ -82,7 +82,7 @@ The historical migration chain cannot currently build the schema from zero. Do n
 
 ## Run the application
 
-Backend terminal:
+Linked dashboard features use [dashboard photo previews](#dashboard-photo-previews) by default. Use the following plain backend command only for other checkouts, explicit opt-out, iPhone testing or the documented fallback. Run only one backend.
 
 ```bash
 PHP_CLI_SERVER_WORKERS=4 php -d memory_limit=512M -d display_errors=0 -S 127.0.0.1:8001 -t public public/router.php
@@ -128,14 +128,31 @@ for synthetic tests and Mailpit delivery.
 
 ### Property photo safeguards
 
-Real photo management takes place in production only. Keep development S3 off for local work, including Start, Finish, Cleanup and post-release refreshes. Never connect a development environment to production photo storage. The approved transfer of a database backup from the backup bucket is separate from photo access.
+Real photo management takes place in production only. Keep development S3 off for local work, including Start, Finish, Cleanup and post-release refreshes. Only the dedicated read-only preview workflow below may access production photo derivatives. The approved transfer of a database backup from the backup bucket is separate from photo access.
 
 1. Before local startup, check for `var/private/property-photos/development-s3.enabled` without changing it. Its presence can direct writes to real development objects even when legacy S3 listeners are disabled. Preserve marked worktrees and use an unmarked worktree for routine development. If the requested worktree is marked, report it before starting it and ask how to proceed. Do not silently switch worktrees, remove markers, copy them into another checkout, renew AWS sessions or enable a bridge.
 2. Import the selected SQL backup with its photo metadata intact. It contains references to private objects. The image bytes are separate. An empty local gallery or a mismatch with the old pilot generation is expected. Continue normal startup and unrelated development when the other safety and schema checks pass. Report genuine failures separately.
-3. Do not automatically run the pilot transfer, reconcile generations, fetch or duplicate images, retry media jobs or alter restored records. Preserve the original SQLite databases, pilot packages, markers and source files through cleanup and refresh. Any exception requires separate explicit owner authorization for that action.
+3. Do not automatically run the pilot transfer, reconcile generations, bulk fetch or duplicate images, retry media jobs or alter restored records. Preserve the original SQLite databases, pilot packages, markers and source files through cleanup and refresh. Any exception requires separate explicit owner authorization for that action.
 4. For photo tests, use synthetic files and isolated local storage with no AWS access. The historical [pilot handover](docs/property-release.md) and [storage notes](docs/private-photo-storage.md) describe separate operations and do not authorize them.
 
-A separate [read-only preview integration](docs/local-photo-previews.md) is disabled by default. This does not change the approval requirement for live storage access.
+### Dashboard photo previews
+
+Use this workflow for every trusted linked `feature/*` dashboard worktree on the operator Mac, including restarts. Exclude website branches as defined in AGENTS.md, main, detached checkouts, tests, builds and the database import itself. Keep `HAUSIN_LOCAL_PHOTO_PREVIEWS` out of environment files. For iPhone testing or local synthetic gallery editing, stop the supervised backend first and use the plain backend without this flag. Never expose the preview backend via a LAN proxy.
+
+1. Verify the normal local environment, Mailpit, MySQL target, disabled S3 listeners, absent development bridge marker and port ownership including LAN listeners. Do not start if these checks fail. Use only the trusted installed helper. If missing, report setup needed and run the plain loopback backend without AWS. Never bootstrap credentials, install a worktree copy on Start or use another AWS profile.
+2. From this worktree root, run the first command below in a persistent terminal instead of plain PHP. Start React as usual on localhost:3000. Run the second command separately after startup and verify normal API connectivity. Reuse only a verified healthy supervisor and matching PHP workers in this worktree.
+
+   ```bash
+   "$HOME/.local/bin/hausin-preview" serve
+   "$HOME/.local/bin/hausin-preview" check
+   ```
+
+3. The supervisor runs Symfony on 127.0.0.1:8001 with four workers and a process-only preview flag. It removes group/other write bits on the owned worktree `var/` if needed and requires private directories (0700) and session files (0600). A per-worktree lock prevents duplicate supervisors. On unsafe paths, branch or bridge conflicts, stop and report. Do not weaken permissions. The check reports local session status only. It does not read S3.
+4. While PHP runs the helper uses only the cached dedicated login, renews the one-hour role five minutes early and checks elapsed wall time after sleep. On authentication or network failure it retries every five minutes without opening a browser. The dashboard stays running and galleries stay read-only. Images may be unavailable after expiry. Report this separately. No downloads or reconciliation on startup.
+5. For **Renew photo previews**, run `"$HOME/.local/bin/hausin-preview" identity`. If the dedicated login expired, run `"$HOME/.local/bin/hausin-preview" login` and let the operator complete MFA as `hausin-photo-preview`. Then run `"$HOME/.local/bin/hausin-preview" renew`, wait for the supervisor to confirm renewal and run `check` again. Reload the gallery. Never supply static keys. Login is shared across worktrees until expiration.
+6. Stop the verified supervisor with Ctrl-C or SIGTERM. It stops its PHP group and removes its worktree session. After abnormal shutdown, verify all of its workers have stopped before running `"$HOME/.local/bin/hausin-preview" stop` from the same feature root. This removes only the private local session and pending request, preserving the operator login. Never remove another checkout's files.
+
+See [access limits and installation](docs/local-photo-previews.md). Previously issued URLs can remain usable for up to 60 seconds.
 
 ### Local configuration bridge
 
