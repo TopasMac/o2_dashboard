@@ -107,6 +107,31 @@ final class ApiTest extends TestCase
         return [$db, $em, $path, $tokens];
     }
 
+    public static function condoWorkspaceRoutes(): iterable
+    {
+        yield 'Condo Brief' => ['POST', 'snapshot'];
+        yield 'Airbnb progress' => ['GET', 'airbnb-progress'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('condoWorkspaceRoutes')]
+    public function testCondoWorkspaceScope(string $method, string $action): void
+    {
+        // ProductionStorage treats an owner without a type as a unit. The
+        // in-memory photo fixture alone cannot detect a mis-scoped workspace.
+        $kernel = new PhotoFixtureKernel('dev', true);
+        $kernel->boot();
+        try {
+            $request = Request::create('/api/admin/property-photos/condo/3/'.$action, $method);
+            $router = $kernel->getContainer()->get('router');
+            $router->getContext()->fromRequest($request);
+            $attributes = $router->matchRequest($request);
+            self::assertSame('3', $attributes['owner']);
+            self::assertSame('condo', $attributes['type'] ?? null);
+        } finally {
+            $kernel->shutdown();
+        }
+    }
+
     public function testListingDraftHttpRoundTrip(): void
     {
         [$db, , $path, $tokens] = $this->bootProperties();

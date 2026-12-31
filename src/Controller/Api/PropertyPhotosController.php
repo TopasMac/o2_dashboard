@@ -133,14 +133,14 @@ final class PropertyPhotosController extends AbstractController
         return $this->json($gallery->areas($type, $owner), 200, self::HEADERS);
     }
 
-    #[Route('/condo/{owner}/snapshot', methods: ['POST'])]
+    #[Route('/condo/{owner}/snapshot', defaults: ['type'=>'condo'], methods: ['POST'])]
     public function condoSnapshot(int $owner, Request $request, Gallery $gallery): Response
     {
         $name = $this->checkOwner('condo', $owner);
         return CondoSnapshot::download($gallery, ($this->shared)(), $owner, $name, $request->toArray());
     }
 
-    #[Route('/condo/{owner}/airbnb-progress', methods: ['GET'])]
+    #[Route('/condo/{owner}/airbnb-progress', defaults: ['type'=>'condo'], methods: ['GET'])]
     public function condoProgress(int $owner): Response
     {
         $this->checkOwner('condo', $owner);
