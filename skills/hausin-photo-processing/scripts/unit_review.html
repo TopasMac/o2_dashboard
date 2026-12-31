@@ -15,6 +15,8 @@ img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f6f5ef;border-rad
 label,small{display:block;margin:8px 0;font-size:14px}textarea,select{display:block;width:100%;margin-top:4px}input{accent-color:#147665}
 #slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}#lead{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-template-columns:2fr 1fr 1fr;gap:5px}#lead img{object-fit:cover;aspect-ratio:1.7}
 #lead img:first-child{grid-row:span 2;aspect-ratio:1.7;height:100%}#lead img:only-child{grid-column:1/-1;max-height:340px}
+#lead img.branded{object-fit:contain;background:#102128}
+#slots label{min-width:0}
 </style>
 <body><strong>HausIn / Airbnb</strong><h1>Unit photo review</h1>
 <p>Choose a room, then label Airbnb picks or archive extras. Leave both unchecked to keep a photo active without a label. Shared condo photos stay unchanged.</p>
@@ -78,12 +80,36 @@ function render(){
         add(controls,'small','Also selects the version for this photo in the ZIP.');
       }
     }else{
-      add(preview,'small',cover.ref?'Branded preview requires the original photo. The brief contains a thumbnail.':'Choose a landscape cover for the branded version.');
+      if(cover.ref && covers.layer){
+        const proof=add(preview,'img');
+        proof.style.cssText='display:block;aspect-ratio:auto';
+        proof.alt='HausIn cover · '+cover.alt;
+        const note=add(preview,'small','Branded cover · Unit Brief preview resolution. Original photo stays unchanged.');
+        const base=new Image(), layer=new Image();
+        base.src='data:image/jpeg;base64,'+images[original.indexOf(cover)];
+        layer.src='data:image/png;base64,'+covers.layer;
+        Promise.all([base.decode(),layer.decode()]).then(()=>{
+          if(!proof.isConnected)return;
+          if(base.width<=base.height){proof.remove();note.textContent='Choose a landscape cover for the branded version.';return}
+          const canvas=document.createElement('canvas');
+          canvas.width=base.width;canvas.height=base.height;
+          const ctx=canvas.getContext('2d');
+          ctx.drawImage(base,0,0);
+          ctx.drawImage(layer,0,0,base.height*layer.width/layer.height,base.height);
+          proof.src=canvas.toDataURL();
+          showBrand(proof.src);
+        }).catch(()=>{proof.remove();note.textContent='Could not render the cover preview.'});
+      }else add(preview,'small','Choose a landscape cover for the branded version.');
     }
+  }
+  function showBrand(src){
+    const tile=el('lead').firstElementChild;
+    if(tile){tile.src=src;tile.classList.add('branded');tile.alt='HausIn cover · '+choices.get(review.firstFive[0]).alt}
   }
   review.firstFive.forEach((id,i)=>{
     image(el('lead'),choices.get(id));
-    const select=add(add(el('slots'),'label',i?'Photo '+(i+1):'Cover'),'select');
+    if(!i && covers?.[id]?.[choices.get(id).tone])showBrand('data:image/png;base64,'+covers[id][choices.get(id).tone]);
+    const select=add(add(el('slots'),'label',['Cover','Top left','Bottom left','Top right','Bottom right'][i]),'select');
     for(const [key,p] of choices){
       const opt=add(select,'option','#'+(original.indexOf(p)+1)+' · '+(p.source==='condo'?'Shared · ':'')+p.room);
       opt.value=key;opt.selected=key===id;
