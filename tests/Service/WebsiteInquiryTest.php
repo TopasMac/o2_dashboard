@@ -39,7 +39,11 @@ final class WebsiteInquiryTest extends TestCase
                 $visitor = InquiryMail::compose($data,'visitor');
                 self::assertSame($data['email'],$visitor['to']);
                 self::assertStringContainsString($language==='en'?'Thank you':'Gracias',$visitor['html']);
-                self::assertStringContainsString($kind==='proposal'?($language==='en'?'proposal':'propuesta'):($language==='en'?'message':'mensaje'),$visitor['subject']);
+                self::assertStringContainsString($kind==='proposal'?($language==='en'?'property':'propiedad'):($language==='en'?'message':'mensaje'),$visitor['subject']);
+                if ($kind === 'proposal') {
+                    self::assertStringContainsString($language === 'en' ? 'discuss your property' : 'conocer tu propiedad', $visitor['html']);
+                    self::assertStringNotContainsString($language === 'en' ? 'proposal' : 'propuesta', strtolower($visitor['subject'].$visitor['html']));
+                }
                 self::assertStringNotContainsString('private', $visitor['html']);
                 self::assertStringNotContainsString('Ana', $visitor['html']);
                 self::assertStringNotContainsString($language==='en'?'Your message':'Tu mensaje', $visitor['html']);

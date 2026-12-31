@@ -1,0 +1,146 @@
+---
+import MonthlyFees from './MonthlyFees.astro';
+import { cities, routes, type City } from './site';
+interface Props { city: City; english?: boolean; services: string[][] }
+const { english: en, services, city } = Astro.props;
+const tulum = city === 'tulum';
+const home = routes.home[en ? 1 : 0];
+const t = (es:string, english:string) => en ? english : es;
+const areas = tulum ? [
+  ['zama', 'Aldea Zamá', 'Amira'],
+  ['veleta', t('La Veleta y Región 15','La Veleta & Región 15'), 'Allegro · Central Park Lagunas'],
+  ['centro', 'Tulum Centro', 'Menesse Tulum'],
+] : [
+  ['coco', t('Coco Beach y Zazil-Ha','Coco Beach & Zazil-Ha'), 'Ipana · Singular Dream · Kuxtal · Menesse Sea Tower · Cosmo 42 · Centuria 20 Bis · IT Hotel & Residences'],
+  ['centro', t('Centro y Quinta Avenida','Centro & Quinta Avenida'), 'Central Park · My Menesse In Playa · La Residencia · Veranto · Riva · Sumatra'],
+  ['colosio', 'Colosio', '5ta Lia · Macondo 5th Av · Torre Xifra'],
+  ['mayakoba', t('Corasol y Ciudad Mayakoba','Corasol & Ciudad Mayakoba'), 'Nick Price Residences · Lagunas de Ciudad Mayakoba'],
+];
+const photoUrl = (key: string) => '/images/' + city + '-' + key + '.webp';
+const figures = [
+  ['30+', t('propiedades en la Riviera Maya','properties across the Riviera Maya')],
+  ['10+', t('años de experiencia','years of experience')],
+  ['7+', t('años consecutivos como Superhost en Airbnb','consecutive years as an Airbnb Superhost')],
+];
+const icons = [
+  'M3 3v18h18M7 17v-3m5 3v-6m5 6v-4M6 10l5-5 4 3 6-6m-5 0h5v5',
+  'M3 5h18v16H3zM3 10h18M7 3v4m10-4v4m-9 8 3 3 5-5',
+  'M4 2h16v20H4zM4 7h16M7 4.5h1m2 0h1M17 14a5 5 0 1 1-10 0 5 5 0 1 1 10 0M7 14q2-2 5 0t5 0',
+  'M14 10l-2-2 5-5a6 6 0 0 0-8 8l-7 7 4 4 7-7a6 6 0 0 0 8-8l-5 5z',
+  'M5 2h9l5 5v15H5zM14 2v6h5M9 18v-5m3 5v-8m3 8v-4',
+  'M3 9h5l12-6v16L8 13H3zM8 9v4m-4 0 3 8h4l-3-8m15-4v4',
+];
+const reports = [
+  [icons[1], t('Detalle de reservas','Booking details')],
+  ['M5 2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2-3 2zM9 9h6m-6 5h6',t('Gastos desglosados','Itemized expenses')],
+  ['M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8z',t('Resultado neto','Net earnings')],
+  ['M2 5h20v14H2zM2 10h20m-11 4 2 2 4-4',t('Comprobante de pago','Proof of payment')],
+];
+---
+<section id="about" class="wrap editorial">
+  <div class="terrace">
+    <img src="/images/terrace.webp" alt="" loading="lazy" />
+    <div class="photo"><img src="/images/coffee.webp" alt="" loading="lazy" /></div>
+  </div>
+  <div>
+    <small>{t('Experiencia local','Local expertise')}</small>
+    <h2>{t('Un equipo local, aquí','A local team, right here')} <em>{t('en ','in ') + (tulum ? 'Tulum.' : 'Playa.')}</em></h2>
+    <p>{tulum ? t('En Tulum, una alberca privada o la cercanía a restaurantes pueden influir en la tarifa por noche. Comparamos tu propiedad con otras de la misma zona y enviamos a tus huéspedes indicaciones precisas para llegar, incluso si llegan de noche.',
+      'In Tulum, a private pool or a short walk to restaurants can affect your nightly rate. We compare your home with others in the same neighborhood and give guests clear directions so they can find the entrance even after dark.')
+      : t('La distancia a la playa, las amenidades y la temporada influyen en la tarifa de tu departamento. Comparamos propiedades cercanas para ajustar precios y coordinamos cada llegada según las reglas de tu condominio.',
+      'Beach access, amenities and the season all affect your nightly rate. We compare homes nearby to set prices and plan each guest’s arrival around your building’s access rules.')}</p>
+    <ul class="figures">{figures.map(([n,label]) => <li><strong>{n}</strong>{label}</li>)}</ul>
+  </div>
+</section>
+<section id="neighborhoods">
+  <div class="wrap editorial">
+    <div>
+      <small>{t('Nuestra experiencia','Our experience')}</small>
+      <h2>{t('Conocemos tu','We know your')} <em>{t('zona.','neighborhood.')}</em></h2>
+      <p>{t('Condominios donde hemos administrado departamentos en','Buildings where we’ve managed homes in')} {cities[city]}</p>
+      {areas.map(([photo,title,names],i) => (
+        <details name="areas" open={i===0} data-photo={photoUrl(photo)}>
+          <summary>{title}</summary>
+          <p>{names}</p>
+          {i===0 && <div class="photo"><img src={photoUrl(photo)} alt="" loading="lazy" /></div>}
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+<section id="services">
+  <div class="wrap editorial compact">
+    <h2>{t('Gestión de','Vacation rental')} <em>{t('rentas vacacionales','management')}</em></h2>
+    <div class="links">
+      {services.map(([name],i) => (
+        <a id={'service-'+(i+1)} href={home+'#service-'+(i+1)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]} /></svg>{name}
+        </a>
+      ))}
+    </div>
+  </div>
+</section>
+<section id="pricing">
+  <div class="wrap editorial">
+    <div>
+      <small>{t('Nuestra comisión','Our commission')}</small>
+      <h2>{t('Sencilla y','Simple and')} <em>{t('transparente','transparent')}</em></h2>
+      <div class="fee"><strong>20%</strong>{t('de cada reserva después de impuestos','of each booking after taxes')}</div>
+      <p>{t('La cuota operativa mensual depende del número de recámaras.','Monthly operating fees vary by bedroom count.')}</p>
+      <details class="monthly">
+        <summary>{t('Cuotas mensuales','Monthly fees')}</summary>
+        <MonthlyFees english={en} />
+      </details>
+    </div>
+    <div>
+      <small>{t('Reportes mensuales','Monthly owner reports')}</small>
+      <h2>{t('Cada peso','Every peso')} <em>{t('en detalle.','accounted for.')}</em></h2>
+      <ul class="reports">{reports.map(([path,label]) => <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>{label}</li>)}</ul>
+    </div>
+  </div>
+</section>
+<style>
+  :global(.hero.tulum) { background-image:var(--fade),var(--wash),url('/images/tulum-hero.webp') }
+  :global(.hero.playa) { background-image:var(--fade),var(--wash),url('/images/playa-hero.webp') }
+  :global(.city-page h1) { font-size:clamp(34px,3.55vw,54px);text-wrap:balance }
+  :global(.city-page em) { display:block;white-space:normal;font-size:1.17em }
+  ul { list-style:none;padding:0;margin:0;display:grid }
+  .figures { grid-template-columns:repeat(3,1fr);text-align:center;font-size:14px;line-height:1.35;text-wrap:balance }
+  .figures li { padding-inline:6px }
+  .figures li+li { border-left:1px solid #093a3f38 }
+  strong { display:block;color:#00746f;font:44px/1.2 Georgia,serif }
+  #neighborhoods,#pricing { background:#f8f1e8 }
+  #neighborhoods .editorial { position:relative }
+  #neighborhoods .photo { position:absolute;right:0;width:46%;height:76%;top:12% }
+  #neighborhoods details { scroll-margin-top:90px }
+  #services { background:white }
+  .compact { display:block;text-align:center }
+  .compact h2 { margin:0 0 36px }
+  .links { display:grid;grid-template-columns:repeat(6,1fr);gap:20px }
+  a { font-weight:600;text-wrap:balance }
+  a:hover { color:#00746f;text-decoration:underline;text-underline-offset:4px }
+  svg { width:32px;height:32px;stroke:#00867f;fill:none;stroke-width:1.45;stroke-linejoin:round;stroke-linecap:round;flex:none }
+  .links svg { width:44px; height:44px; display:block;margin:0 auto 12px }
+  .monthly { border-top:1px solid #093a3f40 }
+  .monthly summary { color:#00746f;font-size:16px }
+  .monthly[open] { padding-bottom:16px }
+  #pricing .monthly :global(h3) { margin:0 0 4px;font-size:15px }
+  #pricing .editorial { align-items:start }
+  #pricing h2 { font-size:clamp(32px,3vw,46px) }
+  .fee,.reports li { display:flex;align-items:center;gap:14px }
+  .fee { max-width:360px;margin-bottom:12px }
+  .fee strong { font-size:64px }
+  .reports { grid-template-columns:1fr 1fr;gap:26px 12px;margin-top:34px }
+  @media(max-width:900px) {
+    #neighborhoods .photo { position:relative;inset:auto;width:100%;aspect-ratio:1.6;margin-bottom:18px }
+    .links { grid-template-columns:repeat(3,1fr) }
+    .terrace { width:92%;margin-bottom:5% }
+  }
+  @media(max-width:520px) {
+    .links { grid-template-columns:1fr 1fr }
+    .reports li { flex-direction:column;text-align:center;gap:6px }
+    .figures { font-size:13px }
+    strong { font-size:36px }
+    :global(.city-page em) { font-size:10vw }
+  }
+</style>

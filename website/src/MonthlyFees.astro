@@ -1,0 +1,15 @@
+---
+const t = (es: string, en: string) => Astro.props.english ? en : es;
+const fees = [
+  [t('Estudio','Studio'), '800'],
+  [t('1 recámara','1 bedroom'), '950'],
+  [t('2 recámaras','2 bedrooms'), '1,250'],
+  [t('3 recámaras','3 bedrooms'), '1,400'],
+];
+---
+<h3>{t('Costos operativos mensuales','Monthly operating fees')} (MXN)</h3>
+<dl class="fees">
+  {fees.map(([unit, amount]) => (
+    <div><dt>{unit}</dt><dd>${amount}</dd></div>
+  ))}
+</dl>
