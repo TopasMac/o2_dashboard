@@ -1,0 +1,4 @@
+{
+  "AllowedOrigins": ["http://localhost:3000"],
+  "AllowedMethods": ["GET"]
+}

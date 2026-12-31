@@ -152,7 +152,9 @@ test('existing condo changes require confirmation without adding any files', asy
   fireEvent.change(screen.getByLabelText('Choose ChatGPT ZIP'), { target: { files: [new File(['zip'], 'update.zip')] } });
   const button = await screen.findByText('Import 1 update');
   expect(button).toBeDisabled();
-  fireEvent.click(screen.getByLabelText('Apply these changes to existing condo photos'));
+  const confirm = screen.getByLabelText('Apply these changes to existing condo photos');
+  expect(button.parentElement).toContainElement(confirm);
+  fireEvent.click(confirm);
   fireEvent.click(button);
   await screen.findByText(/Updated 1/);
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -213,6 +215,7 @@ test('existing unit changes require confirmation and preserve branding', async (
   const confirm = await screen.findByLabelText('Apply these changes to existing unit photos');
   const button = screen.getByText('Import 1 update');
   expect(button).toBeDisabled();
+  expect(button.parentElement).toContainElement(confirm);
   fireEvent.click(confirm);
   fireEvent.click(button);
   await screen.findByText(/Airbnb photo order saved/);

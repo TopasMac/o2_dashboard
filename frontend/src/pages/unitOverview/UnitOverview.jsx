@@ -8,6 +8,7 @@ import {
 } from '@mui/icons-material';
 import { UnitContent, UnitAmenities } from '../AirbnbContent';
 import api from '../../api';
+import PropertySelector from '../PropertySelector';
 import AppDrawer from '../../components/common/AppDrawer';
 import UnitEditFormRHF from '../../components/forms/UnitEditFormRHF';
 import PageScaffold from '../../components/layout/PageScaffold';
@@ -28,7 +29,7 @@ function CalendarBadge({ sync }) {
   </span>;
 }
 
-function Workspace({ unit, edit, canManage }) {
+function Workspace({ unit, edit, canManage, listingSection }) {
   const [sync, setSync] = useState(unit.calendar_sync);
   const calendarBadge = canManage && <CalendarBadge sync={sync} />;
   const [params, setParams] = useSearchParams();
@@ -48,7 +49,11 @@ function Workspace({ unit, edit, canManage }) {
   const tabKey = name => name === 'Airbnb Listing' ? 'airbnb' : name.toLowerCase();
   const tab = tabs.find(t => tabKey(t) === params.get('tab')) || 'Overview';
   const planReady = !!plan.data;
-  useEffect(() => { setDirty(false); }, [tab]);
+  const resetSection = listingSection?.[1];
+  useEffect(() => {
+    setDirty(false);
+    if (tab !== 'Airbnb Listing') resetSection?.('checklist');
+  }, [tab, resetSection]);
   useEffect(() => {
     if (tab === 'Configuration' && params.get('section') === 'layout' && planReady) {
       document.querySelector('.uo-layout-row')?.scrollIntoView?.({ block: 'start' });
@@ -75,7 +80,8 @@ function Workspace({ unit, edit, canManage }) {
         <div className="uo-identity">
           <Breadcrumbs separator={<ChevronRight fontSize="small" />} aria-label="Breadcrumb">
             <Link onClick={guardExit} to="/units">Units</Link>
-            <h1>{unit.unit_name} <Status value={unit.status} />{calendarBadge}</h1>
+            <h1><PropertySelector type="unit" id={unit.id} name={unit.unit_name} tab={tabKey(tab)}
+              busy={saving || library.busy} dirty={dirty} /><Status value={unit.status} />{calendarBadge}</h1>
           </Breadcrumbs>
           <span>{[unit.city, unit.condo_name].filter(Boolean).join(' · ') || '—'}</span>
         </div>
@@ -98,7 +104,7 @@ function Workspace({ unit, edit, canManage }) {
           <WithListingDrafts><UnitAmenities key={unit.id} id={unit.id} rooms={plan.options} dining={plan.data?.configuration?.layout?.dining} locked={saving || dirty} /></WithListingDrafts>
         </ConfigurationCards>
       ) : tab === 'Airbnb Listing' ? (
-        <WithListingDrafts><UnitContent onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
+        <WithListingDrafts><UnitContent listingSection={listingSection} onSync={setSync} editManagement={() => edit('listingManagement')} plan={plan.data} setDirty={setDirty} key={unit.id} unit={unit} library={library}>
           {library.data ? <ListingPhotos plan={plan.data} library={library} unit={unit} /> : photoStatus}
         </UnitContent></WithListingDrafts>
       ) : library.data ? <PictureManager startAll={startAll} plan={plan} manageRooms={manageRooms} library={library} unit={unit} dirty={dirty} setDirty={setDirty} />
@@ -110,6 +116,8 @@ function Workspace({ unit, edit, canManage }) {
 export default function UnitOverview({ canManage = false }) {
   const { id } = useParams();
   const { colors } = useTheme().hausin;
+  // Keep only the open listing section across unit changes. All property data remounts by ID.
+  const listingSection = useState('checklist');
   const [unit, setUnit] = useState(null);
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -145,7 +153,7 @@ export default function UnitOverview({ canManage = false }) {
     <div className="uo" style={{ '--teal': colors.primaryTeal, '--line': colors.border, '--ink': colors.textPrimary,
       '--muted': colors.textSecondary, '--subtle': colors.subtle }}>
       {error ? <Alert severity="error">Unable to load the unit. <Link to="/units">Back to Units</Link></Alert>
-        : String(unit?.id) === id && unit ? (canManage ? <ListingDraftStore useRouteGuard={useBlocker} type="unit" id={id} key={id}><Workspace canManage unit={unit} edit={setEditing} /></ListingDraftStore> : <Workspace canManage={false} key={id} unit={unit} edit={setEditing} />)
+        : String(unit?.id) === id && unit ? (canManage ? <ListingDraftStore useRouteGuard={useBlocker} type="unit" id={id} key={id}><Workspace canManage listingSection={listingSection} unit={unit} edit={setEditing} /></ListingDraftStore> : <Workspace canManage={false} key={id} unit={unit} edit={setEditing} />)
         : <CircularProgress aria-label="Loading unit" />}
       {editing && unit && canManage && !['basic','notes'].includes(editing) &&
         <UnitCardDialog unit={unit} listingOnly={editing === 'listingManagement'}

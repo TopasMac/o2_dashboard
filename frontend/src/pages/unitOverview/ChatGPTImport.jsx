@@ -251,8 +251,6 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
             {!!change.usage && <Alert severity="warning">Used by {change.usage} unit(s). This affects their shared galleries.</Alert>}
             {Object.entries(change.text).map(([key, value]) => <Typography key={key} variant="body2">{fields[key]} · {value}</Typography>)}
           </Box>)}
-          <FormControlLabel label={condo ? 'Apply these changes to existing condo photos' : 'Apply these changes to existing unit photos'} control={
-            <Checkbox checked={confirmed} disabled={busy} onChange={(_, value) => setConfirmed(value)} />} />
         </Box>}
         {!!notes && <Box mb={2}>
           <FormControlLabel control={<Checkbox checked={acceptNotes} disabled={busy}
@@ -334,13 +332,17 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
           </Box>)}
         </Box>}
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
         {error && <Alert severity="error" sx={{ mr: 'auto' }}>{error}</Alert>}
         <Button disabled={busy} onClick={close}>Cancel</Button>
         {!!queue.length && <Button disabled={busy} onClick={() => {
           setListing(null); setRows([]); setDrafts([]); setChanges([]); setGallery(null); setConfirmed(false); setNotes(''); setAcceptNotes(false); setAccess(''); setAcceptAccess(false); setOutput(''); setAcceptOutput(false);
           setQueue(queue.slice(1)); send(queue[0], 'preview');
         }}>Skip ZIP</Button>}
+        {!!changes.length && <FormControlLabel
+          label={condo ? 'Apply these changes to existing condo photos' : 'Apply these changes to existing unit photos'}
+          sx={{ mr: 0, '& .MuiFormControlLabel-label': { fontSize: 13 } }}
+          control={<Checkbox size="small" checked={confirmed} disabled={busy} onChange={(_, value) => setConfirmed(value)} />} />}
         <Button variant="contained" disabled={(!count && !mapped.length && !saveOutput && !saveAccess && !saveNotes && !changes.length && !gallery) || (!!changes.length && !confirmed) || duplicateRooms || incomplete || needsRoom || busy} onClick={() => send(file, 'import')}>
           {busy ? 'Importing…' : 'Import ' + summary}
         </Button>

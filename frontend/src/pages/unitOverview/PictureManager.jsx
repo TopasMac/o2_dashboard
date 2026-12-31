@@ -7,6 +7,7 @@ import { AreaEditor, ListingExport } from './ListingTools';
 import { api, labels, Photo } from '../photoLibrary';
 import { filePath, orderedPhotos } from './pictureWorkspace';
 import { UnitRoomSelect } from './Rooms';
+import PreviewGallery from '../PreviewGallery';
 import PictureEditor from './PictureEditor';
 import PhotoTour, { tourGroups } from './PhotoTour';
 import './PictureManager.css';
@@ -25,6 +26,7 @@ function Filter({ label, options, value, change, disabled }) {
 
 export default function PictureManager(props) {
   const [view, open] = useState(props.startAll ? 'all' : 'tour');
+  if (props.library.data.previewOnly) return <PreviewGallery data={props.library.data} />;
   const groups = tourGroups(props.plan, props.library.data);
   if (view === 'tour') return <PhotoTour {...props} groups={groups} open={open} />;
   return <Gallery key={view ?? 'unassigned'} {...props} group={groups.get(view)} open={open} />;

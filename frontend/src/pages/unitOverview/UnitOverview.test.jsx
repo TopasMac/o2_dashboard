@@ -19,7 +19,6 @@ jest.mock('../../components/layout/PageScaffold', () => ({ children }) => <>{chi
 jest.mock('../../components/common/AppDrawer', () => ({ open, children }) => open ? children : null);
 jest.mock('../../components/forms/UnitNewFormRHF', () => () => null);
 jest.mock('../../components/forms/UnitEditFormRHF', () => ({ unitId, initialSection }) => <div data-section={initialSection}>Editing {unitId}</div>);
-jest.mock('../UnitDetails', () => ({ unitId }) => <div>Drawer {unitId}</div>);
 
 const unit = { id: 42, cfe: 1, cfe_name: 'Example holder', cfe_reference: '00789', cfe_period: 'BiMonthly', cfe_payment_day: 10, cfe_starting_month: 3, internet: true, water: true, hoa: 0, notes: 'Check spare keys', cleaning_fee: 0, available: { access_code: true }, date_started: '2025-08-22', date_ended: '2026-01-09', baths: 0, pax: 5, unit_name: 'Suite_42', client_name: 'Test client', status: 'Active', city: 'Tulum', condo_name: 'Palms' };
 
@@ -66,7 +65,8 @@ test('drawer, edit and city filter retain their own clicks and Enter opens the r
   fireEvent.click(screen.getByText('Suite_42'));
   expect(screen.getByText('Editing 42')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /Open details drawer/ }));
-  expect(screen.getByText('Drawer 42')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Copy unit details in Spanish' })).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Close unit details'));
   fireEvent.keyDown(row, { key: 'Enter' });
   expect(await screen.findByRole('heading', { name: /Suite_42/ })).toBeVisible();
 });
@@ -109,6 +109,26 @@ describe('local admin workspace', () => {
     });
   });
   afterEach(() => { global.fetch = original; });
+
+  test('switch units by city and retain the listing section with the new unit identity', async () => {
+    mount('/units/42/overview?tab=airbnb', true);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Title & description' }));
+    const next = { ...unit, id: 43, unit_name: 'Suite_9', city: 'Playa del Carmen' };
+    api.get.mockImplementation(async url => ({ data: url === '/api/unit-list' ? [unit, next] : next }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suite_42' }));
+    const input = await screen.findByRole('combobox', { name: 'Search units' });
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.change(input, { target: { value: 'Suite' } });
+    expect(await screen.findByRole('option', { selected: true })).toHaveTextContent('Suite_42');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Suite_9');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.change(input, { target: { value: 'playa' } });
+    fireEvent.click(screen.getByRole('option'));
+    expect(await screen.findByRole('heading', { name: /Suite_9/ })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View Calendar' })).toHaveAttribute('href', '/bookings-timeline/unit/43');
+    expect(await screen.findByRole('tab', { name: 'Title & description', selected: true })).toBeVisible();
+  });
 
   test.each([
     [false, true, Date.now(), 'Sync off'],
@@ -240,6 +260,12 @@ describe('local admin workspace', () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(confirm).toHaveBeenCalled();
+    confirm.mockClear();
+    api.get.mockResolvedValueOnce({ data: [{ ...unit, id: 43, unit_name: 'Suite_43' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Suite_42' }));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '43' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Suite_43/ }));
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes?');
     expect(screen.getByLabelText('Guest capacity')).toHaveValue(4);
     confirm.mockRestore();
   });

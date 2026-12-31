@@ -390,15 +390,15 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
   });
   return <Stack spacing={1.5}>
     <Portal container={() => toolbar.current}>
-      <Button size="small" disabled={!library?.data || library.busy || !plan || importing || Boolean(download) || Boolean(draft)}
+      <Button size="small" disabled={!library?.data || library.data.previewOnly || library.busy || !plan || importing || Boolean(download) || Boolean(draft)}
         onClick={() => exportZip('brief')}>
         {download === 'brief' ? 'Preparing brief…' : 'Download Unit Brief'}
       </Button>
       <ChatGPTImport unit={unit || { id }} areas={library?.data?.areas}
         plan={{ options: plan?.revision ? plan.rooms || [] : [] }} refresh={library?.refresh || (() => {})}
-        disabled={library?.busy || Boolean(download) || Boolean(draft)} prepareListing={prepareListing} onListingSaved={showDescription} onBusy={setImporting} />
+        disabled={library?.data?.previewOnly || library?.busy || Boolean(download) || Boolean(draft)} prepareListing={prepareListing} onListingSaved={showDescription} onBusy={setImporting} />
       <Button size="small" endIcon={<OpenInNew />} title="Opens a private admin guide with check-in codes and Wi-Fi details in a new tab"
-        disabled={!library?.data || library.busy || importing || Boolean(download) || Boolean(draft)}
+        disabled={!library?.data || library.data.previewOnly || library.busy || importing || Boolean(download) || Boolean(draft)}
         onClick={() => exportZip('guide', getGuide)}>
         {download === 'guide' ? 'Opening guide…' : 'Open guide'}
       </Button>
@@ -781,7 +781,7 @@ export async function adminGuide({ unitId, unitNumber, unitFloor, unitName, city
   };
 }
 
-export default function AirbnbContent({ library, plan, unit, onSync, editManagement, cleaningFee, unitFloor, pin, unitId, unitName, unitNumber, city, capacity, condoId, condoName, facts, suggestion, openContent, editCondo = false, setDirty, children }) {
+export default function AirbnbContent({ listingSection, library, plan, unit, onSync, editManagement, cleaningFee, unitFloor, pin, unitId, unitName, unitNumber, city, capacity, condoId, condoName, facts, suggestion, openContent, editCondo = false, setDirty, children }) {
   const condo = useDraft('condo-' + condoId);
   const global = useDraft('global');
   const manual = useDraft('manual');
@@ -789,7 +789,8 @@ export default function AirbnbContent({ library, plan, unit, onSync, editManagem
   const times = useDraft('arrival-times-' + unitId);
   const arrivalCopy = useDraft('arrival-copy-' + unitId + '-' + (condoId ?? 'standalone'));
   const toolbar = React.useRef(null);
-  const [section, setSection] = useState('checklist');
+  const localSection = useState('checklist');
+  const [section, setSection] = listingSection || localSection;
   const standards = (
       <Box component="details">
         <summary>HausIn writing standards</summary>
@@ -866,7 +867,7 @@ export default function AirbnbContent({ library, plan, unit, onSync, editManagem
   </Box>;
 }
 
-export function UnitContent({ unit, onSync, editManagement, library, children, setDirty, plan }) {
+export function UnitContent({ listingSection, unit, onSync, editManagement, library, children, setDirty, plan }) {
   const [identity, setIdentity] = useState(null);
   const unavailable = Boolean(library.error && !library.data);
   useEffect(() => {
@@ -878,6 +879,6 @@ export function UnitContent({ unit, onSync, editManagement, library, children, s
       }).catch(() => { if (live) setIdentity(null); });
     return () => { live = false; };
   }, [unavailable, unit.id]);
-  return <AirbnbContent library={library} plan={plan} onSync={onSync} unit={unit} editManagement={editManagement} cleaningFee={unit.cleaning_fee} pin={library.data?.condoLocation} unitFloor={unit.unit_floor} unitName={unit.unit_name} unitNumber={unit.unit_number} city={unit.city} capacity={plan?.revision ? plan.configuration?.layout?.pax : unit.pax} setDirty={setDirty} unitId={unit.id} condoId={unavailable ? identity?.condo_id : library.data?.condoId}
+  return <AirbnbContent listingSection={listingSection} library={library} plan={plan} onSync={onSync} unit={unit} editManagement={editManagement} cleaningFee={unit.cleaning_fee} pin={library.data?.condoLocation} unitFloor={unit.unit_floor} unitName={unit.unit_name} unitNumber={unit.unit_number} city={unit.city} capacity={plan?.revision ? plan.configuration?.layout?.pax : unit.pax} setDirty={setDirty} unitId={unit.id} condoId={unavailable ? identity?.condo_id : library.data?.condoId}
     condoName={unavailable && identity ? identity.condo_name : unit.condo_name}>{children}</AirbnbContent>;
 }

@@ -7,7 +7,7 @@ import UnitNewFormRHF from '../components/forms/UnitNewFormRHF';
 import UnitEditFormRHF from '../components/forms/UnitEditFormRHF';
 import { toast } from 'react-toastify';
 import { ListBulletIcon, ArrowPathIcon } from '@heroicons/react/24/solid';
-import UnitDetails from './UnitDetails';
+import UnitAccessDrawer from './UnitAccessDrawer';
 import TableLite from '../components/layout/TableLite';
 import PageScaffold from '../components/layout/PageScaffold';
 import { Button, Stack, Box } from '@mui/material';
@@ -306,13 +306,10 @@ const Units = ({ canManage = false }) => {
         )}
       </AppDrawer>
 
-      <AppDrawer
-        open={isDetailsOpen}
-        title={`Details ${rows.find(r => r.id === selectedUnitId)?.unitName || 'Unit'}`}
-        onClose={() => setIsDetailsOpen(false)}
-      >
-        {selectedUnitId && (
-          <UnitDetails unitId={selectedUnitId} />
+      <AppDrawer open={isDetailsOpen} hideHeader onClose={() => setIsDetailsOpen(false)}
+        contentSx={{ px: 2.5, pb: 2.5, pt: { xs: 2.5, sm: '72px' } }} aria-label="Unit details">
+        {isDetailsOpen && selectedUnitId && (
+          <UnitAccessDrawer key={selectedUnitId} unitId={selectedUnitId} onClose={() => setIsDetailsOpen(false)} />
         )}
       </AppDrawer>
 

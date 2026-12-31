@@ -36,7 +36,7 @@ final class AirbnbPackage
     public static function tourRank(string $space): int
     {
         return match (preg_replace('/ [0-9]+$/', '', strtolower($space))) {
-            'living room'=>1, 'full kitchen'=>2, 'dining area'=>3, 'bedroom'=>4,
+            'living room'=>1, 'full kitchen', 'kitchenette'=>2, 'dining area'=>3, 'bedroom'=>4,
             'full bathroom'=>5, 'workspace'=>6, 'terrace', 'balcony'=>7, 'rooftop'=>8,
             'garage'=>9, 'laundry area'=>10, 'gym'=>11, 'exterior'=>12,
             'pool', 'rooftop pool'=>13, 'hot tub'=>14,
