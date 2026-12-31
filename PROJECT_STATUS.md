@@ -15,7 +15,6 @@ This is the sole register for deployed functionality awaiting a decision, enable
 | [Utilities email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224 `94bb409` | 🟡 Awaiting verification | Graph access and four CFE exclusions verified. No eligible mail yet. Import, Outlook acknowledgement and polling off. | Repeat the read-only preview on the first genuine bill and check mapping, amount and due date. | 2026-12-30 |
 | [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224, #235 `3bd2a8a` | 🟣 Activated (monitoring) | Branded test received. Automatic sending enabled for 4C, 5A and 5C. No eligible live event observed at review. | Check the first genuine event, dashboard outcome, Sent Items and any bounce. Confirm one delivery before closing. | 2026-12-30 |
 | [Communications Inbox sync](docs/website-inquiries.md) | #214 in `d120ec3` | 🔵 Awaiting decision | Storage deployed. Outbound delivery works independently. Inbound sync off. | Decide whether to enable inbound sync and define mailbox scope. | 2026-12-30 |
-| [Public website launch](DEPLOYMENT.md#3a-astro-website-publishing-separate-authorization) | #214 in `d120ec3` | 🔵 Awaiting decision | Connected preview and both forms verified. Wix still serves the public site. | Review content and indexing readiness before deciding on a separately authorized DNS cutover. | 2026-12-30 |
 
 ## Architecture
 
@@ -27,7 +26,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 
 - **Backend:** PHP 8.2+, Symfony 7.3, API Platform, Doctrine ORM/DBAL, MySQL, JWT authentication.
 - **Frontend:** React 19, React Admin 5, Material UI 7, Axios, Create React App/react-scripts 5.
-- **Public website** — Wix still serves the main domains. The [Amplify preview](https://preview.d16mi1r492iouw.amplifyapp.com/) runs the bilingual Astro site with real submissions and email delivery. Anyone with the URL can use it. Review published figures and indexing before launch.
+- **Public website** — [www.myhausin.com](https://www.myhausin.com/) serves the bilingual Astro site through Amplify. The branch named `preview` is live. Forms use production intake and outbound email.
 - **Storage and integrations:** MySQL, AWS S3, email delivery, Airbnb email imports, Airbnb iCalendar feeds, PDF/report generation.
 - **Local infrastructure:** MySQL 8.0.43 and Mailpit run through `compose.dev.yaml`; PHP and Node run on the Mac.
 - **Repositories and documents:** this Git repository contains build/deploy source; supporting material may be stored in the OneDrive `HausIn_Portal` folder.
@@ -133,11 +132,16 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-31 · Dashboard v2026.244 and public website** — Released `8159c03` (#243). EC2 rollback point `a1f5020`. Owner confirmed dashboard smoke tests. The checkout was clean, Nginx and PHP-FPM active, and Doctrine at 279/279 with no pending or unavailable migrations. Backup metadata verified for `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes). No migration, backfill, local refresh or mobile publishing. Dashboard build warnings included 75 npm findings, one critical.
+- **Website verification** — Confirmed the existing production mapping before publishing to Amplify branch `preview`. All 41 files at www matched `HausIn-Amplify-Production-8159c03.zip` (SHA-256 `7fc6a6d150397347722647d2d6e033ecb4a2405ba866f2f3347f07dc7dbb4e9b`). Eight indexable pages include Tulum and Playa del Carmen in both languages. Verified apex and language redirects and HTTP 404 with the custom page in both URL namespaces. No DNS change.
+- **Inquiries** — Production forms and delivery remain enabled. The worker timer was active. Both confirmation templates rendered offline. GET on the POST-only endpoint returned the same method error (HTTP 500) through www and directly. No live submission or test mail.
+- **Website rollback** — Restore the previous fallback target `/index.html` before republishing `HausIn-Amplify-Production-20261227.zip` (SHA-256 `3d8456e148f82d780a8c620ae743df1cad5cec5a3af6ea65ddcb29aafee87f17`). Its homepage matched the pre-release site.
+
+### Earlier dashboard releases
+
 - **2026-12-31 · Dashboard v2026.242** — EC2 deployed `a1f5020` (#241) from rollback point `c67e258`. The Airbnb Listing Guide now tracks guest interaction separately from common area access, preserves progress across gallery changes and updates clipboard behavior and photo export folders. Earlier photo changes without evidence of prior completion may still need manual review.
 - **Verification** — The owner confirmed smoke tests passed. Live HTML, JavaScript and CSS matched the build. The anonymous session endpoint returned HTTP 401 JSON. Production was clean with active Nginx and PHP-FPM. Doctrine remained at 279/279 through `Version20261231000100`, with zero pending or unavailable versions. Preflight verified S3 metadata for `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes, 10:24 UTC).
 - **Scope** — No migrations, backfill, local database refresh, mobile or website publishing, or activation changes. The build completed with warnings. npm reported 75 findings, including one critical.
-
-### Earlier dashboard releases
 
 - **2026-12-31 · Dashboard v2026.240** — EC2 deployed `c67e258` from rollback point `3bd2a8a`. Includes property details improvements (#237) and saved unit identity in Unit Brief exports (#239). Preview credential renewal (#238) is local only.
 - **Verification** — The owner confirmed smoke tests passed. Live dashboard HTML, JavaScript and CSS matched the build. The anonymous session endpoint returned HTTP 401 JSON. Production was clean with active Nginx and PHP-FPM. Doctrine remained at 279/279 through `Version20261231000100`, with no unavailable versions. S3 metadata confirmed `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes, 10:24 UTC).

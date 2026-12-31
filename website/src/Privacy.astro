@@ -6,11 +6,11 @@ const t = (es:string,english:string) => en ? english : es;
 const home = routes.home[en ? 1 : 0];
 const sections = [
   [t('Quién trata tus datos','Who handles your information'),
-   t(`${controller}, con domicilio en ${address}, es responsable de los datos que compartes al solicitar una propuesta o enviarnos un mensaje en este sitio.`,
-     `${controller}, located in ${address}, is responsible for the personal information you share when requesting a proposal or sending a message on this site.`)],
+   t(`${controller}, con domicilio en ${address}, es responsable de los datos que compartes al consultar sobre tu propiedad o enviarnos un mensaje en este sitio.`,
+     `${controller}, located in ${address}, is responsible for the personal information you share when asking about property management or sending a message on this site.`)],
   [t('Qué información recopilamos','What we collect'),
-   t('Recibimos tu nombre, correo electrónico, idioma del formulario y, si lo proporcionas, tu teléfono. El formulario de contacto incluye tu mensaje. Para una propuesta, pedimos ubicación y número de recámaras. Puedes añadir el edificio, el estado de la propiedad y comentarios. No necesitamos datos sensibles, documentos de identidad ni datos bancarios. Evita incluirlos en los comentarios.',
-     'We collect your name, email address, form language and optional phone number. The contact form includes your message. For proposals, we ask for the location and number of bedrooms. You can add the building, property status and comments. Please leave sensitive information, identification documents and banking details out of your message.')],
+   t('Recibimos tu nombre, correo electrónico, idioma del formulario y, si lo proporcionas, tu teléfono. El formulario de contacto incluye tu mensaje. En el formulario de propiedades, pedimos ubicación y número de recámaras. Puedes añadir el edificio, el estado de la propiedad y comentarios. No necesitamos datos sensibles, documentos de identidad ni datos bancarios. Evita incluirlos en los comentarios.',
+     'We collect your name, email address, form language and optional phone number. The contact form includes your message. On the property inquiry form, we ask for the location and number of bedrooms. You can add the building, property status and comments. Please leave sensitive information, identification documents and banking details out of your message.')],
   [t('Cómo usamos tus datos','How we use your information'),
    t('Registramos tu solicitud para confirmar la recepción por correo, responder tus preguntas, preparar una propuesta y dar seguimiento a tu consulta. Usamos la dirección IP y el correo para limitar envíos automatizados mediante identificadores temporales. Estos formularios no te suscriben a publicidad ni instalan cookies publicitarias.',
      'We record your inquiry to confirm receipt by email, answer questions, prepare a proposal and follow up with you. We use temporary identifiers derived from your IP address and email to limit automated submissions. These forms do not subscribe you to marketing or set advertising cookies.')],
