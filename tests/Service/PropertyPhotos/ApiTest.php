@@ -166,6 +166,40 @@ final class ApiTest extends TestCase
         $this->kernel->shutdown();
     }
 
+    public function testUnitBriefUsesSavedIdentityWithoutExposingAccessDetails(): void
+    {
+        [$db, , $path, $tokens] = $this->bootProperties();
+        $album = $path.'/unit/1';
+        $admin = $tokens['ADMIN'];
+        $spoofed = ['unitName'=>'wrong', 'unitNumber'=>'wrong', 'access_code'=>'hidden'];
+        foreach (['002B', null] as $number) {
+            $db->update('unit', ['unit_name'=>'Test_002B', 'unit_number'=>$number], ['id'=>1]);
+            $view = json_decode($this->call($album.'/workspace', $admin)->getContent(), true);
+            $input = json_encode(['format'=>'brief', 'revision'=>$view['revision'], 'facts'=>$spoofed] + $spoofed);
+            self::assertSame(403, $this->call($album.'/export', $tokens['EMPLOYEE'], 'POST', $input)->getStatusCode());
+            $response = $this->call($album.'/export', $admin, 'POST', $input);
+            self::assertSame(200, $response->getStatusCode());
+            ob_start();
+            $response->sendContent();
+            $file = tmpfile();
+            fwrite($file, ob_get_clean());
+            fflush($file);
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+            $json = $zip->getFromName('brief.json');
+            $zip->close();
+            fclose($file);
+            $manifest = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(1, $manifest['unitId']);
+            self::assertSame('Test_002B', $manifest['unitName']);
+            self::assertArrayHasKey('unitNumber', $manifest);
+            self::assertSame($number, $manifest['unitNumber']);
+            self::assertStringNotContainsString('hidden', $json);
+            self::assertStringNotContainsString('wrong', $json);
+        }
+        $this->kernel->shutdown();
+    }
+
     public function testAdminOnlyPhotoLifecycle(): void
     {
         [$db, $em, $path, $tokens] = $this->bootProperties();

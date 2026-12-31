@@ -162,6 +162,7 @@ final class ListingExport
             [$metadata, $content] = match ($format) {
                 'pending','photos'=>[null, null],
                 'brief'=>['brief.json', AirbnbPackage::manifest($input, $photos, $view['unitId'], [
+                    'unitName'=>$view['unitName'] ?? null, 'unitNumber'=>$view['unitNumber'] ?? null,
                     'revision'=>$view['revision'], 'airbnbOrder'=>AirbnbPackage::ids($view, false),
                     'branded'=>($input['branded'] ?? false) === true,
                 ])],

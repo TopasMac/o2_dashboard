@@ -71,6 +71,29 @@ def sequence(rows, library):
     return [ref for ref, _ in sorted(private, key=rank)], [p['ref'] for p in library if p['source'] == 'condo']
 
 
+def default_five(private, shared, rows, library):
+    rooms = {'new:'+r['file']: r['room'] for r in rows}
+    rooms.update({r['ref']:r['room'] for r in library})
+    def varied(ids, patterns):
+        # Prefer distinct spaces, preserving the original order for the tail.
+        remaining = list(ids)
+        ordered = []
+        for pattern in patterns:
+            match = next((k for k in remaining if re.search(pattern, rooms[k], re.I)), None)
+            if match:
+                remaining.remove(match)
+                ordered.append(match)
+        seen = {rooms[k] for k in ordered}
+        for k in remaining:
+            if rooms[k] not in seen:
+                ordered.append(k)
+                seen.add(rooms[k])
+        return ordered + [k for k in remaining if k not in ordered]
+    unit = varied(private, ['living room', 'bedroom|sleeping', 'kitchen'])
+    common = varied(shared, ['pool'])
+    return unit[:2]+common[:1]+unit[2:3]+common[1:2]+unit[3:]+common[2:]
+
+
 def validate(picks, eligible):
     require(isinstance(picks, list) and len(set(picks)) == len(picks) == min(5, len(eligible))
             and set(picks) <= set(eligible), 'Choose distinct eligible first five photos')
@@ -126,7 +149,9 @@ def prepare(plan, source, previews=True, brief=None):
     require(photos or library, 'Missing photos')
     private, shared = sequence(photos, library)
     candidates = private[:2]+shared[:1]+private[2:3]+shared[1:2]+private[3:]+shared[2:]
-    if update and not update["full"]:
+    if not update or update['full']:
+        candidates = default_five(private, shared, photos, library)
+    else:
         candidates = list(dict.fromkeys([r for r in update['previous'] if r in candidates] + candidates))
     picks = plan.get('firstFive', candidates[:5])
     validate(picks, candidates)
@@ -197,6 +222,9 @@ def apply(plan, expected, approved):
 def cover_previews(plan_path, source, review, renderer):
     # Render from the same originals as export. Brief library files are thumbnails.
     covers = {}
+    if review['library']:
+        layer = subprocess.check_output(['node', str(renderer), str(plan_path.resolve()), '--layer'])
+        covers['layer'] = base64.b64encode(layer).decode()
     with tempfile.TemporaryDirectory() as temp:
         for index, row in enumerate(review['photos']):
             path = source / row['file']

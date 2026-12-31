@@ -77,6 +77,7 @@ class UnitReviewTest(unittest.TestCase):
             z.writestr('brief.json', json.dumps(dict(format='hausin-unit-brief-v1', unitId=1, photos=photos)))
         review, images = prepare(self.plan, self.root, brief=brief)
         self.assertEqual(len(images), 9)
+        self.assertEqual(['5'*32, '4'*32, '2'*32, 'new:0.png', '0'*32], review['firstFive'])
         picks = ['2'*32, 'new:0.png', '4'*32, '0'*32, '5'*32]
         for invalid in [picks[:-1], picks[:-1]+['6'*32], picks[:-1]+[picks[0]]]:
             with self.assertRaises(ValueError):

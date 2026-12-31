@@ -500,7 +500,7 @@ Export Airbnb Photos puts the cover and next four photos in 00 - First 5. When b
 Reviewed unit ZIPs apply room allocations, Airbnb labels and archive decisions for new photos. Unchecked photos remain active without a listing label. Photo-only updates compare new and existing images by room. A fresh Unit Brief binds existing photo decisions to the gallery revision. An administrator confirms changes before import. The guide lists missing uploads, missing descriptions and previously uploaded images to remove manually. Export pending photos skips completed uploads. Existing listing text and cover artwork stay unchanged.
 
 
-The Unit Brief contains active unit previews and all assigned shared previews in condo order. The offline review allows swaps and replacements in the first five. The final photo ZIP saves the unit cover and sequence, followed by remaining private rooms and inherited shared images. The listing skill returns a review guide and English listing ZIP.
+The Unit Brief includes the saved unit name and apartment number alongside the numeric ID for photo packaging and custom link suggestions. It contains active unit previews and all assigned shared previews in condo order. The offline review allows swaps and replacements in the first five. The final photo ZIP saves the unit cover and sequence, followed by remaining private rooms and inherited shared images. The listing skill returns a review guide and English listing ZIP.
 Importing text leaves the gallery untouched. Browser-local drafts retain
 the imported and edited versions separately. No Airbnb API or publishing.
 Explicit condo Other photos are shared as Additional photos. Unassigned and

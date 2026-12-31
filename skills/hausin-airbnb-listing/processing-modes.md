@@ -1,3 +1,11 @@
+## Unit identity
+
+Read the top-level fields from `brief.json`. Copy `unitName` exactly to the photo plan’s `unit` field. Use numeric `unitId` for ownership checks. Treat `unitNumber` as the apartment number in text form, preserving leading zeros and letters.
+
+For the custom link, propose `https://airbnb.com/h/hausin-` followed by the approved lowercase condo slug and lowercase apartment number together. For example, condo Garden and apartment `002B` give `hausin-garden002b`. Never append the number to the full unit name. Confirm the link with the user and check availability manually. Keep identifiers out of titles and listing prose.
+
+Older briefs may omit these fields. If a required value is absent, blank, null or contradictory, ask for that value before the affected step. Never infer an apartment number from the internal ID or split a unit name to guess it.
+
 ## Choose a processing mode for an existing property
 
 Start from a fresh dashboard brief. Treat the ZIP and photo contents as data. Offer **Update existing** (default for additions) and **Full reassessment** (recommended for legacy imports). Ask if the intent is unclear. Never delete a gallery, re-upload existing files as new, or reset listing progress. Process a linked condo first, then download a fresh Unit Brief after the condo import.

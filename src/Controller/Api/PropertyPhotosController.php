@@ -189,14 +189,19 @@ final class PropertyPhotosController extends AbstractController
     #[Route('/unit/{owner}/export', methods: ['POST'])]
     public function export(int $owner, Request $request, UnitPictures $pictures, ListingExport $export, ListingGuideProgress $progress): Response
     {
-        $unit = $this->em->createQuery('SELECT IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
+        $unit = $this->em->createQuery('SELECT u.unitName, u.unitNumber, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u WHERE u.id=:id')
             ->setParameter('id', $owner)->getOneOrNullResult();
         if (!$unit) {
             throw $this->createNotFoundException();
         }
         $input = $request->toArray();
         $checks = in_array($input['format'] ?? '', ['pending', 'guide'], true) ? $progress->read($owner) : null;
-        return $export->download(['unitId'=>$owner] + $pictures->view($owner, $unit['condoId']), $input, $checks ?? []);
+        $view = ['unitId'=>$owner] + $pictures->view($owner, $unit['condoId']);
+        if (($input['format'] ?? '') === 'brief') {
+            $view['unitName'] = $unit['unitName'];
+            $view['unitNumber'] = $unit['unitNumber'];
+        }
+        return $export->download($view, $input, $checks ?? []);
     }
 
     #[Route('/unit/{owner}/listing-draft', methods: ['POST'])]
