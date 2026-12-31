@@ -68,8 +68,24 @@ final class XifraGraphTest extends TestCase
             self::assertTrue($request['saveToSentItems']);
             self::assertSame([['emailAddress'=>['address'=>'xifrarecepcion@gmail.com']]],$request['message']['toRecipients']);
             self::assertSame('admin@myhausin.com',$request['message']['replyTo'][0]['emailAddress']['address']);
-            self::assertSame('Nueva Reserva',$request['message']['subject']);
-            self::assertSame("Departamento: 5C\nNombre: Synthetic Guest\nPax: 2\nCheck In: 19/Nov\nCheck Out: 17/Dic",$request['message']['body']['content']);
+            $message = $request['message'];
+            self::assertSame('Nueva Reserva - Xifra 5C',$message['subject']);
+            self::assertSame('HTML',$message['body']['contentType']);
+            self::assertStringContainsString('<strong>Nombre:</strong> Synthetic Guest',$message['body']['content']);
+            self::assertCount(1,$message['attachments']);
+            $logo = $message['attachments'][0];
+            self::assertSame('#microsoft.graph.fileAttachment',$logo['@odata.type']);
+            self::assertTrue($logo['isInline']);
+            self::assertSame('image/png',$logo['contentType']);
+            self::assertSame(file_get_contents(dirname(__DIR__,2).'/website/public/logo.png'),base64_decode($logo['contentBytes'],true));
+            self::assertStringContainsString('cid:'.$logo['contentId'],$message['body']['content']);
+            $history = json_decode($db->fetchOne('SELECT payload FROM notification'),true)['deliveries'] ?? [];
+            if ($code === 202) {
+                self::assertSame($message['subject'],$history[0]['subject']);
+                self::assertSame("Departamento: 5C\nNombre: Synthetic Guest\nPax: 2\nCheck In: 19/Nov\nCheck Out: 17/Dic",$history[0]['body']);
+            } else {
+                self::assertSame([], $history);
+            }
             self::assertSame($code===202?'Xifra · Accepted':'Xifra · Check delivery',$db->fetchOne('SELECT title FROM notification'));
         }
     }

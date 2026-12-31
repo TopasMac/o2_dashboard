@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Communications\XifraGraph;
+use App\Communications\XifraMessage;
+use Symfony\Component\Mime\Part\DataPart;
 use App\Entity\AllBookings;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
@@ -116,18 +118,21 @@ final class XifraMail
         $parts = preg_split('/\s+/u', trim(preg_replace('/\s+\([^()]*\)$/u', '', $guest)));
         $guest = count($parts) > 1 ? $parts[0].' '.end($parts) : $parts[0];
         $unit = self::UNITS[$row['unit_id']];
-        $body = "Departamento: $unit\nNombre: $guest\nPax: $pax\nCheck In: ".self::date($row['check_in'])."\nCheck Out: ".self::date($row['check_out']);
-        $email = (new Email())->from('notifications@myhausin.com')->replyTo('admin@myhausin.com')
-            ->to(self::TO)->subject('Nueva Reserva')->text($body);
         // Claim before submission. Never automatically repeat an ambiguous delivery.
         if (!$this->db->update('notification',['title'=>'Xifra · Sending'],['id'=>$id,'title'=>$row['title']])) return false;
         try {
+            $message = XifraMessage::render($unit, $guest, $pax, self::date($row['check_in']), self::date($row['check_out']));
             if ($production) {
-                $this->graph->send($body,$payload['booking_origin']);
+                $this->graph->send($message,$payload['booking_origin']);
             } else {
+                $logo = (new DataPart($message['logo'], 'hausin.png', 'image/png'))
+                    ->setContentId(XifraMessage::LOGO_CID)->asInline();
+                $email = (new Email())->from('notifications@myhausin.com')->replyTo('admin@myhausin.com')
+                    ->to(self::TO)->subject($message['subject'])->text($message['text'])->html($message['html'])
+                    ->addPart($logo);
                 ($this->transport ?? new EsmtpTransport('127.0.0.1',1025,false))->send($email);
             }
-            $payload['deliveries'][] = ['to'=>self::TO, 'subject'=>'Nueva Reserva', 'body'=>$body, 'sent_at'=>gmdate(DATE_ATOM)];
+            $payload['deliveries'][] = ['to'=>self::TO, 'subject'=>$message['subject'], 'body'=>$message['summary'], 'sent_at'=>gmdate(DATE_ATOM)];
             $payload['guest_name'] = $guest;
             $payload['guests'] = $pax;
             $payload['check_in'] = substr($row['check_in'], 0, 10);

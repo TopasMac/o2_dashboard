@@ -601,6 +601,23 @@ admin@myhausin.com and saves a Sent Items copy. HTTP 202 means accepted for
 processing. Check Sent Items and bounce messages before manually handling an
 uncertain result. No automatic retry or production resend command.
 
+#### Xifra message format
+
+The subject is `Nueva Reserva - Xifra 4C` for unit 53, `Nueva Reserva - Xifra 5A`
+for 46 and `Nueva Reserva - Xifra 5C` for 54. Internal unit names never supply
+the subject. Both transports use the same escaped Twig template and the official
+horizontal logo from `website/public/logo.png`. The backend release must include
+that file. It travels as an inline PNG with a matching CID, without remote image
+requests. The signature includes a clickable +52 984 165 3140.
+
+Mailpit receives multipart text and HTML. The Graph JSON message uses HTML with
+an inline attachment. Delivery history stores the submitted subject and the five
+plain reservation fields only in `deliveries[].body`, with no HTML or logo bytes.
+Existing history is unchanged. The heading, department, first and last guest names,
+pax and Spanish dates can be checked locally using synthetic data and mocked Graph
+responses with `php vendor/bin/phpunit tests/Service/XifraMailTest.php tests/Service/XifraGraphTest.php`.
+This format change does not enable automatic sending.
+
 #### Local verification
 
 In dev, new front desk events for IDs 53 (4C), 46 (5A) and 54 (5C) queue a
@@ -611,7 +628,7 @@ booking again before sending to 127.0.0.1:1025. No backfill, alteration or
 cancellation emails. Development never uses the Graph sender.
 
 Successful delivery leaves a normal-priority confirmation in the active inbox with
-the submitted message and timestamp for each attempt. The existing read and archive
+the subject, plain reservation summary and timestamp for each successful submission. The existing read and archive
 state survives a resend. Xifra mail and booking rows use first and last names,
 while the manual Spanish copy action for other properties retains the full name. Missing guest details and SMTP failures leave High alerts.
 Inspect Mailpit before retrying an uncertain send. A process interrupted before
