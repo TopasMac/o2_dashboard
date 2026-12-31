@@ -183,6 +183,14 @@ final class SharedGallery
         $lastEvent = $db->fetchOne("SELECT MAX(e.rowid) FROM file_events e JOIN photos f ON f.id=e.file_id
             WHERE f.owner_type='condo' AND f.owner_id=?", [$owner]);
         $view['revision'] = hash('sha256', json_encode([$view, $versions, $lastEvent], JSON_THROW_ON_ERROR));
+        // Let an admin explicitly choose the automatic first cover for the table, too.
+        foreach ($view['active'] as $i=>$photo) {
+            if (!$photo['cover']) continue;
+            $view['active'][$i]['manualCover'] = (bool) $db->fetchOne(
+                "SELECT 1 FROM file_events WHERE file_id=? AND action='cover' LIMIT 1", [$photo['id']]
+            );
+            break;
+        }
         return $view;
     }
 }

@@ -21,6 +21,8 @@ use App\Service\PropertyPhotos\Gallery;
 use App\Service\PropertyPhotos\SharedGallery;
 use App\Service\PropertyPhotos\RoomPlan;
 use App\Service\PropertyPhotos\UnitPictures;
+use App\Service\PropertyPhotos\UnitTableSummary;
+use App\Service\PropertyPhotos\CondoTableSummary;
 use App\Service\PropertyPhotos\PhotoVariants;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -54,6 +56,18 @@ final class PropertyPhotosController extends AbstractController
             'unit'=>$this->em->createQuery('SELECT u.id, u.unitName AS name, IDENTITY(u.condo) AS condoId FROM '.Unit::class.' u ORDER BY u.unitName')->getArrayResult(),
             'condo'=>$this->em->createQuery('SELECT c.id, c.condoName AS name FROM '.Condo::class.' c ORDER BY c.condoName')->getArrayResult(),
         ], 200, self::HEADERS);
+    }
+
+    #[Route('/condo/table-summary', methods: ['GET'])]
+    public function condoTableSummary(CondoTableSummary $summary): Response
+    {
+        return $this->json($summary->read(), 200, self::HEADERS);
+    }
+
+    #[Route('/unit/table-summary', methods: ['GET'])]
+    public function tableSummary(UnitTableSummary $summary): Response
+    {
+        return $this->json($summary->read(), 200, self::HEADERS);
     }
 
     #[Route('/{type}/warnings', methods: ['GET'])]

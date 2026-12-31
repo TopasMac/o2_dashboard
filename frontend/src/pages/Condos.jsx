@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
-import PropertyWarnings, { usePropertyWarnings } from './PropertyWarnings';
+import CondoTable from './CondoTable';
 import CondoContactsDrawer from '../components/drawers/CondoContactsDrawer';
 import CondoNewDrawerForm from '../components/forms/CondoNew_DrawerForm';
 import CondoEditDrawerForm from '../components/forms/CondoEdit_DrawerForm';
@@ -35,7 +35,7 @@ const Condos = ({ canOpenDetails = false }) => {
   const [condoTab, setCondoTab] = useState('contacts'); // 'units' | 'contacts'
 
   const isMobile = useIsMobile();
-  const warnings = usePropertyWarnings('condo', condos, canOpenDetails && !isMobile);
+  const desktop = canOpenDetails && !isMobile;
 
   // Strip any residual ?focus=... parameter so navigation into Condos doesn’t persist it
   useEffect(() => {
@@ -203,7 +203,6 @@ const Condos = ({ canOpenDetails = false }) => {
               >
                 {row?.condoName || '—'}
               </button>
-              <PropertyWarnings warnings={warnings} id={row.id} type="condo" />
               <button
                 onClick={() => {
                   setSelectedCondoId(row.id);
@@ -443,7 +442,17 @@ const Condos = ({ canOpenDetails = false }) => {
     }
   };
 
+  const openDrawer = (mode, row) => {
+    setSelectedCondoId(row?.id ?? null);
+    setSelectedCondo(row ?? null);
+    setDrawerMode(mode);
+    setCondoTab('contacts');
+    setDrawerOpen(true);
+  };
+
   return (
+    <>
+    {desktop ? <CondoTable condos={condos} openDrawer={openDrawer} /> :
     <PageScaffold
       title="Condos"
       sectionKey="management"
@@ -497,6 +506,7 @@ const Condos = ({ canOpenDetails = false }) => {
         enableFilters={!isMobile}
         defaultStringTransform={null}
       />
+    </PageScaffold>}
       <CondoNewDrawerForm
         open={drawerOpen && drawerMode === 'new'}
         onClose={closeDrawer}
@@ -516,7 +526,7 @@ const Condos = ({ canOpenDetails = false }) => {
       />
       <CondoContactsDrawer
         open={drawerOpen && drawerMode === 'contacts'}
-        onClose={closeDrawer}
+        onClose={desktop ? closeAndRefresh : closeDrawer}
         condoName={selectedCondoName}
         condoId={selectedCondoId}
         condoIri={selectedCondoId ? `/api/condos/${selectedCondoId}` : null}
@@ -529,7 +539,7 @@ const Condos = ({ canOpenDetails = false }) => {
       >
         {/* body intentionally empty for now */}
       </CondoContactsDrawer>
-    </PageScaffold>
+    </>
   );
 };
 

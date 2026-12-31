@@ -59,6 +59,7 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
   const photo = visible.find(p => p.id === editing);
   const unitOnly = selected.length > 0 && selected.every(id => visible.some(p => p.id === id && p.type === 'unit'));
   const main = group ? group.cover?.id : data.channels[channel].main;
+  const pinned = group || channel !== 'Internal' || data.thumbnailSelected !== false;
   const canOrder = !archive && !busy && !dirty && sort === sorts[0] && !selected.length;
   const canUpload = !archive && source !== 'condo';
   const shared = visible.some(p => selected.includes(p.id) && p.type === 'condo');
@@ -244,12 +245,12 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
         </button>}
       </div>
       {photo && <PictureEditor plan={plan} manageRooms={manageRooms} saveError={error} key={photo.id} photo={photo} channel={group ? group.name : channel} roomGallery={!!group}
-        main={main === photo.id} archive={archive} busy={busy} apply={apply} close={() => switchView(() => {})}
+        main={Boolean(pinned && main === photo.id)} archive={archive} busy={busy} apply={apply} close={() => switchView(() => {})}
         dirty={dirty} setDirty={setDirty} />}
     </div>
     <Menu open={Boolean(menu)} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
       <MenuItem onClick={() => switchView(() => setEditing(menu.id))}>View details</MenuItem>
-      {!archive && <MenuItem disabled={main === menu?.id} onClick={() => apply({ action: 'cover', channel, ids: [menu.id] })}>{group ? 'Set room cover' : channel === 'Internal' ? 'Set unit thumbnail' : 'Make main · ' + channel}</MenuItem>}
+      {!archive && <MenuItem disabled={Boolean(pinned && main === menu?.id)} onClick={() => apply({ action: 'cover', channel, ids: [menu.id] })}>{group ? 'Set room cover' : channel === 'Internal' ? 'Set unit thumbnail' : 'Make main · ' + channel}</MenuItem>}
       {!archive && <MenuItem disabled={!canOrder || menuIndex <= 0} onClick={() => reorder(menuIndex, menuIndex - 1)}>Move earlier</MenuItem>}
       {!archive && <MenuItem disabled={!canOrder || menuIndex >= visible.length - 1} onClick={() => reorder(menuIndex, menuIndex + 1)}>Move later</MenuItem>}
       {visible[menuIndex]?.type === 'unit' && <MenuItem onClick={() => apply({ action: archive ? 'restore' : 'archive', ids: [menu.id] })}>{archive ? 'Restore' : 'Move to Archived'}</MenuItem>}

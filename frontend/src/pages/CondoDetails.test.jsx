@@ -14,7 +14,7 @@ jest.mock('react-router-dom', () => {
 jest.mock('../utils/breakpoints', () => ({ useIsMobile: () => false }));
 jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), put: jest.fn() }));
 jest.mock('../components/common/DocumentPreview', () => () => null);
-jest.mock('../components/layout/PageScaffold', () => ({ children }) => <>{children}</>);
+jest.mock('../components/layout/PageScaffold', () => ({ children, stickyHeader, currentPath }) => <>{currentPath === '/condos' && stickyHeader}{children}</>);
 jest.mock('../components/drawers/CondoContactsDrawer', () => () => null);
 jest.mock('../components/forms/CondoNew_DrawerForm', () => () => null);
 jest.mock('../components/forms/CondoEdit_DrawerForm', () => ({ open }) => open ? <div>Edit drawer</div> : null);
@@ -35,7 +35,11 @@ beforeEach(() => {
 afterEach(() => { global.fetch = originalFetch; });
 
 function mount(path = '/condos/7/overview') {
-  api.get.mockImplementation(async url => ({ data: url.endsWith('/warnings') ? { 7: { sections: ['Amenities'], areas: 1, empty: false } }
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/table-summary') ? { 7: {
+    sections: ['Amenities'], areas: 1, missingRooms: ['Gym'], empty: false, photoCount: 4, contacts: profile.contacts,
+    units: [{ id: 44, unitName: 'Garden_10', unitNumber: '10', updates: 'current' }, { id: 45, unitName: 'Garden_02b', unitNumber: '02b', updates: 'pending' },
+      { id: 46, unitName: 'Garden_Penthouse', unitNumber: '219b', updates: 'initial' }],
+  } }
     : url === '/api/condos-list' ? [condo] : profile }));
   render(<ThemeProvider theme={theme}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/condos" element={<Condos canOpenDetails />} />
@@ -47,7 +51,9 @@ test('row opens the matching condo, its map, active units and contacts', async (
   mount('/condos');
   expect(await screen.findByRole('link', { name: /Missing information/ })).toHaveAttribute('href', '/condos/7/overview');
   expect(screen.getByRole('link', { name: /1 area missing photos/ })).toHaveAttribute('href', '/condos/7/overview?tab=pictures');
-  fireEvent.click(await screen.findByText('0123'));
+  expect(screen.queryByText('0123')).toBeNull();
+  expect(screen.getByText('Gym')).toBeVisible();
+  fireEvent.click(screen.getByText('Tulum'));
   expect(await screen.findByRole('heading', { name: 'Garden' })).toBeVisible();
   expect(api.get).toHaveBeenCalledWith('/api/admin/condo-details/7');
   expect(screen.getByText('001234')).toBeVisible();
@@ -512,4 +518,67 @@ test('switch condos by keyboard after retrying the list and keep Pictures open',
   expect(await screen.findByRole('heading', { name: 'Beach' })).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Pictures', selected: true })).toBeVisible();
   expect(api.get).toHaveBeenCalledWith('/api/admin/condo-details/8');
+});
+
+// jsdom has no text layout. Use predictable glyph widths and simulate a column resize.
+describe('active unit wrapping', () => {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  const observer = global.ResizeObserver;
+  let width, resize, bounds;
+  beforeEach(() => {
+    width = 180;
+    bounds = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this.firstElementChild?.style.visibility === 'hidden') return { width };
+      if (this.parentElement?.style.visibility === 'hidden') return { width: this.textContent.length * 8 };
+      return original.call(this);
+    });
+    global.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { if (element.style.visibility === 'hidden') resize = this.callback; }
+      disconnect() {}
+    };
+  });
+  afterEach(() => { bounds.mockRestore(); global.ResizeObserver = observer; });
+
+  test('fills one or two lines before showing the remaining count', async () => {
+    mount('/condos');
+    const first = await screen.findByRole('link', { name: 'Garden_02b' });
+    const last = screen.getByRole('link', { name: 'Garden_Penthouse' });
+    expect(first.parentElement).not.toBe(last.parentElement);
+    expect(screen.queryByRole('button', { name: /more$/ })).toBeNull();
+    act(() => { width = 400; resize(); });
+    expect(first.parentElement).toBe(screen.getByRole('link', { name: 'Garden_Penthouse' }).parentElement);
+    act(() => { width = 95; resize(); });
+    expect(screen.getByRole('button', { name: '+2 more' })).toBeVisible();
+  });
+
+  test('directory shows regular-weight unit names and all active units on demand', async () => {
+    width = 160;
+    mount('/condos');
+    expect(await screen.findByRole('link', { name: 'Garden_02b' })).toHaveAttribute('href', '/units/45/overview');
+    expect(screen.getByRole('link', { name: 'Garden_02b' })).toHaveStyle({ fontWeight: '400' });
+    expect(screen.getByRole('link', { name: 'Garden_10' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Garden_Penthouse' })).toBeNull();
+    expect(screen.getByText('1 pending')).toHaveAttribute('href', '/condos/7/overview');
+    expect(screen.getByText('4 photos')).toHaveAttribute('href', '/condos/7/overview?tab=pictures');
+    fireEvent.click(screen.getByRole('button', { name: '+1 more' }));
+    expect(await screen.findByRole('link', { name: 'Garden_Penthouse' })).toHaveAttribute('href', '/units/46/overview');
+  });
+
+  test('directory filters by hidden unit number and opens contact cards without navigating', async () => {
+    width = 160;
+    mount('/condos');
+    await screen.findByRole('link', { name: 'Garden_02b' });
+    const input = screen.getByPlaceholderText('Condo, unit name or number');
+    fireEvent.change(input, { target: { value: '404' } });
+    expect(screen.queryByRole('link', { name: 'Garden_02b' })).toBeNull();
+    fireEvent.change(input, { target: { value: 'penthouse' } });
+    expect(screen.getByRole('link', { name: 'Garden_02b' })).toBeVisible();
+    fireEvent.change(input, { target: { value: '219B' } });
+    expect(screen.getByRole('link', { name: 'Garden_02b' })).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Contacts for Garden'));
+    expect(await screen.findByText('555')).toHaveAttribute('href', 'tel:555');
+    expect(screen.getByLabelText('Copy Alex email')).toBeVisible();
+    expect(screen.getByText('Manage contacts')).toBeVisible();
+  });
 });

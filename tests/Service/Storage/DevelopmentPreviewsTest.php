@@ -102,6 +102,47 @@ final class DevelopmentPreviewsTest extends TestCase
         $service->onController($event);
     }
 
+    public function testTableReadsRetainPreviewGuards(): void
+    {
+        $controller = new PropertyPhotosController($this->createMock(EntityManagerInterface::class), static fn()=>null, static fn()=>null);
+        $kernel = $this->createMock(HttpKernelInterface::class);
+        foreach (['tableSummary','condoTableSummary'] as $action) {
+            foreach ([
+                ['POST', []], ['HEAD', []], ['PATCH', []], ['DELETE', []],
+                ['GET', ['REMOTE_ADDR'=>'192.0.2.9']],
+                ['GET', ['HTTP_X_FORWARDED_FOR'=>'192.0.2.9, 127.0.0.1']],
+            ] as [$method, $server]) {
+                $request = Request::create('/', $method, [], [], [], $server);
+                $service = $this->service($request);
+                try {
+                    $service->onController(new ControllerEvent($kernel, [$controller,$action], $request, 1));
+                    self::fail("Unexpected preview access for $method $action");
+                } catch (AccessDeniedHttpException) {
+                    self::assertNull($service->workspace());
+                }
+            }
+
+            $request = Request::create('/');
+            $event = new ControllerEvent($kernel, [$controller,$action], $request, 1);
+            $disabled = $this->service($request, null);
+            $disabled->onController($event);
+            self::assertFalse($request->attributes->has('_local_photo_projection'));
+
+            $db = $this->createMock(Connection::class);
+            $db->method('getParams')->willReturn(['host'=>'127.0.0.1','port'=>3308,'dbname'=>'owners2_dev']);
+            $db->method('fetchOne')->willReturn('wrong_database');
+            $service = new DevelopmentPreviews($db, new LocalConfiguration($db, new ConfigurationStore($db)),
+                new RequestStack(), __DIR__.'/nonexistent', '1');
+            try {
+                $service->onController($event);
+                self::fail("Unexpected database allowed for $action");
+            } catch (\LogicException $e) {
+                self::assertSame('Expected local owners2_dev.', $e->getMessage());
+                self::assertFalse($request->attributes->has('_local_photo_projection'));
+            }
+        }
+    }
+
     public function testRejectsMutationBeforeWorkspace(): void
     {
         $request = Request::create('/', 'PATCH');

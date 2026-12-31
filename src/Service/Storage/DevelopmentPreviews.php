@@ -52,7 +52,7 @@ final class DevelopmentPreviews
         $action = $controller[1];
         if (in_array($action, ['owners','rooms','drafts','guideProgress','listingDraft','condoProgress'], true)) return;
         $request = $event->getRequest();
-        if (!$request->isMethod('GET') || !in_array($action, ['index','workspace','warnings','image'], true)) {
+        if (!$request->isMethod('GET') || !in_array($action, ['index','workspace','warnings','tableSummary','condoTableSummary','image'], true)) {
             throw new AccessDeniedHttpException('Development photo previews are read-only.');
         }
         $this->check($request);
