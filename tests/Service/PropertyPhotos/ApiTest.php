@@ -3,7 +3,11 @@
 namespace App\Tests\Service\PropertyPhotos;
 
 use App\Kernel;
-use App\Service\Storage\PrivateFiles;
+use App\Service\PropertyConfiguration\{ConfigurationStore, LocalConfiguration};
+use App\Service\Storage\{DevelopmentPreviews, MysqlWorkspace, PrivateFiles};
+use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpFoundation\Request;
@@ -203,6 +207,76 @@ final class ApiTest extends TestCase
             self::assertStringNotContainsString('wrong', $json);
         }
         $this->kernel->shutdown();
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('tableRoutes')]
+    public function testPreviewTableSummary(string $type, int $owner): void
+    {
+        [$db, , $path, $tokens] = $this->bootProperties();
+        $admin = $tokens['ADMIN'];
+        $url = "$path/$type/table-summary";
+        // Seed the isolated gallery before attaching the read-only listener.
+        $db->insert('condo_contact', ['condo_name_id'=>2, 'name'=>'Jo', 'department'=>'Administration']);
+        $db->insert('airbnb_listing_draft', ['scope_key'=>'checklist:1','revision'=>1,'payload'=>'{"hosts":true}']);
+        $db->insert('unit_listing_guide', ['unit_id'=>1,'checks_json'=>'{"field:0":true}']);
+        $album = "$path/$type/$owner";
+        $query = $type === 'condo' ? '?area=Exterior&revision='.json_decode($this->call($album, $admin)->getContent(), true)['revision'] : '?roomId=other';
+        ob_start();
+        imagejpeg(imagecreatetruecolor(320, 200));
+        $seed = $this->call($album.$query, $admin, 'POST', ob_get_clean(), 'image/jpeg');
+        self::assertSame(200, $seed->getStatusCode());
+        $thumbnail = json_decode($seed->getContent(), true)['id'];
+        $ordinary = $this->call($url, $admin);
+        self::assertSame(200, $ordinary->getStatusCode());
+
+        // Run the real preview gate on routed HTTP requests. Only the target check
+        // is mocked. The controller reads the same in-memory gallery as above.
+        $target = $this->createMock(Connection::class);
+        $target->method('getParams')->willReturn(['host'=>'127.0.0.1','port'=>3308,'dbname'=>'owners2_dev']);
+        $target->method('fetchOne')->with('SELECT DATABASE()')->willReturn('owners2_dev');
+        $stack = new RequestStack();
+        $preview = new DevelopmentPreviews($target, new LocalConfiguration($target, new ConfigurationStore($target)),
+            $stack, __DIR__.'/nonexistent', '1');
+        $workspace = null;
+        $this->kernel->getContainer()->get('event_dispatcher')->addListener('kernel.controller',
+            static function (ControllerEvent $event) use ($preview, $stack, &$workspace) {
+                $stack->push($event->getRequest());
+                try {
+                    $preview->onController($event);
+                    $workspace = $preview->workspace();
+                } finally {
+                    $stack->pop();
+                }
+            });
+        self::assertSame(401, $this->call($url)->getStatusCode());
+        self::assertSame(403, $this->call($url, $tokens['EMPLOYEE'])->getStatusCode());
+        self::assertSame(405, $this->call($url, $admin, 'POST')->getStatusCode());
+        self::assertSame(403, $this->call('http://example.invalid'.$url, $admin)->getStatusCode());
+        $workspace = null;
+        $response = $this->call($url, $admin);
+        self::assertSame(200, $response->getStatusCode(), $url);
+        self::assertInstanceOf(MysqlWorkspace::class, $workspace);
+        self::assertJsonStringEqualsJsonString($ordinary->getContent(), $response->getContent());
+        $row = json_decode($response->getContent(), true)[$owner];
+        self::assertSame($thumbnail, $row['thumbnail']);
+        if ($type === 'condo') {
+            self::assertSame(1, $row['photoCount']);
+            self::assertSame('Jo', $row['contacts'][0]['name']);
+            self::assertNotEmpty($row['sections']);
+            self::assertSame('initial', $row['units'][0]['updates']);
+        } else {
+            self::assertTrue($row['setup']['airbnb_ical']);
+            self::assertTrue($row['saved']['hosts']);
+            self::assertTrue($row['checks']['field:0']);
+            self::assertNotEmpty(json_decode($this->call("$path/unit/warnings", $admin)->getContent(), true)[1]['sections']);
+        }
+        $this->kernel->shutdown();
+    }
+
+    public static function tableRoutes(): iterable
+    {
+        yield 'Units' => ['unit', 1];
+        yield 'Condos' => ['condo', 2];
     }
 
     public function testCondoTableSummary(): void
