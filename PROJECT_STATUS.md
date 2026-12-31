@@ -132,12 +132,16 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-31 · Dashboard v2026.247** — EC2 deployed `154f41b` (#245) from rollback point `8159c03`. The Units and Condos tables now show thumbnails, Airbnb progress and property alerts. The owner confirmed smoke tests passed.
+- **Verification** — Live HTML, JavaScript and CSS matched the build. Both admin table summaries and the session endpoint returned HTTP 401 JSON for anonymous requests. The checkout was clean, Nginx and PHP-FPM were active, and the website delivery worker last succeeded. Doctrine remained at 279/279 through `Version20261231000100` with zero pending or unavailable migrations. S3 metadata confirmed `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes, 08:30 UTC).
+- **Scope** — No migrations, backfill, local database refresh, activation changes, mobile or website publishing. The website remains at `8159c03`. The build completed with warnings and npm reported 75 findings, including one critical.
+
+### Earlier dashboard releases
+
 - **2026-12-31 · Dashboard v2026.244 and public website** — Released `8159c03` (#243). EC2 rollback point `a1f5020`. Owner confirmed dashboard smoke tests. The checkout was clean, Nginx and PHP-FPM active, and Doctrine at 279/279 with no pending or unavailable migrations. Backup metadata verified for `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes). No migration, backfill, local refresh or mobile publishing. Dashboard build warnings included 75 npm findings, one critical.
 - **Website verification** — Confirmed the existing production mapping before publishing to Amplify branch `preview`. All 41 files at www matched `HausIn-Amplify-Production-8159c03.zip` (SHA-256 `7fc6a6d150397347722647d2d6e033ecb4a2405ba866f2f3347f07dc7dbb4e9b`). Eight indexable pages include Tulum and Playa del Carmen in both languages. Verified apex and language redirects and HTTP 404 with the custom page in both URL namespaces. No DNS change.
 - **Inquiries** — Production forms and delivery remain enabled. The worker timer was active. Both confirmation templates rendered offline. GET on the POST-only endpoint returned the same method error (HTTP 500) through www and directly. No live submission or test mail.
 - **Website rollback** — Restore the previous fallback target `/index.html` before republishing `HausIn-Amplify-Production-20261227.zip` (SHA-256 `3d8456e148f82d780a8c620ae743df1cad5cec5a3af6ea65ddcb29aafee87f17`). Its homepage matched the pre-release site.
-
-### Earlier dashboard releases
 
 - **2026-12-31 · Dashboard v2026.242** — EC2 deployed `a1f5020` (#241) from rollback point `c67e258`. The Airbnb Listing Guide now tracks guest interaction separately from common area access, preserves progress across gallery changes and updates clipboard behavior and photo export folders. Earlier photo changes without evidence of prior completion may still need manual review.
 - **Verification** — The owner confirmed smoke tests passed. Live HTML, JavaScript and CSS matched the build. The anonymous session endpoint returned HTTP 401 JSON. Production was clean with active Nginx and PHP-FPM. Doctrine remained at 279/279 through `Version20261231000100`, with zero pending or unavailable versions. Preflight verified S3 metadata for `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes, 10:24 UTC).
