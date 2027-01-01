@@ -23,6 +23,9 @@ final class WebsiteInquiries
         if (($data['kind'] ?? '') === 'proposal') {
             $limits += ['location'=>30,'bedrooms'=>6,'status'=>12,'building'=>150];
         }
+        if (($data['kind'] ?? '') === 'broker') {
+            $limits += ['agency'=>150,'location'=>30,'interest'=>12];
+        }
         if (array_diff_key($data,$limits)) {
             return 422;
         }
@@ -35,10 +38,14 @@ final class WebsiteInquiries
             $data[$field] = trim($value);
         }
         if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$data['id'])
-            || !in_array($data['language'],['es','en'],true) || !in_array($data['kind'],['proposal','message'],true)
+            || !in_array($data['language'],['es','en'],true) || !in_array($data['kind'],['proposal','message','broker'],true)
             || !filter_var($data['email'],FILTER_VALIDATE_EMAIL) || !preg_match('/\S/u',$data['name'])
             || !preg_match('/^(?:[0-9]{7,15})?$/D',$data['phone'])
             || ($data['kind']==='message' && !preg_match('/\S/u',$data['comments']))
+            || ($data['kind']==='broker' && (
+                $data['phone'] === ''
+                || !in_array($data['location'],['Playa del Carmen','Tulum','both','other'],true)
+                || !in_array($data['interest'],['partnership','terms'],true)))
             || ($data['kind']==='proposal' && (
                 !in_array($data['location'],['Playa del Carmen','Tulum','other'],true)
                 || !in_array($data['bedrooms'],['studio','1','2','3','4','5+'],true)

@@ -1,13 +1,13 @@
 ---
 import { cities, type City, controller, live, routes, socialProfiles } from './site';
-interface Props { city?: City; english?: boolean; privacy?: boolean; services?: string[][] }
-const {english: en, city, privacy, services = []} = Astro.props;
+interface Props { brokers?: boolean; city?: City; english?: boolean; privacy?: boolean; services?: string[][] }
+const {english: en, brokers, city, privacy, services = []} = Astro.props;
 const t = (es:string, english:string) => en ? english : es;
-const title = city ? t('Administración de propiedades en ','Property Management in ') + cities[city] + ' | HausIn'
+const title = brokers ? t('Alianzas con brokers inmobiliarios en la Riviera Maya | HausIn','Real estate broker partnerships in the Riviera Maya | HausIn') : city ? t('Administración de propiedades en ','Property Management in ') + cities[city] + ' | HausIn'
   : privacy ? t('Aviso de privacidad | HausIn','Privacy notice | HausIn')
   : t('Administración de propiedades en Playa del Carmen y Tulum | HausIn',
       'Property Management in Playa del Carmen & Tulum | HausIn');
-const description = city === 'tulum'
+const description = brokers ? t('Colabora con HausIn y ofrece a tus clientes administración de rentas vacacionales en Playa del Carmen y Tulum.', 'Partner with HausIn to offer your clients vacation rental management in Playa del Carmen and Tulum.') : city === 'tulum'
   ? t('Administración de rentas vacacionales en Tulum. Gestionamos tu anuncio en Airbnb, ajustamos tarifas por zona y atendemos a tus huéspedes desde su llegada.',
       'Vacation rental management in Tulum. Our local team handles Airbnb listings, neighborhood pricing, check-ins, cleaning and care between stays.')
   : city === 'playa'
@@ -19,10 +19,10 @@ const description = city === 'tulum'
   : t('Administración de rentas vacacionales en Playa del Carmen y Tulum. Gestionamos tu anuncio en Airbnb, tarifas y reservas. Hablemos de tu propiedad.',
       'Vacation rental management in Playa del Carmen and Tulum. Our local team handles Airbnb listings, pricing, guest care and maintenance. Let’s talk about your property.');
 const absolute = (path:string) => new URL(path, Astro.site).href;
-const [esUrl,enUrl] = (privacy ? routes.privacy : city ? routes[city] : routes.home).map(absolute);
+const [esUrl,enUrl] = (brokers ? routes.brokers : privacy ? routes.privacy : city ? routes[city] : routes.home).map(absolute);
 const canonical = en ? enUrl : esUrl;
-const image = absolute(city ? '/images/' + city + '-hero.webp' : '/hero.jpg');
-const alt = city === 'tulum' ? t('Terraza con alberca y vista a la selva de Tulum','Pool terrace overlooking the Tulum jungle') : city ? t('Terraza con vista al Caribe','Terrace overlooking the Caribbean') : t('Sala abierta a una terraza con alberca y palmeras','Living room overlooking a pool and palm trees');
+const image = absolute(brokers ? '/images/brokers-hero.webp' : city ? '/images/' + city + '-hero.webp' : '/hero.jpg');
+const alt = brokers ? t('Casa con alberca al anochecer','Poolside home at dusk') : city === 'tulum' ? t('Terraza con alberca y vista a la selva de Tulum','Pool terrace overlooking the Tulum jungle') : city ? t('Terraza con vista al Caribe','Terrace overlooking the Caribbean') : t('Sala abierta a una terraza con alberca y palmeras','Living room overlooking a pool and palm trees');
 const provider = { '@id': absolute('/#organization') };
 const areaServed = ['Playa del Carmen', 'Tulum'].map(name => ({
   '@type': 'City', name,
@@ -104,12 +104,12 @@ const jsonLd = JSON.stringify(structuredData).replaceAll('<', '\\u003c');
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={image} />
-<meta property="og:image:width" content={city ? 1672 : 2000} />
-<meta property="og:image:height" content={city ? 941 : 1126} />
+<meta property="og:image:width" content={brokers || city ? 1672 : 2000} />
+<meta property="og:image:height" content={brokers || city ? 941 : 1126} />
 <meta property="og:image:alt" content={alt} />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={image} />
 <meta name="twitter:image:alt" content={alt} />
-{!privacy && <script type="application/ld+json" set:html={jsonLd} />}
+{!privacy && !brokers && <script type="application/ld+json" set:html={jsonLd} />}

@@ -57,7 +57,7 @@ const general = [
       'How much rental income can I expect from my property?'),
     answer: t('El potencial de ingresos de tu propiedad depende de varios factores, como la ubicación, el tamaño, las amenidades, la disponibilidad y la demanda de cada temporada. Analizamos propiedades similares, las tendencias del mercado local y las características únicas de tu propiedad para ofrecerte una estimación personalizada de tus ingresos por renta.',
       'Your earning potential depends on several factors, including location, property size, amenities, availability and seasonal demand. We analyze comparable properties, local market trends and your property’s unique characteristics to provide a personalized rental income estimate.'),
-    proposalLabel: t('Hablemos de tu propiedad', 'Let’s talk about your property'),
+    proposalLabel: t('Hablemos →', 'Let’s talk →'),
   },
 ];
 const questions: typeof general = Astro.props.city ? [
@@ -72,18 +72,74 @@ const questions: typeof general = Astro.props.city ? [
   },
   general[4], general[8],
 ] : general;
+const [fees, services, stays, rates, abroad, reports, reservations, preparation, income] = general;
+const priority = [fees, services, income, abroad];
+const groups = Astro.props.city ? [{ title: '', items: questions }] : [
+  { title: t('Gestión y servicios', 'Management and services'), items: [services, stays, abroad, preparation] },
+  { title: t('Ingresos y transparencia', 'Income and transparency'), items: [fees, rates, reports, reservations, income] },
+];
 ---
 <section id="faq" class="wrap editorial" aria-labelledby="faq-title">
   <h2 id="faq-title">{t('Preguntas', 'Frequently asked')} <em>{t('frecuentes', 'questions')}</em></h2>
-  {questions.map(({ question, answer, link, proposalLabel }) => (
-    <details name="owner-faq">
-      <summary>{question}</summary>
-      <p>
-        {(!Astro.props.city && answer.includes('Playa del Carmen')) ? <>{answer.split('Playa del Carmen')[0]}<a href={routes.playa[en ? 1 : 0]}>Playa del Carmen</a>{t(' y ',' and ')}<a href={routes.tulum[en ? 1 : 0]}>Tulum</a>{answer.split('Tulum')[1]}</> : answer}{link && <><a href={link.href}>{link.label}</a>{link.suffix}</>}
-        {proposalLabel && (
-          <button type="button" aria-haspopup="dialog" aria-controls="proposal-dialog">{proposalLabel}</button>
-        )}
-      </p>
-    </details>
-  ))}
+  <div class:list={{ 'faq-columns': !Astro.props.city }}>
+    {groups.map(({ title, items }, index) => (
+      <div>
+        {title && <h3>{title}</h3>}
+        {items.map(item => {
+          const { question, answer, link, proposalLabel } = item;
+          return (
+            <details name={'owner-faq-' + index} data-priority={priority.indexOf(item)}>
+              <summary>{question}</summary>
+              <p>
+                {(!Astro.props.city && answer.includes('Playa del Carmen')) ? <>{answer.split('Playa del Carmen')[0]}<a href={routes.playa[en ? 1 : 0]}>Playa del Carmen</a>{t(' y ',' and ')}<a href={routes.tulum[en ? 1 : 0]}>Tulum</a>{answer.split('Tulum')[1]}</> : answer}{link && <><a href={link.href}>{link.label}</a>{link.suffix}</>}
+                {proposalLabel && (
+                  <button type="button" aria-haspopup="dialog" aria-controls="proposal-dialog">{proposalLabel}</button>
+                )}
+              </p>
+            </details>
+          );
+        })}
+      </div>
+    ))}
+  </div>
+  {!Astro.props.city && <button class="faq-toggle" hidden aria-expanded="false" aria-controls="extra-questions">
+    <span>{t('Ver 5 preguntas más','Show 5 more questions')} ↓</span>
+    <span>{t('Ver menos preguntas','Show fewer questions')} ↑</span>
+  </button>}
 </section>
+
+<script>
+  const columns = document.querySelector<HTMLElement>('.faq-columns');
+  if (columns) {
+    const toggle = document.querySelector<HTMLButtonElement>('.faq-toggle')!;
+    const groups = Array.from(columns.children);
+    const rows = groups.map(group => Array.from(group.querySelectorAll('details')));
+    const extra = document.createElement('div');
+    extra.id = 'extra-questions';
+    const mobile = matchMedia('(max-width: 900px)');
+
+    // Move the original accordions so keyboard order follows the visual order.
+    function layout() {
+      toggle.hidden = !mobile.matches;
+      if (mobile.matches) {
+        const all = rows.flat();
+        const rank = (row: HTMLDetailsElement) => Number(row.dataset.priority);
+        const first = all.filter(row => rank(row) >= 0).sort((a,b) => rank(a) - rank(b));
+        extra.replaceChildren(...all.filter(row => rank(row) < 0));
+        extra.hidden = !extra.querySelector('[open]');
+        toggle.setAttribute('aria-expanded', String(!extra.hidden));
+        columns!.replaceChildren(...first, extra);
+      } else {
+        groups.forEach((group, i) => group.append(...rows[i]));
+        columns!.replaceChildren(...groups);
+      }
+    }
+    toggle.addEventListener('click', () => {
+      extra.hidden = !extra.hidden;
+      toggle.setAttribute('aria-expanded', String(!extra.hidden));
+      if (!extra.hidden) extra.querySelector('summary')?.focus();
+    });
+    mobile.addEventListener('change', layout);
+    layout();
+  }
+</script>

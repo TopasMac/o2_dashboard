@@ -6,6 +6,7 @@ export type City = keyof typeof cities;
 export const routes = {
   tulum: ['/tulum/', '/en/tulum/'],
   playa: ['/playa-del-carmen/', '/en/playa-del-carmen/'],
+  brokers: ['/brokers/', '/en/brokers/'],
   home: ['/', '/en/'],
   privacy: ['/aviso-de-privacidad/', '/en/privacy/'],
 };

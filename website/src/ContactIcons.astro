@@ -1,18 +1,13 @@
 ---
-import { socialProfiles } from './site';
-interface Props { english?: boolean; panelId: string }
-const { english, panelId } = Astro.props;
+import SocialLinks from './SocialLinks.astro';
+interface Props { english?: boolean; panelId: string; contactFirst?: boolean }
+const { english, panelId, contactFirst } = Astro.props;
 const phonePath = "M6 3H4a2 2 0 0 0-2 2c1 9 8 16 17 17a2 2 0 0 0 2-2v-3a2 2 0 0 0-1.5-2l-3.4-.9a2 2 0 0 0-2 .6l-1.3 1.4a16 16 0 0 1-5-5l1.4-1.3a2 2 0 0 0 .6-2L9 4.5A2 2 0 0 0 7 3Z";
 const phone = "529841663140";
 const t = (es: string, en: string) => english ? en : es;
 ---
 <div class="contact-icons">
-  <a class="social" href={socialProfiles.instagram} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Instagram','HausIn on Instagram')}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg>
-  </a>
-  <a class="social" href={socialProfiles.facebook} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Facebook','HausIn on Facebook')}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 22v-9h3l.5-3.5H14V7c0-1 .5-1.5 1.7-1.5H18V2.3A20 20 0 0 0 15 2c-3.2 0-5 1.9-5 5v2.5H7V13h3v9Z"/></svg>
-  </a>
+  {!contactFirst && <SocialLinks english={english} />}
   <a class="whatsapp" href={`https://wa.me/${phone}`} aria-label={t('Abrir chat con HausIn en WhatsApp','Chat with HausIn on WhatsApp')}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={phonePath}/></svg>
   </a>
@@ -22,6 +17,7 @@ const t = (es: string, en: string) => english ? en : es;
   <button type="button" aria-haspopup="dialog" aria-controls="message-dialog" aria-label={t('Envíanos un mensaje','Send us a message')}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5"/><path d="m6 8 5 3.5a2 2 0 0 0 2 0L18 8"/></svg>
   </button>
+  {contactFirst && <SocialLinks english={english} />}
   <div class="phone-info" id={panelId} hidden>
     <a href={`tel:+${phone}`}>+52 984 166 3140</a>
     <div role="status" data-ok={t('Número copiado','Phone number copied')} data-fallback={t('Selecciona el número para copiarlo','Select the number to copy it')}></div>
