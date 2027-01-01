@@ -1,5 +1,5 @@
 ---
-interface Props { english?: boolean; kind: 'proposal' | 'message' }
+interface Props { english?: boolean; kind: 'proposal' | 'message' | 'broker' }
 const { english, kind } = Astro.props;
 const t = (es: string, en: string) => english ? en : es;
 const proposal = kind === 'proposal';
@@ -16,7 +16,7 @@ const proposal = kind === 'proposal';
       : <>{t('Gracias por','Thanks for')} <em>{t('escribirnos.','reaching out.')}</em></>}
   </h2>
   <p id={`${kind}-description`}>{t('Gracias','Thank you')}, <bdi data-person></bdi>.{" "}
-    {proposal
+    {kind === 'broker' ? t('Te contactaremos en breve para hablar de nuestra alianza.', 'We’ll be in touch shortly to discuss our partnership.') : proposal
       ? t('Nuestro equipo se pondrá en contacto contigo en breve para conocer tu propiedad y resolver tus dudas.','Our team will get in touch shortly to discuss your property and answer your questions.')
       : t('Recibimos tu mensaje y te responderemos por correo electrónico.','We received your message and will reply by email.')}
   </p>

@@ -1,0 +1,11 @@
+---
+import { socialProfiles } from './site';
+interface Props { english?: boolean }
+const t = (es:string, en:string) => Astro.props.english ? en : es;
+---
+  <a class="social" href={socialProfiles.instagram} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Instagram','HausIn on Instagram')}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg>
+  </a>
+  <a class="social" href={socialProfiles.facebook} target="_blank" rel="noopener noreferrer" aria-label={t('HausIn en Facebook','HausIn on Facebook')}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 22v-9h3l.5-3.5H14V7c0-1 .5-1.5 1.7-1.5H18V2.3A20 20 0 0 0 15 2c-3.2 0-5 1.9-5 5v2.5H7V13h3v9Z"/></svg>
+  </a>

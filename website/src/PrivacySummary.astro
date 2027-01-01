@@ -18,6 +18,7 @@ const en = Astro.props.english;
   </summary>
   <div class="notice">
   {controller} · {address}.
+  {Astro.props.broker && (en ? ' We use your service area, agency and interest in program terms to discuss a partnership.' : ' Usamos tu zona, agencia e interés en las condiciones del programa para hablar de la alianza.')}
   {en ? ' We use your contact details, message and any property details to respond, confirm receipt and prepare proposals. We use your IP address to limit abuse. To restrict use, email contact@myhausin.com.'
       : ' Usamos tus datos de contacto, mensaje y datos del inmueble para responder, confirmar la recepción y preparar propuestas. Usamos tu IP para prevenir abusos. Para limitar el uso, escribe a contact@myhausin.com.'}
   <a href={routes.privacy[en ? 1 : 0]} target="_blank" rel="noopener">{en ? 'Full privacy notice' : 'Aviso de privacidad integral'} ↗</a>

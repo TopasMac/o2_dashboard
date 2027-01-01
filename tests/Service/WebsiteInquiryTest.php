@@ -82,6 +82,41 @@ final class WebsiteInquiryTest extends TestCase
         return $this->db->fetchOne('SELECT COUNT(*) FROM website_inquiry');
     }
 
+    public function testBrokerEnquiries(): void
+    {
+        foreach (['es','en'] as $i=>$lang) {
+            $data = array_replace(self::INPUT, [
+                'kind'=>'broker', 'language'=>$lang, 'id'=>substr(self::INPUT['id'],0,-1).$i,
+                'agency'=>'Agency <test>', 'location'=>'Tulum', 'interest'=>'terms', 'phone'=>'525555010100',
+            ]);
+            $withoutPhone = $data;
+            unset($withoutPhone['phone']);
+            self::assertSame(422, $this->store->save($withoutPhone,'127.0.0.1'));
+            foreach (['phone'=>' ', 'interest'=>'unknown', 'location'=>'invalid', 'agency'=>str_repeat('a',151)] as $key=>$bad) {
+                self::assertSame(422, $this->store->save([$key=>$bad]+$data,'127.0.0.1'));
+            }
+            self::assertSame(201, $this->store->save($data,'127.0.0.1'));
+            self::assertSame(200, $this->store->save($data,'127.0.0.1'));
+            $stored = $this->db->fetchOne('SELECT payload FROM website_inquiry WHERE kind=? AND id=?',['broker',$data['id']]);
+            self::assertEquals($data,json_decode($stored,true));
+            $visitor = InquiryMail::compose($data,'visitor');
+            $staff = InquiryMail::compose($data,'staff');
+            $subject = $i ? 'Thank you for your interest in partnering with HausIn' : 'Gracias por tu interés en colaborar con HausIn';
+            self::assertSame($subject, $visitor['subject']);
+            self::assertStringContainsString('<title>'.$subject.'</title>', $visitor['html']);
+            self::assertStringContainsString($i ? 'partnering with HausIn.</em>' : 'colaborar con HausIn.</em>', $visitor['html']);
+            self::assertStringContainsString($i ? 'get to know you' : 'conocerte', $visitor['html']);
+            self::assertStringStartsWith('HausIn | ', $staff['subject']);
+            self::assertStringContainsString($i ? 'partnership' : 'colaboración',$visitor['html']);
+            self::assertStringNotContainsString('Agency',$visitor['html']);
+            self::assertStringNotContainsString('private',$visitor['html']);
+            self::assertStringContainsString('Agency &lt;test&gt;', $staff['html']);
+            self::assertStringContainsString($i ? 'Referral terms' : 'Condiciones del programa',$staff['html']);
+            self::assertSame($data['email'],$staff['reply']);
+        }
+        self::assertEquals(4,$this->db->fetchOne('SELECT COUNT(*) FROM website_mail'));
+    }
+
     public function testInvalidAndConflict(): void
     {
         foreach ([['language'=>'fr'],['kind'=>'proposal'],['comments'=>' '],['phone'=>'bad'],['email'=>"a@b.com\nBcc: x"],['name'=>[]],['to'=>'other']] as $change) {

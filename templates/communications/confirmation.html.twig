@@ -20,11 +20,18 @@
   <div class="card" style="max-width:540px;margin:auto;background:#ffffff;border-top:5px solid #00867f;border-radius:14px;padding:32px;color:#093a3f;font:16px/1.5 Arial,sans-serif;overflow-wrap:anywhere;word-wrap:break-word">
     <img src="https://www.myhausin.com/logo.png" alt="HausIn" width="192" height="57" style="display:block;width:192px;max-width:100%;height:auto;border:0">
     <h1 class="headline" style="margin:22px 0 14px;font:bold 36px/1.15 Arial,sans-serif;letter-spacing:-1px;color:#082d31">
-      {{ en ? 'We received your' : 'Recibimos tu' }}
-      <em style="font-family:Georgia,serif;color:#00746f">{{ proposal ? (en ? 'request.' : 'solicitud.') : (en ? 'message.' : 'mensaje.') }}</em>
+      {% if broker %}
+        {{ en ? 'Thank you for your interest in' : 'Gracias por tu interés en' }}
+        <em style="font-family:Georgia,serif;color:#00746f">{{ en ? 'partnering with HausIn.' : 'colaborar con HausIn.' }}</em>
+      {% else %}
+        {{ en ? 'We received your' : 'Recibimos tu' }}
+        <em style="font-family:Georgia,serif;color:#00746f">{{ proposal ? (en ? 'request.' : 'solicitud.') : (en ? 'message.' : 'mensaje.') }}</em>
+      {% endif %}
     </h1>
-    <p style="margin:0 0 18px">{{ en ? 'Thank you for contacting HausIn.' : 'Gracias por contactar a HausIn.' }}
-      {% if proposal %}
+    <p style="margin:0 0 18px">{% if not broker %}{{ en ? 'Thank you for contacting HausIn.' : 'Gracias por contactar a HausIn.' }}{% endif %}
+      {% if broker %}
+        {{ en ? 'Our team will get in touch shortly to tell you more about our partnership program, get to know you and answer your questions.' : 'Nuestro equipo se pondrá en contacto contigo en breve para contarte más sobre nuestro programa de colaboración, conocerte y resolver tus dudas.' }}
+      {% elseif proposal %}
         {{ en ? 'Our team will get in touch shortly to discuss your property and answer your questions.' : 'Nuestro equipo se pondrá en contacto contigo en breve para conocer tu propiedad y resolver tus dudas.' }}
       {% else %}
         {{ en ? 'We’ll review your message and get in touch with you shortly.' : 'Revisaremos tu mensaje y nos pondremos en contacto contigo en breve.' }}
