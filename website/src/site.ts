@@ -14,3 +14,8 @@ export const socialProfiles = {
   instagram: 'https://www.instagram.com/myhausin/',
   facebook: 'https://www.facebook.com/myhausin',
 };
+
+export const guestRoutes = {
+  intro: ['/huespedes/', '/guests/'],
+  search: ['/alojamientos/', '/stays/'],
+};

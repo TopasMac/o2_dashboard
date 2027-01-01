@@ -1,6 +1,10 @@
 ---
-interface Props { name:string; photos:string[]; english?:boolean }
-const {name, photos, english} = Astro.props;
+import PropertyShare from './PropertyShare.astro';
+interface Props { slug:string; detail?:boolean; href?:string; card?:boolean; compact?:boolean; name:string; photos:string[]; english?:boolean }
+const {detail,card,compact,name, english} = Astro.props;
+const photos = card || compact ? Astro.props.photos.slice(0,5) : Astro.props.photos;
+const mosaic = detail || compact && photos.length === 5;
+const src = (photo:string) => photo==='villa'?'/hero.jpg':'/images/'+photo+'.webp';
 const t = (es:string,en:string)=>english?en:es;
 const descriptions:Record<string,string> = {
   condo:t('Sala con vista al mar','Living room with ocean view'),
@@ -13,15 +17,21 @@ const descriptions:Record<string,string> = {
   coffee:t('Café','Coffee')
 };
 ---
-<guest-gallery data-home={name} role="group" aria-label={name}>
-  <button class="expand" aria-label={t('Ampliar fotos','Enlarge photos')} aria-haspopup="dialog">
-    {photos.map((photo,i)=><img loading="lazy" src={photo==='villa'?'/hero.jpg':'/images/'+photo+'.webp'} alt={descriptions[photo]} data-active={String(i===0)}/>)}
-  </button>
-  <button class="save" aria-label={t('Guardar alojamiento','Save home')} aria-pressed="false">
+<guest-gallery class:list={{detail}} data-home={name} data-href={Astro.props.href} role="group" aria-label={name}>
+  {mosaic ? <div class="mosaic">
+    {photos.map(photo=><button aria-haspopup="dialog" aria-label={t('Ampliar foto','Enlarge photo')+' · '+descriptions[photo]}>
+      <img loading="lazy" src={src(photo)} alt={descriptions[photo]}/>
+    </button>)}
+  </div> : <button class="expand" aria-label={Astro.props.href?name:card?t("Vista previa de ","Preview ")+name:t('Ampliar fotos','Enlarge photos')} aria-haspopup={card?undefined:"dialog"}>
+    {photos.map((photo,i)=><img loading="lazy" src={src(photo)} alt={descriptions[photo]} data-active={String(i===0)}/>)}
+  </button>}
+  {detail && <button class="all-photos">{t("Ver todas las fotos","Show all photos")} ({photos.length})</button>}
+  {!compact && !detail && <PropertyShare slug={Astro.props.slug} name={name} english={english}/>}
+  <button hidden={compact || detail} class="save" aria-label={t('Guardar alojamiento','Save home')} aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.5 12.5C-2 6.5 6-1 12 5.5 18-1 26 6.5 20.5 12.5Z"/></svg>
   </button>
-  <div class="dots" aria-hidden="true">{photos.map((_,i)=><i class:list={{selected:i===0}}/>)}</div>
-  { [false,true].map(full=>
+  {!mosaic && <div class="dots" aria-hidden="true">{photos.map((_,i)=><i class:list={{selected:i===0}}/>)}</div>}
+  { (mosaic?[true]:[false,true]).map(full=>
     <div class:list={['controls',{full}]}>
       <button aria-label={t('Foto anterior','Previous photo')}>‹</button>
       <button aria-label={t('Foto siguiente','Next photo')}>›</button>
@@ -39,7 +49,7 @@ const descriptions:Record<string,string> = {
    connectedCallback(){
      if(this.dataset.ready) return;
      this.dataset.ready='true';
-     const slides = [...this.querySelectorAll<HTMLImageElement>('.expand img')];
+     const slides = [...this.querySelectorAll<HTMLImageElement>('.expand img, .mosaic img')];
      const dots = this.querySelectorAll('i');
      const dialog = this.querySelector('dialog')!;
      dialog.append(this.querySelector('.full')!);
@@ -47,6 +57,22 @@ const descriptions:Record<string,string> = {
      const save = this.querySelector<HTMLButtonElement>('.save')!;
      const key = 'hausin:preview:saved:'+this.dataset.home;
      try { save.ariaPressed = String(localStorage.getItem(key)==='1'); } catch {}
+     const notify = () => this.dispatchEvent(new CustomEvent('favorite-change',{bubbles:true}));
+     window.addEventListener('storage',event=>{
+       if(event.key !== key && event.key !== null) return;
+       save.ariaPressed=String(event.newValue==='1');
+       notify();
+     });
+     window.addEventListener('pageshow',event=>{
+       if (!event.persisted) return;
+       try {
+         const saved = String(localStorage.getItem(key)==='1');
+         if (saved !== save.ariaPressed) {
+           save.ariaPressed=saved;
+           notify();
+         }
+       } catch { /* Storage unavailable. */ }
+     });
      save.onclick=()=>{
        const saved = save.ariaPressed!=='true';
        save.ariaPressed=String(saved);
@@ -54,13 +80,14 @@ const descriptions:Record<string,string> = {
          if(saved) localStorage.setItem(key,'1');
          else localStorage.removeItem(key);
        } catch { /* Keep the selection for this page when storage is blocked. */ }
+       notify();
      };
      let index=0;
      const show=(delta:number)=>{
        index=(index+delta+slides.length)%slides.length;
        slides.forEach((image,i)=>{
          image.dataset.active=String(i===index);
-         dots[i].classList.toggle('selected',i===index);
+         dots[i]?.classList.toggle('selected',i===index);
        });
        const current=slides[index];
        const description=(index+1)+' / '+slides.length+' · '+current.alt;
@@ -74,16 +101,21 @@ const descriptions:Record<string,string> = {
      this.querySelectorAll<HTMLButtonElement>('.controls button').forEach((button,i)=>{
        button.onclick=()=>show(i%2?1:-1);
      });
+     const tiles=this.querySelectorAll<HTMLButtonElement>('.mosaic button');
+     this.querySelector('.all-photos')?.addEventListener('click',()=>{index=0;dialog.showModal();show(0)});
+     tiles.forEach((tile,i)=>tile.onclick=()=>{index=i;dialog.showModal();show(0)});
      this.onkeydown=event=>{
+       if(tiles.length && !dialog.open) return;
        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
          event.preventDefault();
          show(event.key==='ArrowLeft'?-1:1);
        }
      };
-     const expand=this.querySelector<HTMLButtonElement>('.expand')!;
-     expand.onclick=()=>{dialog.showModal();show(0)};
+     const expand=this.querySelector<HTMLButtonElement>('.expand');
+     if(expand && this.dataset.href) expand.onclick=()=>location.assign(this.dataset.href!);
+     if(expand?.hasAttribute("aria-haspopup")) expand.onclick=()=>{dialog.showModal();show(0)};
      dialog.querySelector('button.close')!.addEventListener('click',()=>dialog.close());
-     for(const surface of [expand,large]){
+     for(const surface of expand ? [expand,large] : [large]){
        let start:Touch|undefined;
        surface.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:undefined};
        surface.ontouchend=e=>{
@@ -103,10 +135,26 @@ const descriptions:Record<string,string> = {
 </script>
 <style>
  guest-gallery {display:block;position:relative;aspect-ratio:1.38;border-radius:15px;overflow:hidden;background:#e5eee9}
- button {cursor:pointer;padding:0;border:none;color:#093a3f;background:white}
+ button {margin:0;cursor:pointer;padding:0;border:none;color:#093a3f;background:white}
  button:focus-visible {outline:3px solid #00857b;outline-offset:-3px}
  .expand,.expand img,.expand:after {position:absolute;inset:0;width:100%;height:100%}
- .expand {cursor:zoom-in}
+ .mosaic {display:grid;height:100%;grid-template-columns:calc(50% - 2px) 1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;background:white}
+ .mosaic button {min-width:0;min-height:0;overflow:hidden;cursor:zoom-in;border-radius:0;height:100%;width:100%}
+ guest-gallery.detail {aspect-ratio:2.82}
+ .detail .mosaic button:nth-child(n+6) {display:none}
+ button.all-photos {width:auto;position:absolute;bottom:16px;right:16px;background:white;padding:11px 16px;border-radius:10px;font:600 14px "Avenir Next",Arial,sans-serif;box-shadow:0 2px 8px #00252633}
+ .all-photos::before {content:"▦";margin-right:8px}
+ @media(max-width:720px){
+   guest-gallery.detail {aspect-ratio:1.28}
+   .detail .mosaic {display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+   .detail .mosaic button:nth-child(n) {display:block;flex:0 0 100%;scroll-snap-align:start}
+   button.all-photos {top:10px;bottom:auto;right:10px;font-size:13px;padding:9px 12px}
+ }
+ .mosaic button:first-child {grid-row:span 2}
+ .mosaic img {display:block;width:100%;height:100%;object-fit:cover}
+ .mosaic button:hover img {filter:brightness(.93)}
+ .mosaic button:focus-visible {outline-offset:0;position:relative;z-index:1}
+ .expand[aria-haspopup] {cursor:zoom-in}
  .expand img {object-fit:cover;opacity:0;transition:opacity .32s}
  .expand img[data-active=true] {opacity:1}
  .expand:after {content:'';background:linear-gradient(transparent 78%,#001e254d)}

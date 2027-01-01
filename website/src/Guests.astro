@@ -1,27 +1,20 @@
 ---
+import {guestHomes} from './guestHomes';
+import StaySummary from './StaySummary.astro';
 import GuestGallery from './GuestGallery.astro';
-import {routes} from './site';
-interface Props { english?: boolean }
-const {english: en} = Astro.props;
+import GuestContent from './GuestContent.astro';
+import {guestRoutes} from './site';
+interface Props { english?: boolean; intro?: boolean }
+const {english: en, intro} = Astro.props;
 const t = (es:string, english:string) => en ? english : es;
 const playa = 'Playa del Carmen';
 const lang = en ? 1 : 0;
-const amenities = {
- ocean:['ocean',t('Vista al mar','Ocean view')],
- rooftop:['pool',t('Alberca en azotea','Rooftop pool')],
- privatePool:['pool',t('Alberca privada','Private pool')],
- parking:['parking',t('Estacionamiento','Parking')],
- garden:['leaf',t('Jardín','Garden')],
- pets:['paw',t('Admite mascotas','Pet friendly')],
- work:['desk',t('Área de trabajo','Workspace')],
- terrace:['terrace',t('Terraza','Terrace')],
-};
-const homes = [
-  {name:'Casa Azul · Ipana',city:playa,photos:['condo', 'bedroom', 'pool', 'coffee', 'coast'],guests:4,rooms:2,baths:2,features:[amenities.ocean, amenities.rooftop, amenities.parking]},
-  {name:'Villa Palma',city:'Tulum',photos:['villa', 'terrace', 'home', 'bedroom', 'coffee'],guests:6,rooms:3,baths:3,features:[amenities.privatePool, amenities.garden, amenities.pets]},
-  {name:'Marena Loft',city:playa,photos:['bedroom', 'condo', 'coffee', 'pool', 'coast'],guests:2,rooms:1,baths:1,features:[amenities.rooftop, amenities.work]},
-  {name:'Casa Ceiba',city:'Tulum',photos:['terrace', 'home', 'bedroom', 'coffee', 'villa'],guests:4,rooms:2,baths:1,features:[amenities.terrace, amenities.garden, amenities.parking]},
-];
+const messageLabel = t('Envíanos un mensaje','Send us a message');
+const resetLabel = t('Restablecer filtros','Reset filters');
+const backLabel = t('Volver arriba','Back to top');
+const singular = t('alojamiento encontrado','home found');
+const plural = t('alojamientos encontrados','homes found');
+const homes = guestHomes(en);
 const icons = {
  ocean:'M7 12a5 5 0 0 1 10 0M12 2v2M4 5l2 2m14-2-2 2M2 15q2.5-2 5 0t5 0 5 0 5 0M2 20q2.5-2 5 0t5 0 5 0 5 0',
  pool:'M6 15V5a2 2 0 0 1 4 0m4 10V5a2 2 0 0 1 4 0M6 8h8m-8 4h8M2 16q2.5-2 5 0t5 0 5 0 5 0M2 20q2.5-2 5 0t5 0 5 0 5 0',
@@ -31,97 +24,123 @@ const icons = {
  desk:'M2 13h20M4 13v8m16-8v8M6 4h12v7H6z',
  terrace:'M2 12h20M3 21h18M5 12v9m5-9v9m4-9v9m5-9v9M6 9V3h12v6M12 3v6',
  pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
+ bed:'M3 17v3m18-3v3M2 17v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4H2ZM4 11V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M6 11V9a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m0-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2',
  people:'M4 21v-2a6 5 0 0 1 12 0v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7M18 15q4 1 3 6',
  'search-icon':'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
  mail:'M2 5h20v14H2z M2 6l10 8 10-8',
  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
 };
 ---
-<!doctype html>
-<html lang={en?'en':'es'}>
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<meta name="robots" content="noindex,nofollow"/>
-<link rel="icon" href="/favicon.svg"/>
-<title>{t('Alojamientos en Playa del Carmen y Tulum','Stays in Playa del Carmen and Tulum')} | HausIn</title>
-</head>
-<body>
+<div class:list={{introduction:intro}}>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
  {Object.entries(icons).map(([id,d])=><symbol id={id} viewBox="0 0 24 24"><path d={d}/></symbol>)}
 </svg>
-<header>
- <div class="wrap bar">
-  <a href={routes.home[lang]}><img src="/logo.png" width="175" alt="HausIn"/></a>
-  <nav>
-   <a href={routes.home[lang]}>{t('Propietarios','For owners')}</a>
-   <a href="#search" aria-current="page">{t('Huéspedes','For guests')}</a>
-   <a href="mailto:contact@myhausin.com" aria-label={t('Contacto','Contact')}><svg><use href="#mail"/></svg></a>
-   <a href={en?'/huespedes/':'/guests/'}><svg><use href="#globe"/></svg>{en?'ES':'EN'}</a>
-  </nav>
- </div>
-</header>
-<main>
- <section class="hero">
+ {intro && <section class="stay-hero">
   <div class="wrap">
    <small>Playa del Carmen &nbsp; / &nbsp; Tulum</small>
-   <h1>{t('Tu estancia','Find your stay')}<br/><em>{t('junto al mar.','by the sea.')}</em></h1>
+     <h1>{t('Una estancia','Stay somewhere')}<br/><em>{t('especial.','special.')}</em></h1>
+     <p>{t('Alojamientos en la Riviera Maya con un equipo local que te acompaña durante toda tu estancia.','Vacation homes in the Riviera Maya, with a local team here for you throughout your stay.')}</p>
+     <a href={guestRoutes.search[lang]}>{t('Explora los alojamientos','Explore our homes')} →</a>
   </div>
- </section>
+ </section>}
  <div class="wrap">
-  <form id="search">
-   <label><svg><use href="#pin"/></svg>{t('Ciudad','City')}
-    <select aria-label={t("Ciudad","City")} name="city"><option value="">{t('Todas','All cities')}</option><option>{playa}</option><option>Tulum</option></select>
+  <form id="search" action={guestRoutes.search[lang]} method="get">
+   <label><svg><use href="#pin"/></svg><span>{t('Ciudad','City')}</span>
+    <select aria-label={t("Ciudad","City")} name="city"><option value="">{t('Todas las ciudades','All cities')}</option><option>{playa}</option><option>Tulum</option></select>
    </label>
-   <label>{t('Llegada','Check-in')}<input type="date" name="arrival"/></label>
+   <label class="dates"><svg aria-hidden="true"><use href="#calendar"/></svg><span>{t('Llegada','Check-in')}</span><input type="date" name="arrival"/></label>
    <label>{t('Salida','Check-out')}<input type="date" name="departure"/></label>
-   <label><svg><use href="#people"/></svg>{t('Huéspedes','Guests')}
+   <div class="people"><svg><use href="#people"/></svg><span>{t('Huéspedes','Guests')}:</span>
     <select aria-label={t("Huéspedes","Guests")} name="count">{[1,2,3,4,5,6].map(n=><option value={n}>{n} {n===1?t('huésped','guest'):t('huéspedes','guests')}</option>)}</select>
-   </label>
-   <button><svg><use href="#search-icon"/></svg>{t('Buscar','Search')}</button>
-  </form>
-  <section id="results">
-   <div class="bar">
-    <h2>{t('Explora','Explore')} <em>{t('alojamientos','homes')}</em></h2>
    </div>
-   <p class="note">{t('Vista previa con alojamientos y disponibilidad de ejemplo.','Preview with sample homes and availability.')}</p>
-   <p role="status"></p>
+   <label class="beds"><svg aria-hidden="true"><use href="#bed"/></svg><span>{t('Camas','Beds')}</span>
+    <select aria-label={t('Camas','Beds')} name="beds">
+     <option value="">{t('Cualquiera','Any')}</option>
+     {[1,2,3,4,5].map(n=><option value={n}>{n}+</option>)}
+    </select>
+   </label>
+   <div class="search-actions">
+    <button type="reset" hidden title={resetLabel} aria-label={resetLabel}>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/></svg>
+    </button>
+    {!intro && <button type="button" class="guest-message" aria-haspopup="dialog" aria-controls="message-dialog" aria-label={messageLabel} title={messageLabel}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 8 0 0 1-9 8 11 11 0 0 1-4-.7L3 21l1.5-5A8 8 0 0 1 3 11a9 8 0 0 1 18 0ZM8 11h.1m3.9 0h.1m3.9 0h.1"/></svg>
+      <span>{messageLabel}</span>
+    </button>}
+    {intro && <button type="submit"><svg><use href="#search-icon"/></svg>{t('Buscar','Search')}</button>}
+   </div>
+  </form>
+  {!intro && <section id="results">
+   <h1>{t('Explora alojamientos','Explore homes')}</h1>
+   <div class="result-info">
+    <p role="status" aria-atomic="true" data-singular={singular} data-plural={plural}><strong>{homes.length}</strong> {homes.length === 1 ? singular : plural}</p>
+    <label class="favorites">
+      <input type="checkbox" form="search" name="favorites" value="1"/>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.5 12.5C-2 6.5 6-1 12 5.5 18-1 26 6.5 20.5 12.5Z"/></svg>
+      {t('Favoritos','Favorites')} <span class="favorite-count" aria-live="polite">(0)</span>
+    </label>
+    <div class="share-control">
+      <button class="share-stays" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>
+        {t('Compartir','Share')}
+      </button>
+      <span class="share-message" aria-live="polite"></span>
+    </div>
+    <button type="button" class="shared-homes" hidden aria-label={t('Quitar selección compartida','Clear shared selection')}>{t('Selección compartida','Shared selection')} ×</button>
+    <p class="note">{t('Alojamientos, ubicaciones y disponibilidad de ejemplo.','Sample homes, locations and availability.')}</p>
+   </div>
+   <input class="share-url" aria-label={t('Enlace para compartir','Share link')} readonly hidden />
+   <button type="button" class="map-toggle" aria-controls="stay-map" aria-pressed="false">{t('Ver mapa','Show map')}</button>
+   <div class="stay-layout">
    <div class="grid">
-    {homes.map((h,i)=><article data-city={h.city} data-count={h.guests} data-index={i}>
-      <GuestGallery name={h.name} photos={h.photos} english={en}/>
-      <div class="city"><svg><use href="#pin"/></svg>{h.city}</div>
+    {homes.map((h,i)=><article data-slug={h.slug} tabindex="-1" data-point={h.point.join(",")} data-city={h.city} data-count={h.guests} data-beds={h.beds} data-index={i}>
+      <GuestGallery card slug={h.slug} name={h.name} photos={h.photos} english={en}/>
+      <div class="city"><svg><use href="#pin"/></svg>{h.city} <b>{i+1}</b></div>
       <h3>{h.name}</h3>
-      <div>{h.guests} {t('huéspedes','guests')} · {h.rooms} {h.rooms===1?t('recámara','bedroom'):t('recámaras','bedrooms')} · {h.baths} {h.baths===1?t('baño','bath'):t('baños','baths')}</div>
+      <div>{h.guests} {t('huéspedes','guests')} · {h.rooms} {h.rooms===1?t('recámara','bedroom'):t('recámaras','bedrooms')} · {h.beds} {h.beds===1?t('cama','bed'):t('camas','beds')} · {h.baths} {h.baths===1?t('baño','bath'):t('baños','baths')}</div>
       <ul class="amenities">
        {h.features.map(([icon,label])=><li><svg aria-hidden="true"><use href={'#'+icon}/></svg>{label}</li>)}
       </ul>
       <div class="stay-dates"></div>
     </article>)}
    </div>
-  </section>
+   <aside id="stay-map" aria-label={t('Explorar alojamientos','Explore homes')}>
+     <div class="map-layer" role="region" aria-label={t('Mapa de alojamientos','Map of homes')}>
+     <div class="map-canvas"></div>
+     <span>{t('Ubicaciones aproximadas','Approximate locations')}</span>
+     </div>
+     <div class="preview" hidden>
+       <div class="grip" aria-hidden="true"></div>
+       <button class="dismiss" aria-label={t('Cerrar vista previa','Close preview')}>×</button>
+       {homes.map(h=><div class="choice" hidden>
+         <div class="scroll"><StaySummary home={h} english={en} compact/></div>
+         <a href={guestRoutes.search[lang]+h.slug+'/'}>{t('Ver todos los detalles','View full details')} →</a>
+       </div>)}
+     </div>
+   </aside>
+   <dialog class="sheet" aria-label={t('Vista previa','Home preview')}></dialog>
+   </div>
+   <button type="button" class="back-top" title={backLabel} aria-label={backLabel} inert>
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+   </button>
+  </section>}
  </div>
-</main>
-<footer><div class="wrap bar"><img src="/logo.png" width="145" alt="HausIn"/><a href="mailto:contact@myhausin.com">contact@myhausin.com</a><a href={routes.privacy[lang]}>{t('Privacidad','Privacy')}</a></div></footer>
+ {intro && <GuestContent english={en} />}
+</div>
 <script>
- import { setupPickers } from "./guestPickers";
- const form = document.querySelector('form')!;
- function updateStickyBar() {
-   form.classList.toggle('pinned', form.getBoundingClientRect().top <= 8);
+ import { sampleShift } from './stayAvailability';
+ import { setupShare } from "./stayShare";
+ import { setupPreview } from "./stayPreview";
+ import { setupPickers, flexOptions } from "./guestPickers";
+ const form = document.querySelector<HTMLFormElement>('#search')!;
+ const params = new URLSearchParams(location.search);
+ for (const select of form.querySelectorAll('select')) {
+   const value = params.get(select.name);
+   if(value && Array.from(select.options).some(option=>option.value===value)) select.value=value;
  }
- window.addEventListener('scroll', updateStickyBar, {passive:true});
- window.addEventListener('resize', updateStickyBar);
- updateStickyBar();
- const results = document.querySelector<HTMLElement>('#results')!;
- new ResizeObserver(() => {
-   const height = (form.offsetHeight + 16) + 'px';
-   form.style.setProperty('--bar-height', height);
-   results.style.setProperty('--filter-offset', height);
-   updateStickyBar();
- }).observe(form);
  const arrival = form.querySelector<HTMLInputElement>('[name=arrival]')!;
  const departure = form.querySelector<HTMLInputElement>('[name=departure]')!;
- const grid = document.querySelector<HTMLElement>('.grid')!;
- const cards = Array.from(grid.querySelectorAll('article'));
  const en = document.documentElement.lang === 'en';
  const day = 86400000;
  const now = new Date();
@@ -134,83 +153,243 @@ const icons = {
    departure.required = !!arrival.value;
  }
  form.addEventListener('input', dates);
+ arrival.value = params.get('arrival') || '';
+ departure.value = params.get('departure') || '';
+ if (!(arrival.valueAsNumber >= today && departure.valueAsNumber > arrival.valueAsNumber)) {
+   arrival.value = departure.value = '';
+ }
  dates();
- setupPickers(form, arrival, departure, today);
- form.onsubmit = event=>{
+ const flex = params.get('flexibility') || '';
+ const resetPickers = setupPickers(form, arrival, departure, today, flexOptions.map(String).includes(flex) ? flex : '0');
+ const reset = form.querySelector<HTMLButtonElement>('button[type=reset]')!;
+ const favorites = document.querySelector<HTMLInputElement>('.favorites input');
+ if (favorites) favorites.checked = params.get('favorites') === '1';
+ const shared = new Set((params.get('homes') || '').split(',').filter(slug=>/^[a-z0-9-]+$/.test(slug)));
+ let sharedOnly = params.has('homes');
+ function updateReset(){
+   const data = new FormData(form);
+   reset.hidden = !(sharedOnly || data.get('favorites') || data.get('city') || data.get('beds') || arrival.value || departure.value ||
+     data.get('count') !== '1' || Number(data.get('flexibility')));
+ }
+ form.addEventListener('input',updateReset);
+ form.addEventListener('change',updateReset);
+ updateReset();
+ const results = document.getElementById('results');
+ reset.addEventListener('click',event=>{
    event.preventDefault();
-   const fields = new FormData(form);
-   const start = (arrival.valueAsNumber-today)/day;
-   const nights = (departure.valueAsNumber-arrival.valueAsNumber)/day || 0;
-   const limit = Number(fields.get('flexibility'));
-   const shifts = [0,-1,1,-2,2,-3,3].slice(0,1+2*limit);
-   const formatter = new Intl.DateTimeFormat(en?'en-US':'es-MX',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-   const matches: {card:HTMLElement, distance:number}[] = [];
-   for(const card of cards){
-     // Illustrative two-night holds, offset per sample home.
-     const blocked = 7 + Number(card.dataset.index)*5;
-     const shift = nights ? shifts.find(delta=>{
-       const checkIn = start+delta;
-       return checkIn>=0 && (checkIn+nights<=blocked || checkIn>=blocked+2);
-     }) : 0;
-     card.hidden = (!!fields.get('city') && fields.get('city')!==card.dataset.city)
-       || Number(fields.get('count'))>Number(card.dataset.count) || shift===undefined;
-     const summary = card.querySelector<HTMLElement>('.stay-dates')!;
-     summary.textContent = '';
-     if(card.hidden || shift===undefined) continue;
-     const distance = Math.abs(shift);
-     matches.push({card,distance});
-     if(nights){
-       const checkIn = arrival.valueAsNumber+shift*day;
-       const range = formatter.formatRange(new Date(checkIn),new Date(checkIn+nights*day));
-       const unit = en ? (distance===1?'day':'days') : (distance===1?'día':'días');
-       const direction = en ? (shift<0?'earlier':'later') : (shift<0?'antes':'después');
-       const note = distance ? [distance,unit,direction].join(' ') : (en?'Exact dates':'Fechas exactas');
-       summary.textContent = range + (limit ? ' · '+note : '');
-     }
+   sharedOnly = false;
+   form.reset();
+   resetPickers?.();
+   dates();
+   updateReset();
+   form.querySelector<HTMLElement>('.stay-trigger,select:not([hidden])')?.focus({preventScroll:true});
+   if(results) form.requestSubmit();
+ });
+ if (results) {
+   const backTop = document.querySelector<HTMLButtonElement>('.back-top')!;
+   const grid = document.querySelector<HTMLElement>('#results .grid')!;
+   const desktop = matchMedia('(min-width:1001px)');
+   function positionButton() {
+     backTop.style.right = desktop.matches
+       ? (document.documentElement.clientWidth - grid.getBoundingClientRect().right + 12) + 'px'
+       : '';
    }
-   matches.sort((a,b)=>a.distance-b.distance);
-   grid.append(...matches.map(match=>match.card));
-   document.querySelector('[role=status]')!.textContent = matches.length
-    ? (en?'Matching homes · ':'Alojamientos encontrados · ')+matches.length
-    : (en?'No matches. Try another city, date or guest count.':'Sin resultados. Prueba otra ciudad, otras fechas o menos huéspedes.');
-   results.scrollIntoView({block:'start'});
- };
+   new ResizeObserver(positionButton).observe(grid);
+   window.addEventListener('resize', positionButton);
+   backTop.onclick = () => {
+     document.querySelector<HTMLAnchorElement>('header a')?.focus({preventScroll:true});
+     window.scrollTo({top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+   };
+   function updateStickyBar() {
+     backTop.inert = window.scrollY < window.innerHeight;
+     form.classList.toggle('pinned', form.getBoundingClientRect().top <= 8);
+   }
+   window.addEventListener('scroll', updateStickyBar, {passive:true});
+   window.addEventListener('resize', updateStickyBar);
+   updateStickyBar();
+
+   new ResizeObserver(() => {
+     const height = (form.offsetHeight + 16) + 'px';
+     form.style.setProperty('--bar-height', height);
+     results.style.setProperty('--filter-offset', height);
+     updateStickyBar();
+   }).observe(form);
+   const cards = Array.from(grid.querySelectorAll('article'));
+
+   const updateShare = setupShare(results,en);
+   const sharedButton = results.querySelector<HTMLButtonElement>('.shared-homes')!;
+   const preview = setupPreview(results,cards);
+   let syncMap = () => {};
+   import('./stayMap').then(({setupMap})=>{
+     syncMap = setupMap(results,cards,en,preview.open);
+     syncMap();
+   });
+   const updateResults = () => {
+     if (!form.matches(':valid')) return;
+     preview.close(false);
+     const fields = new FormData(form);
+     const query = new URLSearchParams();
+     fields.forEach((value,key)=>{
+       if(!value || (key==='count' && value==='1') || (key==='flexibility' && value==='0')) return;
+       query.set(key,String(value));
+     });
+     sharedButton.hidden = !sharedOnly;
+     if (sharedOnly) query.set('homes',Array.from(shared).join(','));
+     history.replaceState(null,'',query.size ? '?'+query : location.pathname);
+     document.querySelector<HTMLAnchorElement>('header .lang')!.search = query.toString();
+     const start = (arrival.valueAsNumber-today)/day;
+     const nights = (departure.valueAsNumber-arrival.valueAsNumber)/day || 0;
+     const limit = Number(fields.get('flexibility'));
+     const formatter = new Intl.DateTimeFormat(en?'en-US':'es-MX',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+     const matches: {card:HTMLElement, distance:number}[] = [];
+     for(const card of cards){
+       const shift = nights ? sampleShift(Number(card.dataset.index),start,nights,limit) : 0;
+       card.hidden = (sharedOnly && !shared.has(card.dataset.slug!))
+         || (favorites!.checked && !card.querySelector('.save[aria-pressed=true]'))
+         || (!!fields.get('city') && fields.get('city')!==card.dataset.city)
+         || Number(fields.get('beds'))>Number(card.dataset.beds)
+         || Number(fields.get('count'))>Number(card.dataset.count) || shift===undefined;
+       const summary = card.querySelector<HTMLElement>('.stay-dates')!;
+       summary.textContent = '';
+       if(card.hidden || shift===undefined) continue;
+       const distance = Math.abs(shift);
+       matches.push({card,distance});
+       if(nights){
+         const checkIn = arrival.valueAsNumber+shift*day;
+         const range = formatter.formatRange(new Date(checkIn),new Date(checkIn+nights*day));
+         const unit = en ? (distance===1?'day':'days') : (distance===1?'día':'días');
+         const direction = en ? (shift<0?'earlier':'later') : (shift<0?'antes':'después');
+         const note = distance ? [distance,unit,direction].join(' ') : (en?'Exact dates':'Fechas exactas');
+         summary.textContent = range + (limit ? ' · '+note : '');
+       }
+     }
+     matches.sort((a,b)=>a.distance-b.distance);
+     grid.append(...matches.map(match=>match.card));
+     syncMap();
+     const status = results.querySelector<HTMLElement>('[role=status]')!;
+     const count = matches.length;
+     updateShare(count);
+     if (count) {
+       const number = document.createElement('strong');
+       number.textContent = String(count);
+       const label = count === 1 ? status.dataset.singular : status.dataset.plural;
+       status.replaceChildren(number, ' ' + label);
+     } else {
+       if (favorites!.checked && !grid.querySelector('.save[aria-pressed=true]')) {
+         status.textContent = en ? 'No favorites yet. Select a heart to save a home.' : 'Aún no tienes favoritos. Selecciona un corazón para guardar un alojamiento.';
+         return;
+       }
+       status.textContent = en ? 'No matches. Try different dates or fewer filters.' : 'Sin resultados. Prueba otras fechas o menos filtros.';
+     }
+   };
+   form.addEventListener('change', updateResults);
+   form.onsubmit = event=>{
+     event.preventDefault();
+     updateResults();
+   };
+   sharedButton.onclick = ()=>{
+     sharedOnly = false;
+     updateReset();
+     updateResults();
+   };
+   favorites!.addEventListener('change',()=>{
+     updateReset();
+     updateResults();
+   });
+   const favoriteCount = results.querySelector<HTMLElement>('.favorite-count')!;
+   function updateFavoriteCount(){
+     const total = grid.querySelectorAll('.save[aria-pressed=true]').length;
+     favoriteCount.textContent = '(' + total + ')';
+   }
+   grid.addEventListener('favorite-change',event=>{
+     updateFavoriteCount();
+     if (!favorites!.checked) return;
+     const restoreFocus = (event.target as HTMLElement).contains(document.activeElement);
+     updateResults();
+     if (restoreFocus) favorites!.focus({preventScroll:true});
+   });
+   customElements.whenDefined('guest-gallery').then(()=>{
+     updateFavoriteCount();
+     if (params.size) updateResults();
+   });
+ }
 </script>
-</body>
-</html>
 <style>
  * {box-sizing:border-box}
- body {margin:0;background:#fcf9f4;color:#093a3f;font:16px/1.45 'Avenir Next',Arial,sans-serif}
+ :global(.guest-site main) {--page-bg:#fcf9f4}
+ :global(.stay-search) {background:#fcf9f4}
+ :global(.stay-search header) {position:relative;background:transparent;box-shadow:none}
+ :global(.stay-search header:not(.solid) nav) {background:transparent;box-shadow:none;backdrop-filter:none}
+ :global(.stay-search main) {padding-top:12px}
+ :global(.guest-site:not(.stay-search) header:not(.solid)) {background:linear-gradient(#fcf9f4cf,transparent)}
+ .introduction {background:white}
+ .introduction .stay-hero {background:linear-gradient(90deg,#fcf9f4f5,#fcf9f4cc 29%,transparent 67%),url('/images/stays-hero.webp') center/cover;padding:clamp(130px,10vw,178px) 0 120px}
+ .introduction h1 {font:600 clamp(48px,5.1vw,82px)/1.02 'Avenir Next',Arial,sans-serif;letter-spacing:-.05em}
+ .introduction p {max-width:min(45%,440px);font-size:18px;margin:22px 0}
+ .introduction a {display:inline-flex;background:#00776e;color:white;font-weight:600;padding:14px 24px;border-radius:9px}
+ .introduction a:hover {background:#075650;text-decoration:none}
+ .introduction form {position:relative;top:auto;margin-top:-44px}
+ @media(max-width:760px){
+   .introduction .stay-hero {padding:106px 0 140px;background-position:65% center;background-image:linear-gradient(145deg,#fcf9f4fa 12%,#fcf9f4dc 43%,transparent 90%),url('/images/stays-hero.webp')}
+   .introduction h1 {font-size:10vw}
+   .introduction p {max-width:85%;font-size:16px}
+   .introduction form {margin-top:-80px}
+ }
  .wrap {width:min(91%,1330px);margin:auto}
- .bar,nav,a,button,small,.city {display:flex;align-items:center;gap:10px}
- .bar {justify-content:space-between}
- header {position:absolute;inset:0 0 auto;background:linear-gradient(#fffaf2ed,transparent)}
- header .bar {height:96px}
- nav {gap:32px;font-weight:600}
- a {color:inherit;text-decoration:none}
- a:hover {color:#007970}
- [aria-current] {box-shadow:0 3px #00857b;padding-block:6px}
+ a,button,small,.city {display:flex;align-items:center;gap:10px}
  svg {width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
- .hero {padding:clamp(150px,13vw,215px) 0 130px;background:linear-gradient(0deg,#fcf9f4,transparent 23%),linear-gradient(95deg,#fcf9f4 2%,#fcf9f4ee 23%,#fcf9f488 44%,transparent 67%),url('/images/coast.webp') center 55%/cover}
  small {font-size:12px;font-weight:bold;letter-spacing:.2em;text-transform:uppercase}
  small:before {content:'';width:42px;height:2px;background:#00857b}
- h1,h2 {font:normal clamp(66px,7vw,110px)/.98 Georgia,serif;letter-spacing:-.055em;margin:24px 0 0}
- em,.city svg,label svg {color:#007d73}
- form {width:min(100%,1120px);position:sticky;top:8px;z-index:2;max-height:75dvh;overflow:auto;margin:-72px auto 0;background:white;box-shadow:0 8px 26px #472e131a;border-radius:18px;padding:14px;display:grid;grid-template-columns:1.45fr 1fr 1fr 1.15fr .94fr;align-items:center}
+ .stay-hero h1 {margin:24px 0 0}
+ em,.city svg,:is(label,.people) svg {color:#007d73}
+ form {max-width:none;width:min(100%,1120px);position:sticky;top:8px;z-index:2;max-height:75dvh;overflow:auto;margin:0 auto;background:white;box-shadow:0 8px 26px #472e131a;border-radius:18px;padding:14px;display:grid;grid-template-columns:1.45fr 1fr 1fr 1.1fr .9fr .95fr;align-items:center}
  form.pinned::before {pointer-events:none;content:'';position:fixed;inset:0 0 auto;height:var(--bar-height);background:white;box-shadow:0 4px 16px #093a3f14;z-index:-1}
  form.pinned {box-shadow:none}
- label {position:relative;min-width:0;padding:0 18px;font-size:13px;font-weight:600;border-right:1px solid #dfd8cf}
- label:has(svg) {padding-left:53px}
- label svg {position:absolute;left:18px;top:12px;width:26px;height:26px}
+ label,.people {position:relative;min-width:0;padding:0 18px;font-size:13px;font-weight:600;border-right:1px solid #dfd8cf}
+ form :is(label,.people):has(svg) {padding-left:53px}
+ :is(label,.people) svg {position:absolute;left:18px;top:12px;width:26px;height:26px}
  select,input,button {font-family:inherit;font-size:16px;font-weight:600;color:inherit;background:transparent;border:none;cursor:pointer;padding:0}
  label select,input {display:block;width:100%;min-width:0;height:30px;text-align:left}
- button {background:#007e73;color:white;justify-content:center;height:60px;border-radius:11px;margin-left:14px;font-size:18px}
+ button {width:auto;margin:0;background:#007e73;color:white;justify-content:center;height:60px;border-radius:11px;margin-left:14px;font-size:18px}
  button:hover {background:#065851}
- #results {padding:60px 0 80px;scroll-margin-top:var(--filter-offset,110px)}
- h2 {margin:0;font-size:clamp(34px,4vw,60px)}
- .note {color:#526966;font-size:14px;margin:12px 0 25px}
+ #results {padding:24px 0 60px;scroll-margin-top:var(--filter-offset,110px)}
+ #results h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+ .result-info {display:flex;align-items:center;justify-content:flex-start;gap:6px 16px;flex-wrap:wrap}
+ .result-info p {margin:0}
+ .result-info [role=status] {font-weight:600}
+ .result-info [role=status]:has(:global(strong)) {display:flex;align-items:baseline;gap:8px;font-size:18px;letter-spacing:-.02em}
+ .result-info [role=status]:has(:global(strong))::before {content:'';align-self:center;width:28px;height:2px;background:#00867f;margin-right:4px}
+ .result-info :global(strong) {font:italic 32px/1 Georgia,serif;color:#007970}
+ .result-info [role=status]:empty {display:none}
+ .result-info .note {color:#526966;font-size:14px;margin-left:auto}
+ .result-info button[hidden],.share-url[hidden] {display:none}
+ .share-control {position:relative}
+ .share-control:has(.share-message:not(:empty)) button {color:transparent}
+ .share-message:not(:empty) {position:absolute;inset:0;display:grid;place-items:center;color:#007970;font-size:13px;font-weight:600;pointer-events:none;white-space:nowrap}
+ .result-info .share-stays {min-width:94px}
+ :global(html[lang^="es"]) .result-info .share-stays {min-width:114px}
+ input.share-url {text-align:left;padding:8px;height:42px;border:1px solid #007970;background:white;border-radius:8px}
+ .result-info button {height:auto;margin:0;background:white}
+ .result-info button:hover {background:#edf7f4}
+ .result-info button:disabled {opacity:.5;cursor:default}
+ .share-stays svg {width:17px;height:17px}
+ label.favorites,.result-info button {display:inline-flex;align-items:center;position:relative;gap:7px;padding:6px 13px;border:1px solid #b6d2cb;border-radius:22px;font-size:14px;font-weight:600;color:#007970;cursor:pointer}
+ .favorites input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+ .result-info .favorites svg {color:inherit;width:17px;height:17px;position:static}
+ .favorites:hover {background:#edf7f4}
+ .favorite-count {font-variant-numeric:tabular-nums}
+ .favorites:has(:checked) {background:#007970;color:white;border-color:#007970}
+ .favorites:has(:checked) svg {fill:currentColor}
+ .favorites:focus-within {outline:2px solid #007970;outline-offset:3px}
+ @media(max-width:700px){
+   .result-info {column-gap:8px}
+   .result-info .note {width:100%}
+   .result-info [role=status]:has(:global(strong)) {font-size:15px;gap:5px}
+   .result-info [role=status]:has(:global(strong))::before {display:none}
+   .result-info label.favorites,.result-info button {font-size:13px;padding:7px 10px;gap:5px}
+ }
  .grid article {min-width:0}
- .grid {display:grid;grid-template-columns:repeat(3,1fr);gap:38px 22px}
+ .grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 20px;align-content:start}
  article img {width:100%;aspect-ratio:1.38;object-fit:cover;border-radius:15px;display:block}
  .city {margin-top:16px;font-size:15px;gap:5px}
  .city svg {width:18px}
@@ -219,51 +398,135 @@ const icons = {
  .amenities {display:flex;flex-wrap:wrap;gap:7px 16px;margin:12px 0 0;padding:0;list-style:none;font-size:14px}
  .amenities li {display:flex;align-items:center;gap:5px}
  .amenities svg {width:19px;height:19px;color:#007d73}
- footer {background:#093a3f;color:white;padding:32px 0}
- footer img {filter:brightness(0) invert(1)}
  @media(min-width:901px){
-   .hero {padding-block:clamp(89px,9vw - 36px,114px) clamp(211px,15vw + 36px,276px)}
-   h1 {font-size:clamp(58px,5.5vw,86px);margin-top:18px}
-   form {margin-top:clamp(-221px,-11vw - 36px,-151px)}
+   .stay-hero h1 {margin-top:18px}
  }
- @media(max-width:1120px){
- label:has(svg),label {padding:0 9px}
- label svg {display:none}
- .grid {grid-template-columns:repeat(2,1fr)}
+ form.enhanced {
+   --control-height:48px;--field-size:16px;
+   grid-template-columns:1.36fr 1.85fr 1.48fr .96fr .97fr;
+   gap:0;padding:12px;
+ }
+ form.enhanced :is(label,.people) {
+   display:flex;align-items:center;justify-content:center;gap:9px;
+   height:var(--control-height);padding:0 10px;
+   border:0;font-size:var(--field-size);font-weight:500;
+ }
+ form.enhanced label {cursor:pointer;white-space:nowrap}
+ form.enhanced label:hover {color:#007d73}
+ form.enhanced :is(label,.people)::after {
+   content:'';position:absolute;right:0;height:65%;width:1px;background:#d3dedb;
+ }
+ form.enhanced label span {display:none}
+ form.enhanced :is(label,.people) svg {position:static;flex:none;width:22px;height:22px}
+ .search-actions {display:flex;align-items:center;padding-left:12px}
+ .search-actions button {margin:0;height:var(--control-height,48px);font-size:16px}
+ .search-actions button[type=submit] {flex:1}
+ .search-actions button[type=reset] {width:40px;background:transparent;color:#007970}
+ .search-actions button[type=reset]:hover {background:#e5f5f1}
+ .search-actions button[hidden] {display:none}
+ .search-actions:has(button[type=reset]:not([hidden])) {padding-left:0;gap:4px}
+ @media(min-width:901px){
+   form.enhanced:has(button[type=reset]:not([hidden])) {grid-template-columns:1.32fr 1.7fr 1.46fr .88fr 1.26fr}
+ }
+ form.pinned {--control-height:42px;padding-block:2px;border-radius:0}
+ @media(max-width:1150px){
+   form.enhanced {--field-size:14px}
+   form.enhanced :is(label,.people) {gap:6px;padding:0 5px}
+   form.enhanced :is(label,.people) svg {width:19px}
  }
  @media(max-width:900px){
- form {grid-template-columns:1fr 1fr;gap:14px}
- label,label:has(svg) {border:1px solid #d6dfdb;border-radius:9px;padding:6px 10px}
- label:first-child {order:-2}
- label:last-of-type {order:-1}
- button {grid-column:1/-1;margin:0;height:48px}
- nav {gap:18px}
- .hero {background-position:65% center;padding-block:138px 117px}
+   form {grid-template-columns:1fr 1fr;gap:8px}
+   form.enhanced {grid-template-columns:1.5fr 1fr;padding:10px}
+   label:first-child,form.enhanced .dates,form .search-actions {grid-column:1/-1}
+   form.enhanced label::after {display:none}
+   form.enhanced label:is(:first-child,.dates) {border-bottom:1px solid #d3dedb}
+   form .search-actions {margin-top:4px;padding:0}
+   form.pinned {padding:2px 0}
  }
  @media(max-width:680px){
- header img {width:110px}
- header .bar {height:70px}
- nav {font-size:13px;gap:12px}
- nav svg {display:none}
- nav a[href^="mailto"] {display:none}
- .hero {padding:106px 0 160px;background-image:linear-gradient(0deg,#fcf9f4,transparent 24%),linear-gradient(125deg,#fcf9f4 6%,#fcf9f4e6 34%,#fcf9f48c 62%,transparent 85%),url('/images/coast.webp')}
- small {font-size:10px;letter-spacing:.12em}
- h1 {font-size:13vw;margin-top:15px}
- form {padding:10px;gap:8px;margin-top:-92px}
- label,label:has(svg) {padding:6px}
- .grid {grid-template-columns:1fr}
- #results {padding:38px 0}
- #results .bar {flex-wrap:wrap}
- footer .bar {flex-direction:column}
+   small {font-size:10px;letter-spacing:.12em}
+   .stay-hero h1 {margin-top:15px}
+   .grid {grid-template-columns:1fr}
  }
- @media(max-width:370px){header img{width:84px}nav{gap:8px}form{grid-template-columns:1fr}}
- form.pinned {padding-block:2px;border-radius:0}
- form.pinned button {height:44px;font-size:16px}
- form.pinned label {font-size:12px}
- form.pinned label svg {top:9px}
- form.pinned :is(input,select) {height:26px}
+ @media(max-width:440px){
+   form.enhanced .people svg {display:none}
+ }
+ @media(max-width:370px){
+   form.enhanced {--field-size:13px}
+   form.enhanced .people span {display:none}
+   form.enhanced .people svg {display:block}
+ }
+ :global(.stay-search) .search-actions {padding:0}
+ .search-actions .guest-message {margin-left:10px;padding:0 18px;gap:8px;white-space:nowrap;font-size:15px}
+ .guest-message span {font:inherit;margin:0}
+ .guest-message svg {width:20px;height:20px}
+ @media(max-width:1120px){
+   .search-actions .guest-message {width:42px;height:42px;padding:0;margin-left:4px}
+   .guest-message span {display:none}
+ }
+ :global(.stay-search) form:not(:has(button[type=reset]:not([hidden]))) .beds::after {display:none}
+ @media(min-width:901px){
+   :global(.stay-search) #search.enhanced {width:min(100%,1180px);grid-template-columns:1.36fr 1.8fr 1.42fr .92fr auto}
+ }
  @media(max-width:900px){
-   form.pinned {gap:5px;padding-inline:0}
-   form.pinned label {padding:1px 6px}
+   :global(.stay-search) #search.enhanced label:first-child {padding-right:50px}
+   :global(.stay-search) #search.enhanced:has(button[type=reset]:not([hidden])) label:first-child {padding-right:90px}
+   :global(.stay-search) form .search-actions {position:absolute;right:10px;top:10px;margin:0}
+   :global(.stay-search) form.pinned .search-actions {top:2px}
  }
+ @media(max-width:540px){.result-info [role=status] {width:100%}}
+ .stay-layout {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:start}
+ .stay-layout:has(.grid article:not([hidden])) {margin-top:18px}
+ .stay-layout:not(:has(article:not([hidden]))) {display:none}
+ #results:has(.grid article:not([hidden])) .map-toggle {visibility:visible}
+ .map-toggle {display:none;visibility:hidden}
+ #stay-map {position:sticky;top:var(--filter-offset,110px);isolation:isolate;overflow:hidden;border-radius:16px;height:min(760px,calc(100dvh - var(--filter-offset,110px) - 20px));min-height:320px;background:#dcece8}
+ .map-canvas {height:100%;z-index:0}
+ .map-layer > span {position:absolute;bottom:26px;left:12px;padding:5px 10px;background:#fffefaf2;border-radius:8px;font-size:12px;pointer-events:none}
+ .grid article {font-size:15px;scroll-margin-top:var(--filter-offset,110px)}
+ .city b {margin-left:auto;background:#00796f;color:white;border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+ article:is(.highlight,:focus-visible) {outline:2px solid #00867f;outline-offset:6px;border-radius:14px}
+ @media(min-width:1001px){
+   :global(.stay-search) .wrap {width:min(93%,1580px)}
+ }
+ @media(max-width:1000px){
+   .stay-layout {display:block}
+   .map-toggle {display:block;margin:12px 0;width:auto;padding:0 18px;height:40px;font-size:15px}
+   #stay-map {display:none;position:relative;top:auto;height:60dvh}
+   .show-map #stay-map {display:block}
+   .show-map .grid {display:none}
+ }
+ .back-top {
+   position:fixed;right:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:1;
+   margin:0;padding:0;width:46px;height:46px;border-radius:50%;
+   box-shadow:0 3px 14px #06363538;transition:opacity .2s ease;
+ }
+ .back-top[inert] {opacity:0;pointer-events:none}
+ .back-top:focus-visible {outline:3px solid white;outline-offset:-5px}
+ @media(max-width:1000px){.show-map .back-top {display:none}}
+ @media(prefers-reduced-motion:reduce){.back-top {transition:none}}
+</style>
+<style>
+ .map-layer {height:100%}
+ .map-layer[inert] {visibility:hidden}
+ .grid article {cursor:pointer}
+ article.selected-home {outline:2px solid #007970;outline-offset:5px;border-radius:15px}
+ .preview {--preview-icon-bg:rgb(255 255 255 / 72%);position:absolute;inset:0;background:white;color:#093a3f}
+ .choice:not([hidden]) {display:flex;height:100%;flex-direction:column}
+ .scroll {overflow:auto;overscroll-behavior:contain;flex:1}
+ .choice a {display:block;background:#007970;color:white;text-align:center;padding:13px;margin:12px 18px;border-radius:10px;text-decoration:none;font-weight:600}
+ .choice a:hover {background:#095456}
+ button.dismiss {position:absolute;top:12px;right:12px;z-index:2;border:0;background:var(--preview-icon-bg);color:#093a3f;border-radius:50%;width:40px;height:40px;padding:0;margin:0;font:26px/1 Arial;box-shadow:0 2px 10px #00252626}
+ button.dismiss:hover {background:#eaf8f5}
+ dialog.sheet {position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:620px;height:min(88dvh,780px);max-height:none;padding:0;border:none;border-radius:20px 20px 0 0;overflow:hidden}
+ .sheet .preview {padding:30px 0 env(safe-area-inset-bottom)}
+ .sheet .dismiss {top:41px}
+ .sheet .grip {position:absolute;inset:0 0 auto;height:30px;touch-action:none}
+ .sheet .grip:after {content:'';display:block;width:46px;height:4px;margin:12px auto;background:#b7cbc8;border-radius:4px}
+ @media(prefers-reduced-motion:no-preference){
+   .sheet[open] {animation:rise .24s ease-out}
+   .choice:not([hidden]) {animation:appear .2s ease-out}
+ }
+ @keyframes rise {from{transform:translateY(100%)}}
+ @keyframes appear {from{opacity:0}}
 </style>

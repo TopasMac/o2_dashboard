@@ -1,4 +1,7 @@
 ---
+import Home from '../Home.astro';
 import Guests from '../Guests.astro';
 ---
-<Guests />
+<Home guest="intro">
+  <Guests intro />
+</Home>

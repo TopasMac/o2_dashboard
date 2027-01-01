@@ -1,0 +1,18 @@
+---
+import ListingDescription from './ListingDescription.astro';
+import {parseDetails} from './listingDetails';
+interface Props {text:string; access?:boolean}
+const {text,access}=Astro.props;
+const {items,intro,notes}=parseDetails(text);
+---
+{text.trim() && <div id={access ? "guest-access" : undefined} class:list={['stay-features',{access}]}>
+  <h2><slot/></h2>
+  {intro && <ListingDescription summary={intro}/>}
+  {items.length>0 && <div class="feature-grid">
+    {items.map(item=><div class="feature-item">
+      <svg class="line" aria-hidden="true"><use href={'#unit-'+item.icon}/></svg>
+      <div><strong>{item.label}</strong><ListingDescription summary={item.description}/></div>
+    </div>)}
+  </div>}
+  {notes && <div class="feature-notes"><ListingDescription summary={notes}/></div>}
+</div>}

@@ -1,0 +1,8 @@
+---
+import StayDetail from '../../StayDetail.astro';
+import {guestHomes} from '../../guestHomes';
+export function getStaticPaths(){
+  return guestHomes().map(home=>({params:{slug:home.slug}}));
+}
+---
+<StayDetail english={false}/>

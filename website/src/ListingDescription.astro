@@ -1,0 +1,12 @@
+---
+interface Props { summary: string }
+const paragraphs = Astro.props.summary.trim().split(/\n\s*\n/).filter(Boolean);
+---
+{paragraphs.map(text => (
+  <p class="listing-description">{text.split(/<b>(.*?)<\/b>/gis).map((part,i) =>
+    i % 2 ? <strong>{part}</strong> : part
+  )}</p>
+))}
+<style>
+  .listing-description {white-space:pre-line;overflow-wrap:anywhere}
+</style>

@@ -1,0 +1,153 @@
+---
+import {guestRoutes} from './site';
+interface Props {english?:boolean}
+const {english:en} = Astro.props;
+const t = (es:string, english:string) => en ? english : es;
+const stays = guestRoutes.search[en ? 1 : 0];
+const benefits = [
+  [t('Alojamientos seleccionados','Handpicked homes'),'M2 11 12 3l10 8M5 9v12h14V9M9 21v-7h6v7'],
+  [t('Experiencia local','Local expertise'),'M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+  [t('Limpieza profesional','Professional cleaning'),'M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 1v6m-3-3h6M20 17v4m-2-2h4'],
+  [t('Atención personalizada','Personal support'),'M21 11a9 8 0 0 1-10 8l-7 3 1-6a9 8 0 1 1 16-5ZM8 11h.1m4 0h.1m4 0h.1'],
+];
+const places = [
+  ['Playa del Carmen','coast',t('Días de playa y noches en la Quinta Avenida.','Beach days and evenings on Fifth Avenue.')],
+  ['Tulum','tulum-hero',t('Entre la selva, los cenotes y el Caribe.','Jungle hideaways, cenotes and the Caribbean.')],
+];
+const figures = [
+  ['3,000+', t('huéspedes recibidos','guests welcomed')],
+  ['7+', t('años consecutivos como Superhost en Airbnb','consecutive years as an Airbnb Superhost')],
+  ['2017', t('año en que recibimos a nuestros primeros huéspedes','the year we welcomed our first guests')],
+];
+const steps = [
+  [t('Elige tu alojamiento','Find your home'),t('Explora las fotos y compara las zonas y los servicios.','Browse photos and compare neighborhoods and amenities.')],
+  [t('Reserva tu estancia','Book your stay'),t('Elige tus fechas y revisa el precio total antes de confirmar.','Choose your dates and review the total before confirming.')],
+  [t('Disfruta tus vacaciones','Enjoy your vacation'),t('Nuestro equipo local estará disponible durante tu estancia.','Our local team is here for you throughout your stay.')],
+];
+const questions = [
+  [t('¿Cómo recibo las instrucciones de llegada?','How will I get check-in instructions?'),t('Antes de tu llegada te enviaremos la dirección y los pasos para acceder a tu alojamiento.','Before you arrive, we’ll send you the address and instructions for entering your home.')],
+  [t('¿Qué incluye mi estancia?','What’s included in my stay?'),t('Las amenidades varían según el alojamiento. Consulta la ficha de la propiedad o escríbenos si necesitas algo en particular.','Amenities vary by home. Check the listing or ask us about anything you need before you book.')],
+  [t('¿Puedo cambiar las fechas de mi reserva?','Can I change my dates?'),t('Escríbenos con tu número de reserva y las nuevas fechas. Revisaremos la disponibilidad y las condiciones de tu reserva.','Send us your booking reference and preferred dates. We’ll check availability and the terms of your reservation.')],
+  [t('¿Cómo puedo organizar mi traslado desde el aeropuerto?','How can I arrange an airport transfer?'),t('Dinos a qué aeropuerto llegas y cuántas personas viajan para orientarte sobre las opciones de transporte.','Tell us your arrival airport and group size so we can suggest transport options.')],
+];
+---
+<section class="wrap reasons">
+  <small>{t('La experiencia HausIn','The HausIn experience')}</small>
+  <h2>{t('¿Por qué elegir','Why choose')} <em>HausIn Stays?</em></h2>
+  <div class="benefits">{benefits.map(([title,path])=><div>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>{title}
+  </div>)}</div>
+</section>
+<div class="sand">
+  <section id="about" class="wrap guest-story story" aria-labelledby="guest-story-title">
+    <img src="/images/peace.webp" alt="" loading="lazy" />
+    <div>
+      <small>{t('Nosotros','About us')}</small>
+      <h2 id="guest-story-title">{t('Conoce a','Meet')} <em>HausIn Stays</em></h2>
+      <p><strong>{t('Desde 2017','Since 2017')}</strong>{t(' recibimos a viajeros de todo el mundo en Playa del Carmen y Tulum. Queremos que, desde el primer día, te sientas como en casa en la Riviera Maya.',
+        ', we’ve welcomed travelers from around the world to Playa del Carmen and Tulum. We want you to feel at home in the Riviera Maya from day one.')}</p>
+      <p>{t('Antes de que llegues, preparamos cada alojamiento con cuidado, desde la ropa de cama hasta ',
+        'Before you arrive, we prepare each home with care, from fresh linens to ')}<strong>{t('los pequeños detalles que hacen más cómoda tu estancia.',
+        'the little touches that make your stay more comfortable.')}</strong></p>
+      <p>{t('Desde que reservas hasta que te despides, ', 'From booking to check-out, ')}<strong>{t('nuestro equipo local está aquí para ayudarte',
+        'our local team is here to help')}</strong>{t(', ya sea con tu llegada o con una recomendación para desayunar cerca.',
+        ', whether you need directions or a tip on where to find a great breakfast nearby.')}</p>
+      <em class="signature">Hospitality, well managed.</em>
+      <dl>{figures.map(([value,label])=><div><dt>{value}</dt><dd>{label}</dd></div>)}</dl>
+    </div>
+  </section>
+</div>
+<section>
+  <div class="wrap">
+    <small>Riviera Maya</small>
+    <h2>{t('Descubre nuestros','Discover our')} <em>{t('destinos','destinations')}</em></h2>
+    <div class="places">{places.map(([city,image,description])=>
+      <a href={stays+'?city='+encodeURIComponent(city)}>
+        <img src={'/images/'+image+'.webp'} loading="lazy" alt="" />
+        <div><h3>{city}</h3>{description}</div><span aria-hidden="true">→</span>
+      </a>)}</div>
+  </div>
+</section>
+<div class="sand">
+  <section class="wrap">
+    <small>{t('Tu reserva','Your booking')}</small>
+    <h2>{t('Cómo','How it')} <em>{t('funciona','works')}</em></h2>
+    <ol>{steps.map(([title,text],i)=><li><b>{i+1}</b><h3>{title}</h3>{text}</li>)}</ol>
+  </section>
+</div>
+<section id="guest-faq">
+  <div class="wrap answers">
+    <img src="/images/bedroom.webp" alt="" loading="lazy" />
+    <div>
+      <small>{t('Antes de viajar','Before you travel')}</small>
+      <h2>{t('Preguntas','Guest')} <em>{t('frecuentes','FAQs')}</em></h2>
+      {questions.map(([q,a])=><details name="guest"><summary>{q}</summary><p>{a}</p></details>)}
+    </div>
+  </div>
+</section>
+<section class="coast">
+  <img src="/images/coast.webp" loading="lazy" alt="" />
+  <h2>{t('¿Te ayudamos a planear tu estancia?','Need help planning your stay?')}</h2>
+  <div class="coast-actions">
+    <button type="button" aria-haspopup="dialog" aria-controls="message-dialog">{t('Envíanos un mensaje','Send us a message')} →</button>
+    <a href="https://wa.me/529841663140">WhatsApp ↗</a>
+  </div>
+</section>
+<style>
+.wrap {padding-block:clamp(44px,5vw,78px);text-align:center}
+.sand {background:#faf5ed}
+h2 {font-size:clamp(32px,3.4vw,52px);margin-bottom:36px;text-wrap:balance}
+.benefits,ol,.places,.answers {display:grid;grid-template-columns:repeat(2,1fr);gap:24px}
+.benefits {grid-template-columns:repeat(4,1fr);font-weight:600;font-size:18px;gap:0}
+.benefits div+div {border-left:1px solid #dedbd0}
+svg {width:38px;display:block;margin:0 auto 14px;fill:none;stroke:#007d73;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.places a {position:relative;isolation:isolate;overflow:hidden;border-radius:16px;min-height:clamp(235px,22vw,320px);display:flex;align-items:end;justify-content:space-between;gap:16px;text-align:left;color:white;padding:clamp(20px,2.2vw,34px);background:linear-gradient(transparent 20%,#03272cee)}
+.places img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.places a:before {content:'';position:absolute;inset:0;background:inherit;z-index:-1}
+.places h3 {font:normal clamp(28px,3vw,42px) Georgia,serif;margin:0 0 8px}
+.places span,b {display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;border:1px solid;font-size:23px}
+.places a:hover {text-decoration:none}
+.places a:hover span {background:white;color:#00776e}
+ol {grid-template-columns:repeat(3,1fr);list-style:none;padding:0;margin:0;gap:0}
+li {position:relative;padding:0 9%}
+li+li:before {content:'';position:absolute;top:21px;right:calc(50% + 34px);width:calc(100% - 68px);border-top:1px solid #b8cdc7}
+b {margin:auto;background:#007970;color:white;font-size:19px}
+li h3 {margin:14px 0 5px;font-size:21px}
+.answers {text-align:left;align-items:center;gap:6%}
+.answers img {width:100%;aspect-ratio:1.54;object-fit:cover;border-radius:15px}
+.answers h2 {margin-bottom:20px}
+details {border-bottom:1px solid #c9d6d2}
+summary {list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:14px;font-weight:600;padding:14px 0}
+summary::-webkit-details-marker {display:none}
+summary:after {content:'+';font:22px Arial;color:#007970}
+details[open] summary:after {content:'−'}
+details p {margin:0 0 18px}
+.coast-actions a {padding:13px 24px;border:1px solid white;border-radius:8px;background:#042e34a8;font-weight:600}
+.guest-story {display:grid;grid-template-columns:2fr 3fr;gap:6%;text-align:left;align-items:center}
+.guest-story img {width:100%;height:100%;min-height:0;object-fit:cover;border-radius:16px}
+.wrap > small {justify-content:center}
+.wrap > small::after {content:'';width:36px;height:2px;background:currentColor}
+small + h2 {margin-top:16px}
+.guest-story h2 {margin-bottom:20px}
+.guest-story p {margin:0 0 14px;line-height:1.6}
+dl {display:grid;grid-template-columns:1fr 1.35fr 1.25fr;margin:24px 0 0;padding-top:20px;border-top:1px solid #dedbd0}
+dl div {padding-inline:16px}
+dl div:first-child {padding-left:0}
+dl div:last-child {padding-right:0}
+dl div+div {border-left:1px solid #dedbd0}
+dt {font:normal clamp(30px,3vw,44px)/1 Georgia,serif;color:#00776e}
+dd {margin:8px 0 0;font-size:14px;line-height:1.35}
+@media(max-width:800px){
+  .guest-story {grid-template-columns:1fr;gap:24px}
+  .guest-story img {height:auto;aspect-ratio:1.85;object-position:center 45%}
+  dl div {padding-inline:8px}
+  dt {font-size:clamp(22px,6vw,32px)}
+  dd {font-size:13px;overflow-wrap:anywhere}
+  .benefits {grid-template-columns:repeat(2,1fr);row-gap:26px;font-size:16px}
+  .benefits div {padding:0 8px}
+  .benefits div:nth-child(odd) {border:0}
+  .places,.answers,ol {grid-template-columns:1fr;gap:24px}
+  li+li:before {display:none}
+  .answers img {aspect-ratio:2}
+}
+</style>

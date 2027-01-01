@@ -1,0 +1,209 @@
+---
+import StayFeatures from './StayFeatures.astro';
+import Home from './Home.astro';
+import GuestGallery from './GuestGallery.astro';
+import ListingDescription from './ListingDescription.astro';
+import PropertyShare from './PropertyShare.astro';
+import {parseLocationNotes} from './listingDetails';
+import {unitAmenities} from './unitAmenities';
+import {guestHomes} from './guestHomes';
+import {guestRoutes} from './site';
+import './stayDetail.css';
+const {english:en}=Astro.props;
+const t=(es:string,english:string)=>en?english:es;
+const homes=guestHomes(en);
+const index=homes.findIndex(h=>h.slug===Astro.params.slug);
+const h=homes[index];
+const area=parseLocationNotes(h.listing.notes);
+const related=homes.filter(item=>item!==h).sort((a,b)=>Number(b.city===h.city)-Number(a.city===h.city));
+const base=guestRoutes.search[en?1:0];
+const icons:Record<string,string>={
+ road:'M3 21 8 3m8 0 5 18M12 4v3m0 4v3m0 4v3',
+ cart:'M2 3h3l3 13h12l2-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+ town:'M3 10v11h18V10M2 10l2-7h16l2 7q-2 4-5 0-2 4-5 0-3 4-5 0-3 4-5 0M9 21v-6h6v6',
+ tv:'M2 4h20v13H2zM12 17v3m-5 0h10',
+ coffee:'M4 8h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M3 22h16M8 2v3m5-3v3',
+ dryer:'M16 3a6 6 0 1 1 0 12L2 12V6ZM11 14l2 8h4l-2-7M18 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+ iron:'M2 18q2-9 12-9h6l2 9ZM20 9l-1-4H9M7 15h1m3 0h1m3 0h1',
+ shield:'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
+ sofa:'M5 11V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4M6 14h12v-2a2 2 0 0 1 4 0v6H2v-6a2 2 0 0 1 4 0zM5 18v2m14-2v2',
+ dining:'M2 8h20M6 8v13M18 8v13M2 14h7m6 0h7',
+ linens:'M4 5h15v14H4a3 3 0 0 1 0-6h15M4 5a4 4 0 0 0 0 8M5 16h16M6 9h10',
+ gym:'M2 10v4m3-7v10m3-12v14m0-7h8m0-7v14m3-12v10m3-7v4',
+ ocean:'M7 12a5 5 0 0 1 10 0M12 2v2M4 5l2 2m14-2-2 2M2 15q2.5-2 5 0t5 0 5 0 5 0M2 20q2.5-2 5 0t5 0 5 0 5 0',
+ parking:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M10 17V7h3a3 3 0 0 1 0 6h-3',
+ paw:'M6 15q6-9 12 0c4 7-3 5-6 4s-10 3-6-4ZM5 9a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M11 5a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M17 5a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0M22 9a1.5 2 0 1 1-3 0 1.5 2 0 1 1 3 0',
+ desk:'M2 13h20M4 13v8m16-8v8M6 4h12v7H6z',
+ people:'M2 21v-3a6 5 0 0 1 12 0v3M15 13q7 0 7 6v2M8 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8M16 4q6 3 0 6',
+ room:'M4 21V3h15v18M2 21h20M14 12h1',
+ bed:'M2 20V5m0 11h20v4M2 10h17q3 0 3 3v3M5 10V7h6v3',
+ bath:'M2 11h20M4 11q0 9 6 9h4q6 0 6-9M5 11V5q2-5 6 0M8 20v2m8-2v2',
+ pin:'M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ pool:'M6 16V5a2 2 0 0 1 4 0m4 10V5a2 2 0 0 1 4 0M6 8h8m-8 4h8M2 17q2-2 5 0t5 0 5 0 5 0M2 21q2-2 5 0t5 0 5 0 5 0',
+ leaf:'M5 18C0 5 15 8 21 3c0 14-6 20-16 15ZM3 21l12-10',
+ wifi:'M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1',
+ ac:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3',
+ kitchen:'M4 4h16v17H4zM4 9h16M8 6h1m4 0h1M8 13h8',
+ terrace:'M2 10h20L12 3ZM12 10v11M3 15h18M6 15v6m12-6v6',
+ laundry:'M4 2h16v20H4ZM4 7h16M8 4h1M16 14a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ check:'M4 12l5 5L20 6',
+ calendar:'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
+ home:'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
+ cancel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 8l8 8m0-8-8 8',
+};
+const facts=[
+ ['people',h.guests+' '+(h.guests===1?t('huésped','guest'):t('huéspedes','guests'))],
+ ['room',h.roomLabel],
+ ['bed',h.beds+' '+(h.beds===1?t('cama','bed'):t('camas','beds'))],
+ ['bath',h.baths+' '+(h.baths===1?t('baño','bath'):t('baños','baths'))]
+];
+const {groups,highlights,count}=unitAmenities(h.slug,en);
+const info=[
+ ['calendar',t('Llegada y salida','Arrival & departure'),t('Entrada a partir de las 15:00. Salida antes de las 11:00.','Check in from 3 PM. Check out by 11 AM.')],
+ ['home',t('Reglas de la casa','House rules'),t('No se permiten fiestas ni fumar en interiores. Respeta el descanso de los vecinos.','No parties or smoking indoors. Please respect the neighbors.')],
+ ['cancel',t('Cancelación','Cancellation'),t('Consulta las condiciones de cancelación con nuestro equipo antes de reservar.','Ask our team about cancellation terms before booking.')]];
+---
+<Home guest="search" english={en} stay={h}>
+<div class="stay-detail" data-index={index} data-capacity={h.guests}>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">{Object.entries(icons).map(([id,d])=><symbol id={'unit-'+id} viewBox="0 0 24 24"><path d={d}/></symbol>)}</svg>
+  {[false,true].map(compact=>(
+    <div class:list={{'stay-bar':compact}} hidden={compact}
+      role={compact?'navigation':undefined} aria-label={compact?h.name:undefined}>
+      <div class="title-row">
+        {!compact && <a class="return" href={base} aria-label={t('Volver a los alojamientos','Back to homes')}>← <span>{t('Volver a los alojamientos','Back to homes')}</span></a>}
+        {compact &&
+          <a class="unit-top" href="#top" aria-label={h.name+' — '+t('Volver arriba','Back to top')}>
+            <strong>{h.name}</strong>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 14V2m-5 5 5-5 5 5"/>
+            </svg>
+          </a>}
+        <div class="sections">
+          <a href="#stay-overview">{t('Resumen','Overview')}</a>
+          <a href="#amenities">{t('Servicios','Amenities')}</a>
+          <a href="#location">{t('Ubicación','Location')}</a>
+          <a href="#availability">{t('Disponibilidad','Availability')}</a>
+        </div>
+        <div class="tools">
+          <PropertyShare inline name={h.name} slug={h.slug} english={en}/>
+          <button class="bookmark" aria-label={t('Guardar','Save')} aria-pressed="false"><svg class="line" viewBox="0 0 24 24"><path d="M12 21 3.5 12.5C-2 6.5 6-1 12 5.5 18-1 26 6.5 20.5 12.5Z"/></svg><span>{t('Guardar','Save')}</span></button>
+        </div>
+      </div>
+    </div>
+  ))}
+  <div class="hero-gallery">
+    <div class="photo-title"><h1>{h.name}</h1><a href="#location"><svg class="line"><use href="#unit-pin"/></svg>{h.city}, {t('México','Mexico')}</a>
+      <div class="facts">{facts.map(([icon,label])=><div><svg class="line"><use href={'#unit-'+icon}/></svg><span>{label}</span></div>)}</div>
+    </div>
+    <GuestGallery detail name={h.name} slug={h.slug} photos={h.photos} english={en}/>
+  </div>
+  <div class="overview" id="stay-overview">
+    <div class="story-copy">
+      <h2>{t('Sobre este','About this')} <em>{t('alojamiento','home')}</em></h2>
+      <ListingDescription summary={h.listing.summary}/>
+      {h.sleepingAreas.length>0 && <div class="sleeping">
+        <div class="sleep-heading">
+          <h2 id="sleep-title">{t('Dónde','Where you’ll')+' '}<em>{t('dormirás','sleep')}</em></h2>
+          {h.sleepingAreas.length>1 && <div class="sleep-controls">
+            <button aria-label={t('Espacio anterior','Previous sleeping area')} disabled>←</button>
+            <button aria-label={t('Siguiente espacio','Next sleeping area')}>→</button>
+          </div>}
+        </div>
+        <div class="sleep-track" role="group" aria-labelledby="sleep-title">
+          {h.sleepingAreas.map(area=><div class="sleep-card">
+            <div class="sleep-label">
+              <span aria-hidden="true">{area.icons.map(icon=><svg class="line"><use href={'#unit-'+icon}/></svg>)}</span>
+              <strong>{area.name}</strong>
+            </div>
+            <p>{area.description}</p>
+          </div>)}
+        </div>
+      </div>}
+      <div id="amenities">
+        <StayFeatures text={h.listing.property}>
+          {t('Dentro de tu','Inside your')+' '}<em>{t('alojamiento','home')}</em>
+        </StayFeatures>
+        <StayFeatures text={h.listing.access} access>
+          {h.listing.shared ? <>{t('Amenidades','Shared')} <em>{t('compartidas','amenities')}</em></>
+            : <>{t('Acceso para','Guest')} <em>{t('huéspedes','access')}</em></>}
+        </StayFeatures>
+      </div>
+      <div class="offers">
+        <h2>{t('Lo que','What this')} <em>{t('ofrece','home')}</em> {t('este lugar','offers')}</h2>
+        <ul>{highlights.map(([icon,label])=><li><svg class="line" aria-hidden="true"><use href={'#unit-'+icon}/></svg>{label}</li>)}</ul>
+        <button class="more" aria-haspopup="dialog" aria-controls="unit-amenities">
+          {t(`Ver las ${count} amenidades`,`Show all ${count} amenities`)} →
+        </button>
+        <dialog id="unit-amenities" aria-labelledby="amenity-title">
+          <div class="amenity-heading">
+            <h2 id="amenity-title">{t('Todas las','All')+' '}<em>{t('amenidades','amenities')}</em></h2>
+            <button class="close" aria-label={t('Cerrar','Close')}>×</button>
+          </div>
+          {groups.map(group=><div class="amenity-group">
+            <h3>{group.name}</h3>
+            <ul>{group.items.map(item=><li><svg class="line" aria-hidden="true"><use href="#unit-check"/></svg>{item}</li>)}</ul>
+          </div>)}
+        </dialog>
+      </div>
+      <section id="location"><h2>{t('Dónde','Where')} <em>{t('te quedarás','you’ll be')}</em></h2>
+        <p>{h.city}, Quintana Roo, {t('México · Ubicación aproximada','Mexico · Approximate location')}</p>
+        <div class:list={{'location-split':area.intro || area.places.length}}>
+          {(area.intro || area.places.length>0) && <div class="surroundings">
+            {area.intro && <ListingDescription summary={area.intro}/>}
+            {area.places.map(place=><div class="nearby">
+              <svg class="line" aria-hidden="true"><use href={'#unit-'+place.icon}/></svg>
+              <div><strong>{place.label}</strong><ListingDescription summary={place.description}/></div>
+            </div>)}
+          </div>}
+          <div class="area-map" data-point={h.point.join(',')}></div>
+        </div>
+      </section>
+      <section><h2>{t('Información importante','Things to know')}</h2>
+        <div class="policies">{info.map(([icon,title,text])=><div><svg class="line"><use href={'#unit-'+icon}/></svg><h3>{title}</h3><p>{text}</p></div>)}</div>
+        {area.other && <ListingDescription summary={area.other}/>}
+      </section>
+    </div>
+    <aside id="plan" tabindex="-1">
+      <h2>{t('Planea tu','Plan your')} <em>{t('estancia','stay')}</em></h2>
+      <div class="dates">{[t('Llegada','Check-in'),t('Salida','Check-out')].map(label=><button aria-haspopup="dialog">{label}<b>{t('Agregar fecha','Add date')}</b></button>)}</div>
+      <div class="party">{t('Huéspedes','Guests')}<button aria-label={t('Quitar huésped','Remove guest')}>−</button><output>1</output><button aria-label={t('Agregar huésped','Add guest')}>+</button></div>
+      <button class="primary check">{t('Consultar disponibilidad','Check availability')}</button>
+      <p class="response" role="status"></p>
+      <a class="chat" href="https://wa.me/529841663140" target="_blank" rel="noopener">{t('¿Dudas? Escríbenos por WhatsApp','Questions? Chat on WhatsApp')} ↗</a>
+    </aside>
+    <div id="availability" tabindex="-1">
+      <h2 aria-live="polite"></h2>
+      <p class="sample">{t('Alojamiento y disponibilidad de ejemplo. No se realizan reservas.','Sample home and availability. No reservations are made.')}</p>
+      <div class="month-nav"><button aria-label={t('Mes anterior','Previous month')}>‹</button><button aria-label={t('Mes siguiente','Next month')}>›</button></div>
+      <div class="months"></div>
+      <div class="selection"><output></output><button>{t('Borrar fechas','Clear dates')}</button></div>
+    </div>
+  </div>
+  <dialog class="date-picker" aria-labelledby="picker-title">
+    <div class="picker-head">
+      <div>
+        <h2 id="picker-title" aria-live="polite"></h2>
+        <p class="sample">{t('Disponibilidad de ejemplo','Sample availability')}</p>
+      </div>
+      <div class="dates">{[t('Llegada','Check-in'),t('Salida','Check-out')].map(label=><button>{label}<b></b></button>)}</div>
+    </div>
+      <div class="month-nav"><button aria-label={t('Mes anterior','Previous month')}>‹</button><button aria-label={t('Mes siguiente','Next month')}>›</button></div>
+    <div class="months"></div>
+    <div class="selection">
+      <button class="clear-dates">{t('Borrar fechas','Clear dates')}</button>
+      <button class="finish-dates">{t('Cerrar','Close')}</button>
+    </div>
+  </dialog>
+  <section><h2>{t('También te','You may')} <em>{t('puede gustar','also like')}</em></h2>
+    <div class="related">{related.map(item=><article>
+      <GuestGallery card href={base+item.slug+'/'} name={item.name} slug={item.slug} photos={item.photos} english={en}/>
+      <a href={base+item.slug+'/'}>{item.name}</a>
+      <div>{item.city} · {item.guests} {t('huéspedes','guests')}</div>
+    </article>)}</div>
+  </section>
+  <a class="mobile-plan primary" href="#plan">{t('Consultar disponibilidad','Check availability')}</a>
+</div>
+</Home>
+<script>
+ import './stayDetail';
+</script>

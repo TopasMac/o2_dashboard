@@ -1,0 +1,7 @@
+.map-canvas .stay-pin {
+  display:grid;place-items:center;border:2px solid white;border-radius:50%;
+  background:#00796f;color:white;box-shadow:0 2px 8px #003c4255;
+  font:600 16px 'Avenir Next',Arial,sans-serif;
+}
+.map-canvas .stay-pin:is(:hover,:focus,.active) {background:#073a40;outline:3px solid #ffffff99}
+.map-canvas .leaflet-tooltip {border:0;border-radius:7px;color:#093a3f;font:600 14px 'Avenir Next',Arial,sans-serif}

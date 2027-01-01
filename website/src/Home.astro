@@ -1,10 +1,11 @@
 ---
 import './home.css';
+import StaysLogo from './StaysLogo.astro';
 import CityContent from './CityContent.astro';
 
 import Metadata from './Metadata.astro';
 import PrivacySummary from './PrivacySummary.astro';
-import { cities, routes, type City } from './site';
+import { cities, routes, guestRoutes, type City } from './site';
 import SocialLinks from './SocialLinks.astro';
 import ContactIcons from './ContactIcons.astro';
 import Confirmation from './Confirmation.astro';
@@ -12,14 +13,16 @@ import Pricing from './Pricing.astro';
 import GettingStarted from './GettingStarted.astro';
 import Brokers from './Brokers.astro';
 import Faq from './Faq.astro';
-interface Props { english?: boolean; brokers?: boolean; city?: City }
-const { english: en, brokers, city } = Astro.props;
+interface Props { stay?:{slug:string;name:string}; english?: boolean; brokers?: boolean; city?: City; guest?: keyof typeof guestRoutes }
+const { english: en, brokers, city, guest, stay } = Astro.props;
+const intro = guestRoutes.intro[en ? 1 : 0];
 const playa = city === 'playa';
 const tulum = city === 'tulum';
 const tulumUrl = routes.tulum[en ? 1 : 0];
 const home = routes.home[en ? 1 : 0];
+const about = (guest ? intro : home) + '#about';
 const playaUrl = routes.playa[en ? 1 : 0];
-const alternate = (brokers ? routes.brokers : city ? routes[city] : routes.home)[en ? 0 : 1];
+const alternate = (guest ? guestRoutes[guest] : brokers ? routes.brokers : city ? routes[city] : routes.home)[en ? 0 : 1] + (stay ? stay.slug+'/' : '');
 const t = (es: string, english: string) => en ? english : es;
 const services = [
   [t('Precios y posicionamiento','Pricing and positioning'),
@@ -56,11 +59,15 @@ const contactMe = t('Hablemos','Let’s talk');
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <Metadata brokers={brokers} city={city} english={en} services={services} />
+  {guest ? <>
+    <title>{stay ? stay.name : guest === 'intro' ? t('Vacaciones en la Riviera Maya','Riviera Maya vacations') : t('Buscar alojamiento','Find a stay')} | HausIn Stays</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <link rel="icon" href="/favicon.svg" />
+  </> : <Metadata brokers={brokers} city={city} english={en} services={services} />}
 </head>
-<body id="top" class:list={{brokers}}>
+<body id="top" class:list={{brokers, 'guest-site':guest, 'stay-search':guest === 'search'}}>
 <header><div class="wrap">
-  <a href={city || brokers ? home : '#top'}><img src="/logo.png" alt="HausIn — Hospitality, well managed" width="212" height="63" /></a>
+  {guest ? <a href={intro}><StaysLogo /></a> : <a href={city || brokers ? home : '#top'}><img src="/logo.png" alt="HausIn — Hospitality, well managed" width="212" height="63" /></a>}
   <nav aria-label={t('Navegación principal','Main navigation')}>
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-links" aria-label={t('Menú','Menu')}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -68,7 +75,8 @@ const contactMe = t('Hablemos','Let’s talk');
       </svg>
     </button>
     <div id="site-links">
-      <a href={home+'#about'}>{t('Nosotros','About us')}</a>
+      <a href={about}>{t('Nosotros','About us')}</a>
+      {guest ? <a href={home}>{t('Propietarios','Owners')}</a> :
       <div class="owners">
         <button type="button" aria-expanded="false" aria-controls="owner-links" aria-current={brokers ? undefined : 'location'}>{t('Propietarios','Owners')}</button>
         <div id="owner-links" class="owner-links">
@@ -87,7 +95,8 @@ const contactMe = t('Hablemos','Let’s talk');
             <a class="talk" href={(brokers ? home : '') + '#proposal'}>{contactMe} →</a>
           </div>
         </div>
-      </div>
+      </div>}
+      <a class="guest-link" href={intro} aria-current={guest === 'intro' ? 'page' : guest ? 'location' : undefined}>{t('Huéspedes','Guests')}</a>
       <a href={routes.brokers[en ? 1 : 0]} aria-current={brokers ? "page" : undefined}>Brokers</a>
       <div class="menu-social"><SocialLinks english={en} /></div>
     </div>
@@ -99,7 +108,7 @@ const contactMe = t('Hablemos','Let’s talk');
   </nav>
 </div></header>
 <main>
-  {brokers ? <Brokers english={en} stats={stats} /> : <>
+  {guest ? <slot /> : brokers ? <Brokers english={en} stats={stats} /> : <>
   <section class:list={["hero", city, { "city-page": city }]}>
     <div class="wrap split">
       <div class="pitch">
@@ -172,7 +181,7 @@ const contactMe = t('Hablemos','Let’s talk');
         <ul class="stats" aria-label={t('HausIn en cifras','HausIn in numbers')}>
           {stats.map(([value, label]) => <li><strong>{value}</strong> {label}</li>)}
         </ul>
-        <a href={(brokers ? home : '') + '#services'}>{t('Descubre nuestros servicios','Explore our services')} <span aria-hidden="true">↓</span></a>
+        <a href={(brokers || guest ? home : '') + '#services'}>{t('Descubre nuestros servicios','Explore our services')} <span aria-hidden="true">↓</span></a>
       </section>}
     </div>
   </section>
@@ -255,19 +264,19 @@ const contactMe = t('Hablemos','Let’s talk');
   </dialog>
 </main>
 <footer><div class="wrap">
-  <a href={city || brokers ? home : '#top'}><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>
+  {guest ? <a href={intro}><StaysLogo /></a> : <a href={city || brokers ? home : '#top'}><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>}
   <div class="footer-contact">
     <a href="mailto:contact@myhausin.com">contact@myhausin.com</a>
     <a href="https://wa.me/529841663140" aria-label="WhatsApp +52 984 166 3140">+52 984 166 3140</a>
   </div>
   <div class="footer-links">
-    <a href={home}>{t('Inicio','Home')}</a>
-    <a href={(brokers ? home : '') + '#faq'}>FAQs</a>
+    <a href={about}>{t('Nosotros','About us')}</a>
+    <a href={guest ? intro+'#guest-faq' : (brokers ? home : '') + '#faq'}>FAQs</a>
     <a href={routes.privacy[en ? 1 : 0]}><span class="full-label">{t('Aviso de privacidad','Privacy notice')}</span><span class="short-label">{t('Privacidad','Privacy')}</span></a>
   </div>
-  <div class="footer-cities">
-    <a href={playaUrl} aria-current={playa ? 'page' : undefined}>Playa del Carmen</a>
-    <a href={tulumUrl} aria-current={tulum ? 'page' : undefined}>Tulum</a>
+  <div class="footer-sections">
+    <a href={home} aria-current={!guest && !brokers && !city ? 'page' : undefined}>{t('Propietarios','Owners')}</a>
+    <a class="guest-link" href={intro} aria-current={guest === 'intro' ? 'page' : undefined}>{t('Huéspedes','Guests')}</a>
     <a href={routes.brokers[en ? 1 : 0]} aria-current={brokers ? "page" : undefined}>Brokers</a>
   </div>
   <ContactIcons english={en} panelId="footer-phone" />
@@ -276,12 +285,17 @@ const contactMe = t('Hablemos','Let’s talk');
   const stacked = matchMedia('(max-width: 900px)');
   const menu = document.querySelector<HTMLButtonElement>('.menu-toggle')!;
   const links = document.getElementById('site-links')!;
-  const owners = links.querySelector<HTMLElement>('.owners')!;
-  const ownerToggle = owners.querySelector('button')!;
-  const ownersOpen = () => ownerToggle.getAttribute('aria-expanded') === 'true';
-  ownerToggle.addEventListener('click', () => ownerToggle.setAttribute('aria-expanded', String(!ownersOpen())));
+  const toggles = Array.from(links.querySelectorAll<HTMLButtonElement>('.owners > button'));
+  const ownerToggle = toggles[0];
+  const expanded = () => toggles.find(button => button.getAttribute('aria-expanded') === 'true');
+  function collapse() { expanded()?.setAttribute('aria-expanded','false'); }
+  toggles.forEach(button => button.addEventListener('click', () => {
+    const open = expanded() === button;
+    collapse();
+    if (!open) button.setAttribute('aria-expanded','true');
+  }));
   function closeMenu() {
-    ownerToggle.setAttribute('aria-expanded', 'false');
+    collapse();
     menu.setAttribute('aria-expanded', 'false');
   }
   menu.addEventListener('click', () => {
@@ -291,7 +305,7 @@ const contactMe = t('Hablemos','Let’s talk');
   function dismissMenu(event: Event) {
     const target = event.target as Node;
     if (!links.contains(target) && !menu.contains(target)) closeMenu();
-    else if (!owners.contains(target) && !stacked.matches) ownerToggle.setAttribute('aria-expanded', 'false');
+    else if (!expanded()?.parentElement?.contains(target) && !stacked.matches) collapse();
   }
   document.addEventListener('click', dismissMenu);
   document.addEventListener('focusin', dismissMenu);
@@ -300,9 +314,10 @@ const contactMe = t('Hablemos','Let’s talk');
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    if (ownersOpen()) {
-      ownerToggle.setAttribute('aria-expanded', 'false');
-      ownerToggle.focus();
+    const active = expanded();
+    if (active) {
+      collapse();
+      active.focus();
     } else if (menu.getAttribute('aria-expanded') === 'true') {
       closeMenu();
       menu.focus();
@@ -370,20 +385,22 @@ const contactMe = t('Hablemos','Let’s talk');
     });
   });
   const header = document.querySelector('header')!;
-  const story = document.querySelector<HTMLElement>('#about.story');
+  const story = document.querySelector<HTMLElement>('#about.story, #about.guest-story');
+  const sectionLink = story?.classList.contains('guest-story')
+    ? links.querySelector<HTMLAnchorElement>('.guest-link') : ownerToggle;
+  const sectionCurrent = sectionLink?.getAttribute('aria-current') ?? 'location';
   const aboutLink = links.querySelector<HTMLAnchorElement>('a[href$="#about"]')!;
   function updateHeader() {
     header.classList.toggle('solid', window.scrollY > 10);
-    // Only the homepage story represents About. City sections belong to Owners.
-    if (!story) return;
+    if (!story || !sectionLink) return;
     const { top, bottom } = story.getBoundingClientRect();
     const marker = Math.max(header.offsetHeight + 20, window.innerHeight * 0.3);
     const inStory = top <= marker && bottom > marker;
     if (inStory === aboutLink.hasAttribute('aria-current')) return;
-    const current = inStory ? aboutLink : ownerToggle;
-    const previous = inStory ? ownerToggle : aboutLink;
+    const current = inStory ? aboutLink : sectionLink;
+    const previous = inStory ? sectionLink : aboutLink;
     previous.removeAttribute('aria-current');
-    current.setAttribute('aria-current', 'location');
+    current.setAttribute('aria-current', inStory ? 'location' : sectionCurrent);
   }
   window.addEventListener('resize', updateHeader);
   updateHeader();
@@ -392,8 +409,9 @@ const contactMe = t('Hablemos','Let’s talk');
   const proposal = document.querySelector<HTMLFormElement>('#proposal')!;
   const slot = document.querySelector<HTMLElement>('#proposal-slot')!;
   const proposalDialog = document.querySelector<HTMLDialogElement>('#proposal-dialog')!;
-  document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]').forEach(trigger => {
-    const dialog = document.getElementById(trigger.getAttribute('aria-controls')!) as HTMLDialogElement;
+  document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"][aria-controls]').forEach(trigger => {
+    const dialog = document.getElementById(trigger.getAttribute('aria-controls')!);
+    if (!(dialog instanceof HTMLDialogElement)) return;
     trigger.addEventListener('click', () => {
       if (dialog === proposalDialog) {
         restoreEntry(proposal);
@@ -404,7 +422,7 @@ const contactMe = t('Hablemos','Let’s talk');
       dialog.scrollTop = 0;
     });
   });
-  document.querySelectorAll<HTMLDialogElement>('dialog').forEach(dialog => {
+  document.querySelectorAll<HTMLDialogElement>('dialog[id]').forEach(dialog => {
     dialog.addEventListener('close', () => {
       const form = dialog.querySelector('form');
       if (form) restoreEntry(form);
@@ -425,7 +443,7 @@ const contactMe = t('Hablemos','Let’s talk');
     form.closest('dialog')?.setAttribute('aria-labelledby', form.querySelector('h2')!.id);
   }
 
-  document.querySelectorAll('form').forEach(form => {
+  document.querySelectorAll<HTMLFormElement>('form:not(#search)').forEach(form => {
     const phone = form.querySelector<HTMLInputElement>('input[type="tel"]')!;
     phone.addEventListener('input', () => {
       const digits = phone.value.replace(/\D/g, '');

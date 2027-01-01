@@ -1,0 +1,54 @@
+---
+import {guestRoutes} from './site';
+interface Props {slug:string; name:string; english?:boolean; inline?:boolean; preview?:boolean}
+const {slug,name,english,preview} = Astro.props;
+const path = guestRoutes.search[english ? 1 : 0] + slug + '/';
+const label = (english ? 'Share ' : 'Compartir ') + name;
+---
+<property-share data-path={path} data-name={name} class:list={{inline:Astro.props.inline,'in-preview':preview}}>
+  <button type="button" aria-label={label} title={label}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>
+    {Astro.props.inline && <span>{english?'Share':'Compartir'}</span>}
+  </button>
+  <div class="feedback">
+    <div aria-live="polite"></div>
+    <input readonly hidden aria-label={english?'Property link':'Enlace del alojamiento'}/>
+  </div>
+</property-share>
+<script>
+  import {bindShare,propertyURL} from './stayShare';
+  class PropertyShare extends HTMLElement {
+    connectedCallback(){
+      if(this.dataset.ready) return;
+      this.dataset.ready='true';
+      const button=this.querySelector('button')!;
+      const clear=bindShare(button,this.querySelector<HTMLElement>('[aria-live]')!,this.querySelector('input')!,
+        document.documentElement.lang==='en',()=>propertyURL(this.dataset.path!),
+        this.dataset.name+' | HausIn Stays');
+      this.onfocusout=event=>{
+        if(!this.contains(event.relatedTarget as Node | null)) clear();
+      };
+    }
+  }
+  customElements.define('property-share',PropertyShare);
+</script>
+<style>
+ property-share {position:absolute;top:9px;right:53px;z-index:1}
+ button {display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;background:transparent;border:0;border-radius:50%;color:white;cursor:pointer}
+ svg {width:24px;height:24px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;fill:none;filter:drop-shadow(0 1px 3px #000b)}
+ button:hover {background:#003d414d}
+ button:focus-visible {outline:3px solid #00a598;outline-offset:1px}
+ property-share:not(.in-preview) svg {transform:translateY(-4px)}
+ property-share.inline {position:relative;inset:auto}
+ .inline button {width:auto;display:flex;gap:7px;font:inherit;color:inherit}
+ property-share.inline button svg {transform:none;filter:none;width:20px;height:20px}
+ .inline button:hover {color:#007970;background:none}
+ .in-preview {top:12px;right:108px}
+ .in-preview button {width:40px;height:40px;background:var(--preview-icon-bg);color:#093a3f;box-shadow:0 2px 10px #00252626}
+ .in-preview button:hover {background:#eaf8f5}
+ .in-preview svg {width:20px;height:20px;filter:none}
+ .feedback {position:absolute;right:0;top:100%;width:max-content;max-width:min(230px,65vw);color:#093a3f;background:white;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 3px 12px #00252633}
+ .feedback:has([aria-live]:not(:empty)) {padding:9px 12px}
+ input[hidden] {display:none}
+ input {display:block;width:100%;font-size:16px;margin-top:6px}
+</style>
