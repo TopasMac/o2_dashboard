@@ -56,3 +56,32 @@ test('all service-job creation defaults map to allocation targets', () => {
   expect(SERVICE_JOB_BILL_TO).toEqual({ CLIENT: 'Client', OWNERS2: 'Owners2', GUEST: 'Guest', HOUSEKEEPERS: 'Housekeepers' });
   expect(serviceJobCostCentre('Playa', 'Housekeepers')).toBe('HK_Playa');
 });
+
+test.each([
+  ['General', 'General', 'HK_General'],
+  ['Playa', 'Playa del Carmen', 'HK_Playa'],
+  ['Tulum', 'Tulum', 'HK_Tulum'],
+])('HK transaction assigns Housekeepers expenses to %s', async (label, city, costCentre) => {
+  const save = jest.fn().mockResolvedValue({ id: 9 });
+  render(<LocalizationProvider dateAdapter={AdapterDayjs}>
+    <HKTransactionNewFormRHF lockHousekeepersTarget hideFileInputs showInlineActions
+      unitOptions={[{ id: 1, unitName: 'Synthetic unit', city: 'Tulum' }, { id: 8, unitName: 'Housekeepers' }]}
+      categoryOptions={[{ id: 2, name: 'Mantenimiento', type: 'Gasto' }]}
+      initialValues={{ unitId: 1, categoryId: 2, date: '2026-12-04', description: 'Expense', paid: 10 }}
+      onSubmit={save} />
+  </LocalizationProvider>);
+  const field = name => screen.getByRole('combobox', { name });
+  fireEvent.mouseDown(field('Unit'));
+  fireEvent.click(await screen.findByRole('option', { name: 'Housekeepers' }));
+  expect(field('City')).toHaveTextContent('General');
+  fireEvent.mouseDown(field('City'));
+  expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['General', 'Playa', 'Tulum']);
+  fireEvent.click(screen.getByRole('option', { name: label }));
+  expect(field('Allocation Target')).toHaveTextContent('Housekeepers');
+  expect(field('Allocation Target')).toHaveAttribute('aria-disabled', 'true');
+  expect(field('Cost Centre')).toHaveAttribute('aria-disabled', 'true');
+  expect(field('Cost Centre')).toHaveTextContent(costCentre);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][0]).toMatchObject({ unitId: 8, city, costCentre, allocationTarget: 'Housekeepers' });
+});

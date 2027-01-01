@@ -888,6 +888,8 @@ The desktop `/o2-transactions` page uses the HausIn table variant and the shared
 
 ### Housekeepers Transactions (local)
 
+In New Transaction, selecting the internal Housekeepers unit defaults City to General. General, Playa and Tulum map to HK_General, HK_Playa and HK_Tulum respectively. Allocation Target stays locked to Housekeepers and Cost Centre is read-only. Playa saves as Playa del Carmen.
+
 The desktop `/hk-transactions` page uses the HausIn table and 25-row pagination across all months. The top toolbar offers Unit (including city), Category, Cost Centre and Description suggestions. Cost Centre groups Owners2 and HausIn under HausIn. The orange-outlined Markup button sits immediately left of + New Transaction on the right.
 
 Amounts stacks Charged above Paid. Balance shows charged minus paid, with negative values in red. A missing amount displays as a dash and counts as zero when its counterpart is present. Two missing amounts leave the balance as a dash.

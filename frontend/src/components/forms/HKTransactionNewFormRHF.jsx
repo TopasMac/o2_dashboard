@@ -26,6 +26,7 @@ import { widthMap } from './rhf/widthMap';
  */
 export default function HKTransactionNewFormRHF({
   dashboard = false,
+  lockHousekeepersTarget = false,
   formId = 'hk-tx-form',
   initialValues = {},
   defaultValues = undefined,
@@ -198,15 +199,15 @@ export default function HKTransactionNewFormRHF({
     () => units.find((unit) => String(unit.id) === String(selectedUnitId)),
     [selectedUnitId, units]
   );
-  const shouldDefaultToHousekeepers = (
+  const isHousekeepersUnit = (
     !serviceJobAllocation && norm(selectedUnit?.unitName ?? selectedUnit?.label) === 'housekeepers'
-    && defaultsToHousekeepersCategory
   );
+  const targetLocked = lockHousekeepersTarget && isHousekeepersUnit;
+  const shouldDefaultToHousekeepers = targetLocked || (isHousekeepersUnit && defaultsToHousekeepersCategory);
   const previouslyMatchedHousekeepersDefaultRef = React.useRef(false);
 
   React.useEffect(() => {
-    // Apply this as a default when the combination first becomes active. The
-    // user can still choose another allocation target afterward.
+    // Other allocation flows retain their editable category defaults.
     if (shouldDefaultToHousekeepers && !previouslyMatchedHousekeepersDefaultRef.current) {
       setValue('allocationTarget', 'Housekeepers', { shouldValidate: true, shouldDirty: true });
     }
@@ -339,7 +340,7 @@ export default function HKTransactionNewFormRHF({
 
   const onSubmit = async (values) => {
     // Normalize allocationTarget to new model
-    let allocationTarget = isPersonalExterno ? 'Housekeepers' : (values.allocationTarget || initAllocationTarget || 'Client');
+    let allocationTarget = (targetLocked || isPersonalExterno) ? 'Housekeepers' : (values.allocationTarget || initAllocationTarget || 'Client');
     if (allocationTarget === 'Unit') allocationTarget = 'Client';
     if (allocationTarget === 'Housekeepers_Both') allocationTarget = 'Housekeepers';
     if (['Housekeepers_Playa', 'Housekeepers_Tulum', 'Housekeepers_General'].includes(allocationTarget)) {
@@ -459,8 +460,13 @@ export default function HKTransactionNewFormRHF({
             value={selectedOption}
             onChange={(_, option) => {
               field.onChange(option?.id ?? '');
-              // The dashboard has no manual city selector. Never carry a previous unit's city over.
-              if (dashboard) setValue('city', norm(option?.unitName) === 'housekeepers' ? 'General' : option?.city || '');
+              const housekeepers = norm(option?.unitName) === 'housekeepers';
+              if (dashboard || lockHousekeepersTarget) {
+                setValue('city', housekeepers ? 'General' : option?.city || '');
+              }
+              if (targetLocked && !housekeepers && !isPersonalExterno) {
+                setValue('allocationTarget', initAllocationTarget);
+              }
             }}
             onBlur={field.onBlur}
             getOptionLabel={(option) => option?.unitName ?? option?.label ?? ''}
@@ -488,7 +494,7 @@ export default function HKTransactionNewFormRHF({
       getOptionLabel={(o) => (typeof o === 'string' ? o : (o?.label ?? ''))}
       getOptionValue={(o) => (typeof o === 'string' ? o : (o?.value ?? o?.label ?? ''))}
       widthVariant="full"
-      disabled={isPersonalExterno}
+      disabled={targetLocked || isPersonalExterno}
     />
   );
   const costCentreField = (
@@ -589,7 +595,7 @@ export default function HKTransactionNewFormRHF({
                 name="city"
                 label="City"
                 options={cityOptions}
-                getOptionLabel={(o) => (typeof o === 'string' ? o : (o?.label ?? ''))}
+                getOptionLabel={(city) => targetLocked && city === 'Playa del Carmen' ? 'Playa' : city}
                 getOptionValue={(o) => (typeof o === 'string' ? o : (o?.value ?? o?.label ?? ''))}
                 widthVariant="full"
               />
@@ -709,6 +715,7 @@ HKTransactionNewFormRHF.propTypes = {
   resumeAttachmentRetries: PropTypes.bool,
   onSubmittingChange: PropTypes.func,
   dashboard: PropTypes.bool,
+  lockHousekeepersTarget: PropTypes.bool,
   formId: PropTypes.string,
   initialValues: PropTypes.object,
   defaultValues: PropTypes.object,
