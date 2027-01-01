@@ -1015,7 +1015,7 @@ known names, unit numbers and normalized spelling. Review aliases, indirect
 identifiers, photos and external outputs separately. These local safeguards
 do not change Airbnb, source records or existing photo exports.
 
-Setup & Checklist and Condo Overview place Download Full Backup and Restore Backup next to their brief controls. The restore dialog compares current and resulting counts, warns about archived additions and linked units, and requires acknowledgement before confirmation. Both controls are disabled in read-only preview mode.
+Setup & Checklist and Condo Overview place Download Full Backup and Restore Backup next to their brief controls. The restore dialog compares current and resulting counts, separates photos moving to Archived from those returning to active, explains whether the unit layout will change, warns about linked units, and requires acknowledgement before confirmation. Both controls are disabled in read-only preview mode.
 
 Unit and condo imports accept one reviewed ZIP. For large packages the dialog
 shows batch progress, then one combined preview with editable photo and area

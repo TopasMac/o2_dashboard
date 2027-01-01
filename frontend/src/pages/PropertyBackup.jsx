@@ -20,8 +20,9 @@ function browserSnapshot(fields) {
   return Object.fromEntries(Object.entries(fields).map(([key, path]) => [key, localStorage.getItem(path)]));
 }
 
-function restoreBrowser(fields, saved, rooms, id) {
+function restoreBrowser(fields, saved, rooms, id, layout) {
   for (const [key, path] of Object.entries(fields)) {
+    if (layout === 'retain' && key === 'unit-' + id) continue;
     let value = saved[key];
     if (key === 'unit-' + id && value) {
       const data = JSON.parse(value);
@@ -103,6 +104,7 @@ export default function PropertyBackup({ type, id, condo, disabled, reload = () 
       if (!preview.ticket) throw new Error('Backup validation failed.');
       if (!remote) {
         const filled = data => Object.values(data).filter(value => value && value !== '{}').length;
+        if (preview.layout === 'retain') preview.local = { ...preview.local, ['unit-' + id]: current['unit-' + id] };
         preview.current['Browser drafts'] = filled(current);
         preview.after['Browser drafts'] = filled(preview.local);
         if (Object.keys(fields).some(key => current[key] !== (preview.local[key] ?? null))) {
@@ -124,7 +126,7 @@ export default function PropertyBackup({ type, id, condo, disabled, reload = () 
       const result = await upload(url, review.file, review.preview, setBusy);
       if (!result.restored) throw new Error('Restore was not confirmed. Reload and verify the saved property.');
       setDone(true);
-      try { restoreBrowser(fields, review.preview.local, result.rooms, id); }
+      try { restoreBrowser(fields, review.preview.local, result.rooms, id, review.preview.layout); }
       catch { setError('Property restored, but some browser-only drafts could not be saved. Keep the backup.'); }
     } catch (e) { setError(e.message); setConfirmed(false); }
     finally { setBusy(''); }
@@ -151,12 +153,20 @@ export default function PropertyBackup({ type, id, condo, disabled, reload = () 
             </TableRow>)}</TableBody>
           </Table>
           {!!preview.changes?.length && <Typography variant="body2">Changes include {preview.changes.join(', ')}.</Typography>}
-          <Alert severity="warning">This replaces saved {type === 'unit' ? 'layout, beds, amenities, listing copy, cover, photo order and checklist progress' : 'amenities, map pin, shared listing copy and photos'}.
-            {' '}{preview.archive} newer active photos will move to Archived. No photos will be permanently deleted.
+          {type === 'unit' && <Typography variant="body2">{{
+            automatic: 'Rooms will still be suggested from the current unit details. No layout will be saved.',
+            retain: 'This backup has no saved layout. Your current layout, beds, room descriptions and amenities will be kept.',
+            unchanged: 'Your saved layout and beds will stay the same.',
+            replace: 'The saved layout and beds from the backup will replace the current layout.',
+          }[preview.layout]}</Typography>}
+          <Alert severity="warning">This restores {type === 'unit' ? 'listing content, photos, cover, photo order and checklist progress' : 'amenities, map pin, shared listing copy and photos'}.
+            <div>Moving to Archived: {preview.archive}</div>
+            <div>Returning to active photos: {preview.reactivate}</div>
+            Active photos added since the backup will move to Archived. No photos will be permanently deleted.
             {!!preview.linked && ' Shared changes affect ' + preview.linked + ' linked units.'}</Alert>
           <Typography variant="body2">Bookings, finances, access credentials and live Airbnb listings stay unchanged.</Typography>
           <FormControlLabel control={<Checkbox checked={confirmed} disabled={!!busy} onChange={(_, value) => setConfirmed(value)} />}
-            label="I understand that this replaces the current settings and photo selections." />
+            label="I understand and want to apply the changes shown above." />
         </>}
         {error && <Alert severity="error">{error}</Alert>}
       </Stack></DialogContent>

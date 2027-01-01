@@ -56,8 +56,13 @@ final class PropertyBackup
         }
         unset($photo);
         if ($unit) {
-            $view = (new RoomPlan($this->files))->read($id, []);
+            $source = $this->db->fetchAssociative('SELECT type,baths,pax FROM unit WHERE id=?', [$id]);
+            $view = (new RoomPlan($this->files))->read($id, $source ?: []);
             $config = ['revision'=>$view['revision'],'layout'=>$view['configuration']['layout'],'rooms'=>$view['rooms']];
+            if (!$view['revision']) $config['source'] = $source;
+            if ($this->files->configuration) {
+                $config['primary'] = $this->db->fetchAssociative('SELECT revision,state FROM unit_layout WHERE unit_id=?', [$id]) ?: null;
+            }
         } else {
             $config = CondoAmenities::read($cache, $id) + ['location'=>CondoMap::read($cache, $id)];
         }
@@ -103,6 +108,44 @@ final class PropertyBackup
         return $map;
     }
 
+    // A revision-zero backup has no authoritative rooms, including v1 archives
+    // written with an empty source. Never turn those suggestions into a save.
+    private function prepareLayout(array &$saved, array $live, array $ids): string
+    {
+        $config = $saved['config'];
+        $current = $live['config'];
+        if (!$config['revision']) {
+            $saved['config'] = $current;
+            if (!$current['revision']) return 'automatic';
+            $saved['areas'] = $live['areas'];
+            $key = 'unit-'.$live['id'];
+            $saved['drafts'][$key] = $live['drafts'][$key];
+            $photos = array_column($live['photos'], null, 'id');
+            foreach ($saved['photos'] as &$photo) {
+                if (!isset($ids[$photo['id']])) continue;
+                $currentPhoto = $photos[$ids[$photo['id']]];
+                $photo['division'] = $currentPhoto['division'];
+                $photo['details']['photo_room'] = $currentPhoto['details']['photo_room'];
+            }
+            unset($photo);
+            return 'retain';
+        }
+        // Photo counts and revision numbers are not layout edits.
+        $layout = static function ($data) {
+            $rooms = array_map(static function ($room) {
+                unset($room['pictures']);
+                return $room;
+            }, $data['rooms']);
+            return [$data['layout'], $rooms];
+        };
+        if ($current['revision'] && $layout($config) === $layout($current)
+            && ($config['primary']['state'] ?? $current['primary']['state'] ?? null) === ($current['primary']['state'] ?? null)) {
+            $saved['config'] = $current;
+            return 'unchanged';
+        }
+        return 'replace';
+    }
+
     public function upload($stream, string $type, int $id, ?int $condo, int $actor): array
     {
         if ($this->files->previewOnly) throw new AccessDeniedHttpException();
@@ -113,8 +156,13 @@ final class PropertyBackup
                 }
                 $live = $this->state($type,$id,$condo);
                 $ids = $this->match(array_column($saved['photos'],'checksum','id'),array_column($live['photos'],'checksum','id'));
+                $layout = $type === 'unit' ? $this->prepareLayout($saved, $live, $ids) : null;
                 $active = static fn ($s) => array_column(array_filter($s['photos'], fn ($p) => !$p['archived']), 'id');
-                $extras = array_diff($active($live), $ids);
+                // Compare only matched originals in live ID space. Missing originals
+                // are recovered, never counted as reactivations.
+                $targetActive = array_intersect_key($ids, array_flip($active($saved)));
+                $archive = count(array_diff($active($live), $targetActive));
+                $reactivate = count(array_diff($targetActive, $active($live)));
                 $shared = $type === 'condo' ? $this->shared->read($id) : null;
                 $dependencies = $shared['revision'] ?? null;
                 $refs = $this->match($saved['references'],$live['references']);
@@ -139,7 +187,7 @@ final class PropertyBackup
                     }
                     $after['Archived photos'] += count(array_diff(array_column($live['photos'],'id'),$ids));
                     return ['name'=>$saved['name'], 'date'=>$saved['date'], 'current'=>$stats($live), 'after'=>$after,
-                        'changes'=>$changed, 'archive'=>count($extras), 'linked'=>count($shared['linkedUnits'] ?? []), 'ticket'=>$ticket, 'expires'=>$expires,
+                        'changes'=>$changed, 'layout'=>$layout, 'archive'=>$archive, 'reactivate'=>$reactivate, 'linked'=>count($shared['linkedUnits'] ?? []), 'ticket'=>$ticket, 'expires'=>$expires,
                         'local'=>$saved['local']];
                 }
                 if (!is_int($expires) || time() > $expires || !hash_equals($ticket, (string)($header['ticket'] ?? ''))) {
@@ -239,14 +287,21 @@ final class PropertyBackup
     {
         $id = $saved['id'];
         $config = $saved['config'];
-        $config['revision'] = $live['config']['revision'];
+
         if ($saved['type'] === 'condo') {
+            $config['revision'] = $live['config']['revision'];
             CondoMap::save($this->files->db,$id,$config['location'] ?? ['clear'=>true]);
             CondoAmenities::save($this->files->db,$id,$config);
             return [];
         }
+        if ($config === $live['config']) {
+            return array_column($config['rooms'], 'id', 'id');
+        }
+        $config['revision'] = $live['config']['revision'];
         $existing = [];
-        foreach ($live['config']['rooms'] as $room) $existing[$room['type'].':'.$room['sequence']] = $room['id'];
+        foreach ($live['config']['rooms'] as $room) {
+            if (isset($room['id'])) $existing[$room['type'].':'.$room['sequence']] = $room['id'];
+        }
         foreach ($config['rooms'] as &$room) {
             $room['id'] = $existing[$room['type'].':'.$room['sequence']] ?? null;
         }
@@ -263,22 +318,33 @@ final class PropertyBackup
         $revision = $live['config']['revision'];
         $lock = $this->db->getDatabasePlatform()->getName() === 'mysql' ? ' FOR UPDATE' : '';
         if ($unit) {
-            $row = $this->db->fetchAssociative('SELECT condo_id FROM unit WHERE id=?'.$lock, [$id]);
+            $row = $this->db->fetchAssociative('SELECT condo_id,type,baths,pax FROM unit WHERE id=?'.$lock, [$id]);
             if (!$row || ($row['condo_id'] ? (int)$row['condo_id'] : null) !== $saved['condo']) throw new ConflictHttpException('Unit changed.');
+            unset($row['condo_id']);
+            if (!$revision && $row !== $live['config']['source']) throw new ConflictHttpException('Unit details changed. Preview again.');
         }
         if ($this->files->configuration) {
             $store = new ConfigurationStore($this->db);
             if ($unit) {
+                $primary = $this->db->fetchAssociative('SELECT revision,state FROM unit_layout WHERE unit_id=?'.$lock, [$id]) ?: null;
+                if ($primary !== $live['config']['primary']) throw new ConflictHttpException('Layout changed. Preview again.');
+            }
+            if ($unit && $config !== $live['config']) {
                 $beds = [];
                 foreach ($config['rooms'] as $room) {
                     if ($room['beds']) $beds[$room['type'].':'.$room['sequence']] = $room['beds'];
                 }
                 $store->saveUnit($id,$revision,$config['layout'],$beds);
+                // Native workspaces also load persisted MySQL suggestions. The
+                // ordinary save path promotes suggestions to configured.
+                if (($config['primary']['state'] ?? null) === 'suggested' && $this->files->db->getDatabasePlatform()->getName() === 'mysql') {
+                    $this->db->update('unit_layout',['state'=>'suggested'],['unit_id'=>$id]);
+                }
                 if ($this->files->db->getDatabasePlatform()->getName() === 'mysql') {
                     $actual = $store->unit($id)['rooms'];
                     foreach ($config['rooms'] as $room) $rooms[$room['id']] = $actual[$room['type'].':'.$room['sequence']];
                 }
-            } else {
+            } elseif (!$unit) {
                 $store->saveCondo($id,$revision,$config['amenities'] + array_fill_keys(array_keys(CondoAmenities::NAMES),null),
                     $config['amenityNotes'],$config['location'] ? array_values($config['location']) : null);
             }

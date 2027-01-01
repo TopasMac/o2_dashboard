@@ -7,7 +7,7 @@ jest.mock('./photoLibrary', () => ({ api: '/photos', request: jest.fn() }));
 
 const preview = {
   name: 'Example', date: '2026-12-30T00:00:00Z', ticket: 'preview', expires: 123,
-  current: { Rooms: 1 }, after: { Rooms: 2 }, archive: 1, local: {},
+  current: { Rooms: 1 }, after: { Rooms: 2 }, archive: 1, reactivate: 2, layout: 'retain', local: {},
 };
 const upload = () => fireEvent.change(screen.getByLabelText('Choose Full Backup ZIP'),
   { target: { files: [new File(['test'], 'backup.zip')] } });
@@ -16,11 +16,16 @@ beforeEach(() => { request.mockReset(); localStorage.clear(); });
 
 test.each(['unit', 'condo'])('%s requires a preview and an explicit confirmation', async type => {
   const reload = jest.fn();
-  request.mockResolvedValueOnce({ json: async () => preview }).mockResolvedValueOnce({ json: async () => ({ restored: true, rooms: {} }) });
+  request.mockResolvedValueOnce({ json: async () => JSON.parse(JSON.stringify(preview)) }).mockResolvedValueOnce({ json: async () => ({ restored: true, rooms: {} }) });
   render(<PropertyBackup id={9} type={type} reload={reload} />);
   upload();
   const button = await screen.findByText('Confirm restore');
   expect(button).toBeDisabled();
+  expect(screen.getByText('Moving to Archived: 1')).toBeVisible();
+  expect(screen.getByText('Returning to active photos: 2')).toBeVisible();
+  expect(screen.getByText(/No photos will be permanently deleted/)).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: /apply the changes shown/ })).not.toBeChecked();
+  expect(Boolean(screen.queryByText(/backup has no saved layout/))).toBe(type === 'unit');
   expect(request).toHaveBeenCalledTimes(1);
   expect(request.mock.calls[0][0]).toBe('/photos/' + type + '/9/restore');
   fireEvent.click(screen.getByRole('checkbox'));
@@ -38,7 +43,7 @@ test.each(['unit', 'condo'])('%s requires a preview and an explicit confirmation
 });
 
 test('cancel and a stale local draft never send a restore', async () => {
-  request.mockResolvedValue({ json: async () => preview });
+  request.mockResolvedValue({ json: async () => JSON.parse(JSON.stringify(preview)) });
   render(<PropertyBackup id={3} type="unit" />);
   upload();
   fireEvent.click(await screen.findByText('Cancel'));
@@ -73,4 +78,16 @@ test('read-only previews disable downloads and restore', () => {
   render(<PropertyBackup id={9} type="condo" disabled />);
   expect(screen.getByText('Download Full Backup')).toBeDisabled();
   expect(screen.getByLabelText('Choose Full Backup ZIP')).toBeDisabled();
+});
+
+test.each([
+  ['automatic', /Rooms will still be suggested/],
+  ['replace', /layout and beds from the backup/],
+  ['unchanged', /layout and beds will stay the same/],
+])('explains the %s layout outcome', async (layout, message) => {
+  request.mockResolvedValueOnce({ json: async () => ({ ...preview, layout }) });
+  render(<PropertyBackup id={9} type="unit" />);
+  upload();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByText('Confirm restore')).toBeDisabled();
 });

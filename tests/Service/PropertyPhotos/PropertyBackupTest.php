@@ -23,8 +23,8 @@ final class PropertyBackupTest extends TestCase
         $config = ORMSetup::createAttributeMetadataConfiguration([], true);
         $config->setNamingStrategy(new \Doctrine\ORM\Mapping\UnderscoreNamingStrategy());
         $em = new EntityManager($db, $config);
-        $db->executeStatement('CREATE TABLE unit (id INTEGER, unit_name TEXT, condo_id INTEGER)');
-        $db->executeStatement("INSERT INTO unit VALUES (1,'Example',NULL)");
+        $db->executeStatement('CREATE TABLE unit (id INTEGER, unit_name TEXT, condo_id INTEGER, type TEXT, baths INTEGER, pax INTEGER)');
+        $db->executeStatement("INSERT INTO unit VALUES (1,'Example',NULL,'1 Bdr',1,2)");
         $db->executeStatement('CREATE TABLE airbnb_listing_draft(scope_key TEXT PRIMARY KEY, revision INT, payload TEXT)');
         $db->executeStatement('CREATE TABLE unit_listing_guide (unit_id INTEGER PRIMARY KEY, checks_json TEXT)');
         $shared = new SharedGallery($files,$gallery,new UnitPictures($files,$gallery),$em,new ListingGuideProgress($db));
@@ -62,6 +62,107 @@ final class PropertyBackupTest extends TestCase
         self::assertStringNotContainsString('Private title',$this->bytes);
     }
 
+    public function testUnconfiguredRoundTrip(): void
+    {
+        $plan = new RoomPlan($this->files);
+        $source = ['type'=>'1 Bdr','baths'=>1,'pax'=>2];
+        $before = $plan->read(1,$source);
+        self::assertSame(['bedroom','bathroom','living'],array_column($before['rooms'],'type'));
+        $this->download('unit');
+        $preview = $this->send('unit');
+        self::assertSame([], $preview['changes']);
+        $this->send('unit',['mode'=>'restore']+$preview);
+        $after = $plan->read(1,$source);
+        self::assertSame([0,3],[$after['revision'],count($after['rooms'])]);
+        self::assertSame($before,$after);
+        self::assertSame(3,$preview['after']['Rooms']);
+        self::assertSame(0,$this->files->db->fetchOne('SELECT COUNT(*) FROM room_plan'));
+    }
+
+    public function testRestoreAcrossLayoutStates(): void
+    {
+        $db = $this->files->db;
+        $plan = new RoomPlan($this->files);
+        $existing = $this->gallery->upload('unit',1,7,$this->png(43),'other');
+        $this->download('unit');
+        $automatic = $this->bytes;
+        $db->beginTransaction();
+        $rooms = [['type'=>'bedroom','beds'=>['queen'=>1],'customName'=>'']];
+        $layout = UnitLayout::initial([], $rooms,true);
+        $configured = $plan->save(1,[],['revision'=>0,'rooms'=>$rooms,'layout'=>$layout]);
+        $room = $configured['rooms'][0]['id'];
+        $this->gallery->saveArea('unit',1,['key'=>$room,'description'=>'Quiet room']);
+        $db->insert('airbnb_listing_draft',['scope_key'=>'unit-1','revision'=>1,'payload'=>'{"wifi":"yes"}']);
+        $this->gallery->change('unit',1,7,$existing,['action'=>'edit','roomId'=>$room,'labels'=>[],'caption'=>'Bed','alt'=>'Bed']);
+        $this->gallery->upload('unit',1,7,$this->png(44),$room);
+        $this->download('unit');
+        $explicit = $this->bytes;
+
+        $this->bytes = $automatic;
+        $preview = $this->send('unit');
+        self::assertSame('retain',$preview['layout']);
+        self::assertSame(1,$preview['after']['Rooms']);
+        self::assertNotContains('Configuration',$preview['changes']);
+        $this->send('unit',['mode'=>'restore']+$preview);
+        self::assertSame(1,$plan->read(1,[])['revision']);
+        self::assertSame('Quiet room',$db->fetchOne('SELECT description FROM area_descriptions'));
+        self::assertSame('{"wifi":"yes"}',$db->fetchOne('SELECT payload FROM airbnb_listing_draft'));
+        self::assertSame([$room,$room],$db->fetchFirstColumn('SELECT room_id FROM photo_room'));
+        $db->rollBack();
+
+        $this->bytes = $explicit;
+        $preview = $this->send('unit');
+        self::assertSame('replace',$preview['layout']);
+        self::assertContains('Configuration',$preview['changes']);
+        self::assertSame([3,1],[$preview['current']['Rooms'],$preview['after']['Rooms']]);
+        self::assertSame([0,0],[$preview['archive'],$preview['reactivate']]);
+        $this->send('unit',['mode'=>'restore']+$preview);
+        $restored = $plan->read(1,[]);
+        self::assertSame(['queen'=>1],$restored['rooms'][0]['beds']);
+        self::assertSame($restored['rooms'][0]['id'],$db->fetchOne('SELECT room_id FROM photo_room'));
+        self::assertSame('Quiet room',$db->fetchOne('SELECT description FROM area_descriptions'));
+        $again = $this->send('unit');
+        self::assertSame('unchanged',$again['layout']);
+        $this->send('unit',['mode'=>'restore']+$again);
+        self::assertSame($restored,$plan->read(1,[]));
+    }
+
+    public function testChangedSuggestionsInvalidatePreview(): void
+    {
+        $this->download('unit');
+        $preview = $this->send('unit');
+        $this->files->db->update('unit',['baths'=>2],['id'=>1]);
+        self::assertSame(4,$this->send('unit')['after']['Rooms']);
+        $this->expectException(ConflictHttpException::class);
+        $this->send('unit',['mode'=>'restore']+$preview);
+    }
+
+    public function testPhotoTransitions(): void
+    {
+        foreach (['unit','condo'] as $type) {
+            $a = $this->gallery->upload($type,1,7,$this->png(40));
+            $b = $this->gallery->upload($type,1,7,$this->png(41));
+            $this->gallery->change($type,1,7,$a,['action'=>'archive']);
+            $this->download($type);
+            $this->gallery->change($type,1,7,$a,['action'=>'restore']);
+            $this->gallery->change($type,1,7,$b,['action'=>'archive']);
+            $preview = $this->send($type);
+            $this->send($type,['mode'=>'restore']+$preview);
+            $states = $this->files->db->fetchAllKeyValue('SELECT id, archived FROM photos WHERE owner_type=?',[$type]);
+            self::assertSame([1,0],[$states[$a],$states[$b]]);
+            self::assertSame(1,$preview['archive']);
+            self::assertSame(1,$preview['reactivate']);
+            $again = $this->send($type);
+            self::assertSame([0,0],[$again['archive'],$again['reactivate']]);
+            $extra = $this->gallery->upload($type,1,7,$this->png(42));
+            $added = $this->send($type);
+            self::assertSame([1,0,2],[$added['archive'],$added['reactivate'],$added['after']['Archived photos']]);
+            $this->send($type,['mode'=>'restore']+$added);
+            self::assertSame(1,$this->files->db->fetchOne('SELECT archived FROM photos WHERE id=?',[$extra]));
+            self::assertCount(2,$this->gallery->photos($type,1,true));
+        }
+    }
+
     public function testRoundTripAndArchiveLaterAdditions(): void
     {
         $db = $this->files->db;
@@ -91,9 +192,16 @@ final class PropertyBackupTest extends TestCase
         self::assertSame(["photo:$restored:0"=>true],(new ListingGuideProgress($db))->read(1));
         $again = $this->send('unit');
         self::assertSame(0,$again['archive']);
+        self::assertSame(0,$again['reactivate']);
         $this->send('unit',['mode'=>'restore']+$again);
         self::assertSame(3,$db->fetchOne('SELECT COUNT(*) FROM photos'));
         self::assertSame($restored,$db->fetchOne('SELECT file_id FROM picture_channels'));
+        $this->gallery->change('unit',1,7,$restored,['action'=>'archive']);
+        $mapped = $this->send('unit');
+        self::assertSame([0,1],[$mapped['archive'],$mapped['reactivate']]);
+        $this->send('unit',['mode'=>'restore']+$mapped);
+        self::assertSame(0,$db->fetchOne('SELECT archived FROM photos WHERE id=?',[$restored]));
+        self::assertSame(3,$db->fetchOne('SELECT COUNT(*) FROM photos'));
         self::assertStringContainsString('Private title',$db->fetchOne('SELECT payload FROM airbnb_listing_draft'));
     }
 
