@@ -150,6 +150,8 @@ final class UnitLifecycleTest extends TestCase
         self::assertSame($feed, $paused->getAirbnbIcal());
         self::assertSame('Active', $paused->getStatus());
         $summary = json_decode($controller->getAdminOverview($id, $details, $em)->getContent(), true);
+        self::assertSame($paused->getAirbnbLink(), $summary['airbnb_link']);
+        self::assertSame($paused->getAirbnbId(), $summary['airbnb_id']);
         self::assertSame(['enabled'=>false, 'configured'=>true, 'last_success'=>null], $summary['calendar_sync']);
         self::assertSame('1234567890123456789', $paused->getAirbnbId());
         $patch('setup', ['private_ical_enabled'=>true]);

@@ -265,7 +265,9 @@ final class PhotoPackageTest extends TestCase
         self::assertSame([1,6,4,7,3,0,2,5], \App\Service\PropertyPhotos\AirbnbPackage::sharedIds(['active'=>array_reverse($rows)]));
     }
 
-    public function testInheritedGalleryWithoutNewFiles(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function testInheritedGalleryWithoutNewFiles(bool $archivedCover): void
     {
         $files = new PrivateFiles(':memory:');
         $gallery = new Gallery($files);
@@ -277,6 +279,15 @@ final class PhotoPackageTest extends TestCase
             $id = $gallery->upload('condo', 9, 3, ob_get_clean(), area: $i === 8 ? null : 'Other');
             $ids[] = $id;
             $files->db->executeStatement('REPLACE INTO photo_guide VALUES (?,?)', [$id, json_encode(['order'=>9-$i])]);
+        }
+        if ($archivedCover) {
+            // A previously selected condo cover remains in the channel after archival.
+            ob_start();
+            imagepng(imagecreatetruecolor(55, 24));
+            $old = $gallery->upload('condo', 9, 3, ob_get_clean(), area: 'Other');
+            $pictures->update(1, 9, 3, ['action'=>'airbnbSelection', 'ids'=>[$old, ...$ids],
+                'revision'=>$pictures->view(1, 9)['revision']]);
+            $gallery->change('condo', 9, 3, $old, ['action'=>'archive']);
         }
         $shared = array_reverse($ids);
         $send = function ($lead) use ($shared, $service) {
@@ -301,6 +312,12 @@ final class PhotoPackageTest extends TestCase
         $channel = $pictures->view(1, 9)['channels']['Airbnb'];
         self::assertSame([...$lead, $ids[7], $ids[6], $ids[5]], $channel['order']);
         self::assertSame($lead[0], $channel['main']);
+        // MySQL enforces unique channel positions, unlike the temporary workspace.
+        $positions = $files->db->fetchAllKeyValue("SELECT file_id, position FROM picture_channels
+            WHERE unit_id=1 AND channel='Airbnb' ORDER BY position");
+        $expected = $channel['order'];
+        if ($archivedCover) $expected[] = $old;
+        self::assertSame(array_flip($expected), $positions);
         self::assertSame($shared, $pictures->view(2, 9)['channels']['Airbnb']['order']);
         $this->expectException(BadRequestHttpException::class);
         $send([str_repeat('f',32), ...array_slice($lead, 1)]);

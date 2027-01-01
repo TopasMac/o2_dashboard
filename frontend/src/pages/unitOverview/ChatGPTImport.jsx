@@ -1,3 +1,4 @@
+import { transfer } from './importBatches';
 import { holdImport, readDraft, writeDraft } from '../ListingDraftStore';
 import React, { useState } from 'react';
 import {
@@ -58,6 +59,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   const [revision, setRevision] = useState();
   const [digest, setDigest] = useState('');
   const [savingContent, setSavingContent] = useState(false);
+  const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -87,7 +89,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
   const summary = (changes.length ? total(changes.length, 'update') + (count ? ' · ' + total(count, 'new photo') : '') : (saveNotes || saveAccess || saveOutput) && !count ? (saveNotes || saveAccess ? 'condo content' : 'neighborhood') : total(count, 'photo')) + (drafts.length ? ' · ' + total(mapped.length, 'description') : '');
 
   async function send(zip, action, batch = batchSize) {
-    const commitListing = action === 'import' && listing ? prepareListing(listing) : null;
+    const commitListing = action === 'import' && listing ? prepareListing(listing, true) : null;
     if (listing && action === 'import' && !commitListing) return;
     const { release, markPhotosCommitted } = holdImport();
     setBusy(true);
@@ -96,14 +98,16 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
     setFile(zip);
     setNotice('');
     try {
-      if (zip.size > 128 * 1024 * 1024) throw new Error('Choose a ZIP up to 128 MB.');
       const header = action === 'preview' ? { action } : { action, digest, revision, selected, ...(changes.length ? { applyChanges: confirmed } : {}), ...(mapped.length ? { areas: mapped.map(({ name, key, description }) => ({ name, key, description })) } : {}) };
       let result = { imported: 0 };
       if (action === 'preview' || count || mapped.length || changes.length || gallery) {
-        const response = await request(api + target + '/import', {
-          method: 'POST', body: new Blob([JSON.stringify(header) + '\n', zip], { type: 'application/octet-stream' }),
-        });
-        result = await response.json();
+        result = await transfer(zip, header, async (part, fields) => {
+          const response = await request(api + target + '/import', {
+            method: 'POST', body: new Blob([JSON.stringify(fields) + '\n', part], { type: 'application/octet-stream' }),
+          });
+          return response.json();
+        }, setProgress);
+        setProgress('');
       }
       if (action === 'preview') {
         if (result.listing && !prepareListing) throw new Error('Import this ZIP under Airbnb Listing → Setup & Checklist.');
@@ -185,7 +189,7 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         await send(queue[0], 'preview');
       } else close();
     } catch (e) { setError(e.message); }
-    finally { release(); setSavingContent(false); setBusy(false); onBusy?.(false); }
+    finally { setProgress(''); release(); setSavingContent(false); setBusy(false); onBusy?.(false); }
   }
 
   const fileInput = (
@@ -217,8 +221,9 @@ export default function ChatGPTImport({ areas = [], unit, condo, plan, refresh, 
         ...dashboardFormSx(theme)['& .MuiDialog-paper'], maxWidth: 1140,
       } })}>
       <DialogTitle id="import-title">Import from ChatGPT · {condo ? condo.name : unit.unit_name}</DialogTitle>
+      {progress && <Typography role="status" sx={{ px: 3 }}>{progress}</Typography>}
       {batchSize > 1 && <Typography sx={{ px: 3 }}>ZIP {batchSize - queue.length} of {batchSize} · {file?.name}</Typography>}
-      {listing && <Alert severity="info">Includes listing copy · {listing.title}</Alert>}
+      {listing && <Alert severity="info">Includes listing copy · {listing.title}. Import replaces the saved listing fields included in this ZIP.</Alert>}
       {gallery && <Alert severity="info"> {gallery.full ? 'Full reassessment · Confirm existing allocations, descriptions and selection. Includes' : gallery.update ? 'Photo update · Listing text and cover artwork stay unchanged. Apply the reviewed order with' : 'Import replaces this unit’s Airbnb cover and order with the reviewed picks and automatic sequence, including'} {gallery.shared.length} shared photos.{gallery.coverLayer && ' The cover artwork will follow your cover selection.'}</Alert>}
       {!!airbnbCount && <Alert severity="info">{airbnbCount} selected photo(s) will be labeled Airbnb.{!changes.length && ' Existing selections are unchanged.'}</Alert>}
       {needsRoom && <Alert severity="warning">Assign a room or Other to each Airbnb photo in Photos.</Alert>}

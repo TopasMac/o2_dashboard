@@ -50,8 +50,8 @@ final class ChannelTest extends TestCase
             'sleepingArrangements'=>[['room'=>'Bedroom 1', 'beds'=>['king'=>1]]],
             'unitAmenities'=>['unitWide'=>['wifi'=>'yes'], 'areas'=>[['area'=>'Bedroom 1','amenities'=>['safe'=>'yes']]]],
         ];
-        foreach (['brief','listing'] as $mode) {
-            $response = $export->download($view, ['revision'=>'v','format'=>$mode,'ids'=>[$d],'facts'=>$facts + ['access_code'=>'private']]);
+        foreach (['brief','listing','rooms'] as $mode) {
+            $response = $export->download($view, ['revision'=>'v','format'=>$mode,'ids'=>[$d],'coverLayer'=>$mode === 'rooms' ? 'ignored' : null,'facts'=>$facts + ['access_code'=>'private']]);
             ob_start();
             $response->sendContent();
             $file = tmpfile();
@@ -64,6 +64,10 @@ final class ChannelTest extends TestCase
                 self::assertSame('Swim upstairs', $manifest['photos'][2]['caption']);
                 self::assertSame(['Other','Bedroom 2','Rooftop Pool','Gym'], array_column($manifest['photos'], 'area'));
                 foreach ($manifest['photos'] as $photo) self::assertNotFalse($zip->getFromName($photo['file']));
+            } elseif ($mode === 'rooms') {
+                self::assertSame(2, $zip->numFiles);
+                self::assertSame($bytes, $zip->getFromName('Condo/13 - Rooftop pool/rooftop_pool_01.png'));
+                self::assertSame($bytes, $zip->getFromName('Unit/16 - Additional photos/other_01.png'));
             } else {
                 self::assertSame(3, $zip->numFiles);
                 self::assertSame(1, substr_count($zip->getFromName('Airbnb Listing Guide - HausIn.html'), 'Swim upstairs'));
@@ -74,6 +78,77 @@ final class ChannelTest extends TestCase
             $zip->close();
             fclose($file);
         }
+    }
+
+    public function testLibraryIncludesUnitArchiveAndOnlyActiveCondoPhotos(): void
+    {
+        $files = new PrivateFiles(':memory:');
+        $gallery = new Gallery($files);
+        $pictures = new UnitPictures($files, $gallery);
+        $expected = [];
+        foreach ([
+            ['unit', 'Bedroom 1', 'Unit/04 - Bedroom 1/bedroom1_01.png'],
+            ['unit', 'Bathroom', 'Unit/05 - Full bathroom/WC_01.png'],
+            ['unit', 'Bathroom', 'Unit/05 - Full bathroom/WC_02.png'],
+            ['unit', 'Bathroom', 'Unit/Archived/WC_01.png'],
+            ['unit', 'Bathroom', 'Unit/Archived/WC_02.png'],
+            ['unit', '', 'Unit/15 - Unassigned/unassigned_01.png'],
+            ['condo', 'Pool', 'Condo/13 - Pool/pool_01.png'],
+            ['condo', 'Pool', null],
+        ] as $i=>[$type, $room, $entry]) {
+            ob_start();
+            imagepng(imagecreatetruecolor(30 + $i, 24));
+            $bytes = ob_get_clean();
+            $owner = $type === 'unit' ? 1 : 9;
+            $id = $gallery->upload($type, $owner, 1, $bytes);
+            $files->db->update('photos', ['division'=>$room], ['id'=>$id]);
+            if (!$entry || str_contains($entry, '/Archived/')) {
+                $gallery->change($type, $owner, 1, $id, ['action'=>'archive']);
+            }
+            if ($entry) $expected[$entry] = $bytes;
+        }
+        $view = $pictures->view(1, 9);
+        $response = (new ListingExport($gallery))->download($view, [
+            'format'=>'library', 'revision'=>$view['revision'], 'coverLayer'=>'ignored', 'ids'=>[$id],
+        ]);
+        ob_start();
+        $response->sendContent();
+        $file = tmpfile();
+        fwrite($file, ob_get_clean());
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+        self::assertSame(count($expected), $zip->numFiles);
+        foreach ($expected as $name=>$bytes) self::assertSame($bytes, $zip->getFromName($name), $name);
+        $zip->close();
+    }
+
+    public function testPendingUsesFullRoomNumbersAndOmitsCompletedFirstFive(): void
+    {
+        $gallery = new Gallery(new PrivateFiles(':memory:'));
+        $view = ['revision'=>'v', 'active'=>[], 'areas'=>[], 'sharedAreas'=>[]];
+        $checks = ['photos:ready'=>true];
+        foreach (['Bedroom','Bathroom','Kitchenette','Bathroom','Balcony','Bathroom'] as $i=>$room) {
+            ob_start();
+            imagepng(imagecreatetruecolor(20+$i, 30));
+            $bytes = ob_get_clean();
+            $id = $gallery->upload('unit', 1, 7, $bytes);
+            $view['active'][] = ['id'=>$id, 'type'=>'unit', 'owner'=>1, 'division'=>$room,
+                'roomId'=>$room, 'hasEnhanced'=>false];
+            if ($i < 5) $checks['photo:'.$id.':0'] = true;
+        }
+        $order = array_column($view['active'], 'id');
+        $view['channels']['Airbnb'] = ['order'=>$order, 'main'=>$order[0]];
+        $response = (new ListingExport($gallery))->download($view, ['revision'=>'v','format'=>'pending'], $checks);
+        ob_start();
+        $response->sendContent();
+        $file = tmpfile();
+        fwrite($file, ob_get_clean());
+        fflush($file);
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+        self::assertSame(1, $zip->numFiles);
+        self::assertSame($bytes, $zip->getFromName('Unit/05 - Full bathroom/WC_03.png'));
+        $zip->close();
     }
 
     public function testSharedPoolsKeepSeparateFoldersAndGuideDescriptions(): void
@@ -105,12 +180,15 @@ final class ChannelTest extends TestCase
                 fflush($file);
                 $zip = new \ZipArchive();
                 self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
-                self::assertNotFalse($zip->locateName('02 - Shared/13 - Pool/07 - Pool.png'));
-                self::assertNotFalse($zip->locateName('02 - Shared/13 - Rooftop pool/06 - Rooftop pool.png'));
                 if ($format === 'pending') {
-                    self::assertFalse($zip->locateName('02 - Shared/13 - Rooftop pool/03 - Rooftop pool.png'));
-                    self::assertNotFalse($zip->locateName('02 - Shared/13 - Pool/05 - Pool.png'));
+                    self::assertSame(6, $zip->numFiles);
+                    self::assertFalse($zip->locateName('00 - First 5/03 - Rooftop pool.png'));
+                    self::assertNotFalse($zip->locateName('00 - First 5/05 - Pool.png'));
+                    self::assertNotFalse($zip->locateName('Shared/13 - Rooftop pool/rooftop_pool_02.png'));
+                    self::assertNotFalse($zip->locateName('Shared/13 - Pool/pool_02.png'));
                 } else {
+                    self::assertNotFalse($zip->locateName('02 - Shared/13 - Pool/07 - Pool.png'));
+                    self::assertNotFalse($zip->locateName('02 - Shared/13 - Rooftop pool/06 - Rooftop pool.png'));
                     self::assertNotFalse($zip->locateName('00 - First 5/03 - Rooftop pool.png'));
                     self::assertNotFalse($zip->locateName('00 - First 5/05 - Pool.png'));
                 }
@@ -299,6 +377,21 @@ final class ChannelTest extends TestCase
         self::assertSame($original, $zip->getFromName('01 - Unit/01 - Living room/02 - Living room - Clean.png'));
         $zip->close();
         fclose($file);
+        foreach (['cover'=>'Unit/01 - Living room/living_room_01.png',
+                  'photo'=>'00 - First 5/01 - Additional photos - Cover.png'] as $uploaded=>$remaining) {
+            $response = $export->download($view, $input + ['format'=>'pending'],
+                ['photos:ready'=>true, $uploaded.':'.$id.':0'=>true]);
+            ob_start();
+            $response->sendContent();
+            $file = tmpfile();
+            fwrite($file, ob_get_clean());
+            fflush($file);
+            self::assertTrue($zip->open(stream_get_meta_data($file)['uri']));
+            self::assertSame(1, $zip->numFiles);
+            self::assertSame($remaining, $zip->getNameIndex(0));
+            $zip->close();
+            fclose($file);
+        }
         $response = $export->download($view, $input + ['format'=>'guide']);
         ob_start();
         $response->sendContent();

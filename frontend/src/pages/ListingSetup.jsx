@@ -1,3 +1,4 @@
+import { listingUrl, canOpenListing, shortcutUrl, saveShortcutUrl, validListingShortcut } from './ListingLinks';
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, IconButton, Stack, TextField, Typography } from '@mui/material';
 import { Check, Close, EditOutlined, OpenInNew } from '@mui/icons-material';
@@ -20,7 +21,7 @@ export default function ListingSetup({ unitId, unit, onSync, editManagement, chi
     api.get(path).then(({ data }) => {
       if (!live) return;
       setSaved(data);
-      onSync?.({ enabled: data.private_ical_enabled, configured: Boolean(data.airbnb_ical?.trim()), last_success: data.last_success });
+      onSync?.({ listing: listingUrl(data), enabled: data.private_ical_enabled, configured: Boolean(data.airbnb_ical?.trim()), last_success: data.last_success });
     })
       .catch(() => { if (live) setError('Could not load Airbnb settings.'); });
     return () => { live = false; };
@@ -30,8 +31,8 @@ export default function ListingSetup({ unitId, unit, onSync, editManagement, chi
   const feed = saved?.airbnb_ical;
   const ended = saved?.status === 'Inactive' || Boolean(saved?.date_ended);
   const listingId = saved?.airbnb_id;
-  const link = saved?.airbnb_link || (listingId && /^\d+$/.test(listingId) ? 'https://www.airbnb.com/rooms/' + listingId : '');
-  const canOpen = /^https:\/\/(?:www\.)?airbnb\.(?:com|co\.uk|com\.mx|ca|de|fr|es|it|com\.au)\/(?:rooms|h)\//i.test(link);
+  const link = listingUrl(saved);
+  const canOpen = canOpenListing(link);
   const editor = React.useRef(null);
   const dirty = draft && draft.value !== draft.initial;
   useEffect(() => {
@@ -82,6 +83,16 @@ export default function ListingSetup({ unitId, unit, onSync, editManagement, chi
     setError('');
     try {
       setNotice('');
+      const key = Object.keys(update)[0];
+      if (key === 'pricing' || key === 'hausin') {
+        if (update[key] && !validListingShortcut(update[key])) {
+          setError('Enter an HTTPS ' + (key === 'pricing' ? 'pricing' : 'HausIn') + ' URL without login credentials.');
+          return;
+        }
+        await saveShortcutUrl(unitId, key, update[key]);
+        setDraft(null);
+        return;
+      }
       await api.patch(path, update);
       setDraft(null);
       setSaved(null);
@@ -113,6 +124,16 @@ export default function ListingSetup({ unitId, unit, onSync, editManagement, chi
                 <OpenInNew />
               </IconButton>}
             </div></dd></div>
+            {['hausin', 'pricing'].map(key => {
+              const url = shortcutUrl(unitId, key);
+              const label = key === 'hausin' ? 'HausIn URL' : 'Dynamic Pricing URL';
+              const title = key === 'hausin' ? 'Open HausIn listing in a new tab' : 'Open dynamic pricing in a new tab';
+              return <div key={key}><dt>{label}</dt><dd style={{ minWidth: 0 }}><div className="uo-secret">
+                {urlField(key, label, url, url)}
+                {url && <IconButton component="a" href={url} target="_blank" rel="noopener noreferrer"
+                  size="small" aria-label={title} title={title}><OpenInNew /></IconButton>}
+              </div></dd></div>;
+            })}
             <div style={{ gridTemplateColumns: 'minmax(100px, 2fr) minmax(min(352px, calc(100% - 106px)), 3fr)' }}><dt>Calendar sync</dt><dd>
               <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" py={0.5}>
                 <Button role="switch" aria-label="Airbnb calendar sync" aria-checked={enabled}

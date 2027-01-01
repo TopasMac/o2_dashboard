@@ -53,6 +53,7 @@ test('table row opens the selected unit and navigation stays scoped to its ID', 
   expect(screen.queryByText(/Sample|Manage Pictures|Performance|Recent Activity|Quick Actions/)).toBeNull();
   expect(screen.queryByRole('tab', { name: 'Pictures' })).toBeNull();
   expect(screen.queryByText('Edit Unit')).toBeNull();
+  expect(screen.queryByLabelText(/Dynamic pricing/i)).toBeNull();
   expect(api.get).not.toHaveBeenCalledWith('/api/unit-details/42/cards/access');
   fireEvent.click(screen.getByRole('link', { name: 'Units' }));
   expect(await screen.findByText('Test client')).toBeVisible();
@@ -79,9 +80,11 @@ test('invalid unit never shows example pictures', async () => {
 
 describe('local admin workspace', () => {
   const original = global.fetch;
-  let edits, configuredRooms;
+  let edits, configuredRooms, previewOnly, pipeTo;
   beforeEach(() => {
     edits = [];
+    previewOnly = false;
+    pipeTo = jest.fn();
     configuredRooms = [];
     URL.createObjectURL = jest.fn(() => 'blob:preview');
     URL.revokeObjectURL = jest.fn();
@@ -98,14 +101,14 @@ describe('local admin workspace', () => {
       },
     };
     global.fetch = jest.fn(async (path, options) => {
-      if (path.endsWith('/export')) return { ok: true, text: async () => '<!--listing-tabs--><main id="photos"></main>' };
+      if (path.endsWith('/export')) return { ok: true, body: { pipeTo }, text: async () => '<!--listing-tabs--><main id="photos"></main>' };
       if (path.endsWith('/rooms')) return { ok: true, json: async () => ({
         revision: configuredRooms.length ? 1 : 0, rooms: configuredRooms, source: {}, types: {}, bedTypes: {},
         configuration: { layout: { bedroom: null, pax: null } },
       }) };
       if (options.method === 'POST') return { ok: true, json: async () => ({ id: options.body.name }) };
       if (options.method === 'PATCH') edits.push(JSON.parse(options.body));
-      return { ok: true, json: async () => ({ ...gallery }), blob: async () => new Blob() };
+      return { ok: true, json: async () => ({ ...gallery, previewOnly }), blob: async () => new Blob() };
     });
   });
   afterEach(() => { global.fetch = original; });
@@ -193,6 +196,39 @@ describe('local admin workspace', () => {
     }
   });
 
+  test('admin Overview links reflect saved setup without exposing an unconfigured link', async () => {
+    const pricing = 'https://pricing.example.org/units/42';
+    const key = 'hausin:listing:v1:pricing-42';
+    try {
+      mount('/units/42/overview', true, { ...unit, airbnb_id: '123' });
+      expect(await screen.findByRole('link', { name: 'Open Airbnb listing in a new tab' }))
+        .toHaveAttribute('href', 'https://www.airbnb.com/rooms/123');
+      expect(screen.getByRole('button', { name: 'HausIn listing · Not configured' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Dynamic pricing · Not configured' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('tab', { name: 'Airbnb Listing' }));
+      fireEvent.click(await screen.findByLabelText('Edit HausIn URL'));
+      fireEvent.change(screen.getByLabelText('HausIn URL'), { target: { value: 'https://example.org/stay' } });
+      fireEvent.click(screen.getByLabelText('Save HausIn URL'));
+      expect(await screen.findByText('https://example.org/stay')).toBeVisible();
+      fireEvent.click(await screen.findByLabelText('Edit Dynamic Pricing URL'));
+      fireEvent.change(screen.getByLabelText('Dynamic Pricing URL'), { target: { value: 'http://example.org' } });
+      fireEvent.click(screen.getByLabelText('Save Dynamic Pricing URL'));
+      expect(await screen.findByText(/Enter an HTTPS pricing URL/)).toBeVisible();
+      fireEvent.change(screen.getByLabelText('Dynamic Pricing URL'), { target: { value: pricing } });
+      fireEvent.click(screen.getByLabelText('Save Dynamic Pricing URL'));
+      expect(await screen.findByText(pricing)).toBeVisible();
+      fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+      const link = await screen.findByRole('link', { name: 'Open Dynamic pricing in a new tab' });
+      const hausin = screen.getByRole('link', { name: 'Open HausIn listing in a new tab' });
+      expect(hausin).toHaveAttribute('href', 'https://example.org/stay');
+      expect(link).toHaveStyle({ color: '#2563eb' });
+      expect(screen.getByRole('link', { name: 'Open Airbnb listing in a new tab' })).toHaveStyle({ color: '#ff385c' });
+      expect(link).toHaveAttribute('href', pricing);
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(link).toHaveAttribute('target', '_blank');
+    } finally { localStorage.removeItem(key); localStorage.removeItem('hausin:listing:v1:hausin-42'); }
+  });
+
   test('Airbnb listing uses the tagged cover and order without changing labels', async () => {
     mount('/units/42/overview', true);
     fireEvent.click(await screen.findByRole('tab', { name: 'Airbnb Listing' }));
@@ -202,6 +238,9 @@ describe('local admin workspace', () => {
     expect(screen.getByRole('group', { name: 'Listing files' })).toContainElement(screen.getByLabelText('Import listing ZIP'));
     fireEvent.click(screen.getByRole('tab', { name: 'Photos' }));
     expect(screen.queryByText('Español')).toBeNull();
+    expect(await screen.findByText('Photo tour')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Shared · Pool 1 photo' })).toBeVisible();
+    fireEvent.click(screen.getByText('All photos'));
     expect(await screen.findByText('1 · Shared · Pool')).toBeVisible();
     expect(screen.getByText('2 · Bedroom')).toBeVisible();
     expect(screen.getByText('Export Airbnb Photos')).toBeEnabled();
@@ -543,22 +582,71 @@ describe('local admin workspace', () => {
     expect(await screen.findByText('Property Layout')).toBeVisible();
   });
 
+  test('read-only previews support all three picture views without enabling downloads', async () => {
+    previewOnly = true;
+    mount('/units/42/overview?tab=pictures', true);
+    expect(await screen.findByText('Download All')).toBeDisabled();
+    fireEvent.click(screen.getByText('All Photos'));
+    expect(screen.getByText('Archived · 3 · Bedroom')).toBeVisible();
+    expect(screen.queryByText('Upload Unit Pictures')).toBeNull();
+    fireEvent.click(screen.getByText('Airbnb Photos'));
+    expect(screen.getByText('Download Airbnb')).toBeDisabled();
+    expect(screen.queryByText('Archived')).toBeNull();
+    expect(screen.getByText('1 · Shared · Pool')).toBeVisible();
+    fireEvent.click(screen.getByText('Photo Tour'));
+    await waitFor(() => expect(screen.getAllByAltText('')).toHaveLength(3));
+    expect(screen.getByText('Download All')).toBeDisabled();
+  });
+
+  test('Pictures offers the full archive in both library views and clean Airbnb photos in its filter', async () => {
+    const previous = window.showSaveFilePicker;
+    window.showSaveFilePicker = jest.fn().mockResolvedValue({ createWritable: async () => ({}) });
+    try {
+      mount('/units/42/overview?tab=pictures', true);
+      expect(await screen.findByText('Photo Tour')).toHaveAttribute('aria-pressed', 'true');
+      for (const [view, label, format, suggestedName] of [
+        ['Photo Tour', 'Download All', 'library', 'All_Photos.zip'],
+        ['All Photos', 'Download All', 'library', 'All_Photos.zip'],
+        ['Airbnb Photos', 'Download Airbnb', 'rooms', 'Airbnb_Rooms.zip'],
+      ]) {
+        fireEvent.click(screen.getByText(view));
+        if (view === 'All Photos') {
+          expect(screen.getByText('2 · Shared · Pool')).toBeVisible();
+          expect(screen.getByText('Archived · 3 · Bedroom')).toBeVisible();
+        }
+        const button = screen.getByText(label);
+        fireEvent.click(button);
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(window.showSaveFilePicker).toHaveBeenLastCalledWith(expect.objectContaining({ suggestedName }));
+        const call = fetch.mock.calls.filter(([url]) => url.endsWith('/export')).at(-1);
+        expect(JSON.parse(call[1].body)).toEqual({ format, revision: 'v1' });
+      }
+      expect(pipeTo).toHaveBeenCalledTimes(3);
+    } finally { window.showSaveFilePicker = previous; }
+  });
+
   test('shared areas appear separately and Airbnb export starts with the listing cover', async () => {
     mount('/units/42/overview?tab=pictures', true);
     fireEvent.click(await screen.findByRole('button', { name: 'Shared · Pool 1 photo' }));
     expect(await screen.findByText('Shared pool')).toBeVisible();
     fireEvent.click(screen.getByText('Close'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByText('Airbnb export (2)'));
-    expect(await screen.findByText('001 · Shared · Pool')).toBeVisible();
-    expect(screen.getAllByText('Visual description')).toHaveLength(2);
+    fireEvent.click(screen.getByText('Airbnb Photos'));
+    expect(await screen.findByText('1 · Shared · Pool')).toBeVisible();
+    expect(screen.getByText('Download Airbnb')).toBeVisible();
+    expect(screen.queryByText('Export pending photos')).toBeNull();
+    fireEvent.click(screen.getByText('Photo tour'));
+    expect(screen.queryByText('Visual description')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Shared · Pool 1 photo' }));
+    expect(screen.getByText('Shared · Pool (1)')).toBeVisible();
+    expect(screen.getByText('Visual description')).toBeVisible();
     expect(screen.queryByText('ES')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Copy Visual description' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Copy Visual description' })).toHaveLength(1);
     const copy = jest.fn().mockResolvedValue(undefined);
     const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
     try {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Description' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Copy Description' }).at(-1));
       await screen.findByText('Copied');
       expect(copy).toHaveBeenCalledWith('Shared pool');
     } finally {
@@ -603,7 +691,7 @@ describe('local admin workspace', () => {
 
   test('mixed selections allow listing changes and protect shared sources', async () => {
     mount('/units/42/overview?tab=pictures', true);
-    fireEvent.click(await screen.findByText('All Photos (2)'));
+    fireEvent.click(await screen.findByText('All Photos'));
     fireEvent.click(screen.getByText('Select all'));
     expect(screen.queryByText('Delete selected')).toBeNull();
     expect(screen.queryByText('Move to Archived')).toBeNull();
@@ -623,7 +711,7 @@ describe('local admin workspace', () => {
     await waitFor(() => expect(screen.queryByText('Move to…')).toBeNull());
     expect(edits).toEqual([{ action: 'bulk', ids: ['a'], roomId: 15, revision: 'v1' }]);
     fireEvent.click(screen.getByText('Photo Tour'));
-    expect(await screen.findByText('All Photos (2)')).toBeVisible();
+    expect(await screen.findByText('All Photos')).toBeVisible();
   });
 
   test.each([['tour', ''], ['Bedroom 1', '?roomId=15'], ['Other', '?roomId=other']])(
@@ -645,7 +733,7 @@ describe('local admin workspace', () => {
     mount('/units/42/overview', true);
     fireEvent.click(await screen.findByRole('tab', { name: 'Pictures' }));
     expect(screen.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(await screen.findByText('All Photos (2)'));
+    fireEvent.click(await screen.findByText('All Photos'));
     fireEvent.click(screen.getByText('Condo Pictures (1)'));
     fireEvent.click(screen.getByLabelText('Edit picture 1'));
     expect(screen.getByRole('dialog', { name: 'Edit picture' })).toBeVisible();
@@ -667,7 +755,7 @@ describe('local admin workspace', () => {
 
   test('shared photos are managed from the linked condo', async () => {
     mount('/units/42/overview?tab=pictures', true);
-    fireEvent.click(await screen.findByText('All Photos (2)'));
+    fireEvent.click(await screen.findByText('All Photos'));
     fireEvent.click(await screen.findByText('Condo Pictures (1)'));
     expect(screen.queryByText('Upload Condo Pictures')).toBeNull();
     expect(screen.getByRole('link', { name: 'Manage in Condo Details' })).toHaveAttribute('href', '/condos/9/overview?tab=pictures');
@@ -678,7 +766,7 @@ describe('local admin workspace', () => {
 
   test('channel drag and bulk selection send separate scoped changes', async () => {
     mount('/units/42/overview?tab=pictures', true);
-    fireEvent.click(await screen.findByText('All Photos (2)'));
+    fireEvent.click(await screen.findByText('All Photos'));
     fireEvent.click(await screen.findByText('Airbnb (2)'));
     expect(screen.getByText('Main · Airbnb')).toBeVisible();
     fireEvent.dragStart(screen.getByLabelText('Edit picture 1'), { dataTransfer: { setData: jest.fn() } });

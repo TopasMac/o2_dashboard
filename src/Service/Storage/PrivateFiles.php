@@ -94,10 +94,10 @@ final class PrivateFiles
         }
     }
 
-    public function write(callable $operation, ?callable $beforeCommit = null): mixed
+    public function write(callable $operation, ?callable $beforeCommit = null, bool $commitUnchanged = false): mixed
     {
         if ($this->previewOnly) throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException();
-        if ($this->media) return $this->media->write($this->db, $operation, $beforeCommit);
+        if ($this->media) return $this->media->write($this->db, $operation, $beforeCommit, $commitUnchanged);
         return $this->db->transactional(static function ($db) use ($operation, $beforeCommit) {
             $result = $operation($db);
             if ($beforeCommit) $beforeCommit();

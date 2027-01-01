@@ -1,3 +1,4 @@
+import ListingLinks, { listingUrl } from '../ListingLinks';
 import React, { useEffect, useState } from 'react';
 import { Link, useBlocker, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -86,6 +87,9 @@ function Workspace({ unit, edit, canManage, listingSection }) {
           <span>{[unit.city, unit.condo_name].filter(Boolean).join(' · ') || '—'}</span>
         </div>
         <div className="uo-buttons">
+          {canManage && tab === 'Overview' && <WithListingDrafts>
+            <ListingLinks unitId={unit.id} listing={sync?.listing ?? listingUrl(unit)} />
+          </WithListingDrafts>}
           <Button component={Link} onClick={guardExit} to={'/bookings-timeline/unit/' + unit.id} variant="outlined" startIcon={<CalendarMonth />}>View Calendar</Button>
         </div>
       </div>

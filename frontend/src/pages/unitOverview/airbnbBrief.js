@@ -39,6 +39,10 @@ export function roomAmenities(source, room, dining) {
   return { fields, values: pick(values, Object.keys(fields).join(' ')) };
 }
 
+export function unitWideAmenities(answers) {
+  return { wifi: 'yes', ...pick(answers, 'wifi') };
+}
+
 export function briefFacts(unit, plan, data) {
   const amenities = draft('unit-' + unit.id);
   const condo = data.condoId ? draft('condo-' + data.condoId) : {};
@@ -50,7 +54,7 @@ export function briefFacts(unit, plan, data) {
     beds: pick(room.beds, 'king queen double single bunk sofa_bed crib air_mattress'),
     amenities: roomAmenities(amenities, room, layout?.dining).values,
   }));
-  const unitWide = pick(amenities, 'wifi');
+  const unitWide = unitWideAmenities(amenities);
   const parking = { none: 'No', firstCome: 'First come, first served',
     assigned: ['No', 'Assigned'][assignedParking(layout, unit.parking)] }[data.condoParking];
   const yesNo = ['No', 'Yes'];

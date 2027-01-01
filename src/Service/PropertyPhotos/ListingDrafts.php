@@ -17,7 +17,7 @@ final class ListingDrafts
     {
         $keys = ['global', 'manual', 'rules', 'check-in-templates'];
         if ($condo) array_push($keys, "condo-$condo", "quiet-hours-$condo");
-        if ($unit) array_push($keys, "unit-$unit", "listing-$unit", "cover-$unit", "checklist:$unit",
+        if ($unit) array_push($keys, "unit-$unit", "listing-$unit", "pricing-$unit", "hausin-$unit", "cover-$unit", "checklist:$unit",
             "arrival-times-$unit", "arrival-copy-$unit-".($condo ?? 'standalone'));
         return $keys;
     }
@@ -42,6 +42,14 @@ final class ListingDrafts
         if (!in_array($key, $this->scopes($unit, $condo), true) || !is_int($rev) || $rev < 0
             || !is_array($value) || ($value && array_is_list($value))) {
             throw new BadRequestHttpException('Invalid listing draft.');
+        }
+        if (str_starts_with($key, 'pricing-') || str_starts_with($key, 'hausin-')) {
+            $url = $value['url'] ?? null;
+            if (count($value) !== 1 || !is_string($url) || ($url !== '' && (strlen($url) > 2048
+                || !filter_var($url, FILTER_VALIDATE_URL) || strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https'
+                || parse_url($url, PHP_URL_USER) !== null || str_contains($url, '\\')))) {
+                throw new BadRequestHttpException('Enter a valid HTTPS URL without login credentials.');
+            }
         }
         // A reviewed plain cover explicitly clears a previous overlay.
         if (str_starts_with($key, 'cover-') && $value === ['layer'=>null]) $value = [];

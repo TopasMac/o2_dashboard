@@ -1,9 +1,11 @@
+import useGuideChecks from './useGuideChecks';
 import { guideDrafts, requireSavedDrafts } from '../ListingDraftStore';
 import { addGuideTabs } from './listingGuide';
 import React, { useState } from 'react';
 import { Alert, Box, Button, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { ArrowBack, ArrowForward, DownloadOutlined, StarOutline } from '@mui/icons-material';
 import { Photo, request, api } from '../photoLibrary';
+import { TourCards } from './PhotoTour';
 import { filePath } from './pictureWorkspace';
 import { CopyText, individualDescription } from './ListingTools';
 import { coverLayer } from './airbnbCover';
@@ -33,6 +35,7 @@ function Preview({ photos, layer }) {
 }
 
 function Tour({ photos, data }) {
+  const [room, setRoom] = useState(null);
   const groups = new Map();
   const rank = p => p.tourRank ?? (/^other$/i.test(p.division) ? 16 : 15);
   const compare = (a, b) => Number(a.type === 'condo') - Number(b.type === 'condo')
@@ -41,11 +44,16 @@ function Tour({ photos, data }) {
     const shared = p.type === 'condo';
     const key = shared ? p.division : p.roomId;
     const id = area(p).endsWith('Additional photos') ? area(p) : p.type + '/' + (key || p.division);
-    if (!groups.has(id)) groups.set(id, { name: area(p), photos: [],
+    if (!groups.has(id)) groups.set(id, { id, name: area(p), photos: [], cover: p,
       description: !individualDescription(p.division) && (shared ? data.sharedAreas : data.areas)?.find(a => a.key === key)?.description });
     groups.get(id).photos.push(p);
   }
-  return Array.from(groups, ([id, group]) => <Stack key={id} gap={1}>
+  if (!groups.has(room)) {
+    return <div className="pm"><TourCards rooms={[...groups.values()]} onOpen={g => setRoom(g.id)} /></div>;
+  }
+  const group = groups.get(room);
+  return <Stack gap={1}>
+    <div><Button onClick={() => setRoom(null)}>← Photo Tour</Button></div>
     <Typography variant="subtitle1">{group.name} ({group.photos.length})</Typography>
     {group.description && <CopyText label="Description" text={group.description} />}
     <Box sx={grid}>{group.photos.map(p => <Box key={p.id}>
@@ -53,7 +61,7 @@ function Tour({ photos, data }) {
       {!group.description && <CopyText label="Description" text={p.caption} />}
       <CopyText label="Visual description" text={p.alt} />
     </Box>)}</Box>
-  </Stack>);
+  </Stack>;
 }
 
 export function guideProgress(unitId, data, drafts) {
@@ -79,11 +87,14 @@ export function useListingDownload(unit, plan, library) {
     setDownload(format);
     setFailure('');
     try {
-      requireSavedDrafts();
+      const clean = format === 'rooms' || format === 'library';
+      if (!clean) requireSavedDrafts();
       const facts = format === 'brief' ? briefFacts(unit, plan, data) : undefined;
-      const filename = format === 'brief' ? 'Unit_Brief.zip' : format === 'pending' ? 'Airbnb_Pending_Photos.zip' : 'Airbnb_Photos.zip';
+      const filename = {
+        rooms: 'Airbnb_Rooms.zip', library: 'All_Photos.zip', brief: 'Unit_Brief.zip', pending: 'Airbnb_Pending_Photos.zip',
+      }[format] || 'Airbnb_Photos.zip';
       let destination;
-      if (['photos', 'pending'].includes(format) && typeof window.showSaveFilePicker === 'function') {
+      if ((clean || ['photos', 'pending'].includes(format)) && typeof window.showSaveFilePicker === 'function') {
         try {
           destination = await window.showSaveFilePicker({
             suggestedName: filename,
@@ -104,7 +115,7 @@ export function useListingDownload(unit, plan, library) {
       const snapshot = data || await (await request(api + '/unit/' + unit.id + '/workspace')).json();
       if (!data && unit.condoId !== snapshot.condoId) throw new Error('Unit association changed. Refresh Condo Overview.');
       const drafts = format === 'guide' ? await guideDrafts(unit.id) : undefined;
-      const layer = drafts ? drafts['cover-' + unit.id]?.value?.layer : coverLayer(unit.id);
+      const layer = clean ? undefined : drafts ? drafts['cover-' + unit.id]?.value?.layer : coverLayer(unit.id);
       const response = await request(api + '/unit/' + unit.id + '/export', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ format, revision: snapshot.revision, facts, branded: format === 'brief' ? Boolean(layer) : undefined, coverLayer: format !== 'brief' ? layer : undefined }),
@@ -136,16 +147,42 @@ export function useListingDownload(unit, plan, library) {
   return { download, failure, exportZip };
 }
 
-export default function ListingPhotos({ library, unit, plan }) {
+export function airbnbPhotos(data) {
+  const { main, order } = data.channels.Airbnb;
+  const byId = new Map(data.active.map(p => [p.id, p]));
+  return [...new Set([main, ...order])].map(id => byId.get(id)).filter(p =>
+    p?.division?.trim() && !/^(unassigned|archived)$/i.test(p.division.trim()));
+}
+
+// Mirror the guide's legacy setup check without writing progress.
+function hasPendingUploads(unitId, scope, photoKeys, checks) {
+  if (!checks || !photoKeys.some(key => !checks[key + ':0'])) return false;
+  if (checks['photos:ready']) return true;
+  if (!Object.keys(checks).some(key => /^(photo|cover):[^:]+:0$/.test(key) && checks[key])) return false;
+  const prefix = 'hausin:listing:v1:guide-progress:' + unitId + ':';
+  try {
+    return Object.keys(localStorage).some(key => {
+      if (!key.startsWith(prefix) || key === 'hausin:listing:v1:' + scope) return false;
+      const summary = JSON.parse(localStorage.getItem(key));
+      return summary?.done === summary?.total && summary.total > 8;
+    });
+  } catch { return false; }
+}
+
+export default function ListingPhotos({ library, unit, plan, roomsOnly = false }) {
   const { data, busy, save, error, refresh } = library;
-  const [tour, setTour] = useState(false);
+  const [tour, setTour] = useState(!roomsOnly);
   const { download, failure, exportZip } = useListingDownload(unit, plan, library);
   const saved = data.channels.Airbnb;
-  const layer = coverLayer(unit.id);
-  const byId = new Map(data.active.map(p => [p.id, p]));
-  const tagged = [...new Set([saved.main, ...saved.order])].map(id => byId.get(id)).filter(Boolean);
-  const photos = tagged.filter(p => p.division?.trim() && !/^(unassigned|archived)$/i.test(p.division.trim()));
+  const layer = roomsOnly ? undefined : coverLayer(unit.id);
+  const photos = airbnbPhotos(data);
   const ids = photos.map(p => p.id);
+  const { scope, photoKeys } = roomsOnly ? {} : guideProgress(unit.id, data);
+  const progress = useGuideChecks(unit.id, scope, !roomsOnly && !data.previewOnly && ids.length > 0, data);
+  const pending = !progress?.failed && hasPendingUploads(unit.id, scope, photoKeys, progress?.checks);
+  const sequence = [...photos];
+  const cleanIndex = layer && photos.length ? Math.min(5, photos.length) : -1;
+  if (cleanIndex >= 0) sequence.splice(cleanIndex, 0, photos[0]);
   const locked = busy || Boolean(download) || data.previewOnly;
   const missing = [
     ...(plan?.revision ? plan.rooms || [] : []).filter(room => !photos.some(p =>
@@ -155,7 +192,7 @@ export default function ListingPhotos({ library, unit, plan }) {
   ];
 
   function move(from, to) {
-    if (locked || from < 0 || from === to) return;
+    if (roomsOnly || locked || from < 0 || from === to) return;
     if (to === 0 && from > 0) {
       save({ action: 'cover', channel: 'Airbnb', ids: [ids[from]] });
       return;
@@ -173,45 +210,52 @@ export default function ListingPhotos({ library, unit, plan }) {
     save({ action: 'airbnbSelection', ids: [...order, ...pending] });
   }
 
-  return <Stack gap={1.5}>
+  return <Stack gap={1.5} className={roomsOnly ? 'pm-library' : undefined}>
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-      <Typography variant="subtitle2" sx={{ flex: 1 }}>Airbnb photos ({photos.length})</Typography>
-      <Button size="small" disabled={busy || Boolean(download)} onClick={refresh}>Refresh</Button>
-      <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
-        disabled={locked || !ids.length} onClick={() => exportZip('pending')}>
-        {download === 'pending' ? 'Exporting…' : 'Export pending photos'}</Button>
-      <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
-        sx={{ minHeight: 32, px: 1.5, borderColor: 'var(--teal)', whiteSpace: 'nowrap',
-          '&:hover': { borderColor: 'var(--teal)', bgcolor: 'var(--wash)' } }}
-        disabled={locked || !ids.length} onClick={() => exportZip('photos')}>
-        {download === 'photos' ? 'Exporting…' : 'Export Airbnb Photos'}</Button>
+      <ToggleButtonGroup exclusive size="small" value={tour} onChange={(_, v) => { if (v !== null) setTour(v); }}>
+        <ToggleButton value={true}>Photo tour</ToggleButton><ToggleButton value={false}>All photos</ToggleButton>
+      </ToggleButtonGroup>
+      {!roomsOnly && <>
+        <Typography variant="subtitle2" sx={{ flex: 1 }}>Airbnb photos ({sequence.length})</Typography>
+        <Button size="small" disabled={busy || Boolean(download)} onClick={refresh}>Refresh</Button>
+        <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
+          disabled={locked || !pending} onClick={() => exportZip('pending')}>
+          {download === 'pending' ? 'Exporting…' : 'Export pending photos'}</Button>
+        <Button size="small" variant="outlined" startIcon={<DownloadOutlined />}
+          sx={{ minHeight: 32, px: 1.5, borderColor: 'var(--teal)', whiteSpace: 'nowrap',
+            '&:hover': { borderColor: 'var(--teal)', bgcolor: 'var(--wash)' } }}
+          disabled={locked || !ids.length} onClick={() => exportZip('photos')}>
+          {download === 'photos' ? 'Exporting…' : 'Export Airbnb Photos'}</Button>
+      </>}
     </Stack>
+    {progress?.failed && <Alert severity="warning">Could not check pending uploads. Refresh to retry.</Alert>}
     {(failure || error) && <Alert severity="error">{failure || error}</Alert>}
-    {data.previewOnly ? <Alert severity="info">Read-only development previews</Alert> : <Typography variant="body2">The brief includes all active unit and condo photos. Import the reviewed ZIP to apply the first five and automatic order.</Typography>}
-    {tagged.length > photos.length && <Alert severity="info">Assign tagged photos to a room or Other in Pictures before export.</Alert>}
-    {!!missing.length && <Alert severity="warning">No Airbnb photo · {missing.join(', ')}</Alert>}
+    {data.previewOnly ? <Alert severity="info">Read-only development previews</Alert> : roomsOnly
+      ? <Typography variant="body2">Export clean photos by room under Unit and Condo. Manage the cover and order in Airbnb Listing.</Typography>
+      : <Typography variant="body2">The brief includes all active unit and condo photos. Import the reviewed ZIP to apply the first five and automatic order.</Typography>}
+    {saved.order.length > photos.length && <Alert severity="info">Assign tagged photos to a room or Other in Pictures before export.</Alert>}
+    {!roomsOnly && !!missing.length && <Alert severity="warning">No Airbnb photo · {missing.join(', ')}</Alert>}
     {!photos.length ? <Alert severity="info">Tag photos as Airbnb in Pictures to start your gallery.</Alert> : <>
-      <Preview photos={photos} layer={layer} />
-      <Stack direction="row" gap={1} alignItems="center">
-        <ToggleButtonGroup exclusive size="small" value={tour} onChange={(_, v) => { if (v !== null) setTour(v); }}>
-          <ToggleButton value={false}>All photos</ToggleButton><ToggleButton value={true}>Photo tour</ToggleButton>
-        </ToggleButtonGroup>
-        {!tour && <Typography variant="caption">Drag to reorder. The first photo is the cover. Changes save for this unit only.</Typography>}
-      </Stack>
-      {tour ? <Tour data={data} photos={photos} /> : <Box sx={grid}>
-        {photos.map((p, i) => <Box key={p.id} draggable={!locked}
-          onDragStart={e => e.dataTransfer.setData('application/x-hausin-photo', p.id)}
-          onDragOver={e => e.preventDefault()}
-          onDrop={e => { e.preventDefault(); move(ids.indexOf(e.dataTransfer.getData('application/x-hausin-photo')), i); }}>
-          <Box sx={{ ...frame, aspectRatio: '4/3', pointerEvents: 'none' }}>{image(p)}{!i && <Artwork layer={layer} />}</Box>
-          <Typography variant="subtitle2">{i + 1} · {area(p)}</Typography>
-          <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{p.originalFilename}</Typography>
-          <Stack direction="row">
-            <IconButton size="small" disabled={locked || !i} aria-label={'Make photo ' + (i+1) + ' cover'} onClick={() => move(i, 0)}><StarOutline /></IconButton>
-            <IconButton size="small" disabled={locked || !i} aria-label={'Move photo ' + (i+1) + ' earlier'} onClick={() => move(i, i-1)}><ArrowBack /></IconButton>
-            <IconButton size="small" disabled={locked || i === ids.length-1} aria-label={'Move photo ' + (i+1) + ' later'} onClick={() => move(i, i+1)}><ArrowForward /></IconButton>
-          </Stack>
-        </Box>)}
+      {tour && !roomsOnly && <Preview photos={photos} layer={layer} />}
+      {!tour && !roomsOnly && !data.previewOnly && <Typography variant="caption">Drag to reorder. The first photo is the cover. Changes save for this unit only.</Typography>}
+      {tour ? <Tour data={data} photos={photos} /> : <Box
+        className={roomsOnly ? 'pm-grid pm-sequence' : undefined} sx={roomsOnly ? undefined : grid}>
+        {sequence.map((p, position) => {
+          const clean = position === cleanIndex;
+          const i = cleanIndex >= 0 && position > cleanIndex ? position - 1 : position;
+          return <Box key={clean ? 'clean-' + p.id : p.id} draggable={!locked && !roomsOnly && !clean}
+            onDragStart={e => e.dataTransfer.setData('application/x-hausin-photo', p.id)}
+            onDragOver={e => e.preventDefault()}
+            onDrop={e => { e.preventDefault(); if (!clean) move(ids.indexOf(e.dataTransfer.getData('application/x-hausin-photo')), i); }}>
+            <Box sx={{ ...frame, aspectRatio: '4/3', pointerEvents: 'none' }}>{image(p)}{!i && <Artwork layer={layer} />}</Box>
+            <Typography variant="subtitle2">{position + 1} · {area(p)}{clean && ' · Clean cover'}</Typography>
+            {!roomsOnly && !clean && <Stack direction="row">
+              <IconButton size="small" disabled={locked || !i} aria-label={'Make photo ' + (position+1) + ' cover'} onClick={() => move(i, 0)}><StarOutline /></IconButton>
+              <IconButton size="small" disabled={locked || !i} aria-label={'Move photo ' + (position+1) + ' earlier'} onClick={() => move(i, i-1)}><ArrowBack /></IconButton>
+              <IconButton size="small" disabled={locked || i === ids.length-1} aria-label={'Move photo ' + (position+1) + ' later'} onClick={() => move(i, i+1)}><ArrowForward /></IconButton>
+            </Stack>}
+          </Box>;
+        })}
       </Box>}
     </>}
   </Stack>;
