@@ -172,6 +172,8 @@ export default function HKTransactionNewFormRHF({
 
   const [categoryType, setCategoryType] = React.useState(null); // 'Gasto' | 'Ingreso' | 'Both' | null
 
+  // Only the HK Transactions create form discards client-generated amounts.
+  const clientMarkupRef = React.useRef(null);
   const settingChargedRef = React.useRef(false);
   const userEditedChargedRef = React.useRef(false);
 
@@ -203,6 +205,14 @@ export default function HKTransactionNewFormRHF({
     !serviceJobAllocation && norm(selectedUnit?.unitName ?? selectedUnit?.label) === 'housekeepers'
   );
   const targetLocked = lockHousekeepersTarget && isHousekeepersUnit;
+  React.useEffect(() => {
+    if (!targetLocked || clientMarkupRef.current === null) return;
+    if (chargedVal === clientMarkupRef.current) {
+      setValue('charged', '', { shouldValidate: true, shouldDirty: true });
+    }
+    clientMarkupRef.current = null;
+  }, [targetLocked, chargedVal, setValue]);
+
   const shouldDefaultToHousekeepers = targetLocked || (isHousekeepersUnit && defaultsToHousekeepersCategory);
   const previouslyMatchedHousekeepersDefaultRef = React.useRef(false);
 
@@ -315,7 +325,7 @@ export default function HKTransactionNewFormRHF({
   React.useEffect(() => {
     // Guard conditions
     const cat = categories.find(c => String(c.id) === String(catId));
-    const shouldCalc = !serviceJobAllocation && cat && inMarkupCategories(cat.name) && allocationTargetVal === 'Client';
+    const shouldCalc = !targetLocked && !serviceJobAllocation && cat && inMarkupCategories(cat.name) && allocationTargetVal === 'Client';
     const amountNum = paidVal === '' || paidVal == null ? NaN : Number(paidVal);
     if (!shouldCalc || !isFinite(amountNum) || amountNum <= 0) return;
     if (userEditedChargedRef.current) return; // user already typed charged, don't overwrite
@@ -324,10 +334,10 @@ export default function HKTransactionNewFormRHF({
     (async () => {
       try {
         const { data } = await api.get('/api/markup/calc', { params: { amount: amountNum } });
-        if (cancelled || !data) return;
+        if (cancelled || !data || (lockHousekeepersTarget && userEditedChargedRef.current)) return;
         settingChargedRef.current = true;
-        // Prefer two decimals if number
         const next = (typeof data.charged === 'number') ? data.charged.toFixed(2) : String(data.charged);
+        if (lockHousekeepersTarget) clientMarkupRef.current = next;
         setValue('charged', next, { shouldValidate: true, shouldDirty: true });
       } catch (e) {
         // eslint-disable-next-line no-console
@@ -336,7 +346,7 @@ export default function HKTransactionNewFormRHF({
     })();
 
     return () => { cancelled = true; };
-  }, [paidVal, allocationTargetVal, catId, categories, setValue, serviceJobAllocation]);
+  }, [paidVal, allocationTargetVal, catId, categories, setValue, serviceJobAllocation, targetLocked, lockHousekeepersTarget]);
 
   const onSubmit = async (values) => {
     // Normalize allocationTarget to new model
@@ -651,6 +661,10 @@ export default function HKTransactionNewFormRHF({
             name="charged"
             required={Boolean(shuttleJobId)}
             label="Charged"
+            onChangeCapture={lockHousekeepersTarget ? () => {
+              clientMarkupRef.current = null;
+              userEditedChargedRef.current = true;
+            } : undefined}
             isMoney
             widthVariant="full"
             fullWidth
