@@ -1,5 +1,5 @@
 ---
-interface Props { english?: boolean; kind: 'proposal' | 'message' | 'broker' }
+interface Props { english?: boolean; kind: 'proposal' | 'message' | 'broker' | 'stay' }
 const { english, kind } = Astro.props;
 const t = (es: string, en: string) => english ? en : es;
 const proposal = kind === 'proposal';

@@ -46,13 +46,6 @@ export function setupPreview(results: HTMLElement, cards: HTMLElement[]) {
     };
   });
 
-  // Advance past the header only when the list is still below the sticky bar.
-  function alignResults(behavior:ScrollBehavior) {
-    const offset = document.querySelector<HTMLElement>('#search')!.offsetHeight + 16;
-    const distance = grid.getBoundingClientRect().top - offset;
-    if (distance > 1) window.scrollBy({top:distance,behavior});
-  }
-
   function close(restore = true) {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -62,10 +55,7 @@ export function setupPreview(results: HTMLElement, cards: HTMLElement[]) {
       host.append(panel);
     }
     cards.forEach(card => card.classList.remove('selected-home'));
-    if (restore) {
-      trigger?.focus({preventScroll:true});
-      if (!mobile.matches) requestAnimationFrame(() => alignResults('instant'));
-    }
+    if (restore) trigger?.focus({preventScroll:true});
   }
 
   function open(card:HTMLElement, source?:HTMLElement) {
@@ -75,14 +65,18 @@ export function setupPreview(results: HTMLElement, cards: HTMLElement[]) {
     choices.forEach(item => item.hidden = item !== choice);
     cards.forEach(item => item.classList.toggle('selected-home', item === card));
     choice.querySelector('.range')!.textContent = card.querySelector('.stay-dates')!.textContent;
-    choice.querySelector('a')!.search = location.search;
+    choice.querySelectorAll<HTMLAnchorElement>('[data-stay-details]').forEach(link=>{
+      link.search = location.search;
+    });
     panel.hidden = false;
     if (mobile.matches) {
       sheet.append(panel);
       sheet.showModal();
     } else {
       layer.inert = true;
-      alignResults(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+      const offset = parseFloat(getComputedStyle(results).scrollMarginTop);
+      const distance = host.getBoundingClientRect().top - offset;
+      if(grid.scrollTop===0 && distance > 1) window.scrollBy({top:distance,behavior:'instant'});
     }
     choice.querySelector('.scroll')!.scrollTop = 0;
     dismiss.focus({preventScroll:true});
@@ -90,7 +84,13 @@ export function setupPreview(results: HTMLElement, cards: HTMLElement[]) {
 
   cards.forEach(card => card.addEventListener('click', event => {
     const target = event.target as Element;
-    if (!target.closest('button:not(.expand),dialog,property-share')) open(card);
+    if (target.closest('a,button:not(.expand),dialog,property-share')) return;
+    const details = card.querySelector<HTMLAnchorElement>('.card-details')!;
+    if (target.closest('.expand') && details.search) {
+      details.click();
+      return;
+    }
+    open(card);
   }));
   mobile.addEventListener('change', () => close(false));
   dismiss.onclick = () => close();

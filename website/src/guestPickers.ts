@@ -227,7 +227,7 @@ export function setupPickers(form: HTMLFormElement, arrival: HTMLInputElement, d
       const plus = action(stepper,'+',()=>change(1));
       plus.ariaLabel = en?'Add guest':'Agregar huésped';
       function update(){
-        number.textContent = field.value;
+        number.textContent = field.value || '—';
         minus.disabled = field.selectedIndex===0;
         plus.disabled = field.selectedIndex===field.options.length-1;
       }

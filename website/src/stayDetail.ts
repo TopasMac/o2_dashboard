@@ -1,10 +1,18 @@
-import {sampleShift} from './stayAvailability';
+import {matchesStay,sampleShift} from './stayAvailability';
 
 const page=document.querySelector<HTMLElement>('.stay-detail')!;
 const en=document.documentElement.lang==='en';
 const t=(es:string,english:string)=>en?english:es;
 const params=new URLSearchParams(location.search);
 for(const link of document.querySelectorAll<HTMLAnchorElement>('.return,a.lang')) link.search=location.search;
+
+const returnLink=page.querySelector<HTMLAnchorElement>('.return')!;
+try {
+  const saved=JSON.parse(sessionStorage.getItem('hausin:results-position') || 'null');
+  if(saved?.detail===location.origin+location.pathname+location.search && Number.isFinite(saved.top)){
+    returnLink.hash='results-y-'+Math.round(saved.top)+'-'+Math.round(saved.listTop || 0);
+  }
+} catch { /* Use the filtered return link without a scroll offset. */ }
 
 const gallery=page.querySelector('guest-gallery')!;
 const favorite=gallery.querySelector<HTMLButtonElement>('.save')!;
@@ -52,12 +60,14 @@ visibility.observe(calendar);
 const capacity=Number(page.dataset.capacity);
 const index=Number(page.dataset.index);
 const [minus,plus]=plan.querySelectorAll<HTMLButtonElement>('.party button');
+const inquiry=plan.querySelector<HTMLButtonElement>('.check')!;
 const response=plan.querySelector<HTMLElement>('.response')!;
-let guests=Math.min(capacity,Math.max(1,Math.floor(Number(params.get('count')))||1));
+let guests=Number(params.get('count'));
+if(!Number.isSafeInteger(guests)) guests=0;
 function updateGuests(delta:number) {
-  guests=Math.max(1,Math.min(guests+delta,capacity));
-  plan.querySelector('output')!.value=String(guests);
-  minus.disabled=guests===1;
+  guests=Math.max(0,Math.min(guests+delta,capacity));
+  plan.querySelector('output')!.value=guests ? String(guests) : '—';
+  minus.disabled=guests===0;
   plus.disabled=guests===capacity;
 }
 minus.onclick=()=>{updateGuests(-1);render()};
@@ -75,7 +85,8 @@ let end=start<0?-1:start+nights;
 if (params.has('arrival') && params.has('departure') && start<0) {
   response.textContent=t('Selecciona otras fechas para este alojamiento.','Choose different dates for this home.');
 }
-let choosingEnd=false;
+if(!params.has('departure') && sampleShift(index,offset('arrival'),1)===0) start=offset('arrival');
+let choosingEnd=start>=0 && end<0;
 const date=(n:number)=>new Date(today+n*day);
 const format=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(en?'en-US':'es-MX',{...options,timeZone:'UTC'}).format;
 const monthTitle=format({year:'numeric',month:'long'});
@@ -91,16 +102,36 @@ const [prev,next]=calendar.querySelectorAll<HTMLButtonElement>('.month-nav butto
 const [arrival,departure]=plan.querySelectorAll<HTMLButtonElement>('.dates button');
 const selection=calendar.querySelector('output')!;
 const clear=calendar.querySelector<HTMLButtonElement>('.selection button')!;
+const related=page.querySelector<HTMLElement>('.related')!;
+const suggestions=Array.from(related.querySelectorAll('article'),card=>({
+  card,
+  home:{index:Number(card.dataset.index),capacity:Number(card.dataset.capacity),beds:Number(card.dataset.beds)},
+  link:card.querySelector<HTMLAnchorElement>(':scope > a')!,
+  gallery:card.querySelector<HTMLElement>('guest-gallery')!,
+}));
+const beds=Number(params.get('beds')) || 0;
 function render(){
+  const datesSelected=start>=0 && end>start;
+  inquiry.disabled=!datesSelected || !guests;
+  inquiry.textContent=datesSelected
+    ? guests ? t('Hacer una consulta','Inquire about this stay') : t('Seleccionar huéspedes','Select guests')
+    : guests ? t('Seleccionar fechas','Select dates') : t('Seleccionar fechas y huéspedes','Select dates and guests');
   const alternate=document.querySelector<HTMLAnchorElement>('header a.lang')!;
-  const languageParams=new URLSearchParams(params);
-  languageParams.delete('flexibility');
+  const stayParams=new URLSearchParams(params);
+  stayParams.delete('flexibility');
   for(const [key,n] of [['arrival',start],['departure',end]] as const){
-    if(n>=0) languageParams.set(key,date(n).toISOString().slice(0,10));
-    else languageParams.delete(key);
+    if(n>=0) stayParams.set(key,date(n).toISOString().slice(0,10));
+    else stayParams.delete(key);
   }
-  languageParams.set('count',String(guests));
-  alternate.search=languageParams.toString();
+  if(guests) stayParams.set('count',String(guests));
+  else stayParams.delete('count');
+  alternate.search=stayParams.toString();
+  for(const {card,home,link,gallery} of suggestions){
+    card.hidden=!matchesStay(home,{start,end,guests,beds});
+    link.search=alternate.search;
+    gallery.dataset.href=link.href;
+  }
+  related.closest('section')!.hidden=suggestions.every(({card})=>card.hidden);
   const empty=t('Agregar fecha','Add date');
   arrival.querySelector('b')!.textContent=start<0?empty:short(date(start));
   departure.querySelector('b')!.textContent=end<0?empty:short(date(end));
@@ -112,8 +143,12 @@ function render(){
   const length=end-start;
   for(const container of [calendar,picker]){
     const heading=container.querySelector('h2')!;
-    if(end<0){
-      heading.textContent=start<0?t('Selecciona tu llegada','Select check-in date'):t('Selecciona tu salida','Select check-out date');
+    if(start<0){
+      const accent=document.createElement('em');
+      accent.textContent=t('disponibilidad','availability');
+      heading.replaceChildren(t('Consultar ','Check '),accent);
+    }else if(end<0){
+      heading.textContent=t('Selecciona tu salida','Select check-out date');
     }else{
       const duration=document.createElement('em');
       duration.textContent=length+t(length===1?' noche':' noches',length===1?' night':' nights');
@@ -172,7 +207,7 @@ function renderMonths(container:HTMLElement){
         if(checkout && picker.open){
           picker.close();
         } else if(checkout && matchMedia('(max-width:960px)').matches){
-          plan.querySelector<HTMLButtonElement>('.check')!.focus({preventScroll:true});
+          (guests ? inquiry : plus).focus({preventScroll:true});
           plan.scrollIntoView({block:'start'});
         } else {
           months.querySelector<HTMLButtonElement>('[aria-label="'+short(ts)+'"]')?.focus({preventScroll:true});
@@ -213,9 +248,15 @@ picker.onclose=()=>{choosingEnd=start>=0 && end<0;render()};
 back.onclick=prev.onclick=()=>{month--;render()};
 forward.onclick=next.onclick=()=>{month++;render()};
 pickerClear.onclick=clear.onclick=()=>{start=end=-1;choosingEnd=false;response.textContent='';render()};
-plan.querySelector<HTMLButtonElement>('.check')!.onclick=()=>{
-  if(start<0 || end<0) return pick(start>=0);
-  response.textContent=t('Disponible en este ejemplo. Confirma tus fechas con nuestro equipo.','Available in this example. Please confirm dates with our team.');
+inquiry.onclick=()=>{
+  if(inquiry.disabled) return;
+  const dialog=document.querySelector<HTMLDialogElement>('#stay-dialog')!;
+  dialog.querySelector('[data-arrival]')!.textContent=short(date(start));
+  dialog.querySelector('[data-departure]')!.textContent=short(date(end));
+  dialog.querySelector('[data-nights]')!.textContent=String(end-start);
+  dialog.querySelector('[data-guests]')!.textContent=String(guests);
+  dialog.showModal();
+  dialog.scrollTop=0;
 };
 render();
 

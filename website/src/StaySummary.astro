@@ -3,9 +3,10 @@ import ListingDescription from './ListingDescription.astro';
 import PropertyShare from './PropertyShare.astro';
 import GuestGallery from './GuestGallery.astro';
 import type {guestHomes} from './guestHomes';
-interface Props {home:ReturnType<typeof guestHomes>[number]; english?:boolean; compact?:boolean}
-const {home:h,english,compact} = Astro.props;
+interface Props {home:ReturnType<typeof guestHomes>[number]; english?:boolean; compact?:boolean; detailsHref?:string}
+const {home:h,english,compact,detailsHref} = Astro.props;
 const t=(es:string,en:string)=>english?en:es;
+const detailsLabel=t('Ver todos los detalles','View full details');
 const Heading=compact?'h2':'h1';
 ---
 <div class:list={['summary',{compact}]}>
@@ -29,20 +30,26 @@ const Heading=compact?'h2':'h1';
   </div>
   <div class="copy">
     <div class="identity">
-      {compact ? <div class="location-row"><button class="location-toggle" type="button" aria-pressed="false" aria-label={t('Mostrar mapa de ','Show map of ')+h.name} data-back={t('Volver a las fotos','Back to photos')}>
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
-        </svg>
-        {h.city}
-      </button>
-        <small>{t('Ubicación aproximada','Approximate location')}</small>
-      </div> : <strong>{h.city}</strong>}
-      <Heading>{h.name}</Heading>
+      <div class="identity-heading">
+        <div class="unit-location">
+          <Heading>{h.name}</Heading>
+          {compact ? <div class="location-row"><button class="location-toggle" type="button" aria-pressed="false" aria-label={t('Mostrar mapa de ','Show map of ')+h.name} data-back={t('Volver a las fotos','Back to photos')}>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span>{h.city}</span>
+          </button>
+            <small>{t('Ubicación aproximada','Approximate location')}</small>
+          </div> : <strong>{h.city}</strong>}
+        </div>
+        {detailsHref && <a class="details-link" data-stay-details href={detailsHref}>{detailsLabel}</a>}
+      </div>
       <div>{h.guests} {t('huéspedes','guests')} · {h.rooms} {h.rooms===1?t('recámara','bedroom'):t('recámaras','bedrooms')} · {h.beds} {h.beds===1?t('cama','bed'):t('camas','beds')} · {h.baths} {h.baths===1?t('baño','bath'):t('baños','baths')}</div>
     </div>
     <ListingDescription summary={h.listing.summary}/>
     {h.highlights.length > 0 && <ul>{h.highlights.map(label=><li>{label}</li>)}</ul>}
     {compact && <div class="range"></div>}
+    {detailsHref && <a class="details-button" data-stay-details href={detailsHref}>{detailsLabel} →</a>}
   </div>
 </div>
 <style>
@@ -52,7 +59,18 @@ const Heading=compact?'h2':'h1';
    margin:-22px -22px 0;padding:22px 22px 12px;
    border-bottom:1px solid #e6dbcc;
  }
- .compact .location-row {padding-right:36px}
+ .compact .identity-heading {display:flex;align-items:flex-start;gap:10px;margin:0 40px 6px 0;container-type:inline-size}
+ .compact .unit-location {display:flex;align-items:center;flex-wrap:wrap;gap:0 8px;min-width:0}
+ .compact .identity-heading h2 {margin:0;font-size:clamp(20px,9cqi,32px);line-height:42px;white-space:nowrap}
+ .compact .location-row {display:contents}
+ .compact .location-row small {order:3;width:100%;margin-bottom:5px}
+ .details-link {flex:none;position:relative;top:2px;margin-left:auto;display:flex;align-items:center;min-height:42px;text-align:right;color:#007970;font-size:14px;font-weight:600;line-height:1.25}
+ .details-link:hover {text-decoration:underline;text-underline-offset:3px}
+ .details-button {display:block;background:#007970;color:white;text-align:center;padding:13px;margin-top:18px;border-radius:10px;text-decoration:none;font-weight:600}
+ .details-button:hover {background:#095456}
+ @container (max-width:315px) {
+   .details-link {max-width:38%;font-size:13px}
+ }
  .compact .identity + p {margin-top:12px}
  .range:not(:empty) {margin-top:14px;color:#007970;font-weight:600}
  button.preview-heart {
@@ -84,6 +102,8 @@ const Heading=compact?'h2':'h1';
  .location-row small {font-size:12px;letter-spacing:0;text-transform:none;color:#526c6c;font-weight:500;line-height:1.2;border-left:1px solid #ccd9d6;padding-left:10px}
  .location-row small::before {content:none}
  button.location-toggle {display:flex;gap:6px;align-items:center;flex-shrink:0;margin:0;padding:0;width:auto;height:auto;min-height:42px;background:transparent;color:#007970;border:0;line-height:1.3;font-family:inherit;font-weight:600;font-size:15px;cursor:pointer}
+ .location-toggle svg {transform:translateY(-1px)}
+ .location-toggle span {margin:0;font:inherit;transform:translateY(2px)}
  .location-toggle:hover {text-decoration:underline}
  .location-map,.compact :global(guest-gallery) {width:100%;aspect-ratio:1.85;max-height:340px;border-radius:0}
  .copy {padding:22px;font-size:15px;line-height:1.45}

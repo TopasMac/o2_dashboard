@@ -13,7 +13,7 @@ import Pricing from './Pricing.astro';
 import GettingStarted from './GettingStarted.astro';
 import Brokers from './Brokers.astro';
 import Faq from './Faq.astro';
-interface Props { stay?:{slug:string;name:string}; english?: boolean; brokers?: boolean; city?: City; guest?: keyof typeof guestRoutes }
+interface Props { stay?:{slug:string;name:string;city:string}; english?: boolean; brokers?: boolean; city?: City; guest?: keyof typeof guestRoutes }
 const { english: en, brokers, city, guest, stay } = Astro.props;
 const intro = guestRoutes.intro[en ? 1 : 0];
 const playa = city === 'playa';
@@ -236,11 +236,21 @@ const contactMe = t('Hablemos','Let’s talk');
     <button type="button" class="close" aria-label={t('Cerrar','Close')}>×</button>
   </dialog>
   </>}
-  <dialog id="message-dialog" aria-labelledby="message-title">
+  {(stay ? ['message','stay'] as const : ['message'] as const).map(kind => (
+  <dialog id={kind+'-dialog'} aria-labelledby={kind+'-title'}>
     <button type="button" class="close" aria-label={t('Cerrar','Close')}>×</button>
     <form method="post" autocomplete="off">
       <div class="entry">
-        <h2 id="message-title">{t('Envíanos un mensaje','Send us a message')}</h2>
+        <h2 id={kind+'-title'}>{kind==='stay' ? t('Consulta sobre tu estancia','Stay inquiry') : t('Envíanos un mensaje','Send us a message')}</h2>
+        {kind==='stay' && stay && <div class="stay-summary">
+          <strong>{stay.name} · {stay.city}</strong>
+          <dl>
+            <div><dt>{t('Llegada','Check-in')}</dt><dd data-arrival></dd></div>
+            <div><dt>{t('Salida','Check-out')}</dt><dd data-departure></dd></div>
+            <div><dt>{t('Noches','Nights')}</dt><dd data-nights></dd></div>
+            <div><dt>{t('Huéspedes','Guests')}</dt><dd data-guests></dd></div>
+          </dl>
+        </div>}
         <div class="fields">
           <label class="wide"><input name="name" maxlength="100" required placeholder={t('Tu nombre','Your name')} /><span>{t('Nombre','Name')} *</span></label>
           <label><input name="email" maxlength="254" required type="email" placeholder={t('tu@correo.com','you@example.com')} /><span>Email *</span></label>
@@ -250,18 +260,19 @@ const contactMe = t('Hablemos','Let’s talk');
             <i class="prefix" aria-hidden="true">+</i>
           </label>
           <label class="wide">
-            <textarea name="comments" maxlength="3000" required rows="5" placeholder=" "></textarea>
-            <span>{t('Comentarios','Comments')} *</span>
+            <textarea name="comments" maxlength={kind==='stay' ? 2600 : 3000} required={kind!=='stay'} rows={kind==='stay' ? 3 : 5} placeholder=" "></textarea>
+            <span>{t('Comentarios','Comments')} {kind==='stay' ? t('(opcional)','(optional)') : '*'}</span>
           </label>
         </div>
         {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
-        <button disabled>{t('Enviar mensaje','Send message')} <span>→</span></button>
+        <button disabled>{kind==='stay' ? t('Enviar consulta','Send inquiry') : t('Enviar mensaje','Send message')} <span>→</span></button>
         <output aria-live="polite"></output>
         <PrivacySummary english={en} />
       </div>
-      <Confirmation english={en} kind="message" />
+      <Confirmation english={en} kind={kind} />
     </form>
   </dialog>
+  ))}
 </main>
 <footer><div class="wrap">
   {guest ? <a href={intro}><StaysLogo /></a> : <a href={city || brokers ? home : '#top'}><img src="/logo.png" alt="HausIn" width="170" height="50" /></a>}
@@ -466,6 +477,12 @@ const contactMe = t('Hablemos','Let’s talk');
       event.preventDefault();
       if (!confirmation.hidden || submit.disabled) return;
       const fields = Object.fromEntries(new FormData(form));
+      const summary = form.querySelector<HTMLElement>('.stay-summary');
+      if (summary) {
+        const details = Array.from(summary.querySelectorAll('dl div'), row =>
+          row.querySelector('dt')!.textContent + ': ' + row.querySelector('dd')!.textContent);
+        fields.comments = [summary.querySelector('strong')!.textContent, ...details, '', fields.comments].join('\n').trim();
+      }
       const snapshot = JSON.stringify(fields);
       if (snapshot !== previous) {
         id = crypto.randomUUID();

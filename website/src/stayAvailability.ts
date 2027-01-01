@@ -9,3 +9,12 @@ export function sampleShift(index:number, start:number, nights:number, limit=0) 
     }
   }
 }
+
+// Match the dates shown in the planner, even after a flexible search shifted them.
+export function matchesStay(home:{index:number;capacity:number;beds:number},
+  plan:{start:number;end:number;guests:number;beds:number}) {
+  if(home.capacity<plan.guests || home.beds<plan.beds) return false;
+  if(plan.start<0) return true;
+  const nights=plan.end<0 ? 1 : plan.end-plan.start;
+  return sampleShift(home.index,plan.start,nights)===0;
+}

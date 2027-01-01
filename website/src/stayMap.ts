@@ -43,7 +43,7 @@ export function setupMap(results: HTMLElement, cards: HTMLElement[], en: boolean
     const name = card.querySelector('h3')!.textContent!;
     const marker = L.marker([lat,lng], {
       title:name, keyboard:true,
-      icon:L.divIcon({className:'stay-pin',html:card.querySelector('b')!.textContent!,iconSize:[34,34]}),
+      icon:L.divIcon({className:'stay-pin',html:'',iconSize:[34,34]}),
     }).bindTooltip(name,{direction:'top',offset:[0,-18]});
     marker.on('add',()=>{
       marker.getElement()?.setAttribute('aria-label',name);
@@ -88,6 +88,11 @@ export function setupMap(results: HTMLElement, cards: HTMLElement[], en: boolean
       else marker.addTo(map);
     }
     if(visible.length) map.fitBounds(visible.map(h=>h.marker.getLatLng()),{padding:[50,52],maxZoom:15,animate:false});
+    // On the first map view Leaflet creates the pin elements during fitBounds.
+    for(const {card,marker} of visible){
+      const pin = marker.getElement();
+      if(pin) pin.textContent = card.querySelector('.city b')!.textContent;
+    }
     spread();
   }
   new ResizeObserver(sync).observe(canvas);

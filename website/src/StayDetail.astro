@@ -57,11 +57,18 @@ const facts=[
  ['bed',h.beds+' '+(h.beds===1?t('cama','bed'):t('camas','beds'))],
  ['bath',h.baths+' '+(h.baths===1?t('baño','bath'):t('baños','baths'))]
 ];
-const {groups,highlights,count}=unitAmenities(h.slug,en);
+const {groups,count}=unitAmenities(h.slug,en);
 const info=[
- ['calendar',t('Llegada y salida','Arrival & departure'),t('Entrada a partir de las 15:00. Salida antes de las 11:00.','Check in from 3 PM. Check out by 11 AM.')],
- ['home',t('Reglas de la casa','House rules'),t('No se permiten fiestas ni fumar en interiores. Respeta el descanso de los vecinos.','No parties or smoking indoors. Please respect the neighbors.')],
- ['cancel',t('Cancelación','Cancellation'),t('Consulta las condiciones de cancelación con nuestro equipo antes de reservar.','Ask our team about cancellation terms before booking.')]];
+  {icon:'calendar', title:t('Entrada desde las 15:00','Check-in from 3 PM'),
+    text:t('Salida antes de las 11:00.','Check out by 11 AM.')},
+  {icon:'home', title:t('Reglas de la casa','House rules'),
+    text:t('No se permiten fiestas ni fumar en interiores.','No parties or smoking indoors.'),
+    more:t('Respeta el descanso de los vecinos.','Please respect the neighbors.')},
+  {icon:'cancel', title:t('Política de cancelación','Cancellation policy'),
+    text:t('Consulta las condiciones antes de reservar.','Check the terms before booking.'),
+    action:t('Más información','Learn more'),
+    more:t('Pregunta a nuestro equipo hasta cuándo puedes cancelar y qué importe se te reembolsaría.','Ask our team about the cancellation deadline and how much you could get back.')}
+];
 ---
 <Home guest="search" english={en} stay={h}>
 <div class="stay-detail" data-index={index} data-capacity={h.guests}>
@@ -72,8 +79,8 @@ const info=[
       <div class="title-row">
         {!compact && <a class="return" href={base} aria-label={t('Volver a los alojamientos','Back to homes')}>← <span>{t('Volver a los alojamientos','Back to homes')}</span></a>}
         {compact &&
-          <a class="unit-top" href="#top" aria-label={h.name+' — '+t('Volver arriba','Back to top')}>
-            <strong>{h.name}</strong>
+          <a class="unit-top" href="#top" aria-label={h.name+' · '+h.city+' — '+t('Volver arriba','Back to top')}>
+            <strong>{h.name} <span class="unit-city">· {h.city}</span></strong>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <path d="M8 14V2m-5 5 5-5 5 5"/>
             </svg>
@@ -122,18 +129,10 @@ const info=[
       <div id="amenities">
         <StayFeatures text={h.listing.property}>
           {t('Dentro de tu','Inside your')+' '}<em>{t('alojamiento','home')}</em>
+          <button slot="action" type="button" class="more" aria-haspopup="dialog" aria-controls="unit-amenities">
+            {t(`Ver las ${count} amenidades`,`Show all ${count} amenities`)} →
+          </button>
         </StayFeatures>
-        <StayFeatures text={h.listing.access} access>
-          {h.listing.shared ? <>{t('Amenidades','Shared')} <em>{t('compartidas','amenities')}</em></>
-            : <>{t('Acceso para','Guest')} <em>{t('huéspedes','access')}</em></>}
-        </StayFeatures>
-      </div>
-      <div class="offers">
-        <h2>{t('Lo que','What this')} <em>{t('ofrece','home')}</em> {t('este lugar','offers')}</h2>
-        <ul>{highlights.map(([icon,label])=><li><svg class="line" aria-hidden="true"><use href={'#unit-'+icon}/></svg>{label}</li>)}</ul>
-        <button class="more" aria-haspopup="dialog" aria-controls="unit-amenities">
-          {t(`Ver las ${count} amenidades`,`Show all ${count} amenities`)} →
-        </button>
         <dialog id="unit-amenities" aria-labelledby="amenity-title">
           <div class="amenity-heading">
             <h2 id="amenity-title">{t('Todas las','All')+' '}<em>{t('amenidades','amenities')}</em></h2>
@@ -144,6 +143,10 @@ const info=[
             <ul>{group.items.map(item=><li><svg class="line" aria-hidden="true"><use href="#unit-check"/></svg>{item}</li>)}</ul>
           </div>)}
         </dialog>
+        <StayFeatures text={h.listing.access} access>
+          {h.listing.shared ? <>{t('Amenidades','Shared')} <em>{t('compartidas','amenities')}</em></>
+            : <>{t('Acceso para','Guest')} <em>{t('huéspedes','access')}</em></>}
+        </StayFeatures>
       </div>
       <section id="location"><h2>{t('Dónde','Where')} <em>{t('te quedarás','you’ll be')}</em></h2>
         <p>{h.city}, Quintana Roo, {t('México · Ubicación aproximada','Mexico · Approximate location')}</p>
@@ -158,16 +161,25 @@ const info=[
           <div class="area-map" data-point={h.point.join(',')}></div>
         </div>
       </section>
-      <section><h2>{t('Información importante','Things to know')}</h2>
-        <div class="policies">{info.map(([icon,title,text])=><div><svg class="line"><use href={'#unit-'+icon}/></svg><h3>{title}</h3><p>{text}</p></div>)}</div>
+      <section class="stay-info"><h2>{t('Información','Things to')+' '}<em>{t('importante','know')}</em></h2>
+        <div class="policies">
+          {info.map(({icon,title,text,more,action})=><div>
+            <h3><svg class="line" aria-hidden="true"><use href={'#unit-'+icon}/></svg>{title}</h3>
+            <p>{text}</p>
+            {more && <details>
+              <summary><span>{action ?? t('Ver más','Show more')}</span><span>{t('Ver menos','Show less')}</span></summary>
+              <p>{more}</p>
+            </details>}
+          </div>)}
+        </div>
         {area.other && <ListingDescription summary={area.other}/>}
       </section>
     </div>
     <aside id="plan" tabindex="-1">
       <h2>{t('Planea tu','Plan your')} <em>{t('estancia','stay')}</em></h2>
       <div class="dates">{[t('Llegada','Check-in'),t('Salida','Check-out')].map(label=><button aria-haspopup="dialog">{label}<b>{t('Agregar fecha','Add date')}</b></button>)}</div>
-      <div class="party">{t('Huéspedes','Guests')}<button aria-label={t('Quitar huésped','Remove guest')}>−</button><output>1</output><button aria-label={t('Agregar huésped','Add guest')}>+</button></div>
-      <button class="primary check">{t('Consultar disponibilidad','Check availability')}</button>
+      <div class="party">{t('Huéspedes','Guests')}<button disabled aria-label={t('Quitar huésped','Remove guest')}>−</button><output>—</output><button aria-label={t('Agregar huésped','Add guest')}>+</button></div>
+      <button type="button" aria-haspopup="dialog" class="primary check" disabled>{t('Seleccionar fechas y huéspedes','Select dates and guests')}</button>
       <p class="response" role="status"></p>
       <a class="chat" href="https://wa.me/529841663140" target="_blank" rel="noopener">{t('¿Dudas? Escríbenos por WhatsApp','Questions? Chat on WhatsApp')} ↗</a>
     </aside>
@@ -194,14 +206,14 @@ const info=[
       <button class="finish-dates">{t('Cerrar','Close')}</button>
     </div>
   </dialog>
-  <section><h2>{t('También te','You may')} <em>{t('puede gustar','also like')}</em></h2>
-    <div class="related">{related.map(item=><article>
+  <section hidden><h2>{t('También te','You may')} <em>{t('puede gustar','also like')}</em></h2>
+    <div class="related">{related.map(item=><article data-index={homes.indexOf(item)} data-capacity={item.guests} data-beds={item.beds}>
       <GuestGallery card href={base+item.slug+'/'} name={item.name} slug={item.slug} photos={item.photos} english={en}/>
       <a href={base+item.slug+'/'}>{item.name}</a>
       <div>{item.city} · {item.guests} {t('huéspedes','guests')}</div>
     </article>)}</div>
   </section>
-  <a class="mobile-plan primary" href="#plan">{t('Consultar disponibilidad','Check availability')}</a>
+  <a class="mobile-plan primary" href="#plan">{t('Planea tu estancia','Plan your stay')}</a>
 </div>
 </Home>
 <script>

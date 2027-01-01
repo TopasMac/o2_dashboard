@@ -39,11 +39,12 @@ body:has(.stay-detail) header {position:relative;background:transparent;box-shad
   & .facts div {display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
   & .facts div+div {border-left:1px solid #ffffff55}
   & .facts .line {width:21px;height:21px}
-  & .offers,& section,& #availability {border-top:var(--rule);padding-top:30px}
-  & section,& .offers {margin-top:32px}
+  & section,& #availability {border-top:var(--rule);padding-top:30px}
+  & section {margin-top:32px}
   & ul {list-style:none;display:grid;grid-template-columns:1fr 1fr;padding:0;gap:16px 20px;margin:24px 0}
   & li {display:flex;align-items:center;gap:14px}
-  & button.more {color:var(--teal);padding:9px 24px;border:1px solid;border-radius:8px;font-weight:600}
+  & button.more {place-self:start;max-width:100%;color:var(--teal);padding:9px 24px;border:1px solid;border-radius:8px;font-weight:600}
+  & button.more:nth-child(odd) {grid-column:1 / -1}
   & button.more:hover {background:#e6f6f1}
   & #plan {position:sticky;top:76px;align-self:start;grid-column:2;grid-row:1/3;background:white;border-radius:18px;padding:clamp(20px,2vw,32px);box-shadow:0 6px 26px #482f1614;border:1px solid #eee7dc;max-height:calc(100dvh - 96px);overflow:auto}
   & .dates {display:grid;grid-template-columns:1fr 1fr;margin:22px 0 10px;border:1px solid #d9cfc0;border-radius:10px;padding:12px 0}
@@ -56,7 +57,7 @@ body:has(.stay-detail) header {position:relative;background:transparent;box-shad
   & output {font-size:15px}
   & .party output {min-width:18px;text-align:center}
   & .primary {width:100%;display:block;text-align:center;background:var(--teal);color:white;font-weight:600;padding:14px 6px;border-radius:10px;margin:10px 0}
-  & .primary:hover {background:#095456;text-decoration:none}
+  & .primary:not(:disabled):hover {background:#095456;text-decoration:none}
   & .chat {display:block;text-align:center;margin-top:20px;padding-top:18px;border-top:var(--rule)}
   & .response,& .sample {font-size:14px;color:#476261}
   & .response:empty {display:none}
@@ -75,10 +76,30 @@ body:has(.stay-detail) header {position:relative;background:transparent;box-shad
   & .selection {justify-content:space-between;flex-wrap:wrap}
   & .selection button {text-decoration:underline}
   & .related {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px}
-  & .policies {display:grid;gap:12px;margin-top:20px}
-  & .policies>div {display:grid;grid-template-columns:auto 1fr;gap:0 14px;align-content:start}
-  & .policies h3 {margin:0;font-size:18px}
-  & .policies p {grid-column:2;font-size:15px}
+  & .stay-info h2 em,& #availability h2 em,& .date-picker h2 em {color:var(--teal)}
+  & .policies {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px;
+    text-align:center;color:#626262;font-size:14px;line-height:1.4;
+    & > div:first-child {
+      justify-self:center;text-align:left;
+      & h3 {justify-content:flex-start}
+      & p {margin-top:0;padding-inline-start:33px}
+    }
+    & > div + div {position:relative}
+    & > div + div::before {content:"";position:absolute;inset:0 auto 0 -10px;border-left:var(--rule)}
+    & h3 {display:flex;align-items:flex-start;justify-content:center;gap:8px;line-height:25px;margin:0;color:#242424;font-family:inherit;font-size:15px;font-weight:600}
+    & p {margin:3px 0;font:inherit;color:inherit}
+    & summary {list-style:none;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+    & summary::-webkit-details-marker {display:none}
+    & details:not([open]) summary span:last-child,& details[open] summary span:first-child {display:none}
+  }
+  @media(max-width:720px){
+    & .policies {grid-template-columns:1fr;gap:0;text-align:left}
+    & .policies h3 {justify-content:flex-start}
+    & .policies > div:first-child {justify-self:start}
+    & .policies > div + div {margin-top:16px;padding-top:16px;border-top:var(--rule)}
+    & .policies > div + div::before {content:none}
+  }
   & .area-map {height:clamp(230px,24vw,330px);border-radius:16px;isolation:isolate;background:#e2eeea}
   & .related article>a {display:inline-block;font-size:22px;font-weight:600;margin-top:12px}
   & .mobile-plan {display:none}
@@ -121,15 +142,24 @@ body:has(.stay-detail) header {position:relative;background:transparent;box-shad
   & .unit-top {min-width:0;min-height:44px;text-decoration:none}
   & .unit-top svg {flex:none}
   & .unit-top:is(:hover,:focus-visible) {color:var(--teal)}
-  & strong {font:700 22px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & strong {font:700 22px/1.1 Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & .unit-top .unit-city {color:var(--teal);font:500 15px/1.2 "Avenir Next",Arial,sans-serif;white-space:nowrap}
   & .sections a {height:56px;border-bottom:2px solid transparent}
   & .sections a[aria-current] {color:var(--teal);border-color:currentColor}
   & .tools {flex:none}
+  @media(min-width:961px) and (max-width:1100px) {
+    & .tools button span {display:none}
+    & .title-row {gap:8px}
+    & .title-row .sections {gap:12px;font-size:14px}
+    & strong {font-size:19px}
+    & .unit-top .unit-city {font-size:13px}
+  }
   @media(max-width:960px) {
     & .tools button span {display:none}
     & .title-row {gap:6px}
     & .unit-top {margin-right:auto}
-    & strong {font-size:19px}
+    & strong {font-size:clamp(14px,4.2vw,19px)}
+    & .unit-top .unit-city {font-size:clamp(11px,3.2vw,13px)}
     & .tools {gap:0}
     & .tools button {width:44px;height:44px;justify-content:center}
   }
@@ -237,4 +267,15 @@ body:has(.stay-detail) header {position:relative;background:transparent;box-shad
   @container (width < 700px){
     grid-template-columns:minmax(0,1fr);gap:20px;
   }
+}
+
+#stay-dialog input[type="tel"]:is(:focus,:not(:placeholder-shown)) ~ .prefix {
+  display:block;color:#183f43;z-index:1;
+}
+#stay-dialog .stay-summary {
+  background:#edf5f1;border-radius:12px;padding:16px;margin-bottom:18px;
+  & strong {color:#007970;font-size:18px}
+  & dl {display:flex;flex-wrap:wrap;gap:10px 24px;margin:10px 0 0}
+  & dt {font-size:13px;color:#456361}
+  & dd {margin:0;font-size:15px;font-weight:600}
 }
