@@ -408,9 +408,9 @@ HK reconciliation now includes Pending Tulum cleanings without requiring an exis
 
 Client/owner stay cleanings count under normal Limpiezas in Cleaning Results, and continue as checkout activity in the Housekeepers app and desktop Actividad Hoy. Their separate cleaning row supplies its own charge while the owner checkout placeholder is skipped; stored booking fees/types remain unchanged. The category breakdown now uses the same Reported, reservation-aware reconciliation charges and cleaning-plus-laundry costs; its All row substitutes these for raw cleaning transactions to avoid omissions/double counting.
 
-HK Transactions form-options returns Active units plus Inactive units with at least one existing hktransactions record. Other statuses and unused Inactive units are excluded; transaction history itself is not filtered or modified. The eligibility check is independent of the selected transaction month.
+HK Transactions form options include the internal Housekeepers unit, Active units and Inactive units with at least one HK transaction in any month. In New Transaction, selecting Housekeepers locks the allocation target and maps General, Playa and Tulum to HK_General, HK_Playa and HK_Tulum respectively. Switching to Housekeepers clears automatic client markup and preserves manually entered charges, including zero.
 
-HK Transactions’ historical Unit/City table filter now applies the same status policy to unit names: Active and Inactive-with-transactions only. Alor and other statuses are excluded from unit choices while their transaction records remain untouched and city filtering remains available.
+The historical Unit/City table filter still lists only Active units and Inactive units with transactions. Alor and other statuses are excluded from unit choices while their transaction records remain untouched and city filtering remains available.
 
 HK monthly-results headline totals are now built from canonical cleaning totals plus non-cleaning transactions, matching By Type / Category instead of the old transaction-only aggregate. Raw cleaning/laundry lines and cleaning-job equipment allocations are not counted a second time; HR remains separately deducted once.
 
