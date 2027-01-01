@@ -455,6 +455,7 @@ const HKTransactions = () => {
         >
          <HKTransactionNewFormRHF
           formId="hk-tx-form"
+          lockHousekeepersTarget
           onSave={async (payload) => {
             try {
             // Persist via API; form does not POST by itself
