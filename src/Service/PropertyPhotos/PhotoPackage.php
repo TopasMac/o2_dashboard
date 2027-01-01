@@ -11,11 +11,11 @@ final class PhotoPackage
     private const MAX_SIZE = 128 * 1024 * 1024;
     private const JSON_LIMIT = 512 * 1024;
 
-    public function __construct(private PrivateFiles $files, private Gallery $gallery)
+    public function __construct(private PrivateFiles $files, private Gallery $gallery, private ImportBatches $batches = new ImportBatches())
     {
     }
 
-    // A single JSON line precedes the ZIP. Both requests are stateless and independently validated.
+    // A single JSON line precedes the ZIP. Each upload is independently validated.
     public function process($stream, int $owner, string $name, int $actor, string $type = 'unit', ?SharedGallery $shared = null, ?int $condoId = null): array
     {
         if ($type === 'condo' && !$shared) {
@@ -24,7 +24,7 @@ final class PhotoPackage
         $line = fgets($stream, self::JSON_LIMIT);
         $request = json_decode($line ?: '', true, 8);
         $preview = ($request['action'] ?? null) === 'preview';
-        if (!$preview && (($request['action'] ?? null) !== 'import' || !is_array($request['selected'] ?? null))) {
+        if (!$preview && ($request['action'] ?? null) !== 'stage' && (($request['action'] ?? null) !== 'import' || !is_array($request['selected'] ?? null))) {
             throw new BadRequestHttpException('Invalid import request.');
         }
         $temp = tmpfile();
@@ -46,7 +46,10 @@ final class PhotoPackage
             if ($preview && $type === 'unit' && $zip->numFiles === 1 && $zip->getNameIndex(0) === 'listing.json') {
                 return ['listingOnly'=>true, 'listing'=>AirbnbPackage::draft($path, $owner)];
             }
-            [$photos, $areas, $workflow] = $this->manifest($zip, $type, $owner, $name);
+            [$photos, $areas, $workflow, $batch] = $this->manifest($zip, $type, $owner, $name);
+            $context = $workflow;
+            unset($context['replacements']);
+            $signature = hash('sha256', serialize([$areas, $context]));
             $pictures = isset($workflow['gallery']) ? new UnitPictures($this->files, $this->gallery) : null;
             if ($preview) {
                 $view = $type === 'condo' ? $shared->read($owner) : ($pictures?->view($owner, $condoId) ?? []);
@@ -54,193 +57,232 @@ final class PhotoPackage
                 if (isset($workflow['baseRevision']) || isset($workflow['unitUpdate'])) {
                     $workflow['changes'] = $this->changes($workflow, $view);
                 }
-                return $workflow + ['revision'=>$revision, 'digest'=>$digest, 'areas'=>$areas, 'photos'=>$this->review($zip, $photos, $type, $owner)];
+                return ($batch ? ['batch'=>$batch, 'context'=>$signature] : []) + $workflow + ['revision'=>$revision, 'digest'=>$digest, 'areas'=>$areas, 'photos'=>$this->review($zip, $photos, $type, $owner)];
             }
-            $enableExterior = false;
-            $profile = null;
-            $saveExterior = function () use ($owner, &$enableExterior, &$profile) {
-                if (!$enableExterior) return;
-                $input = CondoAmenities::read($this->files->db, $owner);
-                if ($input['amenities']['exterior'] ?? false) return;
-                $input['amenities']['exterior'] = true;
-                $profile = $this->files->configuration
-                    ? $this->files->configuration->saveCondo($this->files, $owner, $input, false)
-                    : CondoAmenities::save($this->files->db, $owner, $input);
-            };
-            $import = function () use (&$enableExterior, $zip, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
-                $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
-                $view = $type === 'condo' ? $shared->read($owner) : ($pictures?->view($owner, $condoId) ?? []);
-                if (($pictures || $type === 'condo') && ($request['revision'] ?? null) !== $view['revision']) {
-                    throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Preview the changed gallery again.');
-                }
-                $changes = $this->changes($workflow, $view);
-                if ($type === 'condo') {
-                    foreach ($changes as $change) {
-                        if ($change['room'] === 'Exterior' && $change['action'] !== 'Archive') $enableExterior = true;
-                    }
-                }
-                if ($changes && ($request['applyChanges'] ?? false) !== true) {
-                    throw new BadRequestHttpException('Confirm the existing photo changes.');
-                }
-                $listings = $type === 'condo' ? $shared->listings($view, $owner) : [];
-                $replacements = [];
-                $allowed = $type === 'condo' ? [...CondoAmenities::areas($this->files->db, $owner), 'Other'] : [];
-                $descriptions = $request['areas'] ?? [];
-                if (!is_array($descriptions) || !array_is_list($descriptions) || count($descriptions) > 100) {
-                    throw new BadRequestHttpException('Invalid area selection.');
-                }
-                if (isset($workflow['unitUpdate']) && empty($workflow['gallery']['full']) && $descriptions) {
-                    throw new BadRequestHttpException('Photo updates preserve room descriptions.');
-                }
-                $used = [];
-                foreach ($descriptions as $area) {
-                    $valid = $type === 'unit' ? is_int($area['key'] ?? null) : in_array($area['key'] ?? null, $allowed, true);
-                    if (!$valid || isset($used[$area['key']])) {
-                        throw new BadRequestHttpException('Choose a different configured area for each description.');
-                    }
-                    $used[$area['key']] = true;
-                    if (isset($workflow['roomDescriptions'])) self::checkLength($area);
-                    $this->gallery->saveArea($type, $owner, $area);
-                }
-                $byRoom = isset($workflow['roomDescriptions']) ? array_column($this->gallery->areas($type, $owner), 'description', 'key') : [];
-                $count = $updated = 0;
-                $current = $type === 'condo' ? $this->current($owner) : [];
-                foreach ($photos as $index=>$photo) {
-                    if (isset($photo['replaces']) && (!isset($request['selected'][$index]) || isset($request['selected'][$index]['update']))) {
-                        throw new BadRequestHttpException('Include each replacement or revise the condo review.');
-                    }
-                    if (!isset($request['selected'][$index])) {
-                        continue;
-                    }
-                    $edit = $request['selected'][$index];
-                    if (isset($workflow['roomDescriptions'])) {
-                        $room = $edit['division'] ?? $edit['roomId'] ?? null;
-                        if (isset($edit['update'])) $room = null;
-                        if ((is_int($room) || is_string($room)) && !AirbnbPackage::individual((string)$room) && !empty($byRoom[$room])) {
-                            $edit['caption'] = $byRoom[$room];
-                        }
-                        if (is_array($edit)) self::checkLength($edit);
-                    }
-                    $text = $this->text($edit);
-                    $decision = $photo['disposition'] ?? null;
-                    if (($edit['disposition'] ?? null) !== $decision ||
-                        ($decision === 'airbnb' && !isset($edit['roomId']))) {
-                        throw new BadRequestHttpException('Confirm the decision and allocate Airbnb photos to a room or Other.');
-                    }
-                    $master = $this->read($zip, $photo['enhanced']);
-                    $hash = hash('sha256', $master);
-                    $existing = $current[$hash] ?? null;
-                    if (isset($edit['update'])) {
-                        if (in_array($existing['id'] ?? null, array_column($changes, 'id'), true)) {
-                            throw new BadRequestHttpException('Repeated update for the same image.');
-                        }
-                        if (!$existing || $edit['update'] !== $existing['token']) {
-                            throw new BadRequestHttpException('Photo changed. Preview again.');
-                        }
-                        unset($current[$hash]);
-                    } elseif ($this->exists($type, $owner, $hash)
-                        || (isset($photo['original']) && $this->exists($type, $owner, hash('sha256', $this->read($zip, $photo['original']))))) {
-                        throw new BadRequestHttpException('Duplicate photo. Preview the package again.');
-                    }
-                    if ($type === 'condo') {
-                        $division = $edit['division'] ?? '';
-                        if (isset($edit['roomId']) || ($division !== '' && $division !== 'Exterior' && !in_array($division, $allowed, true))) {
-                            throw new BadRequestHttpException('Choose a currently enabled condo amenity or leave the photo unassigned.');
-                        }
-                        $text['division'] = $existing ? $existing['division'] : $division;
-                        if (!$existing && $division === 'Other' && isset($photo['tag'])) $text['tag'] = $photo['tag'];
-                    }
-                    if ($existing) {
-                        unset($text['captionEs'], $text['altEs']);
-                        $id = $existing['id'];
-                        ++$updated;
-                    } else {
-                        $id = $this->gallery->upload($type, $owner, $actor, $master, $edit['roomId'] ?? null, $photo['originalFilename']);
-                        ++$count;
-                    }
-                    if (isset($photo['replaces'])) $replacements[$photo['replaces']] = $id;
-                    $labels = $existing['labels'] ?? [];
-                    if ($decision === 'airbnb') {
-                        $labels[] = 'Airbnb';
-                        UnitPictures::appendChannel($this->files, $owner, 'Airbnb', $id);
-                    }
-                    $this->gallery->change($type, $owner, $actor, $id, ['action'=>'edit','labels'=>$labels] + $text);
-                    $archive = $decision === 'archive' ||
-                        (!$existing && $type === 'condo' && $workflow && ($photo['recommendation']['decision'] ?? '') === 'archive');
-                    if (($edit['archive'] ?? false) !== (bool) $archive) {
-                        throw new BadRequestHttpException('Review the archive selection again.');
-                    }
-                    if ($type === 'condo' && !$existing && !$archive && $division === 'Exterior') $enableExterior = true;
-                    if ($archive) {
-                        $this->gallery->change($type, $owner, $actor, $id, ['action'=>'archive']);
-                    }
-                    if (isset($photo['recommendation'])) {
-                        $this->files->db->executeStatement('REPLACE INTO photo_guide VALUES (?,?)',
-                            [$id, json_encode($photo['recommendation'], JSON_THROW_ON_ERROR)]);
-                    }
-                }
-                if ((!$count && !$updated && !$descriptions && !$changes && !$pictures) || $count + $updated !== count($request['selected'])) {
-                    throw new BadRequestHttpException('Invalid photo selection.');
-                }
-                if ($changes) {
-                    if ($type === 'unit') {
-                        $groups = ['add'=>[], 'remove'=>[]];
-                        if (!empty($workflow['gallery']['full'])) {
-                            $existingById = array_column($view['active'], null, 'id');
-                            $destinations = ['Other'=>'other'];
-                            foreach ($this->files->db->fetchAllAssociative('SELECT * FROM unit_room WHERE unit_id=? AND active=1', [$owner]) as $room) {
-                                $name = match (true) {
-                                    $room['type']==='bedroom' => 'Bedroom '.$room['sequence'],
-                                    $room['type']==='studio' && $room['custom_name']==='' => 'Sleeping Area',
-                                    default => $room['display_name'],
-                                };
-                                if (array_key_exists($name, $destinations)) throw new BadRequestHttpException('Resolve duplicate room names first.');
-                                $destinations[$name] = (int) $room['id'];
+            if (!$batch) {
+                if ($request['action'] !== 'import' || isset($request['digests'])) throw new BadRequestHttpException('Expected a complete ZIP.');
+                return $this->commit($owner, $actor, $type, $shared, $condoId, $request, $workflow, $photos, array_fill(0, count($photos), $zip));
+            }
+            return $this->batches->receive($actor, "$type/$owner/$signature", $request, $batch['number'], $batch['total'], $path,
+                function ($paths) use ($type, $owner, $name, $actor, $shared, $condoId, $request, $context, $areas) {
+                    $all = $sources = $archives = $combined = [];
+                    try {
+                        foreach ($paths as $index=>$file) {
+                            $part = new ZipArchive();
+                            if ($part->open($file, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+                                throw new BadRequestHttpException('Cannot open upload batch.');
+                            }
+                            $archives[] = $part;
+                            [$rows, $descriptions, $settings, $info] = $this->manifest($part, $type, $owner, $name);
+                            $replacements = $settings['replacements'] ?? [];
+                            unset($settings['replacements']);
+                            if ($settings !== $context || $descriptions !== $areas || $info['number'] !== $index+1
+                                || $info['total'] !== count($paths) || array_intersect_key($combined, $replacements)) {
+                                throw new BadRequestHttpException('Mismatched upload batches.');
+                            }
+                            $combined += $replacements;
+                            foreach ($rows as $row) {
+                                $all[] = $row;
+                                $sources[] = $part;
                             }
                         }
-                        foreach ($changes as $change) {
-                            if ($change['text']) {
-                                $id = $change['id'];
-                                $original = $existingById[$id];
-                                $name = $change['room'];
-                                if (!isset($destinations[$name])) throw new BadRequestHttpException('Check the configured room for '.$name);
-                                $this->gallery->change('unit', $owner, $actor, $id, $change['text'] + [
-                                    'action'=>'edit','labels'=>$original['labels'],'roomId'=>$destinations[$name],
-                                ]);
-                            }
-                            $groups[$change['decision'] === 'airbnb' ? 'add' : 'remove'][] = $change['id'];
-                        }
-                        $currentView = $pictures->view($owner, $condoId);
-                        foreach ($groups as $operation=>$ids) {
-                            if (!$ids) continue;
-                            $currentView = $pictures->update($owner, $condoId, $actor, [
-                                'revision'=>$currentView['revision'], 'ids'=>$ids, 'action'=>'bulk', $operation=>['Airbnb'],
-                            ]);
-                        }
-                        foreach ($changes as $change) {
-                            if ($change['decision'] === 'archive') {
-                                $this->gallery->change('unit', $owner, $actor, $change['id'], ['action'=>'archive']);
-                            }
-                        }
-                    } else {
-                        $this->applyChanges($changes, $view, $owner, $actor);
+                        if ($combined) $context['replacements'] = $combined;
+                        return $this->commit($owner, $actor, $type, $shared, $condoId, $request, $context, $all, $sources);
+                    } finally {
+                        foreach ($archives as $archive) $archive->close();
                     }
-                    $updated += count($changes);
-                }
-                if ($type === 'condo') $shared->propagate($owner, $view, $listings, $replacements);
-                if ($pictures) {
-                    $this->applyGallery($pictures, $owner, $condoId, $actor, $workflow['gallery']);
-                }
-                return ['imported'=>$count] + ($updated ? ['updated'=>$updated] : []);
-            };
-            $result = $type === 'unit' && $shared
-                ? $shared->writeUnit($owner, $condoId, $import)
-                : $this->files->write($import, $type === 'condo' ? $saveExterior : null);
-            return $profile ? $result + ['amenityProfile'=>$profile] : $result;
+                });
         } finally {
             $zip->close();
             fclose($temp);
         }
+    }
+
+    private function commit(int $owner, int $actor, string $type, ?SharedGallery $shared, ?int $condoId, array $request, array $workflow, array $photos, array $sources): array
+    {
+        $pictures = isset($workflow['gallery']) ? new UnitPictures($this->files, $this->gallery) : null;
+        $enableExterior = false;
+        $profile = null;
+        $saveExterior = function () use ($owner, &$enableExterior, &$profile) {
+            if (!$enableExterior) return;
+            $input = CondoAmenities::read($this->files->db, $owner);
+            if ($input['amenities']['exterior'] ?? false) return;
+            $input['amenities']['exterior'] = true;
+            $profile = $this->files->configuration
+                ? $this->files->configuration->saveCondo($this->files, $owner, $input, false)
+                : CondoAmenities::save($this->files->db, $owner, $input);
+        };
+        $import = function () use (&$enableExterior, $sources, $photos, $type, $owner, $actor, $request, $shared, $workflow, $pictures, $condoId) {
+            $this->files->db->executeStatement('UPDATE photos SET position=position WHERE 0');
+            $view = $type === 'condo' ? $shared->read($owner) : ($pictures?->view($owner, $condoId) ?? []);
+            if (($pictures || $type === 'condo') && ($request['revision'] ?? null) !== $view['revision']) {
+                throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Preview the changed gallery again.');
+            }
+            $changes = $this->changes($workflow, $view);
+            if ($type === 'condo') {
+                foreach ($changes as $change) {
+                    if ($change['room'] === 'Exterior' && $change['action'] !== 'Archive') $enableExterior = true;
+                }
+            }
+            if ($changes && ($request['applyChanges'] ?? false) !== true) {
+                throw new BadRequestHttpException('Confirm the existing photo changes.');
+            }
+            $listings = $type === 'condo' ? $shared->listings($view, $owner) : [];
+            $replacements = [];
+            $allowed = $type === 'condo' ? [...CondoAmenities::areas($this->files->db, $owner), 'Other'] : [];
+            $descriptions = $request['areas'] ?? [];
+            if (!is_array($descriptions) || !array_is_list($descriptions) || count($descriptions) > 100) {
+                throw new BadRequestHttpException('Invalid area selection.');
+            }
+            if (isset($workflow['unitUpdate']) && empty($workflow['gallery']['full']) && $descriptions) {
+                throw new BadRequestHttpException('Photo updates preserve room descriptions.');
+            }
+            $used = [];
+            foreach ($descriptions as $area) {
+                $valid = $type === 'unit' ? is_int($area['key'] ?? null) : in_array($area['key'] ?? null, $allowed, true);
+                if (!$valid || isset($used[$area['key']])) {
+                    throw new BadRequestHttpException('Choose a different configured area for each description.');
+                }
+                $used[$area['key']] = true;
+                if (isset($workflow['roomDescriptions'])) self::checkLength($area);
+                $this->gallery->saveArea($type, $owner, $area);
+            }
+            $byRoom = isset($workflow['roomDescriptions']) ? array_column($this->gallery->areas($type, $owner), 'description', 'key') : [];
+            $count = $updated = 0;
+            $current = $type === 'condo' ? $this->current($owner) : [];
+            foreach ($photos as $index=>$photo) {
+                $zip = $sources[$index];
+                if (isset($photo['replaces']) && (!isset($request['selected'][$index]) || isset($request['selected'][$index]['update']))) {
+                    throw new BadRequestHttpException('Include each replacement or revise the condo review.');
+                }
+                if (!isset($request['selected'][$index])) {
+                    continue;
+                }
+                $edit = $request['selected'][$index];
+                if (isset($workflow['roomDescriptions'])) {
+                    $room = $edit['division'] ?? $edit['roomId'] ?? null;
+                    if (isset($edit['update'])) $room = null;
+                    if ((is_int($room) || is_string($room)) && !AirbnbPackage::individual((string)$room) && !empty($byRoom[$room])) {
+                        $edit['caption'] = $byRoom[$room];
+                    }
+                    if (is_array($edit)) self::checkLength($edit);
+                }
+                $text = $this->text($edit);
+                $decision = $photo['disposition'] ?? null;
+                if (($edit['disposition'] ?? null) !== $decision ||
+                    ($decision === 'airbnb' && !isset($edit['roomId']))) {
+                    throw new BadRequestHttpException('Confirm the decision and allocate Airbnb photos to a room or Other.');
+                }
+                $master = $this->read($zip, $photo['enhanced']);
+                $hash = hash('sha256', $master);
+                $existing = $current[$hash] ?? null;
+                if (isset($edit['update'])) {
+                    if (in_array($existing['id'] ?? null, array_column($changes, 'id'), true)) {
+                        throw new BadRequestHttpException('Repeated update for the same image.');
+                    }
+                    if (!$existing || $edit['update'] !== $existing['token']) {
+                        throw new BadRequestHttpException('Photo changed. Preview again.');
+                    }
+                    unset($current[$hash]);
+                } elseif ($this->exists($type, $owner, $hash)
+                    || (isset($photo['original']) && $this->exists($type, $owner, hash('sha256', $this->read($zip, $photo['original']))))) {
+                    throw new BadRequestHttpException('Duplicate photo. Preview the package again.');
+                }
+                if ($type === 'condo') {
+                    $division = $edit['division'] ?? '';
+                    if (isset($edit['roomId']) || ($division !== '' && $division !== 'Exterior' && !in_array($division, $allowed, true))) {
+                        throw new BadRequestHttpException('Choose a currently enabled condo amenity or leave the photo unassigned.');
+                    }
+                    $text['division'] = $existing ? $existing['division'] : $division;
+                    if (!$existing && $division === 'Other' && isset($photo['tag'])) $text['tag'] = $photo['tag'];
+                }
+                if ($existing) {
+                    unset($text['captionEs'], $text['altEs']);
+                    $id = $existing['id'];
+                    ++$updated;
+                } else {
+                    $id = $this->gallery->upload($type, $owner, $actor, $master, $edit['roomId'] ?? null, $photo['originalFilename']);
+                    ++$count;
+                }
+                if (isset($photo['replaces'])) $replacements[$photo['replaces']] = $id;
+                $labels = $existing['labels'] ?? [];
+                if ($decision === 'airbnb') {
+                    $labels[] = 'Airbnb';
+                    UnitPictures::appendChannel($this->files, $owner, 'Airbnb', $id);
+                }
+                $this->gallery->change($type, $owner, $actor, $id, ['action'=>'edit','labels'=>$labels] + $text);
+                $archive = $decision === 'archive' ||
+                    (!$existing && $type === 'condo' && $workflow && ($photo['recommendation']['decision'] ?? '') === 'archive');
+                if (($edit['archive'] ?? false) !== (bool) $archive) {
+                    throw new BadRequestHttpException('Review the archive selection again.');
+                }
+                if ($type === 'condo' && !$existing && !$archive && $division === 'Exterior') $enableExterior = true;
+                if ($archive) {
+                    $this->gallery->change($type, $owner, $actor, $id, ['action'=>'archive']);
+                }
+                if (isset($photo['recommendation'])) {
+                    $this->files->db->executeStatement('REPLACE INTO photo_guide VALUES (?,?)',
+                        [$id, json_encode($photo['recommendation'], JSON_THROW_ON_ERROR)]);
+                }
+            }
+            if ((!$count && !$updated && !$descriptions && !$changes && !$pictures) || $count + $updated !== count($request['selected'])) {
+                throw new BadRequestHttpException('Invalid photo selection.');
+            }
+            if ($changes) {
+                if ($type === 'unit') {
+                    $groups = ['add'=>[], 'remove'=>[]];
+                    if (!empty($workflow['gallery']['full'])) {
+                        $existingById = array_column($view['active'], null, 'id');
+                        $destinations = ['Other'=>'other'];
+                        foreach ($this->files->db->fetchAllAssociative('SELECT * FROM unit_room WHERE unit_id=? AND active=1', [$owner]) as $room) {
+                            $name = match (true) {
+                                $room['type']==='bedroom' => 'Bedroom '.$room['sequence'],
+                                $room['type']==='studio' && $room['custom_name']==='' => 'Sleeping Area',
+                                default => $room['display_name'],
+                            };
+                            if (array_key_exists($name, $destinations)) throw new BadRequestHttpException('Resolve duplicate room names first.');
+                            $destinations[$name] = (int) $room['id'];
+                        }
+                    }
+                    foreach ($changes as $change) {
+                        if ($change['text']) {
+                            $id = $change['id'];
+                            $original = $existingById[$id];
+                            $name = $change['room'];
+                            if (!isset($destinations[$name])) throw new BadRequestHttpException('Check the configured room for '.$name);
+                            $this->gallery->change('unit', $owner, $actor, $id, $change['text'] + [
+                                'action'=>'edit','labels'=>$original['labels'],'roomId'=>$destinations[$name],
+                            ]);
+                        }
+                        $groups[$change['decision'] === 'airbnb' ? 'add' : 'remove'][] = $change['id'];
+                    }
+                    $currentView = $pictures->view($owner, $condoId);
+                    foreach ($groups as $operation=>$ids) {
+                        if (!$ids) continue;
+                        $currentView = $pictures->update($owner, $condoId, $actor, [
+                            'revision'=>$currentView['revision'], 'ids'=>$ids, 'action'=>'bulk', $operation=>['Airbnb'],
+                        ]);
+                    }
+                    foreach ($changes as $change) {
+                        if ($change['decision'] === 'archive') {
+                            $this->gallery->change('unit', $owner, $actor, $change['id'], ['action'=>'archive']);
+                        }
+                    }
+                } else {
+                    $this->applyChanges($changes, $view, $owner, $actor);
+                }
+                $updated += count($changes);
+            }
+            if ($type === 'condo') $shared->propagate($owner, $view, $listings, $replacements);
+            if ($pictures) {
+                $this->applyGallery($pictures, $owner, $condoId, $actor, $workflow['gallery']);
+            }
+            return ['imported'=>$count] + ($updated ? ['updated'=>$updated] : []);
+        };
+        $result = $type === 'unit' && $shared
+            ? $shared->writeUnit($owner, $condoId, $import)
+            : $this->files->write($import, $type === 'condo' ? $saveExterior : null);
+        return $profile ? $result + ['amenityProfile'=>$profile] : $result;
     }
 
     // The package may reference only photos in the exact gallery that was exported.
@@ -592,7 +634,12 @@ final class PhotoPackage
         if ($type === 'condo') {
             $areas = array_values(array_filter($areas, static fn ($a) => CondoAmenities::photoArea($a['name']) === $a['name']));
         }
-        return [$photos, $areas, $workflow];
+        $batch = $data['batch'] ?? null;
+        if ($batch !== null && ($version !== 2 || !is_int($batch['number'] ?? null) || !is_int($batch['total'] ?? null)
+            || $batch['total'] < 2 || $batch['total'] > 8 || $batch['number'] < 1 || $batch['number'] > $batch['total'])) {
+            throw new BadRequestHttpException('Invalid upload batch.');
+        }
+        return [$photos, $areas, $workflow, $batch];
     }
 
     private static function checkLength(array $row): void

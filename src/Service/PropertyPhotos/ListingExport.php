@@ -24,9 +24,21 @@ final class ListingExport
         $brief = $format === 'brief';
         $pending = $format === 'pending';
         $standalone = $format === 'guide';
-        $listing = in_array($format, ['listing', 'photos', 'guide', 'pending'], true);
+        $all = $format === 'library';
+        $rooms = $all || $format === 'rooms';
+        $archivedIds = [];
+        if ($all) {
+            // Unit exports never include the linked condo's archived library.
+            $archivedIds = array_column(array_filter($view['archive'],
+                static fn ($photo) => $photo['type'] === 'unit'), null, 'id');
+            $available += $archivedIds;
+            uasort($available, static fn ($a, $b) =>
+                ($a['tourPosition'] ?? PHP_INT_MAX) <=> ($b['tourPosition'] ?? PHP_INT_MAX));
+        }
+        $listing = $rooms || in_array($format, ['listing', 'photos', 'guide', 'pending'], true);
         $photos = [];
-        $ids = $brief || $listing ? AirbnbPackage::ids($view, $brief) : ($input['ids'] ?? []);
+        $ids = $all ? array_keys($available)
+            : ($brief || $listing ? AirbnbPackage::ids($view, $brief) : ($input['ids'] ?? []));
         if (!is_array($ids) || !array_is_list($ids) || (!$brief && !$standalone && !$ids) || (!$brief && !$listing && count($ids) > 100)
             || count(array_filter($ids, 'is_string')) !== count($ids)
             || count(array_unique($ids)) !== count($ids) || array_diff($ids, array_keys($available))) {
@@ -34,14 +46,14 @@ final class ListingExport
         }
         // The branded cover is a separate Airbnb asset. Keep the saved gallery untouched.
         $firstBatch = min(5, count($ids));
-        $branded = $listing && $ids && isset($input['coverLayer']);
+        $branded = $listing && !$rooms && $ids && isset($input['coverLayer']);
         if ($branded) {
             array_splice($ids, $firstBatch, 0, [$ids[0]]);
         }
         $areas = ['unit'=>array_column($view['areas'], null, 'key'),
             'condo'=>array_column($view['sharedAreas'], null, 'key')];
         $slugger = new AsciiSlugger();
-        $folders = $files = [];
+        $folders = $files = $counts = [];
         $guide = ["Airbnb · Upload order", ''];
         // Stage one image at a time. ZipArchive needs its sources until close().
         $path = $standalone ? null : tempnam(sys_get_temp_dir(), 'hausin-');
@@ -52,10 +64,27 @@ final class ListingExport
             }
             foreach ($ids as $index=>$id) {
                 $task = ($branded && $index === 0 ? 'cover:' : 'photo:').$id;
-                if ($pending && !empty($checks[$task.':0'])) continue;
                 $photo = $available[$id];
                 $type = $photo['type'];
                 $shared = $type === 'condo';
+                // Number clean assets across the complete selection before skipping uploaded files.
+                if ($rooms || ($pending && !($branded && $index === 0))) {
+                    $division = $all && !empty($photo['airbnbOnly']) ? '' : trim($photo['division'] ?? '');
+                    $space = AirbnbPackage::name($division);
+                    $generic = $space === 'Additional Photos';
+                    if ($all && $generic) $space = $division === '' ? 'Unassigned' : 'Other';
+                    $folder = ($shared ? ($pending ? 'Shared/' : 'Condo/') : 'Unit/').(isset($archivedIds[$id])
+                        ? 'Archived' : AirbnbPackage::roomFolder(ucfirst(strtolower($space))));
+                    // Keep custom room names and original upload paths out of the ZIP.
+                    $label = $generic
+                        ? ($division === '' ? 'Unassigned' : 'Other') : $division;
+                    $stem = strtolower((string) $slugger->slug($label, '_'));
+                    $stem = preg_replace('/_(\d+)$/', '$1', $stem);
+                    $stem = preg_replace('/^(?:full_)?bathroom(\d*)$/', 'WC$1', $stem);
+                    $roomKey = $folder.'/'.$stem;
+                    $counts[$roomKey] = ($counts[$roomKey] ?? 0) + 1;
+                }
+                if ($pending && !empty($checks[$task.':0'])) continue;
                 $key = $shared ? $photo['division'] : $photo['roomId'];
                 $description = AirbnbPackage::individual($photo['division']) ? '' : trim($areas[$type][$key]['description'] ?? '');
                 if ($description !== '') $photo['caption'] = $description;
@@ -83,7 +112,9 @@ final class ListingExport
                 $ext = match ($mime) {
                     'image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp',
                 };
-                if ($brief || $listing) {
+                if ($rooms || ($pending && $index >= $firstBatch)) {
+                    $entry = sprintf('%s_%02d.%s', $roomKey, $counts[$roomKey], $ext);
+                } elseif ($brief || $listing) {
                     $space = AirbnbPackage::name($photo['division'] ?? '');
                     if ($listing) {
                         $space = ucfirst(strtolower($space));
@@ -91,7 +122,9 @@ final class ListingExport
                             $space = 'Additional photos';
                             $description = '';
                         }
-                        $folder = !$pending && $index < $firstBatch ? '00 - First 5' : ($shared ? '02 - Shared/' : '01 - Unit/').AirbnbPackage::roomFolder($space);
+                        $root = $shared ? '02 - Shared/' : '01 - Unit/';
+                        $folder = $index < $firstBatch
+                            ? '00 - First 5' : $root.AirbnbPackage::roomFolder($space);
                         $entry = sprintf('%s/%0*d - %s%s.%s', $folder, max(2, strlen((string) count($ids))),
                             $index + 1, $space, $index === 0 ? ' - Cover' : ($branded && $index === $firstBatch ? ' - Clean' : ''), $ext);
                     } else {
@@ -157,7 +190,7 @@ final class ListingExport
                 }
             }
             [$metadata, $content] = match ($format) {
-                'pending','photos'=>[null, null],
+                'pending','photos','rooms','library'=>[null, null],
                 'brief'=>['brief.json', AirbnbPackage::manifest($input, $photos, $view['unitId'], [
                     'unitName'=>$view['unitName'] ?? null, 'unitNumber'=>$view['unitNumber'] ?? null,
                     'hasCommonAreaCode'=>$view['hasCommonAreaCode'] ?? false,

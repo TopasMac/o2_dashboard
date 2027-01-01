@@ -10,6 +10,8 @@ The optional development preview gallery shows unit, shared and archived photos 
 
 ## Local Airbnb listing
 
+Unit Pictures opens Photo Tour. The toolbar also offers All Photos in room order and Airbnb Photos for the current listing selection. Both use continuous numbered grids with area labels and no filenames. Both tours use room cards with photo counts. Open an Airbnb room to copy descriptions. Download All includes active unit and condo photos plus Unit/Archived. Download Airbnb includes only clean selected photos. Both use Unit and Condo room folders and per-area numbering. Unit views and downloads exclude archived condo photos. Cover and order controls stay in Airbnb Listing → Photos. Its Export Airbnb Photos keeps the First 5, Unit and Shared folders and includes the branded cover when configured. Both exports open a save dialog in supporting browsers and use normal downloads elsewhere. Read-only development previews disable exports.
+
 Listing info shows Interaction with guests between Guest access and Other details to note. Custom links display in full and copy as slugs. During the stay keeps its internal headings. Studio bed photos use Sleeping area in position 04. Pool and Rooftop pool have separate guide cards and position 13 folders. The guide uses the normal photo cards for initial setup and tracks subsequent updates after every upload and description is checked. Visual descriptions remain optional. Guide field IDs stay fixed when Common area code (8) is absent. Interaction with guests uses 9. For older guides, a gallery edit checks the previous tour before clearing changed descriptions. An earlier completed browser summary can also reveal pending tasks without checking anything.
 
 
@@ -57,7 +59,7 @@ Unit Details fills the shared PageScaffold white card. The header and tabs stay 
 
 Overview shows a compact read-only information card. The local admin overview opens with a photo carousel, two-column Unit Information and Location. The carousel starts at the Internal main photo. Click the image to choose a thumbnail or View All Photos to open the combined gallery. An adjacent Location card shows the linked condo’s saved map automatically when coordinates exist. The picker includes active unit and shared images and leaves listing covers unchanged. Overview links to the Photo Tour when saved unit rooms or enabled condo areas lack active photos. Amber badges identify those areas in Pictures. Configuration shows Unit Information, Management & Financial, Access & Connectivity and Services in the first row. Services shows all four services grouped by payment responsibility and sorted alphabetically within each group. Green checks mark services HausIn pays for, followed by red crosses for the rest. When HausIn pays CFE, the collapsed CFE row expands to show five billing fields. Paid HOA expands to show the unit amount and the condominium bank, account holder and CLABE. Paid Internet shows ISP, client number, amount, deadline and payment reference. Paid Water shows reference and deadline side by side. Only one service expands at a time. The service list scrolls within the card. Property Layout, Sleeping Arrangements and Internal Notes share the second row. Red Missing labels flag unanswered applicable fields and bedrooms or studios without beds. CC email and backup lockbox are optional. The layout drops to two columns at 1230px and one at 790px. The four top pencils open section dialogs using the shared dashboard form styles and actions from New Service Job. Internal ID appears only on the summary card. City follows the selected condominium and is read-only. Clearing the condominium clears the city. Management end and the condominium building code are read-only. The Services dialog lists four checkbox rows. Checkboxes only determine payment responsibility. Any service can expand and save billing details. One section opens at a time and collapsing preserves edits. Internal Notes still uses the Edit Unit drawer. The layout editor is inline. Drawer edits are disabled while layout changes are unsaved. Opening Configuration loads all six Access & Connectivity values from the admin-only access card endpoint. Codes and the Wi-Fi password remain visible with copy buttons while the card is open. The edit dialog also displays these values in plain text. The existing edit form remains independent.
 
-Local admins open Configuration between Overview and Pictures. The picture room selector links directly to the layout editor. Internal Notes wraps below the layout and beds at 1080px or less. All three stack at 790px or less. Layout inputs generate room rows. Zero bedrooms means Studio. Bedrooms are numbered from Bedroom 1, including single bedrooms. Bedroom 1 is the main bedroom by convention. Sleeping Arrangements shows bedroom and bed counts below its title. Room order follows the layout, with compact inline bed quantities and no reorder buttons. Select a bed type to add one and edit the quantity in place. Use the plus button for additional types. Confirm which rooms to remove when reducing counts. Both cards open read-only. Each card has a pencil icon and separate save and cancel actions. Save or cancel pending changes before switching editors. Save Layout and Save Rooms apply changes directly, including partially completed layouts. Overview reflects saved local counts. Once saved, the old drawer links to Configuration and leaves unrelated fields editable. Original bed data is shown for comparison while assigning beds.
+Local admins open Configuration between Overview and Pictures. The picture room selector links directly to the layout editor. Internal Notes wraps below the layout and beds at 1080px or less. All three stack at 790px or less. Layout inputs generate room rows. Zero bedrooms means Studio. Bedrooms are numbered from Bedroom 1, including single bedrooms. Bedroom 1 is the main bedroom by convention. Sleeping Arrangements shows bedroom and bed counts below its title. Room order follows the layout, with compact inline bed quantities and no reorder buttons. Select a bed type to add one and edit the quantity in place. Use the plus button for additional types. Confirm which rooms to remove when reducing counts. Property Layout and Sleeping Arrangements save changes inline without success banners. Validation and save errors remain visible. Unit-wide Wi-Fi defaults to Yes in Configuration and Unit Brief exports. Explicit answers are preserved. Overview reflects saved local counts. Once saved, the old drawer links to Configuration and leaves unrelated fields editable. Original bed data is shown for comparison while assigning beds.
 
 ## Private property photos (admin, production disabled)
 
@@ -1013,16 +1015,32 @@ known names, unit numbers and normalized spelling. Review aliases, indirect
 identifiers, photos and external outputs separately. These local safeguards
 do not change Airbnb, source records or existing photo exports.
 
-Unit Details → Airbnb Listing → Photos shows the saved Airbnb
-selection with its cover and four supporting photos. Label images in Pictures
-and order them independently per unit in Photos. The external HTML guide groups
-recommendations by room while preserving overall positions. The final ZIP
-uses full-size files in listing order with room names and an HTML copy guide.
+Setup & Checklist and Condo Overview place Download Full Backup and Restore Backup next to their brief controls. The restore dialog compares current and resulting counts, separates photos moving to Archived from those returning to active, explains whether the unit layout will change, warns about linked units, and requires acknowledgement before confirmation. Both controls are disabled in read-only preview mode.
+
+Unit and condo imports accept one reviewed ZIP. For large packages the dialog
+shows batch progress, then one combined preview with editable photo and area
+selections and a single Import action. Existing photo changes still require the
+acknowledgement checkbox. Legacy numbered uploads keep their separate reviews.
+
+Unit Details → Airbnb Listing → Photos opens Photo Tour with the First 5 above
+room cards. Open a room for descriptions. All Photos shows listing order including
+the automatic clean copy after a branded First 5. Reordering updates the unit's
+selection and the icon overlay follows the cover. The full photo ZIP retains its
+numbered First 5, Unit and Shared folders. Pending export is enabled for missing
+uploads after setup, with First 5 only for missing featured files. Other pending
+files use Unit or Shared room folders and per-area numbering across the selection.
+Both exports prompt for a save location when the browser supports it.
 
 Arrival guide reads access details only while open. The shared
 English house manual is editable under HausIn templates. Access
 codes and Wi-Fi details stay outside drafts. The admin guide resolves them from Configuration. Directions use the
 saved Google Maps link with the condo pin as fallback.
+
+Admin Overview shows Airbnb, HausIn and dynamic pricing shortcuts beside View Calendar.
+Unconfigured links are disabled. Airbnb uses the saved listing URL or a numeric
+listing ID. Configured shortcuts use Airbnb coral, HausIn teal and blue for dynamic pricing.
+Set or clear the HTTPS HausIn URL and Dynamic Pricing URL under Airbnb connection.
+Their separate per-unit drafts are browser-local in development and shared by admins in production.
 
 Setup & Checklist manages host type, payment type and payment route.
 Configuration keeps fees and management dates. Saving a numeric listing URL or

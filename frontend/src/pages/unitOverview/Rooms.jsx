@@ -149,12 +149,6 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
   const [numberDraft, setNumberDraft] = useState(null);
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 3000);
-    return () => clearTimeout(timer);
-  }, [notice]);
   const countOf = code => rooms.filter(r => r.type === code).length;
   function nameOf(r) {
     const n = rooms.slice(0, rooms.indexOf(r)+1).filter(x => x.type === r.type).length;
@@ -166,7 +160,6 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
   function update(key, value) {
     setActiveRoom(null);
     setError('');
-    setNotice('');
     const next = { ...layout, [key]: value };
     if (key === 'dining' && !value) next.dining_seats = null;
     const updated = [...rooms];
@@ -198,7 +191,6 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
   }
   async function save(next, updated, section = 'layout') {
     setRoomError('');
-    setNotice('');
     setBusy(true);
     setError('');
     try {
@@ -206,7 +198,6 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
       setRooms(saved.rooms);
       setLayout(saved.configuration.layout);
       setDirty(false);
-      setNotice({ editor: section, message: section === 'rooms' ? 'Rooms saved' : 'Layout saved' });
       await onSaved();
     } catch (e) {
       if (section === 'rooms') setRoomError(e.message);
@@ -248,7 +239,6 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
           setNumberDraft(null);
           setDirty(false);
           if (invalid || e.target.validity.badInput) {
-            setNotice('');
             setError(label + ' must be a whole number from ' + min + ' to ' + max + '.');
             return;
           }
@@ -261,19 +251,12 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
   const bedCount = rooms.reduce((n, r) => n + total(r), 0);
   const legacy = Array.isArray(source.bedConfig) ? source.bedConfig.filter(b => b?.type)
     .map(b => (b.count ?? 1) + ' × ' + (bedTypes[b.type] || b.type)).join(', ') : '';
-  function feedback(section) {
-    const message = section === 'rooms' ? roomError : error;
-    return <>
-      {notice?.editor === section && <Alert severity="success">{notice.message}</Alert>}
-      {message && <Alert severity="error">{message}</Alert>}
-    </>;
-  }
   return <div className="uo-config">
     <section className="uo-card" aria-label="Property Layout">
       <div className="uo-heading">
         <h2>Property Layout</h2>
       </div>
-      {feedback('layout')}
+      {error && <Alert severity="error">{error}</Alert>}
       <div className="uo-fields">
         {select('type','Unit type',numbers(maxBedrooms).map((_, i) => unitType(i)),true)}
         {numberField('pax', 'Guest capacity')}
@@ -292,7 +275,7 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
         <h2>Sleeping Arrangements</h2>
         <strong>{countOf('studio') ? 'Studio' : bedrooms + (bedrooms === 1 ? ' bedroom' : ' bedrooms')} · {bedCount} {bedCount === 1 ? 'bed' : 'beds'} assigned</strong>
       </div>
-      {feedback('rooms')}
+      {roomError && <Alert severity="error">{roomError}</Alert>}
       {(activeRoom != null || (!revision && !bedCount)) && (legacy || source.beds != null) && <Typography variant="body2" color="text.secondary">
         Original unit record · Beds {source.beds ?? 'unknown'} {legacy && '(' + legacy + ')'}
         {!revision && !bedCount && ' · Assign beds to rooms manually. Unassigned beds are excluded after saving.'}
@@ -313,7 +296,7 @@ export function Configuration({ condoParking, unitParking, plan, onSaved, setDir
                   : r.type !== 'living' && <span className="uo-missing">Missing beds</span>)}
               </button>
               {active && <BedEditor busy={busy} roomType={r.type} beds={r.beds} types={bedTypes} setDirty={setDirty}
-                invalid={() => { setNotice(''); setRoomError('Enter a whole number from 1 to 99.'); }}
+                invalid={() => setRoomError('Enter a whole number from 1 to 99.')}
                 update={beds => save(layout, rooms.map(room => room === r ? { ...room, beds } : room), 'rooms')} />}
             </div>;
           })}

@@ -184,6 +184,11 @@ final class UnitPictures
                     }
                 }
                 $db->update('picture_channels', ['main'=>0], ['unit_id'=>$unit,'channel'=>$channel]);
+                // Archived selections survive for restore. Reserve distinct positions after
+                // the active order so they cannot collide in MySQL's media_channel index.
+                $saved = $db->fetchFirstColumn('SELECT file_id FROM picture_channels
+                    WHERE unit_id=? AND channel=? ORDER BY position, file_id', [$unit, $channel]);
+                $order = array_merge($order, array_diff($saved, $order));
                 foreach ($order as $position=>$id) {
                     $db->executeStatement('REPLACE INTO picture_channels (unit_id,channel,file_id,position,main) VALUES (?,?,?,?,?)', [$unit,$channel,$id,$position,(int) ($id === $main)]);
                 }

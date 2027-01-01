@@ -11,6 +11,8 @@ use App\Service\PropertyPhotos\CondoAmenities;
 use App\Service\PropertyPhotos\CondoMap;
 use App\Service\Storage\PrivateFiles;
 use App\Service\PropertyPhotos\PhotoPackage;
+use App\Service\PropertyPhotos\PropertyBackup;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\Service\PropertyPhotos\CondoSnapshot;
 use App\Service\PropertyPhotos\ListingExport;
 use App\Service\PropertyPhotos\ListingGuideProgress;
@@ -295,6 +297,24 @@ final class PropertyPhotosController extends AbstractController
         }
 
         return new Response(null, 204, self::HEADERS);
+    }
+
+    #[Route('/{type}/{owner}/backup', methods: ['POST'])]
+    public function fullBackup(string $type, int $owner, Request $request, PropertyBackup $backup): Response
+    {
+        $name = $this->checkOwner($type, $owner);
+        $file = $backup->download($type, $owner, $type === 'unit' ? $this->unitCondo($owner) : null, $name, $request->toArray());
+        return new StreamedResponse(static function () use ($file) {
+            try { fpassthru($file); } finally { fclose($file); }
+        }, 200, self::HEADERS + ['Content-Type'=>'application/zip', 'Content-Disposition'=>"attachment; filename=HausIn-$type-$owner-backup.zip"]);
+    }
+
+    #[Route('/{type}/{owner}/restore', methods: ['POST'])]
+    public function restoreBackup(string $type, int $owner, Request $request, PropertyBackup $backup): Response
+    {
+        $this->checkOwner($type, $owner);
+        return new JsonResponse($backup->upload($request->getContent(true), $type, $owner,
+            $type === 'unit' ? $this->unitCondo($owner) : null, $this->getUser()->getId()), 200, self::HEADERS);
     }
 
     #[Route('/{type}/{owner}/import', methods: ['POST'])]

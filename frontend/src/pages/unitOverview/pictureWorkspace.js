@@ -3,6 +3,17 @@ import { api, request, uploadPhoto } from '../photoLibrary';
 
 export const filePath = photo => [api, photo.type, photo.owner, photo.id].join('/');
 
+export function pictureLabel(photo, index) {
+  return (index + 1) + ' · ' + (photo.type === 'condo' ? 'Shared · ' : '') + (photo.division || 'Unassigned');
+}
+
+export function compareRooms(a, b) {
+  return Number(a.type === 'condo') - Number(b.type === 'condo')
+    || (a.tourRank ?? 15) - (b.tourRank ?? 15)
+    || (a.division || 'Unassigned').localeCompare(b.division || 'Unassigned', 'en', { numeric: true })
+    || (a.tourPosition ?? Infinity) - (b.tourPosition ?? Infinity);
+}
+
 export function orderedPhotos(data, channel) {
   if (!data) return [];
   const byId = new Map(data.active.map(photo => [photo.id, photo]));

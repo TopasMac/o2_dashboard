@@ -1,13 +1,17 @@
+import api from '../../api';
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { briefFacts } from './airbnbBrief';
 import { request } from '../photoLibrary';
 import ListingPhotos from './ListingPhotos';
 
+jest.mock('../../api', () => ({ get: jest.fn() }));
+beforeEach(() => { api.get.mockReturnValue(new Promise(() => {})); });
+
 jest.mock('../photoLibrary', () => ({ request: jest.fn(), Photo: ({ alt }) => <img alt={alt} /> }));
 
-function setup() {
-  const photo = (id, type, division, order) => ({ id, type, division, alt: id, roomId: division,
+function setup(roomsOnly = false) {
+  const photo = (id, type, division, order) => ({ id, type, division, originalFilename: id + '.jpg', alt: id, roomId: division,
     recommendation: order ? { decision: 'use', order } : { decision: 'archive' } });
   const data = {
     revision: 'one',
@@ -18,7 +22,7 @@ function setup() {
     sharedAreas: [{ key: 'Pool', description: 'Rooftop swimming' }],
   };
   const save = jest.fn().mockResolvedValue(true);
-  render(<ListingPhotos library={{ data, save }} unit={{ id: 1 }} />);
+  render(<ListingPhotos library={{ data, save }} unit={{ id: 1 }} roomsOnly={roomsOnly} />);
   return save;
 }
 
@@ -29,9 +33,27 @@ test('shows just the saved channel with no membership controls', () => {
   expect(preview()).toEqual(['c','a']);
   expect(screen.queryByText('Apply recommendations')).toBeNull();
   expect(screen.queryByText('Add photos')).toBeNull();
-  fireEvent.click(screen.getByText('Photo tour'));
+  expect(screen.getByText('Photo tour')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Bedroom 2 photos' }));
   expect(screen.getByText('Bedroom (2)')).toBeVisible();
   expect(save).not.toHaveBeenCalled();
+});
+
+test('Pictures displays only the clean Airbnb selection without changing the listing', () => {
+  localStorage.setItem('hausin:airbnb:cover:v1:1', 'artwork');
+  try {
+    const save = setup(true);
+    expect(screen.queryByRole('group', { name: 'Listing preview' })).toBeNull();
+    expect(screen.getAllByRole('img').map(i => i.alt)).toEqual(['c', 'a']);
+    expect(screen.queryByLabelText('Make photo 2 cover')).toBeNull();
+    expect(screen.queryByText('c.jpg')).toBeNull();
+    fireEvent.click(screen.getByText('Photo tour'));
+    fireEvent.click(screen.getByRole('button', { name: 'Bedroom 2 photos' }));
+    expect(screen.getByText('Bedroom (2)')).toBeVisible();
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    localStorage.removeItem('hausin:airbnb:cover:v1:1');
+  }
 });
 
 test('brief allowlists public fields and preserves room facts', () => {
@@ -50,6 +72,7 @@ test.each([
 ])('Final respects saved cover and selection for %s', async (label, ids) => {
   const save = setup();
   expect(preview()).toEqual(['c','a']);
+  fireEvent.click(screen.getByText('All photos'));
   fireEvent.click(screen.getByLabelText(label));
   expect(save).toHaveBeenCalledWith({ action: 'airbnbSelection', ids });
 });
@@ -58,7 +81,11 @@ test('branding follows the pinned cover without changing gallery order', () => {
   localStorage.setItem('hausin:airbnb:cover:v1:1', 'test');
   try {
     const save = setup();
-    expect(document.querySelectorAll('img[src="data:image/png;base64,test"]')).toHaveLength(2);
+    expect(document.querySelectorAll('img[src="data:image/png;base64,test"]')).toHaveLength(1);
+    fireEvent.click(screen.getByText('All photos'));
+    expect(screen.queryByRole('group', { name: 'Listing preview' })).toBeNull();
+    expect(screen.getByText('3 · Bedroom · Clean cover')).toBeVisible();
+    expect(document.querySelectorAll('img[src="data:image/png;base64,test"]')).toHaveLength(1);
     fireEvent.click(screen.getByLabelText('Make photo 2 cover'));
     expect(save).toHaveBeenCalledWith({ action: 'cover', channel: 'Airbnb', ids: ['a'] });
   } finally {
@@ -68,6 +95,7 @@ test('branding follows the pinned cover without changing gallery order', () => {
 
 test('dragging in Final saves the new order', () => {
   const save = setup();
+  fireEvent.click(screen.getByText('All photos'));
   const dataTransfer = { getData: () => 'c' };
   fireEvent.drop(screen.getByText('2 · Bedroom'), { dataTransfer });
   expect(save).toHaveBeenCalledWith({ action: 'airbnbSelection', ids: ['a','c'] });
@@ -124,15 +152,16 @@ test('groups room descriptions but keeps individual Exterior and Other captions 
     areas: [{ key: 'Bedroom', description: 'King bed' }, { key: 'Other', description: 'Ignore' }],
     sharedAreas: [{ key: 'Exterior', description: 'Ignore' }] };
   render(<ListingPhotos library={{ data }} unit={{ id: 1 }} />);
-  fireEvent.click(screen.getByText('Photo tour'));
-  expect(screen.getAllByText(/^(Bedroom|Additional photos|Shared · Exterior) \(/).map(el => el.textContent))
-    .toEqual(['Bedroom (2)', 'Additional photos (1)', 'Shared · Exterior (2)']);
   expect(preview()).toEqual(['Scene 3','Scene 2','Scene 0','Scene 4','Scene 1']);
-  expect(screen.getByText('King bed')).toBeVisible();
-  expect(screen.queryByText('Ignore')).toBeNull();
-  expect(screen.queryByText('View 0')).toBeNull();
-  for (const i of [2,3,4]) expect(screen.getByText('View '+i)).toBeVisible();
-  expect(screen.getAllByLabelText('Copy Visual description')).toHaveLength(5);
+  for (const [label, captions] of [['Bedroom 2 photos', ['King bed']], ['Additional photos 1 photo', ['View 2']],
+    ['Shared · Exterior 2 photos', ['View 3','View 4']]]) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    for (const text of captions) expect(screen.getByText(text)).toBeVisible();
+    expect(screen.queryByText('Ignore')).toBeNull();
+    expect(screen.queryByText('View 0')).toBeNull();
+    expect(screen.getAllByLabelText('Copy Visual description')).toHaveLength(label.includes('2 photos') ? 2 : 1);
+    fireEvent.click(screen.getByText('← Photo Tour'));
+  }
 });
 
 
@@ -166,10 +195,9 @@ test('Photo tour ranks rooms within unit and shared groups independently of the 
   }));
   const data = { active, channels: { Airbnb: { order: active.map(p => p.id), main: '0' } } };
   render(<ListingPhotos library={{ data }} unit={{ id: 1 }} />);
-  fireEvent.click(screen.getByText('Photo tour'));
-  expect(screen.getAllByText(/ \(1\)$/).map(el => el.textContent)).toEqual([
-    'Living Room (1)', 'Kitchenette (1)', 'Dining Area (1)', 'Bedroom 2 (1)', 'Bedroom 10 (1)', 'Sleeping area (1)', 'Additional photos (1)',
-    'Shared · Gym (1)', 'Shared · Pool (1)', 'Shared · Hot Tub (1)', 'Shared · Game Room (1)',
+  expect(screen.getAllByRole('button').filter(el => el.querySelector('small')).map(el => el.querySelector('strong').textContent)).toEqual([
+    'Living Room', 'Kitchenette', 'Dining Area', 'Bedroom 2', 'Bedroom 10', 'Sleeping area', 'Additional photos',
+    'Shared · Gym', 'Shared · Pool', 'Shared · Hot Tub', 'Shared · Game Room',
   ]);
 });
 
@@ -179,8 +207,11 @@ test('pending export requests only missing uploads in a separate ZIP', async () 
   window.showSaveFilePicker = jest.fn().mockResolvedValue({ createWritable: async () => ({}) });
   request.mockResolvedValueOnce({ body: { pipeTo } });
   try {
+    api.get.mockResolvedValueOnce({ data: { checks: { 'photos:ready': true, 'photo:a:0': true } } });
     setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Export pending photos' }));
+    const button = screen.getByRole('button', { name: 'Export pending photos' });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
     await waitFor(() => expect(pipeTo).toHaveBeenCalled());
     expect(JSON.parse(request.mock.calls.at(-1)[1].body)).toMatchObject({ format: 'pending', revision: 'one' });
     expect(window.showSaveFilePicker).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'Airbnb_Pending_Photos.zip' }));
@@ -188,3 +219,12 @@ test('pending export requests only missing uploads in a separate ZIP', async () 
     window.showSaveFilePicker = previous;
   }
 });
+
+test.each([{}, { 'photo:a:0': true }, { 'photos:ready': true, 'photo:a:0': true, 'photo:c:0': true, 'review:first': true }])(
+  'pending export stays disabled during setup and for description or order changes alone %j', async checks => {
+    api.get.mockResolvedValueOnce({ data: { checks } });
+    setup();
+    await act(async () => {});
+    expect(screen.getByText('Export pending photos')).toBeDisabled();
+    expect(screen.getByText('Export Airbnb Photos')).toBeEnabled();
+  });

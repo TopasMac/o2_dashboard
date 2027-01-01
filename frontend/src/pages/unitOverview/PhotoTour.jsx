@@ -1,8 +1,8 @@
 import { missingPhotoAreas } from './completion';
-import { ListingExport, SharedArea } from './ListingTools';
+import { SharedArea } from './ListingTools';
 import React, { useRef, useState } from 'react';
 import { Alert, Button, Stack } from '@mui/material';
-import { AddPhotoAlternateOutlined, CloudUploadOutlined, PhotoLibraryOutlined } from '@mui/icons-material';
+import { AddPhotoAlternateOutlined, CloudUploadOutlined } from '@mui/icons-material';
 import { Photo } from '../photoLibrary';
 import { filePath, sharedGroups } from './pictureWorkspace';
 
@@ -19,7 +19,7 @@ export function tourGroups(plan, data) {
     group.cover = group.photos.find(p => p.tourCover) || group.photos[0];
   }
   for (const group of sharedGroups(data)) groups.set(group.id, group);
-  const archived = data.archive || [];
+  const archived = (data.archive || []).filter(p => p.type !== 'condo');
   groups.set('archived', { id: 'archived', name: 'Archived', photos: archived, cover: archived[0] });
   return groups;
 }
@@ -41,7 +41,7 @@ export function TourCards({ rooms, busy, pending, missing, photoPath = filePath,
   );
 }
 
-export default function PhotoTour({ unit, groups, library, plan, manageRooms, open }) {
+export default function PhotoTour({ groups, library, plan, manageRooms, open }) {
   const input = useRef(null);
   const [shared, setShared] = useState(null);
   const { busy, error, notice, refresh, upload } = library;
@@ -54,10 +54,6 @@ export default function PhotoTour({ unit, groups, library, plan, manageRooms, op
   const add = files => upload(Array.from(files));
   return <div className="pm">
     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-      <h2>Photo Tour</h2>
-      <Button sx={{ ml: 'auto' }} variant="outlined" startIcon={<PhotoLibraryOutlined />}
-        disabled={busy} onClick={() => open('all')}>All Photos ({library.data.active.length})</Button>
-      <ListingExport unit={unit} data={library.data} disabled={busy} />
       <Button variant="contained" startIcon={<CloudUploadOutlined />} disabled={busy}
         onClick={() => input.current.click()}>Upload Photos</Button>
       <input ref={input} hidden type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Upload to Unassigned"

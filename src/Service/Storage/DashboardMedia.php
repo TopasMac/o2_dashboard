@@ -169,7 +169,7 @@ final class DashboardMedia
         ];
     }
 
-    public function write(Connection $cache, callable $operation, ?callable $beforeCommit = null): mixed
+    public function write(Connection $cache, callable $operation, ?callable $beforeCommit = null, bool $commitUnchanged = false): mixed
     {
         if ($cache->isTransactionActive() && $beforeCommit) throw new \LogicException('Commit hooks require the outer media write.');
         if ($cache->isTransactionActive()) return $operation($cache);
@@ -177,13 +177,13 @@ final class DashboardMedia
         $staged = $deleted = [];
         $committed = false;
         try {
-            $result = $cache->transactional(function () use ($cache,$operation,$beforeCommit,&$staged,&$deleted,&$committed) {
+            $result = $cache->transactional(function () use ($cache,$operation,$beforeCommit,$commitUnchanged,&$staged,&$deleted,&$committed) {
                 $cache->executeStatement('UPDATE media_cursor SET revision=revision WHERE 0');
                 if ($cache->fetchOne('SELECT revision FROM media_cursor') !== $this->revision) throw new ConflictHttpException('Reload the gallery.');
                 $before = $this->snapshot($cache);
                 $result = $operation($cache);
                 $after = $this->snapshot($cache);
-                if ($before === $after) return $result;
+                if ($before === $after && !$commitUnchanged) return $result;
                 foreach (array_diff_key($after['assets'], $before['assets']) as $id=>$asset) {
                     foreach ($cache->fetchAllAssociative('SELECT * FROM objects WHERE file_id=?', [$id]) as $object) {
                         $key = $id.'-'.$this->generation.'-'.$object['variant'];

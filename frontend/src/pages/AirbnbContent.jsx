@@ -1,6 +1,8 @@
+import PropertyBackup from './PropertyBackup';
+import useGuideChecks from './unitOverview/useGuideChecks';
 import { readDraft, writeDraft } from './ListingDraftStore';
 import ChatGPTImport from './unitOverview/ChatGPTImport';
-import { roomAmenities, defaultAbout, condoNotes, aboutHausIn } from './unitOverview/airbnbBrief';
+import { unitWideAmenities, roomAmenities, defaultAbout, condoNotes, aboutHausIn } from './unitOverview/airbnbBrief';
 import { checklistState, guideTotals } from './unitOverview/listingChecklist';
 import { guideProgress, useListingDownload } from './unitOverview/ListingPhotos';
 import { flushSync } from 'react-dom';
@@ -158,7 +160,7 @@ export function UnitAmenities({ id, rooms = [], dining, locked }) {
   const [editing, setEditing] = useState(null);
   if (!saved) return unavailable;
   const areas = [
-    { id: null, name: 'Unit-wide amenities', fields: { wifi: 'Wi-Fi' }, values: draft || saved },
+    { id: null, name: 'Unit-wide amenities', fields: { wifi: 'Wi-Fi' }, values: unitWideAmenities(draft || saved) },
     ...rooms.filter(room => room.id != null).map(room => ({ ...room, ...roomAmenities(draft || saved, room, dining) }))
       .filter(area => Object.keys(area.fields).length),
   ];
@@ -337,8 +339,8 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
       },
     };
   }
-  function prepareListing(data) {
-    if ((unitFields.some(([key]) => saved[key]?.en) || ((data.publicAlias || data.customLink) && saved.publicAlias)) &&
+  function prepareListing(data, reviewed = false) {
+    if (!reviewed && ((unitFields.some(([key]) => saved[key]?.en) || ((data.publicAlias || data.customLink) && saved.publicAlias))) &&
         !window.confirm('Replace saved listing fields included in this ZIP?')) return null;
     const next = { ...values, imported: data, importedCondo: condoId ?? null };
     for (const [key] of unitFields) {
@@ -395,6 +397,8 @@ function UnitCopy({ getGuide, unit, plan, library, toolbar, showDescription, id,
         onClick={() => exportZip('brief')}>
         {download === 'brief' ? 'Preparing brief…' : 'Download Unit Brief'}
       </Button>
+      <PropertyBackup key={id} type="unit" id={id} condo={condoId}
+        disabled={!library?.data || library.data.previewOnly || library.busy || importing || Boolean(download) || Boolean(draft)} />
       <ChatGPTImport unit={unit || { id }} areas={library?.data?.areas}
         plan={{ options: plan?.revision ? plan.rooms || [] : [] }} refresh={library?.refresh || (() => {})}
         disabled={library?.data?.previewOnly || library?.busy || Boolean(download) || Boolean(draft)} prepareListing={prepareListing} onListingSaved={showDescription} onBusy={setImporting} />
@@ -667,35 +671,10 @@ function HouseRules({ capacity, condoId, condoName }) {
 
 function ListingChecklist({ unitId, cleaningFee, setup, data }) {
   const { scope, photoKeys } = guideProgress(unitId, data);
-  const [remote, setRemote] = useState(null);
-  const ready = Boolean(unitId && data);
-  useEffect(() => {
-    if (!ready) return;
-    let version = 0;
-    async function load() {
-      const current = ++version;
-      try {
-        const result = await api.get('/api/admin/property-photos/unit/' + unitId + '/guide-progress');
-        if (current === version && result.data.checks !== undefined) setRemote({ unitId, checks: result.data.checks, hasCode: result.data.hasCommonAreaCode });
-      } catch {
-        if (current === version) setRemote(previous => ({ ...previous, failed: true }));
-      }
-    }
-    const sync = event => { if (event.key === 'hausin:listing:v1:' + scope) load(); };
-    load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
-    window.addEventListener('focus', load);
-    window.addEventListener('storage', sync);
-    return () => {
-      version++;
-      clearInterval(timer);
-      window.removeEventListener('focus', load);
-      window.removeEventListener('storage', sync);
-    };
-  }, [ready, unitId, scope]);
-  const checks = remote?.unitId === unitId ? remote.checks : null;
+  const remote = useGuideChecks(unitId, scope, Boolean(unitId && data));
+  const checks = remote?.checks;
   const { saved: progress } = useDraft(scope);
-  const guide = guideTotals(photoKeys, checks, remote?.unitId === unitId && remote.hasCode, progress);
+  const guide = guideTotals(photoKeys, checks, remote?.hasCode, progress);
   const { done, total } = guide;
   const { saved, error, persist } = useDraft('checklist:' + unitId);
   if (!saved) return unavailable;

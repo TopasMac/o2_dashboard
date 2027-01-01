@@ -46,7 +46,7 @@ test('unit type updates bedrooms, bed quantities persist with unanswered fields'
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Queen' })); });
   fireEvent.change(screen.getByLabelText('Queen'), { target: { value: '2' } });
   await act(async () => { fireEvent.blur(screen.getByLabelText('Queen')); });
-  await screen.findByText('Rooms saved');
+  expect(screen.queryByText('Rooms saved')).toBeNull();
   expect(plan.save).toHaveBeenCalledWith([expect.objectContaining({ beds: { queen: 2 } })], plan.data.configuration.layout);
   plan.save.mockClear();
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /Unit type/ }));
@@ -69,10 +69,9 @@ test('Studio creates one Sleeping Area and accepts beds without a separate bedro
   await act(async () => { fireEvent.click(screen.getByText('Remove selected')); });
   expect(await screen.findByRole('group', { name: 'Sleeping Area' })).toBeVisible();
   expect(screen.queryByText('Bedroom 1')).toBeNull();
-  await screen.findByText('Layout saved');
   fireEvent.click(screen.getByText('Sleeping Area'));
   await addBed('Queen');
-  await screen.findByText('Rooms saved');
+  expect(screen.queryByText('Rooms saved')).toBeNull();
   expect(plan.save).toHaveBeenLastCalledWith([expect.objectContaining({ type: 'studio', beds: { queen: 1 } })],
     expect.objectContaining({ bedroom: 0 }));
 });
@@ -96,8 +95,8 @@ test('bathroom counts save on blur and require confirmation to remove rooms', as
   expect(screen.getByRole('alert')).toHaveTextContent('whole number');
   expect(plan.save).not.toHaveBeenCalled();
   fireEvent.change(baths, { target: { value: '2' } });
-  fireEvent.blur(baths);
-  await screen.findByText('Layout saved');
+  await act(async () => { fireEvent.blur(baths); });
+  expect(baths).toHaveValue(2);
   fireEvent.change(baths, { target: { value: '0' } });
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.blur(baths);
@@ -145,17 +144,14 @@ test('private pool switches between Yes and Jacuzzi as a single space', async ()
   expect(layout.pool).toBe(2);
 });
 
-test('layout confirmation disappears after three seconds', async () => {
-  jest.useFakeTimers();
-  try {
-    mount();
-    await select('Dining', 'Breakfast bar');
-    expect(await screen.findByText('Layout saved')).toBeVisible();
-    act(() => { jest.advanceTimersByTime(3000); });
-    expect(screen.queryByText('Layout saved')).toBeNull();
-  } finally {
-    jest.useRealTimers();
-  }
+test('layout saves silently and still reports errors', async () => {
+  const plan = mount();
+  await select('Dining', 'Breakfast bar');
+  expect(plan.save).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+  plan.save.mockRejectedValueOnce(new Error('Layout failed'));
+  await select('Dining', 'Dining room');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Layout failed');
 });
 
 test('edits one bedroom at a time, validates counts and saves removals', async () => {
@@ -181,11 +177,10 @@ test('edits one bedroom at a time, validates counts and saves removals', async (
 test('sleeping arrangements exclude bathrooms in both view and edit modes', async () => {
   mount();
   fireEvent.change(screen.getByLabelText('Bathrooms'), { target: { value: '1' } });
-  fireEvent.blur(screen.getByLabelText('Bathrooms'));
+  await act(async () => { fireEvent.blur(screen.getByLabelText('Bathrooms')); });
   expect(screen.getByText('1 bedroom · 0 beds assigned')).toBeVisible();
   expect(screen.getByText('Bedroom 1')).toBeVisible();
   expect(screen.queryByText('Bathroom')).toBeNull();
-  await screen.findByText('Layout saved');
   userEvent.click(screen.getByText('Bedroom 1'));
   expect(screen.queryByLabelText('Custom name')).toBeNull();
   expect(screen.getByText('Bedroom 1')).toBeVisible();
@@ -198,13 +193,12 @@ test('a configured living room is visible before adding a sofa bed', async () =>
   expect(screen.queryByText('Living Room')).toBeNull();
   await select(/Living room/, 'Yes');
   expect(screen.getByText('Living Room')).toBeVisible();
-  await screen.findByText('Layout saved');
   fireEvent.click(screen.getByText('Living Room'));
   const living = screen.getByRole('group', { name: 'Living Room' });
   userEvent.click(within(living).getByRole('button', { name: 'Add bed type' }));
   expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual(['Sofa bed']);
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sofa bed' }));
-  await screen.findByText('Rooms saved');
+  const item = await screen.findByRole('menuitem', { name: 'Sofa bed' });
+  await act(async () => { fireEvent.click(item); });
   expect(plan.save.mock.calls[1][0]).toMatchObject([
     { type: 'bedroom', beds: [] }, { type: 'living', beds: { sofa_bed: 1 } },
   ]);
@@ -217,15 +211,15 @@ test('assigned beds use a compact add button for extra types', async () => {
   await addBed('Queen');
   expect(screen.queryByRole('button', { name: 'Add bed type' })).toBeNull();
   fireEvent.click(screen.getByLabelText('Add another bed type'));
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sofa bed' }));
-  await screen.findByText('Rooms saved');
+  const item = await screen.findByRole('menuitem', { name: 'Sofa bed' });
+  await act(async () => { fireEvent.click(item); });
   expect(plan.save.mock.calls.at(-1)[0][0].beds).toEqual({ queen: 1, sofa_bed: 1 });
 });
 
 test('assigned parking saves a unit answer without adding rooms', async () => {
   const plan = mount('kitchen', 'assigned');
   await select('Parking', 'Yes');
-  expect(await screen.findByText('Layout saved')).toBeVisible();
+  expect(screen.queryByText('Layout saved')).toBeNull();
   expect(plan.save).toHaveBeenCalledWith(plan.data.rooms, expect.objectContaining({ parking: 1 }));
 });
 

@@ -92,6 +92,7 @@ class UnitsController extends AbstractController
     {
         $row = $details->getDetails($id);
         $summary = array_intersect_key($row, array_flip([...self::OVERVIEW_FIELDS,
+            'airbnb_link', 'airbnb_id',
             'date_ended', 'host_type', 'airbnb_pay_route', 'payment_type', 'cleaning_fee', 'linens_fee', 'cc_email',
             'access_type', 'wifi_name', 'notes', 'cfe', 'internet', 'water', 'hoa',
         ]));

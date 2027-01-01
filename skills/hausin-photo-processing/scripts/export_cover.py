@@ -1,5 +1,6 @@
 """Render the approved cover from the exact photo selected for the import ZIP."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,18 @@ import sys
 import tempfile
 import zipfile
 
-from package import MIB, require
+from package import BUNDLE, MIB, require
+
+
+def packages(path):
+    with zipfile.ZipFile(path) as archive:
+        if not archive.comment.startswith(BUNDLE):
+            yield archive
+            return
+        for entry in archive.infolist():
+            require(entry.file_size <= 128*MIB, 'Oversized batch')
+            with zipfile.ZipFile(io.BytesIO(archive.read(entry))) as part:
+                yield part
 
 
 def export(plan_path, folder, output):
@@ -16,7 +28,7 @@ def export(plan_path, folder, output):
     require(plan.get('reviewedUnit') and ref.startswith('new:'), 'Use a reviewed new photo')
     candidates, leads = [], []
     for path in folder.glob('*.zip'):
-        with zipfile.ZipFile(path) as z:
+        for z in packages(path):
             doc = json.loads(z.read('metadata.json'))
             require(doc.get('unitId') == plan['unitId'] and doc.get('reviewedUnit'), 'Wrong unit package')
             if 'gallery' in doc:
@@ -28,7 +40,7 @@ def export(plan_path, folder, output):
                     candidates.append(z.read(name))
     require(len(candidates) == 1, 'Expected exactly one matching cover')
     data = candidates[0]
-    require(leads == ['new:' + hashlib.sha256(data).hexdigest()], 'Check final batch and cover hash')
+    require(set(leads) == {'new:' + hashlib.sha256(data).hexdigest()}, 'Check the reviewed gallery and cover hash')
     renderer = Path(__file__).resolve().parents[2]/'hausin-airbnb-listing/scripts/cover.cjs'
     with tempfile.TemporaryDirectory() as directory:
         image = Path(directory)/'selected'

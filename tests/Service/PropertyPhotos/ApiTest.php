@@ -40,6 +40,7 @@ final class PhotoFixtureKernel extends Kernel
             'secret_key'=>$private, 'public_key'=>openssl_pkey_get_details($key)['key'], 'pass_phrase'=>'',
         ]);
         $container->extension('doctrine', ['dbal'=>['url'=>'sqlite:///:memory:', 'options'=>[1002=>1000]]]);
+        $container->extension('framework', ['secret'=>bin2hex(random_bytes(32))]);
         $container->services()->set(PrivateFiles::class)->args([':memory:']);
     }
 }
@@ -110,6 +111,38 @@ final class ApiTest extends TestCase
             $tokens[$role] = json_decode($login->getContent(), true)['token'];
         }
         return [$db, $em, $path, $tokens];
+    }
+
+    public function testAdminOnlyFullPropertyBackups(): void
+    {
+        [$db,,$base,$tokens] = $this->bootProperties();
+        try {
+            foreach (['unit/1','condo/2'] as $owner) {
+                $path = "$base/$owner";
+                foreach (['backup','restore'] as $action) {
+                    self::assertSame(401, $this->call("$path/$action", '', 'POST', '{}')->getStatusCode());
+                    self::assertSame(403, $this->call("$path/$action", $tokens['EMPLOYEE'], 'POST', '{}')->getStatusCode());
+                }
+                $response = $this->call("$path/backup", $tokens['ADMIN'], 'POST', '{}');
+                self::assertSame(200,$response->getStatusCode());
+                self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+                ob_start();
+                $response->sendContent();
+                $zip = ob_get_clean();
+                self::assertStringStartsWith('PK', $zip);
+                $post = fn ($data) => $this->call("$path/restore", $tokens['ADMIN'], 'POST',
+                    json_encode($data + ['number'=>1,'total'=>1])."\n".$zip, 'application/octet-stream');
+                $preview = $post(['mode'=>'preview']);
+                self::assertSame(200,$preview->getStatusCode());
+                $body = json_decode($preview->getContent(),true);
+                self::assertArrayHasKey('ticket',$body);
+                self::assertSame(409,$post(['mode'=>'restore'])->getStatusCode());
+                self::assertSame(200,$post(['mode'=>'restore','ticket'=>$body['ticket'],'expires'=>$body['expires']])->getStatusCode());
+                self::assertSame('hidden',$db->fetchOne('SELECT access_code FROM unit WHERE id=1'));
+            }
+        } finally {
+            $this->kernel->shutdown();
+        }
     }
 
     public static function condoWorkspaceRoutes(): iterable

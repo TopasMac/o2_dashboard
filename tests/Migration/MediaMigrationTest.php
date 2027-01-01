@@ -3,7 +3,9 @@
 namespace App\Tests\Migration;
 
 use App\Service\PropertyConfiguration\{ConfigurationStore, LocalConfiguration};
-use App\Service\PropertyPhotos\{CondoAmenities, Gallery, RoomPlan};
+use App\Service\PropertyPhotos\{BackupArchive, CondoAmenities, Gallery, ImportBatches, ListingGuideProgress, PropertyBackup, RoomPlan, SharedGallery, UnitPictures};
+use App\Service\Storage\MysqlWorkspace;
+use Doctrine\ORM\{EntityManager, ORMSetup};
 use App\Service\Storage\{MediaLibrary, PilotPhotoTransfer, PrivateDisk, PrivateFiles};
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
@@ -144,7 +146,7 @@ final class MediaMigrationTest extends TestCase
         $pictures->update($unit, 1, 1, ['revision'=>$view['revision'],'action'=>'bulk','ids'=>[$id],'add'=>['Airbnb']]);
         $reloaded = $load();
         $again = new \App\Service\PropertyPhotos\UnitPictures($reloaded, new Gallery($reloaded));
-        self::assertSame([$id], $again->view($unit, 1)['channels']['Airbnb']['order']);
+        self::assertSame([$id,$shared], $again->view($unit, 1)['channels']['Airbnb']['order']);
         if ($native) {
             $view = $again->view($unit,1);
             $photos = array_column($view['active'],null,'id');
@@ -199,6 +201,77 @@ final class MediaMigrationTest extends TestCase
         $db->update('media_variant',['checksum'=>str_repeat('0',64)],['object_key'=>$row['object_key']]);
         self::assertSame(1,$recovery->verify()['failed']);
         $db->update('media_variant',['checksum'=>$row['checksum']],['object_key'=>$row['object_key']]);
+    }
+
+    private static function backupRoundTrip(Connection $db, PrivateDisk $disk): void
+    {
+        $db->executeStatement('ALTER TABLE unit ADD type VARCHAR(30), ADD baths INT, ADD pax INT');
+        $db->executeStatement('CREATE TABLE airbnb_listing_draft(scope_key VARCHAR(100) PRIMARY KEY, revision INT, payload TEXT)');
+        $db->executeStatement('CREATE TABLE unit_listing_guide(unit_id INT PRIMARY KEY, checks_json TEXT)');
+        $source = ['type'=>'1 Bdr','baths'=>1,'pax'=>2];
+        $db->insert('unit', ['id'=>789]+$source);
+        $archive = new BackupArchive(random_bytes(32), new ImportBatches());
+        $em = new EntityManager($db, ORMSetup::createAttributeMetadataConfiguration([],true));
+        $load = static function () use ($db,$disk,$archive,$em) {
+            $files = new PrivateFiles(':memory:',workspace:new MysqlWorkspace($db,$disk,['unit',789]));
+            $gallery = new Gallery($files);
+            $shared = new SharedGallery($files,$gallery,new UnitPictures($files,$gallery),$em,new ListingGuideProgress($db));
+            return [new PropertyBackup($files,$db,$archive,$shared,'test'),new RoomPlan($files),$gallery];
+        };
+        $restore = static function ($bytes) use ($load) {
+            $header = ['number'=>1,'total'=>1];
+            foreach (['preview','restore'] as $mode) {
+                [$service] = $load();
+                $stream = tmpfile();
+                fwrite($stream,json_encode(['mode'=>$mode]+$header)."\n".$bytes);
+                rewind($stream);
+                $header += $service->upload($stream,'unit',789,null,1);
+                fclose($stream);
+            }
+            return $header;
+        };
+        [$backup,$plan] = $load();
+        $auto = stream_get_contents($backup->download('unit',789,null,'Example',[]));
+        $input = $plan->read(789,$source);
+        $store = new ConfigurationStore($db);
+        self::assertSame(3,$restore($auto)['after']['Rooms']);
+        self::assertNull($store->unit(789));
+        $layout = $input['configuration']['layout'];
+        $store->saveUnit(789,0,$layout,[],true);
+        [$backup] = $load();
+        $suggested = stream_get_contents($backup->download('unit',789,null,'Example',[]));
+        self::assertSame('unchanged',$restore($suggested)['layout']);
+        self::assertSame('suggested',$store->unit(789)['state']);
+        $store->saveUnit(789,1,$layout,['bedroom:1'=>['queen'=>1]]);
+        $configured = $store->unit(789);
+        self::assertSame('retain',$restore($auto)['layout']);
+        self::assertSame($configured,$store->unit(789));
+        [$backup] = $load();
+        $bytes = stream_get_contents($backup->download('unit',789,null,'Example',[]));
+        $store->saveUnit(789,2,$layout,[]);
+        self::assertSame('replace',$restore($bytes)['layout']);
+        self::assertSame($configured['beds'],$store->unit(789)['beds']);
+        self::assertSame('unchanged',$restore($bytes)['layout']);
+        self::assertSame(4,$store->unit(789)['revision']);
+        [,,$gallery] = $load();
+        $ids = [];
+        foreach ([33,34] as $width) {
+            ob_start();
+            imagepng(imagecreatetruecolor($width,23));
+            $ids[] = $gallery->upload('unit',789,1,ob_get_clean(),$configured['rooms']['bedroom:1']);
+        }
+        $gallery->change('unit',789,1,$ids[0],['action'=>'archive']);
+        [$backup,,$gallery] = $load();
+        $photos = stream_get_contents($backup->download('unit',789,null,'Example',[]));
+        $gallery->change('unit',789,1,$ids[0],['action'=>'restore']);
+        $gallery->change('unit',789,1,$ids[1],['action'=>'archive']);
+        $preview = $restore($photos);
+        self::assertSame([1,1],[$preview['archive'],$preview['reactivate']]);
+        $states = $db->fetchAllKeyValue('SELECT id,state FROM media_asset WHERE unit_id=789');
+        self::assertSame(['archived','ready'],[$states[$ids[0]],$states[$ids[1]]]);
+        self::assertSame('replace',$restore($suggested)['layout']);
+        self::assertSame('suggested',$store->unit(789)['state']);
+        echo "Verified automatic, suggested and configured layouts and both archive transitions\n";
     }
 
     public static function exercise(Connection $db, ?PrivateFiles $snapshot = null): void
@@ -379,6 +452,7 @@ final class MediaMigrationTest extends TestCase
                 $run(Version20261227000500::class, 'down');
                 self::fail('Populated down accepted');
             } catch (AbortMigration) {}
+            if (!$snapshot) self::backupRoundTrip($db,$disk);
             echo "Verified $count objects, repeat import, sharing, archive, interrupted upload, partial deletion, repair and rollback safeguards\n";
         } finally {
             foreach (glob("$dir/*") as $file) unlink($file);

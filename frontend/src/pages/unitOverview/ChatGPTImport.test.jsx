@@ -197,7 +197,7 @@ test('a combined ZIP saves copy and reusable branding only after the photo impor
   expect(commit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Import 0 photos'));
   await screen.findByText('Airbnb photo order saved');
-  expect(prepare).toHaveBeenCalledWith(listing);
+  expect(prepare).toHaveBeenCalledWith(listing, true);
   expect(commit).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem('hausin:airbnb:cover:v1:43')).toBe('overlay');
   localStorage.removeItem('hausin:airbnb:cover:v1:43');
@@ -221,4 +221,56 @@ test('existing unit changes require confirmation and preserve branding', async (
   await screen.findByText(/Airbnb photo order saved/);
   expect(localStorage.getItem(key)).toBe('overlay');
   localStorage.removeItem(key);
+});
+
+function reviewedFile() {
+  const comment = 'hausin-batches-v1:' + JSON.stringify([[30, 10, 'a'.repeat(64)], [70, 10, 'b'.repeat(64)]]);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(10, 2, true);
+  end.setUint32(16, 80, true);
+  end.setUint16(20, comment.length, true);
+  return new File([new Uint8Array(80), end.buffer, comment], 'review.zip');
+}
+
+test.each(['unit', 'condo'])('%s presents two batches as one review and commits once', async type => {
+  request.mockClear();
+  const refresh = jest.fn();
+  const props = { [type]: { id: 42, name: 'Test' } };
+  for (const [index, key] of ['a', 'b'].entries()) {
+    request.mockResolvedValueOnce({ json: async () => ({
+      digest: key.repeat(64), context: 'same', batch: { number: index + 1, total: 2 },
+      photos: [{ filename: key + '.jpg', caption: 'Chair', alt: 'A chair', room: 'Other' }],
+    }) });
+  }
+  request.mockResolvedValueOnce({ json: async () => ({ session: 'ticket' }) })
+    .mockResolvedValueOnce({ json: async () => ({ imported: 2 }) });
+  render(<ChatGPTImport {...props} plan={{ options: [] }} refresh={refresh} />);
+  fireEvent.change(screen.getByLabelText('Choose ChatGPT ZIP'), { target: { files: [reviewedFile()] } });
+  const submit = await screen.findByText('Import 2 photos');
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await screen.findByText('Imported 2 photos');
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const headers = await Promise.all(request.mock.calls.map(([, { body }]) => new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(JSON.parse(reader.result.split('\n')[0]));
+    reader.readAsText(body);
+  })));
+  expect(headers.map(h => h.action)).toEqual(['preview', 'preview', 'stage', 'import']);
+  expect(headers[3].session).toBe('ticket');
+  expect(Object.keys(headers[3].selected)).toEqual(['0', '1']);
+});
+
+test('a changed second batch never exposes a partial import', async () => {
+  request.mockClear();
+  for (const number of [1, 2]) request.mockResolvedValueOnce({ json: async () => ({
+    digest: 'a'.repeat(64), context: 'same', batch: { number, total: 2 }, photos: [],
+  }) });
+  render(<ChatGPTImport unit={{ id: 1 }} plan={{ options: [] }} refresh={jest.fn()} />);
+  fireEvent.change(screen.getByLabelText('Choose ChatGPT ZIP'), { target: { files: [reviewedFile()] } });
+  await screen.findByText(/Incomplete or mismatched import/);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Import 0 photos')).toBeDisabled();
 });

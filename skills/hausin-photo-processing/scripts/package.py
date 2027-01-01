@@ -131,15 +131,11 @@ def manifest(owner, batch, areas):
 
 def write_batch(folder, owner, slug, number, batch, areas, assets=None):
     path = folder / f'{slug}_{number:02}.zip'
-    fields = owner.copy()
-    if number > 1:
-        for key in ('neighborhoodOutput', 'guestAccess', 'otherThingsToNote', 'changes', 'baseRevision'):
-            fields.pop(key, None)
-    data = manifest(fields, batch, areas if number == 1 else [])
+    data = manifest(owner, batch, areas)
     require(len(data) <= 512 * 1024, 'Metadata exceeds 512 KiB')
     entries = {'metadata.json': data, **(assets or {})}
     for row, copy in batch:
-        entries[row['enhanced']] = copy
+        entries[row['enhanced']] = copy.read_bytes()
     with zipfile.ZipFile(path, 'x', compression=zipfile.ZIP_STORED) as archive:
         for key, content in entries.items():
             archive.writestr(key, content)
@@ -182,7 +178,15 @@ def snapshot_delta(plan, source, owner):
     return dict(plan, photos=fresh, areas=[a for a in plan['areas'] if a not in plan['originalAreas']]), hashes
 
 
+BUNDLE = b'hausin-batches-v1:'
+
+
 def build(plan, source, output):
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        _build(plan, source, output, Path(tmp))
+
+
+def _build(plan, source, output, spool):
     shared = 'condo' in plan
     require(shared != ('unit' in plan), 'Choose one unit or condo')
     name = text(plan['condo' if shared else 'unit'], 255)
@@ -283,7 +287,7 @@ def build(plan, source, output):
         require(len(assets['listing.json']) <= 100000, 'Listing too large')
     names, hashes, orders = set(), set(), set()
     replacements = {c['id'] for c in owner.get('changes', []) if c['recommendation']['decision'] == 'archive'}
-    batch, size, number = [], 0, 1
+    pending = []
     for index, item in enumerate(plan['photos'], 1):
         name = item['file']
         require(isinstance(name, str) and name and '/' not in name and chr(92) not in name
@@ -341,25 +345,42 @@ def build(plan, source, output):
                 require(len(assets['cover/cover.png']) <= 20*MIB, 'Cover exceeds 20 MiB')
         hashes.update([digest, final_digest])
         print(name, 'unchanged' if copy == raw else 'tone adjusted', '—', row['room'] or 'Unassigned')
-        # Reserve 1 MiB for metadata and ZIP headers.
-        if len(batch) == 25 or size + len(copy) > 127 * MIB:
-            require('unitUpdate' not in owner and not any(p.get('replaces') for p in plan['photos']), 'Use a smaller update and a fresh brief for each batch')
-            write_batch(output, owner, slug, number, batch, areas)
-            batch, size, number = [], 0, number + 1
-        batch.append((row, copy))
-        size += len(copy)
+        saved = spool / str(index)
+        saved.write_bytes(copy)
+        pending.append((row, saved))
     if reviewed and 'gallery' in plan:
-        # Only the final batch can reference photos from all earlier batches.
         owner['gallery'] = {key: [refs.get(ref, ref) for ref in plan['gallery'][key]]
                             for key in ('private', 'shared', 'firstFive')}
         if 'cover' in plan:
             owner['gallery']['branded'] = bool(branded)
-    if assets and batch and size + sum(map(len, assets.values())) > 127*MIB:
-        previous = dict(owner)
-        previous.pop('gallery')
-        write_batch(output, previous, slug, number, batch, areas)
-        batch, number = [], number + 1
-    write_batch(output, owner, slug, number, batch, areas, assets)
+    # Repeat the same review context in each independently validated upload.
+    # Only the first needs the optional rendered proof.
+    parts = [[]]
+    overhead = sum(map(len, assets.values()))
+    size = overhead
+    for row, saved in pending:
+        length = saved.stat().st_size
+        if len(parts[-1]) == 25 or size + length > 127 * MIB:
+            parts.append([])
+            size = overhead - len(assets.get('cover/cover.png', b''))
+        parts[-1].append((row, saved))
+        size += length
+    if len(parts) == 1:
+        write_batch(output, owner, slug, 1, parts[0], areas, assets)
+        return
+    require(len(parts) <= 8, 'Import exceeds eight upload batches')
+    index = []
+    with zipfile.ZipFile(output / f'{slug}.zip', 'x') as bundle:
+        for number, batch in enumerate(parts, 1):
+            fields = dict(owner, batch=dict(number=number, total=len(parts)))
+            write_batch(spool, fields, slug, number, batch, areas, assets)
+            assets.pop('cover/cover.png', None)
+            path = spool / f'{slug}_{number:02}.zip'
+            length = path.stat().st_size
+            key = f'part-{number:02}.zip'
+            bundle.write(path, key, compress_type=zipfile.ZIP_STORED)
+            index.append([bundle.fp.tell() - length, length, hashlib.sha256(path.read_bytes()).hexdigest()])
+        bundle.comment = BUNDLE + json.dumps(index).encode('ascii')
 
 
 if __name__ == '__main__':

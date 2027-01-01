@@ -2,13 +2,14 @@ import React, { useRef, useState } from 'react';
 import {
   Alert, Button, Checkbox, IconButton, Menu, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
-import { ArrowBack, CloudUploadOutlined, MoreHoriz, Star } from '@mui/icons-material';
+import { DownloadOutlined, CloudUploadOutlined, MoreHoriz, Star } from '@mui/icons-material';
 import { AreaEditor, ListingExport } from './ListingTools';
 import { api, labels, Photo } from '../photoLibrary';
-import { filePath, orderedPhotos } from './pictureWorkspace';
+import { compareRooms, filePath, orderedPhotos, pictureLabel } from './pictureWorkspace';
 import { UnitRoomSelect } from './Rooms';
 import PreviewGallery from '../PreviewGallery';
 import PictureEditor from './PictureEditor';
+import ListingPhotos, { airbnbPhotos, useListingDownload } from './ListingPhotos';
 import PhotoTour, { tourGroups } from './PhotoTour';
 import './PictureManager.css';
 
@@ -26,17 +27,46 @@ function Filter({ label, options, value, change, disabled }) {
 
 export default function PictureManager(props) {
   const [view, open] = useState(props.startAll ? 'all' : 'tour');
-  if (props.library.data.previewOnly) return <PreviewGallery data={props.library.data} />;
-  const groups = tourGroups(props.plan, props.library.data);
-  if (view === 'tour') return <PhotoTour {...props} groups={groups} open={open} />;
-  return <Gallery key={view ?? 'unassigned'} {...props} group={groups.get(view)} open={open} />;
+  const { library, unit, plan, dirty, setDirty } = props;
+  const { busy, data } = library;
+  const { exportZip, download, failure } = useListingDownload(unit, plan.data, library);
+  const airbnb = view === 'airbnb';
+  const tab = airbnb || view === 'all' ? view : 'tour';
+  const groups = data.previewOnly ? null : tourGroups(plan, data);
+  const locked = busy || !!download;
+  const hasPhotos = airbnb ? airbnbPhotos(data).length : data.active.length || data.archive?.some(p => p.type === 'unit');
+  function navigate(next) {
+    if (locked || next === view || (dirty && !window.confirm('Discard unsaved picture changes?'))) return;
+    setDirty(false);
+    open(next);
+  }
+  return <Stack gap={1.5} sx={{ pt: 2 }}>
+    <Stack {...row}>
+      <ToggleButtonGroup exclusive size="small" value={tab} disabled={locked} aria-label="Picture view"
+        onChange={(_, next) => navigate(next ?? tab)} sx={{ '& button': { textTransform: 'none', px: 2 } }}>
+        <ToggleButton value="tour">Photo Tour</ToggleButton>
+        <ToggleButton value="all">All Photos</ToggleButton>
+        <ToggleButton value="airbnb">Airbnb Photos</ToggleButton>
+      </ToggleButtonGroup>
+      <Button variant="outlined" startIcon={<DownloadOutlined />} sx={{ ml: 'auto' }}
+        disabled={locked || dirty || data.previewOnly || !hasPhotos}
+        onClick={() => exportZip(airbnb ? 'rooms' : 'library')}>
+        {download ? 'Downloading…' : airbnb ? 'Download Airbnb' : 'Download All'}
+      </Button>
+    </Stack>
+    {failure && <Alert severity="error">{failure}</Alert>}
+    {airbnb ? <ListingPhotos library={library} unit={unit} plan={plan.data} roomsOnly />
+      : data.previewOnly ? <PreviewGallery key={view} data={data} all={view === 'all'} />
+      : view === 'tour' ? <PhotoTour {...props} groups={groups} open={open} />
+      : <Gallery key={view ?? 'unassigned'} {...props} group={groups.get(view)} open={open} />}
+  </Stack>;
 }
 
 function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirty }) {
   const { data, busy, save, upload, notice, error, refresh } = library;
   const [source, setSource] = useState('all');
   const [channel, setChannel] = useState('Internal');
-  const [sort, setSort] = useState(sorts[0]);
+  const [sort, setSort] = useState(group ? sorts[0] : 'Room');
   const [room, setRoom] = useState('All rooms');
   const [unlabeled, setUnlabeled] = useState(false);
   const archive = group?.id === 'archived';
@@ -49,13 +79,16 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
   const input = useRef(null);
   const drag = useRef(null);
 
-  const active = group ? group.photos : orderedPhotos(data, channel);
+  const grouped = !group && sort === 'Room';
+  const active = group ? group.photos : grouped && channel === 'Internal' ? data.active : orderedPhotos(data, channel);
   const bySource = key => active.filter(p => key === 'all' || p.type === key);
+  const archived = grouped && source !== 'condo' && channel === 'Internal' && room === 'All rooms' && !unlabeled
+    ? (data.archive || []).filter(p => p.type === 'unit') : [];
   const rooms = [...new Set(active.map(p => p.division).filter(Boolean))].sort();
   const visible = bySource(source).filter(p => (room === 'All rooms' || p.division === room)
     && (!unlabeled || !p.labels.length));
   if (sort === 'Newest first') visible.sort((a,b) => b.created.localeCompare(a.created));
-  if (sort === 'Room') visible.sort((a,b) => a.division.localeCompare(b.division));
+  if (sort === 'Room') visible.sort(compareRooms);
   const photo = visible.find(p => p.id === editing);
   const unitOnly = selected.length > 0 && selected.every(id => visible.some(p => p.id === id && p.type === 'unit'));
   const main = group ? group.cover?.id : data.channels[channel].main;
@@ -127,12 +160,10 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
   return <div className="pm">
     <div className="pm-toolbar">
       <div className="pm-toolbar-row">
-        <Button startIcon={<ArrowBack />} disabled={busy} onClick={() => switchView(() => open('tour'))}>Photo Tour</Button>
         {group ? <>
           <h2>{group.name} ({active.length})</h2>
           {Number.isInteger(group.id) && <AreaEditor room={group} path={api + '/unit/' + unit.id}
             areas={data.areas} refresh={refresh} disabled={busy} />}
-          <Button disabled={busy} onClick={() => switchView(() => open('all'))}>All Photos</Button>
         </> : <>
         <ToggleButtonGroup exclusive size="small" disabled={busy} value={source} aria-label="Photo source"
           onChange={(_, key) => key && switchView(() => { setSource(key); resetFilters(); })}>
@@ -209,33 +240,43 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
     </Stack>}
     <div className="pm-layout">
       <div className="pm-library">
-        <div className="pm-grid">
-          {visible.map((p, index) => <article key={p.id} className={'pm-tile' + (over === p.id ? ' pm-over' : '')}
-            data-active={editing === p.id || selected.includes(p.id)} draggable={canOrder}
-            onDragStart={e => { drag.current = index; e.dataTransfer.setData('text/plain', p.id); }}
-            onDragEnd={() => { drag.current = null; setOver(null); }}
-            onDragOver={e => { if (drag.current !== null) { e.preventDefault(); setOver(p.id); } }}
-            onDrop={e => {
-              e.preventDefault();
-              if (drag.current !== null) reorder(drag.current, index);
-              drag.current = null; setOver(null);
-            }}>
-            <button className="pm-image" aria-label={'Edit picture ' + (index + 1)} disabled={busy}
-              onClick={() => selected.length ? select(p.id) : switchView(() => setEditing(p.id))}>
-              <Photo adjustments={p.adjustments} path={filePath(p)} alt={p.alt} fill />
-            </button>
-            {!archive && p.id === main && <span className="pm-main"><Star /> {group ? 'Room cover' : channel === 'Internal' ? 'Unit thumbnail' : 'Main · ' + channel}</span>}
-            <Checkbox size="small" disabled={busy} checked={selected.includes(p.id)} onChange={() => select(p.id)}
-              inputProps={{ 'aria-label': 'Select picture ' + (index + 1) }} />
-            <div className="pm-tags">
-              <span>{p.type === 'condo' ? 'Condo · ' : ''}{p.division || 'No room'}</span>
-              {p.labels.map(label => <b key={label} title={label} aria-label={label}>{label[0]}</b>)}
-            </div>
-            <IconButton aria-label={'Picture ' + (index + 1) + ' actions'} disabled={busy || dirty || !!selected.length}
-              onClick={e => setMenu({ anchor: e.currentTarget, id: p.id })}><MoreHoriz /></IconButton>
-          </article>)}
+        <div className={group ? 'pm-grid' : 'pm-grid pm-sequence'}>
+          {visible.map((p, index) => <div key={p.id}>
+            <article className={'pm-tile' + (over === p.id ? ' pm-over' : '')}
+              data-active={editing === p.id || selected.includes(p.id)} draggable={canOrder}
+              onDragStart={e => { drag.current = index; e.dataTransfer.setData('text/plain', p.id); }}
+              onDragEnd={() => { drag.current = null; setOver(null); }}
+              onDragOver={e => { if (drag.current !== null) { e.preventDefault(); setOver(p.id); } }}
+              onDrop={e => {
+                e.preventDefault();
+                if (drag.current !== null) reorder(drag.current, index);
+                drag.current = null; setOver(null);
+              }}>
+              <button className="pm-image" aria-label={'Edit picture ' + (index + 1)} disabled={busy}
+                onClick={() => selected.length ? select(p.id) : switchView(() => setEditing(p.id))}>
+                <Photo adjustments={p.adjustments} path={filePath(p)} alt={p.alt} fill />
+              </button>
+              {!archive && p.id === main && <span className="pm-main"><Star /> {group ? 'Room cover' : channel === 'Internal' ? 'Unit thumbnail' : 'Main · ' + channel}</span>}
+              <Checkbox size="small" disabled={busy} checked={selected.includes(p.id)} onChange={() => select(p.id)}
+                inputProps={{ 'aria-label': 'Select picture ' + (index + 1) }} />
+              <div className="pm-tags">
+                {group && <span>{p.type === 'condo' ? 'Condo · ' : ''}{p.division || 'No room'}</span>}
+                {p.labels.map(label => <b key={label} title={label} aria-label={label}>{label[0]}</b>)}
+              </div>
+              <IconButton aria-label={'Picture ' + (index + 1) + ' actions'} disabled={busy || dirty || !!selected.length}
+                onClick={e => setMenu({ anchor: e.currentTarget, id: p.id })}><MoreHoriz /></IconButton>
+            </article>
+            {!group && pictureLabel(p, index)}
+          </div>)}
+          {archived.map((p, index) =>
+            <button key={p.id} type="button" className="pm-sequence-button" disabled={busy}
+              aria-label={'Open Archived · ' + (p.division || 'Unassigned')}
+              onClick={() => switchView(() => open('archived'))}>
+              <div className="pm-tile"><Photo path={filePath(p)} alt={p.alt} fill /></div>
+              Archived · {pictureLabel(p, visible.length + index)}
+            </button>)}
         </div>
-        {!visible.length && <div className="pm-empty">{archive ? 'No archived pictures here.' :
+        {!visible.length && !archived.length && <div className="pm-empty">{archive ? 'No archived pictures here.' :
           channel !== 'Internal' ? 'Select pictures in Internal and add the ' + channel + ' label.' :
           active.length ? 'No matching pictures.' : 'No pictures yet.'}</div>}
         {canUpload && <button type="button" className="pm-drop" disabled={busy} onClick={() => input.current.click()}

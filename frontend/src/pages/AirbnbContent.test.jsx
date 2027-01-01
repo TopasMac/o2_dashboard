@@ -36,16 +36,19 @@ test('condo copy is English only, inherited by ID and separate from global templ
   expect(screen.getByText('Message our team')).toBeInTheDocument();
 });
 
-test('unknown and no are distinct, and amenities stay with the unit', () => {
+test('Wi-Fi defaults to Yes and preserves a saved No per unit', () => {
   const { unmount } = render(<UnitAmenities id={1} />);
   fireEvent.click(screen.getByLabelText('Edit Unit-wide amenities'));
+  expect(screen.getByLabelText('Wi-Fi')).toHaveTextContent('Yes');
   fireEvent.mouseDown(screen.getByLabelText('Wi-Fi'));
   fireEvent.click(screen.getByRole('option', { name: 'No' }));
   fireEvent.click(screen.getByText('Save draft'));
   expect(screen.getByText('None')).toBeInTheDocument();
   unmount();
   render(<UnitAmenities id={2} />);
-  expect(screen.getByText('To confirm')).toBeInTheDocument();
+  expect(screen.getByText('Wi-Fi')).toBeInTheDocument();
+  expect(briefFacts({ id: 2 }, {}, {}).unitAmenities.unitWide.wifi).toBe('yes');
+  expect(briefFacts({ id: 1 }, {}, {}).unitAmenities.unitWide.wifi).toBe('no');
 });
 
 test('cancel discards edits and stale drafts cannot overwrite another tab', () => {
@@ -100,7 +103,7 @@ test.each(['kitchen', 'kitchenette'])('%s inherits appliance answers and exports
   fireEvent.click(screen.getByText('Save draft'));
   const facts = briefFacts({ id: 4 }, { revision: 1, rooms }, {});
   expect(facts.rooms.map(r => r.amenities)).toEqual([{ fridge: 'yes', coffee: 'no' }, {}]);
-  expect(facts.amenities).toEqual({});
+  expect(facts.amenities).toEqual({ wifi: 'yes' });
 });
 
 test('TVs and fans follow saved area IDs independently across reordering', () => {

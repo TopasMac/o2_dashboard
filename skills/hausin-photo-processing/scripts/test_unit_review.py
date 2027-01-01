@@ -1,4 +1,5 @@
 """Synthetic offline photo approvals and packaging."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 from PIL import Image
-from package import build
+from package import BUNDLE, build
 from unit_review import prepare, apply
 
 
@@ -24,6 +25,32 @@ class UnitReviewTest(unittest.TestCase):
                                              reason='Wide', caption='Counter', alt='Blue counter'))
         self.review, self.images = prepare(self.plan, self.root)
         self.edits = json.loads(json.dumps(self.review))
+
+    def test_large_unit_has_one_indexed_zip_with_cover_in_last_upload(self):
+        from export_cover import packages
+        photos = []
+        for i in range(26):
+            name = f'{i}.png'
+            Image.new('RGB', (72+i, 60), 'blue').save(self.root/name)
+            photos.append(dict(file=name, disposition='airbnb', room='Kitchen',
+                               caption='Counter', alt='Blue counter', tone='keep'))
+        refs = ['new:' + photo['file'] for photo in photos]
+        build(dict(self.plan, reviewedUnit=True, photos=photos,
+                   gallery=dict(private=refs, shared=[], firstFive=refs[::-1][:5])), self.root, self.root)
+        path, = self.root.glob('*.zip')
+        with zipfile.ZipFile(path) as archive:
+            self.assertTrue(archive.comment.startswith(BUNDLE))
+            ranges = json.loads(archive.comment[len(BUNDLE):])
+            self.assertEqual(2, len(ranges))
+            for key, (offset, size, digest) in zip(archive.namelist(), ranges):
+                part = path.read_bytes()[offset:offset+size]
+                self.assertEqual(archive.read(key), part)
+                self.assertEqual(digest, hashlib.sha256(part).hexdigest())
+        manifests = [json.loads(z.read('metadata.json')) for z in packages(path)]
+        self.assertEqual([25, 1], [len(m['photos']) for m in manifests])
+        self.assertEqual(manifests[0]['gallery'], manifests[1]['gallery'])
+        lead = hashlib.sha256((self.root/'25.png').read_bytes()).hexdigest()
+        self.assertEqual('new:'+lead, manifests[0]['gallery']['firstFive'][0])
 
     def test_existing_review_modes(self):
         ref = 'a'*32

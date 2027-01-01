@@ -1,3 +1,4 @@
+import PropertyBackup from './PropertyBackup';
 import { readDraft, requireSavedDrafts, ListingDraftStore, WithListingDrafts } from './ListingDraftStore';
 import React, { useEffect, useState } from 'react';
 import { Link, useBlocker, useParams, useSearchParams } from 'react-router-dom';
@@ -345,10 +346,11 @@ function CondoBrief({ profile, disabled, gallery, setGallery, refresh }) {
   }
   return <>
     {error && <Alert severity="error">{error}</Alert>}
-    <Box display="flex" alignItems="center" gap={0.5} mt={1}>
+    <Box display="flex" flexWrap="wrap" alignItems="center" gap={0.5} mt={1}>
       <Button size="small" disabled={disabled || loading || gallery?.previewOnly} variant="outlined" startIcon={<DownloadOutlined />}
         onClick={download}>Download Brief</Button>
       {!!hasContent && <Button size="small" disabled={disabled || loading} onClick={() => setOpen(true)}>Condo Content</Button>}
+      <PropertyBackup key={id} type="condo" id={id} disabled={disabled || loading || !gallery || gallery.previewOnly} />
       <ChatGPTImport condo={{ id, name: profile.condo.condoName, exterior: profile.amenities.exterior }} areas={gallery?.areas}
         plan={{ options }} refresh={refresh} disabled={disabled || loading || !gallery || gallery.previewOnly} />
     </Box>

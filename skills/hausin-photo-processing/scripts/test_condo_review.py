@@ -122,13 +122,15 @@ class CondoTest(unittest.TestCase):
             edits['photos'][1]['room'] = None
             edits['areas'][0]['description'] = 'Shared gym'
             build(apply(plan, review, edits), root, root)
+            from export_cover import packages
+            self.assertEqual(1, len(list(root.glob('*.zip'))))
             bundles = []
             for path in sorted(root.glob('*.zip')):
-                with zipfile.ZipFile(path) as archive:
+                for archive in packages(path):
                     bundles.append(json.loads(archive.read('metadata.json')))
             self.assertEqual([25, 25, 1], [len(b['photos']) for b in bundles])
             self.assertNotIn('private', json.dumps(bundles))
-            self.assertNotIn('neighborhoodOutput', bundles[1])
+            self.assertEqual([1, 2, 3], [b['batch']['number'] for b in bundles])
             self.assertEqual('Near a park', bundles[0]['neighborhoodOutput'])
             self.assertEqual([dict(name='Gym', description='Shared gym')], bundles[0]['areas'])
             for bundle in bundles:
