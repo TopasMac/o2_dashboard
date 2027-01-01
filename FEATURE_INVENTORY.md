@@ -27,7 +27,12 @@ Graph. Since `c5def69`, bilingual visitor confirmations omit names, comments and
 building names. Proposal summaries include only approved location, bedroom and
 status values. Staff notifications and stored inquiries retain the full submission.
 The live bilingual site includes Tulum and Playa del Carmen pages and a custom 404.
-For Inbox synchronization see [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations). See [website inquiries](docs/website-inquiries.md) and
+Since `b77bfe8`, [Brokers in Spanish](https://www.myhausin.com/brokers/) and
+[Brokers in English](https://www.myhausin.com/en/brokers/) use the same endpoint
+and queue. The broker form requires a WhatsApp number and records the selected
+interest (partnership or referral terms). Staff receive the inquiry details.
+Visitor confirmations use fixed bilingual copy in the selected language.
+For pending broker verification and Inbox synchronization see [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations). See [website inquiries](docs/website-inquiries.md) and
 [Inbox operations](docs/communications-inbox.md).
 
 ### Airbnb booking email ingestion — Protect
