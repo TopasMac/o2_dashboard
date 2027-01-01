@@ -51,7 +51,28 @@ export async function downloadPhoto(path, adjustments = null, variant = 'origina
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-export function Photo({ path, alt, adjustments, preview = false, fill = false }) {
+// The dashboard bearer token must never accompany the separate object request.
+export async function previewBlob(response, signal) {
+  if (process.env.NODE_ENV === 'production' || response.headers?.get?.('X-Local-Preview') !== 'signed') {
+    return response.blob();
+  }
+  const { url, sha256 } = await response.json();
+  const target = new URL(url);
+  if (target.origin !== 'https://hausin-property-media.s3.us-east-2.amazonaws.com' ||
+      target.username || target.password || !/^\/production\/media\/[a-f0-9]{32}-[a-f0-9]{32}-(thumbnail|preview)$/.test(target.pathname)) {
+    throw new Error('Unexpected photo location.');
+  }
+  const object = await fetch(url, { signal, credentials: 'omit', mode: 'cors', redirect: 'error',
+    referrerPolicy: 'no-referrer', cache: 'no-store' });
+  if (!object.ok) throw new Error('Preview unavailable.');
+  const blob = await object.blob();
+  const digest = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hex !== sha256) throw new Error('Preview checksum mismatch.');
+  return blob;
+}
+
+export function Photo({ path, alt, adjustments, preview = false, fill = false, fallback = 'Preview unavailable' }) {
   // Refreshing a gallery replaces photo objects, even when their settings did not change.
   const recipe = adjustments ? JSON.stringify(adjustments) : '';
   const element = useRef(null);
@@ -75,7 +96,7 @@ export function Photo({ path, alt, adjustments, preview = false, fill = false })
     const key = path + (preview ? '/preview' : '/thumbnail');
     const device = localStorage.getItem('deviceSession');
     const token = localStorage.getItem('token');
-    const acquire = () => acquirePhoto(key, signal => request(key, { signal }).then(response => response.blob()));
+    const acquire = () => acquirePhoto(key, signal => request(key, { signal }).then(response => previewBlob(response, signal)));
     let image = acquire();
     image.result.catch(error => {
       // A background renewal can invalidate an in-flight request. Retry once with fresh authorization.
@@ -114,7 +135,7 @@ export function Photo({ path, alt, adjustments, preview = false, fill = false })
       ...(fill ? { height: '100%' } : preview ? { height: 'min(55vh, 540px)' } : { aspectRatio: '4/3' }) }}>
       {url ? <Box component="img" src={url} alt={alt} sx={{ width: '100%', height: '100%', minHeight: 0,
         objectFit: preview ? 'contain' : 'cover' }} />
-        : failed ? 'Preview unavailable' : near && <CircularProgress size={22} />}
+        : failed ? fallback : near && <CircularProgress size={22} />}
     </Box>
   );
 }

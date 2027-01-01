@@ -39,13 +39,14 @@ final class PilotPhotoTransfer
             || $this->db->isTransactionActive()) {
             throw new \LogicException('Expected a private SQLite snapshot and disposable MySQL fixture.');
         }
-        return $this->transfer($source);
+        // Version 17 adds the patio room type to newly created test libraries.
+        return $this->transfer($source, [16, 17]);
     }
 
-    private function transfer(Connection $source): array
+    private function transfer(Connection $source, array $versions = [16]): array
     {
-        return $source->transactional(function () use ($source) {
-            if ($source->fetchOne('PRAGMA user_version') != 16 || $source->fetchAllAssociative('PRAGMA foreign_key_check')
+        return $source->transactional(function () use ($source, $versions) {
+            if (!in_array((int)$source->fetchOne('PRAGMA user_version'), $versions, true) || $source->fetchAllAssociative('PRAGMA foreign_key_check')
                 || $source->fetchOne('SELECT 1 FROM photo_adjustments LIMIT 1')) {
                 throw new \LogicException('Review the pilot schema, relationships and legacy adjustments first.');
             }

@@ -169,14 +169,15 @@ final class DashboardMedia
         ];
     }
 
-    public function write(Connection $cache, callable $operation): mixed
+    public function write(Connection $cache, callable $operation, ?callable $beforeCommit = null): mixed
     {
+        if ($cache->isTransactionActive() && $beforeCommit) throw new \LogicException('Commit hooks require the outer media write.');
         if ($cache->isTransactionActive()) return $operation($cache);
         if ($this->db->isTransactionActive()) throw new \LogicException('Media writes require an independent transaction.');
         $staged = $deleted = [];
         $committed = false;
         try {
-            $result = $cache->transactional(function () use ($cache,$operation,&$staged,&$deleted,&$committed) {
+            $result = $cache->transactional(function () use ($cache,$operation,$beforeCommit,&$staged,&$deleted,&$committed) {
                 $cache->executeStatement('UPDATE media_cursor SET revision=revision WHERE 0');
                 if ($cache->fetchOne('SELECT revision FROM media_cursor') !== $this->revision) throw new ConflictHttpException('Reload the gallery.');
                 $before = $this->snapshot($cache);
@@ -191,7 +192,9 @@ final class DashboardMedia
                     }
                     $cache->update('objects', ['bytes'=>''], ['file_id'=>$id]);
                 }
-                $this->db->transactional(function () use ($cache,$before,$after,&$deleted,$staged) {
+                $this->db->transactional(function () use ($cache,$before,$after,&$deleted,$staged,$beforeCommit) {
+                    // Write linked configuration on the same primary transaction as the media changes.
+                    if ($beforeCommit) $beforeCommit();
                     if ($staged) (new MediaRecovery($this->db,$this->storage()))->claim($staged);
                     if ($this->native && $this->revision === 0) {
                         try {

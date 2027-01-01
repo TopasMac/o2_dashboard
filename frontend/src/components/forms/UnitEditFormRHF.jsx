@@ -1,3 +1,4 @@
+import { calendarUrl } from '../../calendarUrl';
 import { isLegacyBedType } from './bedTypes';
 import React from 'react';
 import api from '../../api';
@@ -556,7 +557,7 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
     if (!privateIcalEnabled || !unitId) return;
     try {
       const { data } = await api.get(`/api/admin/units/${unitId}/calendar-link`);
-      const link = new URL(data.path, window.location.origin).href;
+      const link = calendarUrl(data.path);
       try {
         await navigator.clipboard.writeText(link);
       } catch {
@@ -1002,9 +1003,10 @@ export default function UnitEditFormRHF({ unitId, initialValues, onSuccess, init
                   gap: 8,
                   cursor: 'pointer'
                 }}
-                title={privateIcalEnabled ? 'Private iCal Enabled' : 'Private iCal Disabled'}
+                role="switch" aria-checked={privateIcalEnabled} aria-label="Airbnb calendar sync"
+                title="Controls both Airbnb calendar import and HausIn calendar export"
               >
-                <span>Enabled</span>
+                <span>{privateIcalEnabled ? 'Sync on' : 'Sync off'}</span>
                 <span style={{
                   display: 'inline-block',
                   width: 36,

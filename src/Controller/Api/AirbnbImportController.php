@@ -117,6 +117,7 @@ class AirbnbImportController extends AbstractController
         $record = new AirbnbEmailImport();
         $receivedDate = isset($data['receivedDate']) ? new \DateTime($data['receivedDate']) : new \DateTime();
         $record->setBookingDate($receivedDate);
+        \App\Service\BookingOrigin::record($record, $data['receivedDate'] ?? null);
         $record->setSource("Airbnb");
         $record->setConfirmationCode($reservationCode);
         $record->setGuestName($guestName);

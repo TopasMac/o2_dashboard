@@ -6,6 +6,7 @@ namespace App\EventListener;
 
 use App\Entity\AllBookings;
 use App\Service\NotificationStore;
+use App\Service\XifraMail;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\{PostPersistEventArgs, PostUpdateEventArgs};
 use Doctrine\ORM\Events;
@@ -38,6 +39,7 @@ final class FrontDeskBookingListener
         private readonly NotificationStore $store,
         #[Autowire('%env(int:DASHBOARD_NOTIFICATION_ADMIN_USER_ID)%')] private readonly int $recipientId,
         private readonly LoggerInterface $logger,
+        private readonly ?XifraMail $xifra = null,
     ) {}
 
     public function postPersist(PostPersistEventArgs $args): void
@@ -54,10 +56,11 @@ final class FrontDeskBookingListener
         $confirmed = isset($changes['confirmedAt']) && $changes['confirmedAt'][0] === null && $changes['confirmedAt'][1] !== null;
         $hydrated = strcasecmp(trim((string) ($changes['guestName'][0] ?? '')), 'Missing email') === 0
             && strcasecmp((string) $booking->getSource(), 'Airbnb') === 0;
-        if ($confirmed || $hydrated) $this->notify($booking, $confirmed);
+        $wasHold = strcasecmp(trim((string) ($changes['guestType'][0] ?? '')), 'hold') === 0;
+        if ($confirmed || $hydrated) $this->notify($booking, $confirmed, $confirmed && $wasHold && !$hydrated);
     }
 
-    private function notify(AllBookings $booking, bool $confirmed = false): void
+    private function notify(AllBookings $booking, bool $confirmed = false, bool $newEvent = true): void
     {
         $unit = trim((string) $booking->getUnitName());
         $type = strtolower(trim((string) $booking->getGuestType()));
@@ -74,13 +77,18 @@ final class FrontDeskBookingListener
 
         // DBAL uses a savepoint inside the booking transaction. Never flush the ORM here.
         try {
-            [$statusCode] = $this->store->import([
+            $metadata = $this->xifra?->metadata($booking, $confirmed, $newEvent) ?? [];
+            $automatic = (bool) $metadata;
+            if ($automatic && !in_array($status, ['upcoming','ongoing','active','confirmed'], true)) return;
+            [$statusCode, $result] = $this->store->import([
                 'source' => 'owners2', 'notification_type' => 'front_desk_booking',
                 'external_id' => (string) $booking->getId(),
                 'unit_id' => $booking->getUnitId(), 'unit_name' => $unit,
                 'guest_name' => $guest, 'guests' => $booking->getGuests(),
                 'check_in' => $in->format('Y-m-d'), 'check_out' => $out->format('Y-m-d'),
-            ], $this->recipientId);
+                ...$metadata,
+            ], !empty($metadata['xifra_mailpit']) && !$this->recipientId ? 1 : $this->recipientId);
+            if ($automatic && $statusCode === 201) $this->xifra->queue($result['id']);
             if ($statusCode < 400) return;
         } catch (\Throwable $error) {
             // Avoid logging the payload or interfering with booking creation.

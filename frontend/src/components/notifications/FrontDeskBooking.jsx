@@ -1,4 +1,6 @@
 import React from 'react';
+import { CheckCircleIcon } from '@heroicons/react/24/outline';
+import { bookingGuest } from './notificationPresentation';
 import { Box, Typography } from '@mui/material';
 import { reviewStayLabel } from './PublishedReviewDetails';
 import { notificationStayLabel } from './notificationStayLabel';
@@ -18,14 +20,22 @@ export function frontDeskText({ unit_name, guest_name, guests, check_in, check_o
   ].join('\n');
 }
 
-export default function FrontDeskBooking({ payload }) {
-  const { unit_name, guest_name, guests, check_in, check_out } = payload;
+export default function FrontDeskBooking({ payload, status, sent }) {
+  const { guest_name, guests, check_in, check_out } = payload;
   const stay = notificationStayLabel(reviewStayLabel(check_in, check_out)).replace(/([a-z])–/i, '$1 – ');
-  const names = guest_name?.replace(/\s+\([^()]*\)$/, '').trim().split(/\s+/);
-  const guest = names?.length > 1 ? names[0] + ' ' + names.at(-1) : names?.[0] || '[nombre]';
+  const guest = bookingGuest(guest_name);
+  if (status) return <Box sx={{ minWidth: 0 }}>
+    <Typography noWrap sx={{ fontSize: 12, lineHeight: '17px', color: theme => theme.hausin.colors.textSecondary }}>
+      {guest} · {guests || 'X'} pax · {stay}
+    </Typography>
+    <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 600, fontSize: 12, lineHeight: '17px',
+      color: theme => sent ? theme.hausin.colors.primaryTeal : theme.hausin.colors.warningAccent }}>
+      {sent && <CheckCircleIcon width={15} height={15} aria-hidden="true" />}{status}
+    </Typography>
+  </Box>;
   return <Box sx={{ minWidth: 0 }}>
     <Typography component="div" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, fontSize: 13, lineHeight: '18px', whiteSpace: 'nowrap' }}>
-      <strong>{unit_name}</strong> · <Typography component="span" noWrap title={guest_name} sx={{ fontSize: 'inherit', lineHeight: 'inherit' }}>{guest}</Typography> · {guests || 'X'} pax
+      <Typography component="span" noWrap title={guest} sx={{ fontSize: 'inherit', lineHeight: 'inherit' }}>{guest}</Typography> · {guests || 'X'} pax
     </Typography>
     <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: theme => theme.hausin.colors.textSecondary }}>
       {stay}

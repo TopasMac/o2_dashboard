@@ -18,26 +18,36 @@ final class InquiryMail
         $proposal = $data['kind'] === 'proposal';
         if ($staff) {
             $subject = $proposal ? $t('Nueva solicitud de propuesta','New proposal request') : $t('Nuevo mensaje','New message');
+            if ($data['kind'] === 'broker') {
+                $subject = $t('Nueva consulta de broker','New broker inquiry');
+            }
             $body = '';
             $labels = ['language'=>$t('Idioma','Language'),'name'=>$t('Nombre','Name'),'email'=>'Email',
+                'agency'=>$t('Agencia','Agency'),'interest'=>$t('Interés','Interest'),
                 'phone'=>$t('Teléfono','Phone'),'location'=>$t('Ubicación','Location'),'building'=>$t('Edificio','Building'),
                 'bedrooms'=>$t('Recámaras','Bedrooms'),'status'=>$t('Estado','Status'),'comments'=>$t('Comentarios','Comments')];
-            $values = ['studio'=>$t('Estudio','Studio'),'operational'=>$t('En operación','Operational'),
+            $values = ['both'=>$t('Ambas ciudades','Both cities'), 'terms'=>$t('Condiciones del programa','Referral terms'),
+                'partnership'=>$t('Colaboración','Partnership'), 'studio'=>$t('Estudio','Studio'),'operational'=>$t('En operación','Operational'),
                 'pending'=>$t('Por entregar','To be delivered'),'other'=>$t('Otro','Other')];
             foreach ($labels as $key=>$label) {
                 $value = $data[$key] ?? '';
                 if ($value === '') {
                     continue;
                 }
-                if (in_array($key,['location','bedrooms','status'],true)) {
+                if (in_array($key,['location','bedrooms','status','interest'],true)) {
                     $value = $values[$value] ?? $value;
                 }
                 $body .= '<p><strong>'.$label.'</strong><br>'.($key==='phone'?'+':'').nl2br($escape($value)).'</p>';
             }
         } else {
             $subject = $proposal
-                ? $t('Recibimos tu solicitud de propuesta','We received your proposal request')
+                ? $t('Recibimos los datos de tu propiedad','We received your property details')
                 : $t('Recibimos tu mensaje','We received your message');
+            if ($data['kind'] === 'broker') {
+                $subject = $t('Gracias por tu interés en colaborar con HausIn','Thank you for your interest in partnering with HausIn');
+            } else {
+                $subject = 'HausIn | '.$subject;
+            }
             return self::confirmation($data, $subject);
         }
         $html = '<!doctype html><html lang="'.$data['language'].'"><body style="margin:0;background:#faf6ef;padding:24px">'.
@@ -94,10 +104,10 @@ final class InquiryMail
             $icons[$name.'@myhausin.com'] = $png;
         }
         return [
-            'subject'=>'HausIn | '.$subject, 'to'=>$data['email'], 'reply'=>self::ADDRESS, 'icons'=>$icons,
+            'subject'=>$subject, 'to'=>$data['email'], 'reply'=>self::ADDRESS, 'icons'=>$icons,
             'html'=>$twig->render('confirmation.html.twig', [
-                'en'=>$en, 'proposal'=>$proposal, 'fields'=>$fields,
-                'address'=>self::ADDRESS, 'subject'=>'HausIn | '.$subject,
+                'en'=>$en, 'broker'=>$data['kind']==='broker', 'proposal'=>$proposal, 'fields'=>$fields,
+                'address'=>self::ADDRESS, 'subject'=>$subject,
             ]),
         ];
     }

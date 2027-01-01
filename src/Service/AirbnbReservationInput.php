@@ -109,6 +109,7 @@ final readonly class AirbnbReservationInput
             ->setCheckIn($data['check_in'])->setCheckOut($data['check_out'])
             ->setPayout($corrected)->setCleaningFee($data['cleaning_fee'])
             ->setRoomFee(round($adjustedRoom / 100 / $nights, 2, PHP_ROUND_HALF_UP));
+        BookingOrigin::record($record, $data['booking_date']);
 
         $audit = [
             'listing_id' => $data['listing_id'],

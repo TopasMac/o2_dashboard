@@ -15,6 +15,8 @@ use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 
+use App\Service\ICal\{AirbnbListingId, UnitSyncReceipt};
+
 class UnitsController extends AbstractController
 {
     #[Route('/api/unit-list', name: 'api_units_list', methods: ['GET'])]
@@ -90,9 +92,15 @@ class UnitsController extends AbstractController
     {
         $row = $details->getDetails($id);
         $summary = array_intersect_key($row, array_flip([...self::OVERVIEW_FIELDS,
-            'date_ended', 'payment_type', 'cleaning_fee', 'linens_fee', 'cc_email',
+            'date_ended', 'host_type', 'airbnb_pay_route', 'payment_type', 'cleaning_fee', 'linens_fee', 'cc_email',
             'access_type', 'wifi_name', 'notes', 'cfe', 'internet', 'water', 'hoa',
         ]));
+        $feed = trim($row['airbnb_ical'] ?? '');
+        $summary['calendar_sync'] = [
+            'enabled'=>$row['private_ical_enabled'] ?? false,
+            'configured'=>$feed !== '',
+            'last_success'=>(new UnitSyncReceipt())->lastSuccess($id, $feed),
+        ];
         if (!empty($row['cfe'])) {
             $summary += array_intersect_key($row, array_flip([
                 'cfe_name', 'cfe_reference', 'cfe_period', 'cfe_payment_day', 'cfe_starting_month',
@@ -135,7 +143,7 @@ class UnitsController extends AbstractController
     public function getUnitDetails(int $id, UnitDetailsService $unitDetailsService): JsonResponse
     {
         $fields = ['id','unit_name','type','condo_id','condo_name','unit_number','unit_floor',
-            'access_type','access_code','parking','wifi_name','wifi_password','notes'];
+            'access_type','access_code','parking','wifi_name','wifi_password','notes','city','door_code','condo_google_maps'];
         return new JsonResponse(array_intersect_key($unitDetailsService->getDetails($id), array_flip($fields)), 200, self::PRIVATE_HEADERS);
     }
 
@@ -175,6 +183,10 @@ class UnitsController extends AbstractController
         }
 
         $unit = new Unit();
+
+        if ($error = $this->resolveListingId($unit, $data)) {
+            return $error;
+        }
 
         // Required / basic fields
         $unit->setUnitName(trim((string)($data['unit_name'] ?? '')));
@@ -300,7 +312,8 @@ class UnitsController extends AbstractController
 
     private const CARD_FIELDS = [
         'identity' => ['unit_name','condo_id','city','unit_number','unit_floor','status'],
-        'management' => ['client_id','date_started','payment_type','cleaning_fee','linens_fee','cc_email'],
+        'setup' => ['private_ical_enabled','airbnb_ical','airbnb_link'],
+        'management' => ['client_id','date_started','host_type','airbnb_pay_route','payment_type','cleaning_fee','linens_fee','cc_email'],
         'access' => ['access_type','access_code','backup_lockbox','wifi_name','wifi_password'],
         'services' => [
             'cfe','cfe_name','cfe_reference','cfe_period','cfe_payment_day','cfe_starting_month',
@@ -318,12 +331,17 @@ class UnitsController extends AbstractController
         if ($card === 'access') $fields[] = 'common_area_code';
         if ($request->isMethod('GET')) {
             $extra = match ($card) {
+                'setup' => ['airbnb_id','status','date_ended'],
                 'identity' => ['id','condo_name'],
                 'management' => ['client_name','date_ended'],
                 'access' => ['door_code'],
                 default => [],
             };
             $row = array_intersect_key($details->getDetails($id), array_flip([...$fields, ...$extra]));
+            if ($card === 'setup') {
+                $row['last_success'] = (new UnitSyncReceipt())->lastSuccess($id, $row['airbnb_ical']);
+                $row['export_ready'] = $row['private_ical_enabled'] && !empty($em->find(Unit::class, $id)?->getIcalExportToken());
+            }
             return new JsonResponse($row, 200, ['Cache-Control'=>'private, no-store']);
         }
 
@@ -333,6 +351,14 @@ class UnitsController extends AbstractController
         }
         foreach ($data as $key=>$value) {
             $valid = match ($key) {
+                'host_type' => in_array($value, ['Host','Co-Host'], true),
+                'airbnb_pay_route' => in_array($value, ['Espiral','Santander','Client'], true),
+                'private_ical_enabled' => is_bool($value),
+                'airbnb_ical' => is_string($value) && ($value === '' || (strlen($value) <= 255
+                    && filter_var($value, FILTER_VALIDATE_URL) && AirbnbListingId::fromCalendar($value) !== null)),
+                'airbnb_link' => is_string($value) && ($value === '' || (strlen($value) <= 512
+                    && filter_var($value, FILTER_VALIDATE_URL)
+                    && preg_match('~^https://(?:www\.)?airbnb\.(?:com|co\.uk|com\.mx|ca|de|fr|es|it|com\.au)/(?:rooms/[1-9][0-9]{0,63}|h/[a-z0-9_-]+)/?(?:[?#]|$)~i', $value))),
                 'client_id', 'condo_id' => $value === null || (is_int($value) && $value > 0),
                 'common_area_code' => $value === null || (is_string($value) && mb_strlen($value) <= 255),
                 'city' => $value === null || is_string($value),
@@ -349,6 +375,13 @@ class UnitsController extends AbstractController
             };
             if (!$valid) {
                 return new JsonResponse(['error'=>'Check the selected field values.'], 400);
+            }
+        }
+        if ($card === 'setup' || isset($data['airbnb_pay_route'])) {
+            $unit = $em->find(Unit::class, $id) ?? throw $this->createNotFoundException();
+            if (isset($data['airbnb_pay_route']) && ($data['payment_type'] ?? $unit->getPaymentType()) === 'CLIENT'
+                && $data['airbnb_pay_route'] !== 'Client') {
+                return new JsonResponse(['error'=>'Client payments require the Client route.'], 400);
             }
         }
         return $this->applyUnitChanges($id, $data, $em);
@@ -416,11 +449,42 @@ class UnitsController extends AbstractController
         return null;
     }
 
+    private function resolveListingId(Unit $unit, array &$data): ?JsonResponse
+    {
+        if (!array_key_exists('airbnb_link', $data) && !array_key_exists('airbnb_ical', $data)) {
+            return null;
+        }
+        $sources = $data + ['airbnb_link'=>$unit->getAirbnbLink(), 'airbnb_ical'=>$unit->getAirbnbIcal()];
+        $url = $sources['airbnb_link'];
+        $feed = $sources['airbnb_ical'];
+        if (($url !== null && !is_string($url)) || ($feed !== null && !is_string($feed))) {
+            return new JsonResponse(['error'=>'Invalid Airbnb URL.'], 400);
+        }
+        $roomId = AirbnbListingId::fromListing($url);
+        $feedId = AirbnbListingId::fromCalendar($feed);
+        if ($roomId && $feedId && $roomId !== $feedId) {
+            return new JsonResponse(['error'=>'Listing URL and calendar must refer to the same listing.'], 400);
+        }
+        $derived = $feedId ?? $roomId;
+        // Clear only IDs previously derived from a removed source. Keep legacy standalone IDs.
+        $previous = AirbnbListingId::fromCalendar($unit->getAirbnbIcal())
+            ?? AirbnbListingId::fromListing($unit->getAirbnbLink());
+        if ($derived !== null || ($previous !== null && $previous === $unit->getAirbnbId())) {
+            $data['airbnb_id'] = $derived;
+        }
+
+        return null;
+    }
+
     private function applyUnitChanges(int $id, array $data, EntityManagerInterface $em): JsonResponse
     {
         $unit = $em->getRepository(Unit::class)->find($id);
         if (!$unit) {
             return $this->json(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($error = $this->resolveListingId($unit, $data)) {
+            return $error;
         }
 
         if (!$unit->allowsLegacyLayoutChanges(array_keys($data))) {
@@ -490,7 +554,6 @@ class UnitsController extends AbstractController
         if (is_string($data['airbnb_pass'] ?? null) && trim($data['airbnb_pass']) !== '') {
             $unit->setAirbnbPass($data['airbnb_pass']);
         }
-        $setIfHas('airbnb_id', fn($v) => $unit->setAirbnbId(($v === '' || $v === null) ? null : (string)$v));
         $setIfHas('airbnb_pay_route', fn($v) => $unit->setAirbnbPayRoute(($v === '' || $v === null) ? null : (string)$v));
         $setIfHas('cfe_reference', fn($v) => $unit->setCfeReference((string)$v));
         $setIfHas('cfe_name', fn($v) => $unit->setCfeName((string)$v));
@@ -504,6 +567,7 @@ class UnitsController extends AbstractController
 
         // iCal fields
         $setIfHas('airbnb_ical', fn($v) => $unit->setAirbnbIcal(($v === '' || $v === null) ? null : (string)$v));
+        $setIfHas('airbnb_id', fn($v) => $unit->setAirbnbId(($v === '' || $v === null) ? null : (string)$v));
 
         // Dates
         $setIfHas('date_started', fn($v) => !empty($v) ? $unit->setDateStarted(new \DateTimeImmutable((string)$v)) : $unit->setDateStarted(null));

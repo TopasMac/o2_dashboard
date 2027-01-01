@@ -26,6 +26,7 @@ import { widthMap } from './rhf/widthMap';
  */
 export default function HKTransactionNewFormRHF({
   dashboard = false,
+  lockHousekeepersTarget = false,
   formId = 'hk-tx-form',
   initialValues = {},
   defaultValues = undefined,
@@ -171,6 +172,8 @@ export default function HKTransactionNewFormRHF({
 
   const [categoryType, setCategoryType] = React.useState(null); // 'Gasto' | 'Ingreso' | 'Both' | null
 
+  // Only the HK Transactions create form discards client-generated amounts.
+  const clientMarkupRef = React.useRef(null);
   const settingChargedRef = React.useRef(false);
   const userEditedChargedRef = React.useRef(false);
 
@@ -198,15 +201,23 @@ export default function HKTransactionNewFormRHF({
     () => units.find((unit) => String(unit.id) === String(selectedUnitId)),
     [selectedUnitId, units]
   );
-  const shouldDefaultToHousekeepers = (
+  const isHousekeepersUnit = (
     !serviceJobAllocation && norm(selectedUnit?.unitName ?? selectedUnit?.label) === 'housekeepers'
-    && defaultsToHousekeepersCategory
   );
+  const targetLocked = lockHousekeepersTarget && isHousekeepersUnit;
+  React.useEffect(() => {
+    if (!targetLocked || clientMarkupRef.current === null) return;
+    if (chargedVal === clientMarkupRef.current) {
+      setValue('charged', '', { shouldValidate: true, shouldDirty: true });
+    }
+    clientMarkupRef.current = null;
+  }, [targetLocked, chargedVal, setValue]);
+
+  const shouldDefaultToHousekeepers = targetLocked || (isHousekeepersUnit && defaultsToHousekeepersCategory);
   const previouslyMatchedHousekeepersDefaultRef = React.useRef(false);
 
   React.useEffect(() => {
-    // Apply this as a default when the combination first becomes active. The
-    // user can still choose another allocation target afterward.
+    // Other allocation flows retain their editable category defaults.
     if (shouldDefaultToHousekeepers && !previouslyMatchedHousekeepersDefaultRef.current) {
       setValue('allocationTarget', 'Housekeepers', { shouldValidate: true, shouldDirty: true });
     }
@@ -314,7 +325,7 @@ export default function HKTransactionNewFormRHF({
   React.useEffect(() => {
     // Guard conditions
     const cat = categories.find(c => String(c.id) === String(catId));
-    const shouldCalc = !serviceJobAllocation && cat && inMarkupCategories(cat.name) && allocationTargetVal === 'Client';
+    const shouldCalc = !targetLocked && !serviceJobAllocation && cat && inMarkupCategories(cat.name) && allocationTargetVal === 'Client';
     const amountNum = paidVal === '' || paidVal == null ? NaN : Number(paidVal);
     if (!shouldCalc || !isFinite(amountNum) || amountNum <= 0) return;
     if (userEditedChargedRef.current) return; // user already typed charged, don't overwrite
@@ -323,10 +334,10 @@ export default function HKTransactionNewFormRHF({
     (async () => {
       try {
         const { data } = await api.get('/api/markup/calc', { params: { amount: amountNum } });
-        if (cancelled || !data) return;
+        if (cancelled || !data || (lockHousekeepersTarget && userEditedChargedRef.current)) return;
         settingChargedRef.current = true;
-        // Prefer two decimals if number
         const next = (typeof data.charged === 'number') ? data.charged.toFixed(2) : String(data.charged);
+        if (lockHousekeepersTarget) clientMarkupRef.current = next;
         setValue('charged', next, { shouldValidate: true, shouldDirty: true });
       } catch (e) {
         // eslint-disable-next-line no-console
@@ -335,11 +346,11 @@ export default function HKTransactionNewFormRHF({
     })();
 
     return () => { cancelled = true; };
-  }, [paidVal, allocationTargetVal, catId, categories, setValue, serviceJobAllocation]);
+  }, [paidVal, allocationTargetVal, catId, categories, setValue, serviceJobAllocation, targetLocked, lockHousekeepersTarget]);
 
   const onSubmit = async (values) => {
     // Normalize allocationTarget to new model
-    let allocationTarget = isPersonalExterno ? 'Housekeepers' : (values.allocationTarget || initAllocationTarget || 'Client');
+    let allocationTarget = (targetLocked || isPersonalExterno) ? 'Housekeepers' : (values.allocationTarget || initAllocationTarget || 'Client');
     if (allocationTarget === 'Unit') allocationTarget = 'Client';
     if (allocationTarget === 'Housekeepers_Both') allocationTarget = 'Housekeepers';
     if (['Housekeepers_Playa', 'Housekeepers_Tulum', 'Housekeepers_General'].includes(allocationTarget)) {
@@ -459,8 +470,13 @@ export default function HKTransactionNewFormRHF({
             value={selectedOption}
             onChange={(_, option) => {
               field.onChange(option?.id ?? '');
-              // The dashboard has no manual city selector. Never carry a previous unit's city over.
-              if (dashboard) setValue('city', norm(option?.unitName) === 'housekeepers' ? 'General' : option?.city || '');
+              const housekeepers = norm(option?.unitName) === 'housekeepers';
+              if (dashboard || lockHousekeepersTarget) {
+                setValue('city', housekeepers ? 'General' : option?.city || '');
+              }
+              if (targetLocked && !housekeepers && !isPersonalExterno) {
+                setValue('allocationTarget', initAllocationTarget);
+              }
             }}
             onBlur={field.onBlur}
             getOptionLabel={(option) => option?.unitName ?? option?.label ?? ''}
@@ -488,7 +504,7 @@ export default function HKTransactionNewFormRHF({
       getOptionLabel={(o) => (typeof o === 'string' ? o : (o?.label ?? ''))}
       getOptionValue={(o) => (typeof o === 'string' ? o : (o?.value ?? o?.label ?? ''))}
       widthVariant="full"
-      disabled={isPersonalExterno}
+      disabled={targetLocked || isPersonalExterno}
     />
   );
   const costCentreField = (
@@ -589,7 +605,7 @@ export default function HKTransactionNewFormRHF({
                 name="city"
                 label="City"
                 options={cityOptions}
-                getOptionLabel={(o) => (typeof o === 'string' ? o : (o?.label ?? ''))}
+                getOptionLabel={(city) => targetLocked && city === 'Playa del Carmen' ? 'Playa' : city}
                 getOptionValue={(o) => (typeof o === 'string' ? o : (o?.value ?? o?.label ?? ''))}
                 widthVariant="full"
               />
@@ -645,6 +661,10 @@ export default function HKTransactionNewFormRHF({
             name="charged"
             required={Boolean(shuttleJobId)}
             label="Charged"
+            onChangeCapture={lockHousekeepersTarget ? () => {
+              clientMarkupRef.current = null;
+              userEditedChargedRef.current = true;
+            } : undefined}
             isMoney
             widthVariant="full"
             fullWidth
@@ -709,6 +729,7 @@ HKTransactionNewFormRHF.propTypes = {
   resumeAttachmentRetries: PropTypes.bool,
   onSubmittingChange: PropTypes.func,
   dashboard: PropTypes.bool,
+  lockHousekeepersTarget: PropTypes.bool,
   formId: PropTypes.string,
   initialValues: PropTypes.object,
   defaultValues: PropTypes.object,

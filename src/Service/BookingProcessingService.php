@@ -109,6 +109,7 @@ class BookingProcessingService
             $booking->setLastUpdatedVia('airbnb-import');
         }
         $booking->setBookingDate($bookingDate);
+        BookingOrigin::copy($email, $booking);
         $booking->setSource('Airbnb');
         $booking->setPaymentMethod('platform');
         $booking->setGuestType('Airbnb_guest');

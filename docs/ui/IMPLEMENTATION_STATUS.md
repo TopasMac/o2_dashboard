@@ -1,5 +1,20 @@
 # HausIn UI Design-System Implementation Status
 
+## Unit and condo details
+
+The first icon in each Units row opens a quick-access drawer. ES and EN copy WhatsApp-ready details, the pin copies the map link, and Wi-Fi has its own ES and EN actions. The drawer ends after Wi-Fi. Internal notes, parking and type are excluded from messages.
+
+The property name in the breadcrumb opens a compact selector with name and city search. Switching keeps the active tab and Airbnb Listing section. When a ZIP changes existing photos, the required confirmation appears beside Import in the dialog footer. Kitchenette shares position 02 with Full kitchen in the Airbnb Photo Tour, Listing Guide and ZIP folders.
+
+The optional development preview gallery shows unit, shared and archived photos without editing or original download controls.
+
+## Local Airbnb listing
+
+Listing info shows Interaction with guests between Guest access and Other details to note. Custom links display in full and copy as slugs. During the stay keeps its internal headings. Studio bed photos use Sleeping area in position 04. Pool and Rooftop pool have separate guide cards and position 13 folders. The guide uses the normal photo cards for initial setup and tracks subsequent updates after every upload and description is checked. Visual descriptions remain optional. Guide field IDs stay fixed when Common area code (8) is absent. Interaction with guests uses 9. For older guides, a gallery edit checks the previous tour before clearing changed descriptions. An earlier completed browser summary can also reveal pending tasks without checking anything.
+
+
+Setup & Checklist opens first and groups Download Unit Brief and Import listing ZIP. All photos pins the current branded cover first. Choosing another cover restores the previous photo to its saved order.
+
 ## Unit city in both desktop editors
 
 Unit Information and the unit drawer show the saved city. Selecting a condo fills and locks City. Clearing the condo retains the saved city and enables the operational city selector. Only a deliberate standalone city change sends that field.
@@ -10,13 +25,17 @@ Units and Condos use admin-only navigation and route guards. The unit editor sta
 
 ## Property table warnings (local desktop)
 
-The admin Units and Condos tables load one warning summary per list refresh. A red icon links to incomplete information and an amber icon opens Pictures for empty galleries or uncovered areas. Hover or focus for affected sections or counts. Units include enabled shared areas. Only active photos count. A question mark indicates an unavailable check.
+The admin Units and Condos tables load one warning summary per list refresh. A red icon links to incomplete information and an amber icon opens Pictures for empty galleries or uncovered areas. Hover or focus for affected sections or counts. Units count uncovered active private rooms only. Condos own all shared photo warnings. A blank condo door code is optional on both pages. Only active photos count. A question mark indicates an unavailable check.
+
+## Condos directory (desktop)
+
+The enabled property dashboard uses the Units table layout with filters above the headers. Search by condo, active unit name or number. City, active unit count, Airbnb updates and alerts can be combined. Fit naturally sorted, regular-weight unit name links across up to two lines, reserving space for +N more only when needed. Fall back to the number if the name is blank. +N more opens the full active list. Main contact follows saved position, then Administration and alphabetical order. Show the chosen cover, otherwise Exterior, first active photo or a placeholder. The thumbnail and active shared photo count open Pictures. Alerts name missing shared areas, with the full list on hover or focus. Airbnb updates counts active units requiring shared photo work or a cover/First 5 review. Initial setup is separate. This uses saved guide checks, without querying Airbnb.
 
 ## Condo Details (local desktop)
 
 Overview marks missing fields and unanswered amenities in red. Notes remain optional. The Amenities warning opens Pictures, where amber badges identify enabled amenities without active photos. Disabled amenities and archived photos do not count.
 
-Local admins select a Condos table row or press Enter on the focused row to open `/condos/:id/overview`. No navigation entry is added. The name and contacts buttons retain their existing drawers. The white card keeps the breadcrumb and Overview / Pictures tabs fixed above the scrolling panel. Overview includes condo information and the saved Google Maps link, HOA payment details, linked active units, amenities and contacts. Pictures opens a Photo Tour using the unit card layout for configured amenities, existing named areas, Other and Archived. All Photos opens the active gallery. Uploads inside a card inherit its area. Select shared pictures with checkboxes or Select all. Move, archive, restore and delete require confirmation for all linked units. Pictures reuses the shared condo gallery with Download condo brief and Import from ChatGPT. Review shared area descriptions and photos on separate tabs. The Airbnb guide tab shows current descriptions, recommendations and archive candidates with copy and download controls. The fourth top-row card automatically displays a Google map when the condo has saved coordinates. Its pencil opens a coordinate editor with optional pin lookup and preview. Enabled amenities have an optional notes field alongside the selection. Overview shows notes under the value. Disabling an amenity hides its saved note until re-enabled.
+Local admins select a Condos table row or press Enter on the focused row to open `/condos/:id/overview`. No navigation entry is added. The name opens the edit drawer. The contacts icon opens contact cards with copy actions and a Manage contacts shortcut to the existing drawer. The white card keeps the breadcrumb and Overview / Pictures tabs fixed above the scrolling panel. Overview includes condo information and the saved Google Maps link, HOA payment details, linked active units, amenities and contacts. Pictures opens a Photo Tour using the unit card layout for configured amenities, existing named areas, Other and Archived. All Photos opens the active gallery. Uploads inside a card inherit its area. Select shared pictures with checkboxes or Select all. Move, archive, restore and delete require confirmation for all linked units. Condo Information on Overview groups Download Brief, Condo Content (when available) and Upload ZIP. Pictures focuses on photo management. Review shared area descriptions and photos on separate tabs. The Airbnb guide tab shows current descriptions, recommendations and archive candidates with copy and download controls. The fourth top-row card automatically displays a Google map when the condo has saved coordinates. Its pencil opens a coordinate editor with optional pin lookup and preview. Enabled amenities have an optional notes field alongside the selection. Overview shows notes under the value. Disabling an amenity hides its saved note until re-enabled.
 
 ## Unit Details overview and Pictures
 
@@ -30,11 +49,13 @@ Studio units have zero separate bedrooms. Their existing studio room appears as 
 
 Shared condo pictures appear in Unit Details only after assignment to a named area. Blank, Unassigned and Other stay in Condo Details. Unit-owned pictures retain their own Unassigned and Other groups. The condo photo editor opens with all available area choices, including configured amenities without photos.
 
+The Units table uses the stacked HausIn toolbar with external filters, plain headers and client pagination. Search matches unit, city, condo and listing name. The thumbnail opens Pictures. The Units table, Overview and Internal gallery share the saved unit thumbnail. Without an eligible selection they use the clean unit-specific Airbnb cover, then the first active unit photo in Internal order, then a placeholder. A linked condo image can be selected explicitly. Reordering alone does not lock in a fallback. The listing shows calendar connection separately from Setup, which links to the eight-item checklist and exposes guide progress on hover. Services list the expenses managed for the unit.
+
 Select a Units table row or focus it and press Enter to open `/units/:id/overview`. The list icon still opens the compact drawer, the name opens Edit Unit and the city, condo and host controls retain their existing behavior. The legacy `/units/:id` page remains available. There is no permanent navigation entry for the overview.
 
-Unit Details fills the shared PageScaffold white card. The header and tabs stay fixed through the teal divider. Only the active tab panel scrolls vertically. Overview sections use light borders without separate shadows. The compact header combines the breadcrumb and unit title, with status, location and actions on the same line when space permits. Tabs sit directly below. The overview uses `/api/unit-details/{id}/overview` for identity, owner, management start, location, type, status, bathrooms, beds and capacity. Missing values display a dash. Bedroom counts come from unit type until a local room plan is saved. Overview groups beds by type, always shows parking and only shows positive half-bath counts. Laundry Machine describes the unit. Enabling Laundry Room in condo amenities adds shared access to each linked unit on load. First-come parking applies to every linked unit. With assigned parking, Property Layout offers a unit-level Yes/No choice. Condo parking set to None overrides all unit answers without erasing them. View Calendar opens the timeline calendar and Edit Unit reuses the existing drawer. Unfinished sections and sample records are hidden. Local development admins also see Pictures and Airbnb Guide. The guide combines private and shared recommendations with a private cover and a separate ordered ZIP export. Future performance work should reuse Portfolio Performance.
+Unit Details fills the shared PageScaffold white card. The header and tabs stay fixed through the teal divider. Only the active tab panel scrolls vertically. Overview sections use light borders without separate shadows. The compact header combines the breadcrumb and unit title, with status, location and actions on the same line when space permits. Tabs sit directly below. The overview uses `/api/unit-details/{id}/overview` for identity, owner, management start, location, type, status, bathrooms, beds and capacity. Missing values display a dash. Bedroom counts come from unit type until a local room plan is saved. Overview groups beds by type, always shows parking and only shows positive half-bath counts. Laundry Machine describes the unit. Enabling Laundry Room in condo amenities adds shared access to each linked unit on load. First-come parking applies to every linked unit. With assigned parking, Property Layout offers a unit-level Yes/No choice. Condo parking set to None overrides all unit answers without erasing them. View Calendar is the only header action and opens the timeline calendar. Unfinished sections and sample records are hidden. Local development admins also see Pictures and Airbnb Guide. The guide combines private and shared recommendations with a private cover and a separate ordered ZIP export. Future performance work should reuse Portfolio Performance.
 
-Overview shows a compact read-only information card. The local admin overview opens with a photo carousel, two-column Unit Information and Location. The carousel starts at the Internal main photo. Click the image to choose a thumbnail or View All Photos to open the combined gallery. An adjacent Location card shows the linked condo’s saved map automatically when coordinates exist. The picker includes active unit and shared images and leaves listing covers unchanged. Overview links to the Photo Tour when saved unit rooms or enabled condo areas lack active photos. Amber badges identify those areas in Pictures. Configuration shows Unit Information, Management & Financial, Access & Connectivity and Services in the first row. Services shows all four services grouped by payment responsibility and sorted alphabetically within each group. Green checks mark services HausIn pays for, followed by red crosses for the rest. When HausIn pays CFE, the collapsed CFE row expands to show five billing fields. Paid HOA expands to show the unit amount and the condominium bank, account holder and CLABE. Paid Internet shows ISP, client number, amount, deadline and payment reference. Paid Water shows reference and deadline side by side. Only one service expands at a time. The service list scrolls within the card. Property Layout, Sleeping Arrangements and Internal Notes share the second row. Red Missing labels flag unanswered applicable fields and bedrooms or studios without beds. CC email and backup lockbox are optional. The layout drops to two columns at 1230px and one at 790px. The four top pencils open section dialogs using the shared dashboard form styles and actions from New Service Job. Internal ID appears only on the summary card. City follows the selected condominium and is read-only. Clearing the condominium clears the city. Management end and the condominium building code are read-only. The Services dialog lists four checkbox rows. Checkboxes only determine payment responsibility. Any service can expand and save billing details. One section opens at a time and collapsing preserves edits. The header and Internal Notes still use the Edit Unit drawer. The layout editor is inline. Drawer edits are disabled while layout changes are unsaved. Opening Configuration loads all six Access & Connectivity values from the admin-only access card endpoint. Codes and the Wi-Fi password remain visible with copy buttons while the card is open. The edit dialog also displays these values in plain text. The existing edit form remains independent.
+Overview shows a compact read-only information card. The local admin overview opens with a photo carousel, two-column Unit Information and Location. The carousel starts at the Internal main photo. Click the image to choose a thumbnail or View All Photos to open the combined gallery. An adjacent Location card shows the linked condo’s saved map automatically when coordinates exist. The picker includes active unit and shared images and leaves listing covers unchanged. Overview links to the Photo Tour when saved unit rooms or enabled condo areas lack active photos. Amber badges identify those areas in Pictures. Configuration shows Unit Information, Management & Financial, Access & Connectivity and Services in the first row. Services shows all four services grouped by payment responsibility and sorted alphabetically within each group. Green checks mark services HausIn pays for, followed by red crosses for the rest. When HausIn pays CFE, the collapsed CFE row expands to show five billing fields. Paid HOA expands to show the unit amount and the condominium bank, account holder and CLABE. Paid Internet shows ISP, client number, amount, deadline and payment reference. Paid Water shows reference and deadline side by side. Only one service expands at a time. The service list scrolls within the card. Property Layout, Sleeping Arrangements and Internal Notes share the second row. Red Missing labels flag unanswered applicable fields and bedrooms or studios without beds. CC email and backup lockbox are optional. The layout drops to two columns at 1230px and one at 790px. The four top pencils open section dialogs using the shared dashboard form styles and actions from New Service Job. Internal ID appears only on the summary card. City follows the selected condominium and is read-only. Clearing the condominium clears the city. Management end and the condominium building code are read-only. The Services dialog lists four checkbox rows. Checkboxes only determine payment responsibility. Any service can expand and save billing details. One section opens at a time and collapsing preserves edits. Internal Notes still uses the Edit Unit drawer. The layout editor is inline. Drawer edits are disabled while layout changes are unsaved. Opening Configuration loads all six Access & Connectivity values from the admin-only access card endpoint. Codes and the Wi-Fi password remain visible with copy buttons while the card is open. The edit dialog also displays these values in plain text. The existing edit form remains independent.
 
 Local admins open Configuration between Overview and Pictures. The picture room selector links directly to the layout editor. Internal Notes wraps below the layout and beds at 1080px or less. All three stack at 790px or less. Layout inputs generate room rows. Zero bedrooms means Studio. Bedrooms are numbered from Bedroom 1, including single bedrooms. Bedroom 1 is the main bedroom by convention. Sleeping Arrangements shows bedroom and bed counts below its title. Room order follows the layout, with compact inline bed quantities and no reorder buttons. Select a bed type to add one and edit the quantity in place. Use the plus button for additional types. Confirm which rooms to remove when reducing counts. Both cards open read-only. Each card has a pencil icon and separate save and cancel actions. Save or cancel pending changes before switching editors. Save Layout and Save Rooms apply changes directly, including partially completed layouts. Overview reflects saved local counts. Once saved, the old drawer links to Configuration and leaves unrelated fields editable. Original bed data is shown for comparison while assigning beds.
 
@@ -42,7 +63,10 @@ Local admins open Configuration between Overview and Pictures. The picture room 
 
 Unit Details → Pictures opens the admin workspace at `/units/:id/overview?tab=pictures`. Photo Tour shows saved rooms with covers, counts and empty states. Unassigned comes first when populated. Other holds intentionally uncategorized unit photos. Open a room to upload, select and move photos, set its cover or reorder. The All Photos toolbar keeps navigation, source and channel together on the first row. The second row holds room, sort, Unlabeled, selection and upload or condo management. Use the Unit, Condo and All selectors to filter the source, and Internal, Airbnb and HausIn for independent per-unit arrangements. The editor opens in a centered dialog above the full-width gallery, with a preview beside the fields and actions in the footer. Each gallery has a single main picture when nonempty. Drag in Custom order or use the tile menu. Filtered moves preserve other positions. Multiple selection supports batch labeling. Room assignment, archive, restore and delete require unit-only selections. Shared photos display read-only details and editable per-unit labels. Condo Pictures links to the condo editor. Shared archive and delete confirmations list linked units and affected covers.
 
-Local Photo Tour displays private rooms and clearly marked shared condo tiles. Saved rooms have independent bilingual descriptions. Shared areas are managed in the condo source library. Airbnb export and Export selected provide a bilingual copy view and a ZIP for manual listing uploads.
+
+The unit ZIP review shows label and archive decisions before import. Airbnb requires a saved room or Other. Archiving preserves the room assignment. Legacy suggestions remain advisory.
+
+Local Photo Tour displays private rooms and clearly marked shared condo tiles. Saved rooms have independent English descriptions. Shared areas are managed in the condo source library. Airbnb export and Export selected provide an English copy view and a ZIP for manual listing uploads.
 
 Photo Tour → Import from ChatGPT opens a ZIP picker and a review dialog. Rooms & Areas and Photos tabs retain independent edits. Unique saved room matches are preselected. Ambiguous suggestions default to skipped descriptions or unassigned photos. Overwrite warnings and live import totals remain visible across tabs. The enhanced file becomes the saved original. Separate downloads remain available for legacy pairs. Archived is a Photo Tour group outside All Photos. Unit photos can move back to saved rooms. Single and bulk Delete require confirmation, including a shared condo warning. No manual enhancement controls remain.
 
@@ -864,6 +888,8 @@ The desktop `/o2-transactions` page uses the HausIn table variant and the shared
 
 ### Housekeepers Transactions (local)
 
+In New Transaction, selecting the internal Housekeepers unit defaults City to General. General, Playa and Tulum map to HK_General, HK_Playa and HK_Tulum respectively. Allocation Target stays locked to Housekeepers and Cost Centre is read-only. Playa saves as Playa del Carmen.
+
 The desktop `/hk-transactions` page uses the HausIn table and 25-row pagination across all months. The top toolbar offers Unit (including city), Category, Cost Centre and Description suggestions. Cost Centre groups Owners2 and HausIn under HausIn. The orange-outlined Markup button sits immediately left of + New Transaction on the right.
 
 Amounts stacks Charged above Paid. Balance shows charged minus paid, with negative values in red. A missing amount displays as a dash and counts as zero when its counterpart is present. Two missing amounts leave the balance as a dash.
@@ -955,6 +981,102 @@ Admins can open `/portfolio-performance`. The read-only `GET /api/portfolio-perf
 - Reservation Channel Analysis shows total unit revenue and owner earnings for the filtered period. Unit Revenue Mix % uses each channel’s share of filtered room revenue and displays a dash when total revenue is zero.
 - Individual Unit Comparison always uses recorded commission base less commission, independently of projection controls. After utilities deducts each available service’s average over covered active months, using the unit’s own bills regardless of current management flags. A dagger identifies missing services. No bills means no estimate. Missing results display a dash and sort last.
 
+## Airbnb listing preparation
+
+Configuration groups Property Layout and Sleeping Arrangements beside Unit
+Amenities and Internal Notes. Property Layout uses three columns, dropping to two in narrow cards. Layout selections save immediately. Numbers save
+on blur or Enter. Room removal still requires confirmation. Kitchen and Outdoor space offer No separately from a missing answer. Dining seats are
+independent of guest capacity and appear for a dining room, dining area or
+breakfast bar. Breakfast bars share the Dining area photo category.
+Sleeping Arrangements shows the room and bed totals beside its title. Select a sleeping area to edit its beds inline. Adding and removing bed
+types saves immediately. Counts save on blur or Enter.
+Edit amenities per saved room. Dining area enables Dining table in the living room. Breakfast bar enables the matching option in the kitchen or kitchenette. The Unit Brief
+includes the saved layout, beds, room amenities and condo context. Download
+the brief and import the English listing ZIP under Setup & Checklist.
+Guest access and Other things to note use linked Condo Content in the reference column when no matching ZIP text exists. Imported suggestions stay read-only alongside editable, individually saved
+fields. Review the title (50 characters) and summary (500 including markup).
+Arrival guide shows check-in and checkout side by side. Directions and Wi-Fi share a read-only card with individual copy icons. The network and password share one row. Check-in method, access code and any building and common area codes share one row. Select the instructions to edit wording, then save or discard. Copy resolves placeholders using current Configuration values. HausIn templates stores separate Lockbox and Smart Lock wording. Overrides follow the unit, condo and access method. Use HausIn default restores inheritance. Missing building and common area codes hide their lines. Floor 0 renders as the ground floor. Interaction with guests follows House manual in the right column. Time selections save per unit. Defaults are 3 PM, a flexible end and 11 AM checkout.
+Condo Details retains English shared copy and location information.
+
+Production saves admin drafts, amenities and artwork by revision in MySQL. Development keeps browser drafts. Keep private data out of drafts. The dashboard has no publishing
+connection to Airbnb. Existing production photo management stays available.
+
+Arrival guide follows Title & description. Public listing copy and custom
+links exclude condo names and unit numbers without per-unit overrides. Use hausin-{public-alias}-tulum or
+hausin-{public-alias}-playa based on the unit city. The editor suggests
+a link only. Check availability and set it manually on Airbnb.
+
+Review title, descriptions and links for restricted identifiers before use.
+The editor suppresses copying for detected matches, including shared
+Guest access. Detection uses
+known names, unit numbers and normalized spelling. Review aliases, indirect
+identifiers, photos and external outputs separately. These local safeguards
+do not change Airbnb, source records or existing photo exports.
+
+Unit Details → Airbnb Listing → Photos shows the saved Airbnb
+selection with its cover and four supporting photos. Label images in Pictures
+and order them independently per unit in Photos. The external HTML guide groups
+recommendations by room while preserving overall positions. The final ZIP
+uses full-size files in listing order with room names and an HTML copy guide.
+
+Arrival guide reads access details only while open. The shared
+English house manual is editable under HausIn templates. Access
+codes and Wi-Fi details stay outside drafts. The admin guide resolves them from Configuration. Directions use the
+saved Google Maps link with the condo pin as fallback.
+
+Setup & Checklist manages host type, payment type and payment route.
+Configuration keeps fees and management dates. Saving a numeric listing URL or
+Airbnb calendar URL derives the listing ID. Conflicting IDs block saving.
+The overview badge shows the sync switch. Check import history separately.
+Airbnb connection controls both calendar directions. Incoming sync completion
+requires a successful import for the current feed. Outgoing confirmation is
+manual. Remaining checklist flags are stored per unit.
+Check each calendar direction independently. Changing the configured cleaning
+fee requires rechecking the amount. No calendar URLs or credentials are saved
+in the checklist. The hosted Unit Edit copy action now prefers the HausIn
+dashboard domain. Local links keep their development origin.
+
+### Condo Overview
+
+Condo Information offers Download Brief with the offline HTML guide inside the ZIP. When the condo has photos or saved content, Condo Content opens editable English area descriptions with thumbnails, English Guest access and Other things to note with copy controls. Linked units show the saved condo notes with the current About HausIn closing. Earlier unit drafts remain available when no shared body exists. Photo Tour shows populated amenities A–Z, Other, missing amenities A–Z, Unassigned and Archived. All Photos pins the cover first and follows the same area order. Its area filter lists Other last. Download → Selected exports allocated active originals including Other. Download → All also includes Unassigned and Archived. The bottom drop zone accepts new uploads. Card-level editing remains available. The two-column amenities checklist groups checked items first and saves on leaving the editor. Neighborhood & Other Details pairs editable notes with read-only imported output. Contacts completes the desktop row. Ordered multi-ZIP reviews open from Overview for condos and Pictures for units.
+
+Condo ZIP review offers Exterior even when unchecked. It previews automatic activation for active Exterior imports and refreshes Amenities after success.
+
+Elevator, Security and Front desk are amenities for Guest access. Never create photo areas, area descriptions or missing-photo tasks for them. Allocate these photos to Other in the condo library and Additional photos in the unit Airbnb listing. Condo photos in Other can have one optional tag (`Elevator`, `Security` or `Front Desk`). Preserve individual English captions and visual descriptions.
+
+Condo Overview shows each active unit’s pending Airbnb photo updates and links to its guide. Archiving or restoring a shared photo updates all linked selections while preserving per-unit progress.
+
 ## Device sessions — deployed in #211
 
 The existing HR / Employees page hosts an Admin-only User Management dialog for persistent devices and confirmed remote logout. The desktop login form includes a collapsed one-time browser enrollment field. These are page-specific additions. The employee table and mobile login layout remain unchanged.
+
+## Cancun Gas notifications (local pilot)
+
+Cancun Gas receipts have High priority. The Admin card and bell show High below the icon in a 72 px row with the property and supplier in the title.
+View receipt, Pay receipt and Archive share the second line. The contract number
+remains in the payload and Mobile V2 displays it above the actions.
+Links open externally with no referrer. Replay, read and archive use the existing notification
+store. See the [development pilot](../api/dashboard-notifications.md#cancun-gas-local-pilot).
+
+## Totalplay notifications (local pilot)
+
+Totalplay and GigNet use three lines in the 72 px High priority row. The first shows
+provider · unit, the second shows amount · Due: DD/MM, and the third links to the
+statement or payment page beside Archive. Mobile stacks the same details. Legacy
+Totalplay rows without a discount deadline display a dash.
+
+Unmapped utility bills use (Unknown) in place of the property and add the contract or account
+number to the compact row. Resolving a mapping restores the standard row on the next sync.
+
+CFE uses one High utility row per service with a lightning icon and View PDF action.
+Unmapped rows show the service number. No XML action is displayed.
+
+GigNet follows the compact internet bill layout with the MXN amount, payment deadline
+and Link de pago action. The invoice link is omitted.
+
+## Front desk booking notifications
+
+Manual rows show New Booking · Unit, then first and last name with pax, then dates.
+Automated Xifra rows show New Booking · Unit, then name, pax and dates, and finally
+delivery status in place of Copy. A teal check indicates Mailpit success or Graph acceptance. The Graph label says “Email accepted by Microsoft” because final delivery is unverified.
+Success remains visible with normal priority and the usual archive controls.

@@ -22,6 +22,24 @@ final class UnitOverviewResponseTest extends TestCase
         }
     }
 
+    public function testDrawerReturnsJoinedAccessFieldsOnlyForAdmin(): void
+    {
+        $method = new \ReflectionMethod(UnitsController::class, 'getUnitDetails');
+        $access = $method->getAttributes(\Symfony\Component\Security\Http\Attribute\IsGranted::class);
+        self::assertSame('ROLE_ADMIN', $access[0]->newInstance()->attribute);
+        $details = $this->createMock(UnitDetailsService::class);
+        $details->method('getDetails')->willReturn([
+            'id'=>42, 'city'=>'Tulum', 'door_code'=>'0004#', 'condo_google_maps'=>'https://example.org/map',
+            'wifi_password'=>'test', 'backup_lockbox'=>'private', 'airbnb_pass'=>'private',
+        ]);
+        $controller = new UnitsController();
+        $response = $controller->getUnitDetails(42, $details);
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertEquals(['id'=>42, 'city'=>'Tulum', 'door_code'=>'0004#',
+            'condo_google_maps'=>'https://example.org/map', 'wifi_password'=>'test'], json_decode($response->getContent(), true));
+        self::assertEquals(['id'=>42, 'city'=>'Tulum'], json_decode($controller->getUnitOverview(42, $details)->getContent(), true));
+    }
+
     public function testAdminDrawerAndCalendarAreSeparate(): void
     {
         $details = $this->createMock(UnitDetailsService::class);
@@ -116,12 +134,14 @@ final class UnitOverviewResponseTest extends TestCase
     {
         $service = $this->createMock(UnitDetailsService::class);
         $service->method('getDetails')->willReturn([
+            'private_ical_enabled'=>true, 'airbnb_ical'=>'https://airbnb.com/calendar/ical/42.ics?s=private',
             'notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false, 'wifi_password'=>'private', 'door_code'=>'0012', 'airbnb_pass'=>'private',
         ]);
         $controller = new UnitsController();
         $summary = $controller->getAdminOverview(42, $service, $this->createMock(EntityManagerInterface::class));
         self::assertTrue($summary->headers->hasCacheControlDirective('no-store'));
-        self::assertSame(['notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false, 'available'=>[
+        self::assertSame(['notes'=>'Test', 'cleaning_fee'=>0, 'cfe'=>true, 'water'=>false,
+            'calendar_sync'=>['enabled'=>true, 'configured'=>true, 'last_success'=>null], 'available'=>[
             'access_code'=>false, 'backup_lockbox'=>false, 'door_code'=>true, 'wifi_password'=>true,
         ]], json_decode($summary->getContent(), true));
         $access = $controller->getUnitAccess(42, 'door_code', $service);

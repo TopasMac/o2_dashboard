@@ -23,18 +23,24 @@ use LocalPhotos\Version20261226001300;
 use LocalPhotos\Version20261226001400;
 use LocalPhotos\Version20261226001500;
 use LocalPhotos\Version20261226001600;
+use LocalPhotos\Version20261226001700;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class PrivateFiles
 {
     public readonly Connection $db;
+    public readonly bool $previewOnly;
     private readonly ?DashboardMedia $media;
     public readonly ?\App\Service\PropertyConfiguration\DashboardConfiguration $configuration;
 
     public function __construct(#[Autowire('%kernel.project_dir%/var/private/property-photos')] string $directory, ?LocalConfiguration $configuration = null, ?DashboardMedia $projection = null,
-        #[Autowire('%kernel.environment%')] string $environment = 'dev', ?MysqlWorkspace $workspace = null, ?ProductionStorage $production = null)
+        #[Autowire('%kernel.environment%')] string $environment = 'dev', ?MysqlWorkspace $workspace = null, ?ProductionStorage $production = null,
+        ?DevelopmentPreviews $previews = null)
     {
+        $preview = $environment === 'dev' ? $previews?->workspace() : null;
+        $this->previewOnly = $preview !== null;
+        if ($preview) $workspace = $preview;
         if ($environment === 'prod' && $production) {
             $workspace = $production->workspace();
         }
@@ -63,7 +69,7 @@ final class PrivateFiles
         $db->executeStatement('PRAGMA foreign_keys = ON');
         $db->executeStatement('PRAGMA busy_timeout = 5000');
         $version = (int) $db->fetchOne('PRAGMA user_version');
-        foreach ([Version20261226000100::class, Version20261226000200::class, Version20261226000300::class, Version20261226000400::class, Version20261226000500::class, Version20261226000600::class, Version20261226000700::class, Version20261226000800::class, Version20261226000900::class, Version20261226001000::class, Version20261226001100::class, Version20261226001200::class, Version20261226001300::class, Version20261226001400::class, Version20261226001500::class, Version20261226001600::class] as $index => $class) {
+        foreach ([Version20261226000100::class, Version20261226000200::class, Version20261226000300::class, Version20261226000400::class, Version20261226000500::class, Version20261226000600::class, Version20261226000700::class, Version20261226000800::class, Version20261226000900::class, Version20261226001000::class, Version20261226001100::class, Version20261226001200::class, Version20261226001300::class, Version20261226001400::class, Version20261226001500::class, Version20261226001600::class, Version20261226001700::class] as $index => $class) {
             if ($version > $index) {
                 continue;
             }
@@ -88,9 +94,15 @@ final class PrivateFiles
         }
     }
 
-    public function write(callable $operation): mixed
+    public function write(callable $operation, ?callable $beforeCommit = null): mixed
     {
-        return $this->media ? $this->media->write($this->db, $operation) : $this->db->transactional($operation);
+        if ($this->previewOnly) throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException();
+        if ($this->media) return $this->media->write($this->db, $operation, $beforeCommit);
+        return $this->db->transactional(static function ($db) use ($operation, $beforeCommit) {
+            $result = $operation($db);
+            if ($beforeCommit) $beforeCommit();
+            return $result;
+        });
     }
 
     /** @param array<string, array{bytes:string,mime:string,width:?int,height:?int}> $variants */

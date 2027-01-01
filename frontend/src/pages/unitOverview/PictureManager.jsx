@@ -7,6 +7,7 @@ import { AreaEditor, ListingExport } from './ListingTools';
 import { api, labels, Photo } from '../photoLibrary';
 import { filePath, orderedPhotos } from './pictureWorkspace';
 import { UnitRoomSelect } from './Rooms';
+import PreviewGallery from '../PreviewGallery';
 import PictureEditor from './PictureEditor';
 import PhotoTour, { tourGroups } from './PhotoTour';
 import './PictureManager.css';
@@ -25,6 +26,7 @@ function Filter({ label, options, value, change, disabled }) {
 
 export default function PictureManager(props) {
   const [view, open] = useState(props.startAll ? 'all' : 'tour');
+  if (props.library.data.previewOnly) return <PreviewGallery data={props.library.data} />;
   const groups = tourGroups(props.plan, props.library.data);
   if (view === 'tour') return <PhotoTour {...props} groups={groups} open={open} />;
   return <Gallery key={view ?? 'unassigned'} {...props} group={groups.get(view)} open={open} />;
@@ -57,6 +59,7 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
   const photo = visible.find(p => p.id === editing);
   const unitOnly = selected.length > 0 && selected.every(id => visible.some(p => p.id === id && p.type === 'unit'));
   const main = group ? group.cover?.id : data.channels[channel].main;
+  const pinned = group || channel !== 'Internal' || data.thumbnailSelected !== false;
   const canOrder = !archive && !busy && !dirty && sort === sorts[0] && !selected.length;
   const canUpload = !archive && source !== 'condo';
   const shared = visible.some(p => selected.includes(p.id) && p.type === 'condo');
@@ -196,12 +199,12 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
         <ListingExport unit={unit} data={data} selection={visible.filter(p => selected.includes(p.id)).map(p => p.id)} disabled={busy} />
         {labels.map(label => <React.Fragment key={label}>
           <Button disabled={busy} onClick={() => bulk({ add: [label] })}>+ {label}</Button>
-          <Button disabled={busy} onClick={() => bulk({ remove: [label] })}>− {label}</Button>
+          <Button disabled={busy || (!unitOnly && label === 'Airbnb')} onClick={() => bulk({ remove: [label] })}>− {label}</Button>
         </React.Fragment>)}
       </>}
       {unitOnly && !archive && <Button color="info" disabled={busy} onClick={() => apply({ action: 'archive', ids: selected })}>Move to Archived</Button>}
       {unitOnly && <Button color="error" disabled={busy} onClick={() => apply({ action: 'delete', ids: selected })}>Delete selected</Button>}
-      {shared && <small>Manage shared files in Condo Details. Labels apply only to this unit.</small>}
+      {shared && <small>Manage shared files in Condo Details. Airbnb includes every active condo photo.</small>}
       <Button color="warning" disabled={busy} onClick={clear}>Cancel</Button>
     </Stack>}
     <div className="pm-layout">
@@ -242,12 +245,12 @@ function Gallery({ group, open, plan, manageRooms, library, unit, dirty, setDirt
         </button>}
       </div>
       {photo && <PictureEditor plan={plan} manageRooms={manageRooms} saveError={error} key={photo.id} photo={photo} channel={group ? group.name : channel} roomGallery={!!group}
-        main={main === photo.id} archive={archive} busy={busy} apply={apply} close={() => switchView(() => {})}
+        main={Boolean(pinned && main === photo.id)} archive={archive} busy={busy} apply={apply} close={() => switchView(() => {})}
         dirty={dirty} setDirty={setDirty} />}
     </div>
     <Menu open={Boolean(menu)} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
       <MenuItem onClick={() => switchView(() => setEditing(menu.id))}>View details</MenuItem>
-      {!archive && <MenuItem disabled={main === menu?.id} onClick={() => apply({ action: 'cover', channel, ids: [menu.id] })}>{group ? 'Set room cover' : channel === 'Internal' ? 'Set unit thumbnail' : 'Make main · ' + channel}</MenuItem>}
+      {!archive && <MenuItem disabled={Boolean(pinned && main === menu?.id)} onClick={() => apply({ action: 'cover', channel, ids: [menu.id] })}>{group ? 'Set room cover' : channel === 'Internal' ? 'Set unit thumbnail' : 'Make main · ' + channel}</MenuItem>}
       {!archive && <MenuItem disabled={!canOrder || menuIndex <= 0} onClick={() => reorder(menuIndex, menuIndex - 1)}>Move earlier</MenuItem>}
       {!archive && <MenuItem disabled={!canOrder || menuIndex >= visible.length - 1} onClick={() => reorder(menuIndex, menuIndex + 1)}>Move later</MenuItem>}
       {visible[menuIndex]?.type === 'unit' && <MenuItem onClick={() => apply({ action: archive ? 'restore' : 'archive', ids: [menu.id] })}>{archive ? 'Restore' : 'Move to Archived'}</MenuItem>}

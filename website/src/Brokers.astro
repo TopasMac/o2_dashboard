@@ -1,0 +1,181 @@
+---
+import { routes } from './site';
+import Confirmation from './Confirmation.astro';
+import PrivacySummary from './PrivacySummary.astro';
+interface Props { english?: boolean; stats: string[][] }
+const { english:en, stats } = Astro.props;
+const t = (es:string, english:string) => en ? english : es;
+const benefits = [
+  [t('Administración profesional','Professional management'),t('Atención a huéspedes','Guest support'),t('Cuidado y mantenimiento','Property maintenance'),t('Reportes mensuales claros','Clear monthly reports')],
+  [t('Apoyo posventa','Support after the sale'),t('Sin carga operativa','No extra admin work'),t('Más valor para tus clientes','More value for your clients'),t('Beneficios por recomendación','Referral benefits')],
+];
+const steps = [
+  [t('Presentación','Introduction'),t('Con autorización de tu cliente, nos pones en contacto.','With your client’s permission, you introduce us.')],
+  [t('Reunión inicial','First meeting'),t('Conversamos con el propietario, contigo o por separado.','We meet with the owner, with you or separately.')],
+  [t('Inicio de la gestión','Management begins'),t('Una vez formalizado el acuerdo, nos encargamos de preparar y gestionar la propiedad.','Once the agreement is signed, we prepare the home and take over its management.')],
+];
+const care = [
+  [t('Preparación','Home setup'),'M3 8h4l2-3h6l2 3h4v12H3z M16 14a4 4 0 1 1-8 0 4 4 0 1 1 8 0'],
+  [t('Mantenimiento','Maintenance'),'M21 6l-4 4-3-3 4-4a6 6 0 0 0-8 7L3 17a2.8 2.8 0 0 0 4 4l7-7a6 6 0 0 0 7-8Z'],
+  [t('Comisión de gestión','Management fee'),'M4 20 20 4M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+  [t('Uso del propietario','Owner stays'),'M2 11 12 3l10 8M4 10v11h6v-7h4v7h6V10'],
+  [t('Contrato flexible','Flexible agreement'),'M5 2h10l4 4v16H5zM9 8h4M9 12h6M9 16h5'],
+  [t('Reportes y pagos','Reports and payouts'),'M3 3v18h18M8 17v-5m5 5V5m5 12V9'],
+];
+---
+<section class="intro">
+  <div class="wrap">
+    <small>{t('Alianzas inmobiliarias','Real estate partnerships')}</small>
+    <h1>{t('Más valor para tus clientes.','More value for your clients.')}
+      <em>{t('Una alianza que también te recompensa.','A partnership that rewards you, too.')}</em>
+    </h1>
+    <p>{t('Administramos las rentas vacacionales de tus clientes en Playa del Carmen y Tulum.','We manage your clients’ vacation rentals in Playa del Carmen and Tulum.')}</p>
+    <a class="action" data-interest="partnership" href="#broker">{t('Trabajemos juntos','Let’s work together')} ↓</a>
+  </div>
+</section>
+<div class="wrap figures">
+  {[1,0,2,3].map(i => <div><b>{stats[i][0]}</b>{stats[i][1]}</div>)}
+</div>
+<section id="partnership">
+  <div class="wrap pair">
+    {benefits.map((items,i) => <div>
+      <img src={i ? '/images/brokers-team.webp' : '/images/bedroom.webp'} alt="" loading="lazy" />
+      <h2>{i ? t('Para ti y tu','For you and your') : t('Para tus','For your')} <em>{i ? t('agencia','agency') : t('clientes','clients')}</em></h2>
+      <ul>{items.map((item,j) => <li class:list={{highlight:i===1 && j===3}}>{item}</li>)}</ul>
+    </div>)}
+  </div>
+</section>
+<section class="wrap center">
+  <h2>{t('Cómo funciona','How the partnership')} <em>{t('la alianza','works')}</em></h2>
+  <ol>{steps.map(([title,body],i) => <li><b>{i+1}</b><h3>{title}</h3>{body}</li>)}</ol>
+</section>
+<section class="terms">
+  <div class="wrap">
+    <svg viewBox="0 0 32 28" aria-hidden="true"><path d="M1 8l5-5 5 4-7 10-3-3zM31 8l-5-5-5 4 7 10 3-3zM10 7h5m7 1-5-2-7 7q2 3 6-1l8 7q0 3-3 2-1 3-4 2-2 4-6 0l-6-7m19 3 3-3m-6 5-4-4m0 6-3-3"/></svg>
+    <div><h2>{t('Tus recomendaciones tienen valor','Your referrals matter')}</h2>
+    {t('Conoce los beneficios de nuestro programa de colaboración para brokers y agencias inmobiliarias.','Discover the benefits of our partnership program for real estate brokers and agencies.')}</div>
+    <a class="action" data-interest="terms" href="#broker">{t('Consultar condiciones','Ask about terms')} →</a>
+  </div>
+</section>
+<section class="wrap center">
+  <h2>{t('Cómo cuidamos','How we care for')} <em>{t('cada propiedad','each home')}</em></h2>
+  <div class="care">{care.map(([title,path]) => <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg>{title}</div>)}</div>
+  <a href={routes.home[en ? 1 : 0]+'#services'}>{t('Ver servicios para propietarios','Explore owner services')} →</a>
+</section>
+<section class="connect">
+  <div class="wrap pair">
+    <div>
+      <h2>{t('Trabajemos','Let’s work')} <em>{t('juntos','together')}</em></h2>
+      <p>{t('Cuéntanos sobre ti y cómo podemos colaborar.','Tell us about yourself and how we can work together.')}</p>
+      <a class="action" href="https://wa.me/529841663140">{t('Escríbenos por WhatsApp','Chat on WhatsApp')} ↗</a>
+    </div>
+    <form id="broker" method="post" aria-label={t('Alianzas','Partnerships')}>
+      <div class="entry">
+        <input type="hidden" name="interest" value="partnership" />
+        <div class="fields">
+          <label><input name="name" autocomplete="name" required maxlength="100" placeholder=" "/><span>{t('Nombre','Name')} *</span></label>
+          <label><input name="agency" autocomplete="organization" maxlength="150" placeholder=" "/><span>{t('Agencia o independiente','Agency or independent')}</span></label>
+          <label><input name="email" required type="email" autocomplete="email" maxlength="254" placeholder=" "/><span>Email *</span></label>
+          <label><input name="phone" required pattern="[0-9]{7,15}" type="tel" inputmode="numeric" autocomplete="tel" placeholder="52 984 000 0000"/><span>WhatsApp *</span><i class="prefix" aria-hidden="true">+</i></label>
+          <label class="wide">
+            <select name="location" required><option value="" hidden></option><option>Playa del Carmen</option><option>Tulum</option><option value="both">{t('Ambas','Both')}</option><option value="other">{t('Otra','Other')}</option></select>
+            <span>{t('Ciudad donde trabajas','Where you work')} *</span>
+          </label>
+          <label class="wide"><textarea name="comments" maxlength="3000" rows="2" placeholder=" "></textarea><span>{t('Comentarios','Comments')}</span></label>
+        </div>
+        {import.meta.env.PUBLIC_FORM_DEMO === 'true' && <strong>{t('Prueba · No se guardan datos ni se envían correos.','Preview · No data is saved or emailed.')}</strong>}
+        <button disabled>{t('Hablemos','Let’s talk')} <span>→</span></button>
+        <output aria-live="polite"></output>
+        <PrivacySummary english={en} broker />
+      </div>
+      <Confirmation english={en} kind="broker" />
+    </form>
+  </div>
+</section>
+<script>
+  const broker = document.querySelector<HTMLFormElement>('#broker')!;
+  document.querySelectorAll<HTMLAnchorElement>('a[data-interest][href="#broker"]').forEach(link => {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      if (broker.querySelector<HTMLElement>('.entry')!.hidden) broker.querySelector<HTMLButtonElement>('.edit')!.click();
+      broker.querySelector<HTMLInputElement>('[name=interest]')!.value = link.dataset.interest!;
+      broker.querySelector<HTMLInputElement>('[name=name]')!.focus({preventScroll:true});
+      broker.scrollIntoView({block:'center'});
+    });
+  });
+</script>
+<style>
+  .intro { padding:clamp(120px,10vw,165px) 0 70px; color:white; background:linear-gradient(90deg,#042e32fa,#052f32bb 35%,transparent 82%),url(/images/brokers-hero.webp) center 56%/cover }
+  small { color:#d3f6ed }
+  h1 { max-width:13ch; text-wrap:balance }
+  em { white-space:normal }
+  h1 em { display:block; color:#a2eadd; font-size:.76em; margin-top:14px; line-height:1.06 }
+  p { max-width:44ch; font-size:18px; margin:20px 0 26px }
+  .action { display:inline-block; font-weight:600; border-radius:8px; padding:14px 24px; border:1px solid currentColor; white-space:nowrap }
+  .intro .action { background:#007970; border-color:transparent }
+  .figures,.pair,ol,.care { display:grid; gap:4% }
+  .figures { grid-template-columns:repeat(4,1fr); text-align:center; padding:34px 0; gap:0; font-size:15px }
+  .figures div { padding:0 12% }
+  .figures div+div { border-left:1px solid #ccdad9 }
+  .figures b { display:block; color:#00746f; font:44px/1.1 Georgia,serif; margin-bottom:6px }
+  #partnership,.center,.connect { padding-block:clamp(42px,5vw,74px) }
+  #partnership { background:#faf6ef }
+  .pair { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  img { width:100%; aspect-ratio:2.25; object-fit:cover; border-radius:14px; margin-bottom:24px }
+  h2 { font-size:clamp(32px,3.5vw,52px); text-wrap:balance }
+  #partnership h2 { font-size:clamp(28px,3vw,40px) }
+  ul,ol { padding:0; list-style:none; margin-bottom:0 }
+  ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,258px),1fr)); gap:8px 16px }
+  @media(min-width:721px) {
+    /* Share heading and list tracks so wrapped text moves both sides together. */
+    #partnership .pair { --rows:4; row-gap:0 }
+    #partnership .pair > div { display:grid; grid-row:span calc(2 + var(--rows)); grid-template-rows:subgrid }
+    ul { grid-row:span var(--rows); grid-template-rows:subgrid; grid-template-columns:1fr; row-gap:0 }
+    ul li { margin-bottom:8px }
+    ul li:last-child { margin-bottom:0 }
+  }
+  @media(min-width:1260px) {
+    #partnership .pair { --rows:2 }
+    ul { grid-template-columns:repeat(2,1fr) }
+    ul li:nth-last-child(2) { margin-bottom:0 }
+  }
+  ul li { display:flex; gap:9px; align-items:flex-start }
+  ul li::before { margin-top:2px; content:'✓'; color:#00746f; border:1px solid; border-radius:50%; font:bold 13px/18px Arial; width:18px; flex:none; text-align:center }
+  .highlight,.highlight::before { color:#ab440d; font-weight:600 }
+  .center { text-align:center }
+  ol { grid-template-columns:repeat(3,1fr); margin-top:36px }
+  ol li { position:relative; text-wrap:balance }
+  ol b { display:grid; place-items:center; margin:auto; height:40px; width:40px; border-radius:50%; color:white; background:#00746f; font:bold 19px Arial }
+  ol li+li::before { content:''; position:absolute; right:calc(50% + 32px); width:calc(113% - 64px); top:20px; border-top:1px solid #a3c6c1 }
+  h3 { margin:14px 0 5px; font-size:20px }
+  .terms { background:#e4f5f1 }
+  .terms .wrap { display:flex; gap:24px; align-items:center; padding-block:32px }
+  .terms h2 { font-size:29px; margin-bottom:6px }
+  .terms a { margin-left:auto }
+  svg { fill:none; stroke:#007970; stroke-width:1.45; stroke-linecap:round; stroke-linejoin:round; width:36px; display:block; margin:0 auto 12px }
+  .terms svg { width:60px; flex:none; margin:0 }
+  .care { grid-template-columns:repeat(6,1fr); gap:22px; margin:36px auto; font-weight:600 }
+  .center a,.connect a { color:#00645f; font-weight:600 }
+  .connect { background:linear-gradient(90deg,#fffaf3fa,#fffaf3dd 42%,#fffaf36b),url(/hero.jpg) center/cover }
+  .connect .pair { align-items:center }
+  form { width:100%; min-width:0 }
+  @media(max-width:960px) {
+    .care { grid-template-columns:repeat(3,1fr) }
+    .connect .pair { grid-template-columns:1fr; text-align:center; gap:32px }
+    form { text-align:left; max-width:580px; margin:auto }
+    p { margin-inline:auto }
+    .intro p { margin-left:0 }
+  }
+  @media(max-width:720px) {
+    .intro { background-position:62% center; background-image:linear-gradient(90deg,#042e32ed,#042e3277),url(/images/brokers-hero.webp); padding-block:105px 45px }
+    h1 { font-size:clamp(36px,10vw,50px) }
+    .figures,.care { grid-template-columns:repeat(2,1fr); row-gap:24px; font-size:14px }
+    .figures div:nth-child(3) { border:0 }
+    .figures b { font-size:35px }
+    .pair,ol { grid-template-columns:1fr; gap:30px }
+    ol li+li::before { display:none }
+    .terms .wrap { flex-direction:column; text-align:center; gap:14px }
+    .terms a { margin:auto }
+    .connect { background-image:linear-gradient(#fffaf3ef,#fffaf3c9),url(/hero.jpg) }
+  }
+</style>

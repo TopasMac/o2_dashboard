@@ -31,10 +31,11 @@ Do not propose a ground-up rewrite as the default approach. Prefer small, testab
 
 Manage real property photos exclusively in production under the existing production approval rules. This policy applies to Start (including website work), Finish, Cleanup, local startup and every database refresh, including post-release refreshes.
 
-- Keep development S3 disabled. Never grant development access to production photo storage, copy credentials or activation markers, or initiate a media login as part of these workflows.
+- Keep the development S3 bridge disabled. Never copy credentials or activation markers. The only standing exception is the [dashboard preview workflow](LOCAL_DEVELOPMENT.md#dashboard-photo-previews) below. It allows the installed helper to reuse the dedicated operator login and renew temporary read-only thumbnail and preview sessions during dashboard development. No originals, bucket listing, writes, synchronization or other AWS identities.
+- Never launch interactive authentication automatically. For an explicit “Renew photo previews” request use the documented recovery steps. Never print tokens, private session contents or signed URLs. Finish, tests, database import and Cleanup must not initiate preview access.
 - Preserve the selected dump's photo metadata. Missing local images or a different media generation are expected and do not block routine startup or unrelated work. Never automatically reconcile generations, mirror files, rewrite metadata or enable storage to make photos appear.
 - Preserve existing pilot files and markers. If a worktree already has development S3 enabled, follow [local photo safeguards](LOCAL_DEVELOPMENT.md#property-photo-safeguards) before starting it. Use synthetic photos in isolated local tests without AWS access.
-- Any exception requires separate, explicit owner authorization for the specific action. A feature request, shortcut, refresh or older pilot procedure alone grants no exception. The approved SQL backup workflow remains unchanged.
+- Any other exception requires separate, explicit owner authorization for the specific action. A feature request, shortcut, refresh or older pilot procedure alone grants no exception. The approved SQL backup workflow remains unchanged.
 
 ## Protected behavior
 
@@ -84,8 +85,9 @@ For a website branch as defined under **Feature chat shortcuts**, use the websit
 - Check both ports and identify the owning processes and their working directories before starting. Reuse a healthy server belonging to this worktree. If another worktree or application owns a required port, report the conflict and ask how to proceed. Do not stop that process or silently choose another port.
 - Check the required dependencies and local MySQL/Mailpit services using `LOCAL_DEVELOPMENT.md`. Preserve existing environment files, JWT keys, and database contents. Report any missing configuration needed to start safely without exposing secrets.
 - Keep both servers running in persistent sessions. Verify that each responds and that the frontend can reach the backend through its API proxy before reporting success.
-- On every full local start or restart, including after a database refresh, also start or reuse the iPhone proxy below unless the user opts out. If the user explicitly requests only the frontend or only the backend, start and verify that component alone.
-- Report the desktop, backend and iPhone URLs, which services were verified, and any blockers. If the proxy is unavailable, keep the local servers running and report the iPhone issue separately.
+- For every linked dashboard feature start or restart, default to the installed `"$HOME/.local/bin/hausin-preview" serve` as the backend after the usual safety checks. Follow [dashboard photo previews](LOCAL_DEVELOPMENT.md#dashboard-photo-previews). Verify with `"$HOME/.local/bin/hausin-preview" check`. Report unavailable previews separately and keep the dashboard usable. Never run an unreviewed worktree script with AWS access. Do not silently reuse a plain backend as a preview backend.
+- Preview mode is loopback only. Check for conflicting LAN listeners and skip the iPhone proxy. For explicit iPhone testing or an explicit opt-out, use the ordinary backend without previews. Never mix modes. For ordinary full dashboard starts or restarts, also start or reuse the iPhone proxy below unless the user opts out. If the user explicitly requests only the frontend or only the backend, start and verify that component alone.
+- Report the desktop and backend URLs, preview status, the iPhone URL when applicable, which services were verified, and any blockers. If the proxy is unavailable, keep the local servers running and report the iPhone issue separately.
 
 ### iPhone development proxy
 
@@ -140,12 +142,14 @@ Use `feature/webXXX` for the public HausIn website, e.g. `feature/webHomepage` a
 
 ### Start feature/<name>
 
+Read [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) from the refreshed main revision. Flag dependencies or conflicts once the scope is known. Keep setup-only requests limited to setup. Never activate anything during Start.
+
 Also accept `Start /feature/<name>`. Use the supplied name once under `feature/`. For bare `Start`, ask for the name. Keep requests like “start local” under Starting local servers.
 
 1. Report the path, branch and worktree role using `pwd`, `git worktree list` and `git branch --show-current`. Run `git fetch origin --prune`. Stop on fetch failure, a nonempty `git status --short` or `git log origin/main..HEAD`, or detached HEAD outside a linked worktree. Never reset or repurpose main, an existing feature or another worktree.
 2. Validate the full branch with `git check-ref-format --branch`. Stop if it already exists locally or remotely. From a clean detached linked worktree, run `git switch -c feature/<name> --no-track origin/main`. For a fresh app-created temporary branch in a linked worktree, fast-forward to `origin/main` and use the app rename tool, never raw `git branch -m`. If a separate worktree is needed, create and attach one from `origin/main` following the host instructions. Verify and report the branch, clean tree and exact HEAD equality with `origin/main` before setup.
 3. Follow LOCAL_DEVELOPMENT.md for initial setup only. Fill missing ignored development configuration from a verified local checkout without showing secrets or overwriting existing files. Before Symfony commands verify effective dev settings, `127.0.0.1:3308/owners2_dev`, Mailpit and the S3 safeguards. Stop on unsafe or unknown settings. Install missing backend dependencies per the guide. For dashboard/mobile install missing frontend dependencies using the root Node pin and frontend lockfile. For website work use the separate setup below and skip React setup. Preserve JWT keys and generate a local pair only when both files are absent. Check Docker and reuse the shared MySQL and Mailpit services. Do not create replacement databases, refresh data, seed or migrate. Report schema issues separately.
-4. For website branches follow **Website startup** below. Otherwise follow **Starting local servers** above, including port ownership, the iPhone proxy and all connectivity checks. Report URLs, verification and blockers. Wait for feature instructions unless already supplied.
+4. For website branches follow **Website startup** below. Otherwise follow **Starting local servers** above, including port ownership, default read-only previews, applicable proxy rules and connectivity checks. Report URLs, verification and blockers. Wait for feature instructions unless already supplied.
 
 ### Website startup
 
@@ -158,6 +162,8 @@ Also accept `Start /feature/<name>`. Use the supplied name once under `feature/`
 
 Also accept `Finish feature`. This authorizes review, tests, commit and normal push of the current feature branch only.
 
+Include any separate activation requirements, dependencies, verification and rollback in the PR description and release handoff. Keep undeployed work out of the register. Finish and Cleanup never change activation state.
+
 1. Verify the intended repository and current `feature/` branch. Fetch and prune origin. Inspect status, staged, unstaged and untracked files, commits ahead of main and the complete feature diff against `origin/main`. Check for conflicts, unrelated edits, secrets and regressions. Preserve unrelated work. Stop before committing or pushing if scope is uncertain, checks fail, or blocking findings remain. Report any main drift without silently merging or rebasing.
 2. Run appropriate focused tests and broader checks as warranted under Working method, including relevant builds. Choose checks from the complete diff regardless of branch name. For website changes use the website Node pin in `website/`, run available relevant tests and `npm run build`, and check affected routes and responsive layouts for UI changes. For dashboard/mobile changes run affected React tests and the frontend production build with the root Node pin. For Symfony or shared API changes test the backend and each affected consumer, including both builds when both are affected. For documentation-only changes validate the documentation. Exclude generated output, caches and private configuration. Report failures, retries, skipped checks and limitations. If unrelated changes are already staged, stop without changing the index. Stage only reviewed feature files, inspect the staged diff and run `git diff --cached --check`. Commit with a descriptive message if needed. Never create an empty commit.
 3. Push only to the same branch on origin, setting upstream if needed. Never force-push. Verify the remote SHA matches HEAD and report status. Provide a copy-ready PR title and Markdown description for main covering changes, tests, risks, migrations and remaining manual checks. State separately whether server/dashboard deployment, mobile publishing and website publishing are needed. Flag unfinished shared backend changes that could ship with the next server deployment. Stop here. Do not open or modify a PR.
@@ -169,7 +175,7 @@ Also accept `Cleanup feature`. Once you verify that the feature PR merged into `
 1. Report `pwd`, `git worktree list` and `git branch --show-current`. Capture the current branch and HEAD SHA. Stop unless this is a linked worktree with an attached branch other than `main` and empty `git status --short`.
 2. Run `git fetch origin --prune`. Verify a merged PR in this repository from the exact captured branch into `main`, with PR head equal to the captured SHA and merge commit reachable from `origin/main`. Stop if unverified or if the branch, HEAD or clean status changed. A matching branch name alone is insufficient.
 3. Inspect 3000 (React and Wi-Fi proxy), 8001 (dashboard Symfony), 4322 (Astro dev or preview) and 8002 (website Symfony) regardless of branch. Verify each process command, PID and working directory under this worktree, including PHP workers. Recheck ownership before stopping only this worktree's verified local servers and proxy gracefully by PID. Never kill by port. Leave unrelated or uncertain processes running. Recheck all four ports and report remaining listeners.
-4. Recheck the captured branch, HEAD and clean status. Stop if any changed. Run `git switch --detach origin/main`. Verify the captured local branch still points at the reviewed SHA and is not checked out elsewhere. Only then delete it with `git branch -D -- "<captured-branch>"` to handle squash merges.
+4. For a supervised dashboard backend, first stop only the verified worktree supervisor gracefully (SIGTERM) during step 3 and verify PHP workers exited. Before detaching, confirm the worktree preview session is gone. For a leftover helper session in an eligible dashboard worktree, use `"$HOME/.local/bin/hausin-preview" stop` here only after the server is stopped. Stop on uncertainty. Never log out the shared operator or remove other files. Recheck the captured branch, HEAD and clean status. Stop if any changed. Run `git switch --detach origin/main`. Verify the captured local branch still points at the reviewed SHA and is not checked out elsewhere. Only then delete it with `git branch -D -- "<captured-branch>"` to handle squash merges.
 5. Check the exact remote ref with `git ls-remote --exit-code origin "refs/heads/<captured-branch>"`. Exit 2 means absent. Report any lookup failure as unknown. If present, report it and leave it alone pending separate owner approval.
 6. Confirm detached HEAD equals `origin/main`, `git status --short` is empty and the local branch is gone. Report SHA, cleanliness, local and remote branch status, all four ports and the retained directory.
 
@@ -196,6 +202,8 @@ feature/fix branch -> pull request into main (squash merge) -> local verificatio
 Merging into `main` is not itself a deployment. The current deployment script pulls `main`, installs dependencies, runs migrations, builds the frontend, and restarts Nginx. Review the change set, migration SQL, backup status, and rollback plan before invoking it.
 
 **Read `DEPLOYMENT.md` before any deployment work.** It is the single authoritative procedure, including the separate mobile S3 publishing and CloudFront invalidation that `deploy.sh` does not perform. The `deploy.sh` completion message covers the server deployment only.
+
+Review [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations) against the release diff and identify new activation requirements. Follow the activation procedure in DEPLOYMENT.md. Configuration, testing, activation and operational verification are separate steps. Require explicit owner approval for activation.
 
 Before every production deployment:
 
@@ -226,7 +234,13 @@ This authority covers only the specified production backup, download and local r
 
 Once the owner confirms production smoke tests passed and the release chat verifies the deployed SHA, clean checkout, migration status, Nginx status, and any required mobile publishing, the release chat may complete the release record without another approval. From the linked release worktree, create `docs/record-release-<sha>`, commit and push the documentation recording the verified release, open a PR into `main`, verify its scope and required checks, squash-merge, and delete its remote branch. Fetch and verify the merge, detach at `origin/main`, and delete the local docs branch. Stop before merging for unrelated changes, conflicts, or failing required checks. This standing authorization covers only release records. Feature merges, deployments, mobile publishing, and changes to these rules require separate authorization.
 
+Maintain the register with every verified deployment and after meaningful standalone progress, including configuration, tests, activation or suspension. Preserve unrelated entries. Record completion in release history and remove a row only after operational verification. Report outstanding items per DEPLOYMENT.md.
+
+For verified standalone progress the release chat may follow the same documentation-only workflow above using `docs/record-activation-<topic>-<date>`. Verify the affected production scope and evidence in place of a new deployment and its smoke checks. Apply the same PR checks, squash merge, branch cleanup and safe local main synchronization. Respect any owner review hold. This covers factual records only. It grants no authority for production actions, workflow changes, feature merges or database refreshes.
+
 ### Standing authorization to synchronize local main after release documentation
+
+The same synchronization rules cover completed standalone activation records under the preceding documentation procedure.
 
 After verifying the release documentation merge and cleaning up its branches, the release chat must automatically synchronize the primary local checkout without another approval when safe. This applies only to the release documentation workflow, never to feature `Cleanup`.
 

@@ -32,7 +32,8 @@ class HKTransactionsController extends AbstractController
         $units = $em->getConnection()->fetchAllAssociative(<<<'SQL'
             SELECT u.id, u.unit_name AS unitName, u.city
             FROM unit u
-            WHERE LOWER(TRIM(COALESCE(u.status, ''))) = 'active'
+            WHERE u.unit_name = 'Housekeepers'
+               OR LOWER(TRIM(COALESCE(u.status, ''))) = 'active'
                OR (LOWER(TRIM(COALESCE(u.status, ''))) = 'inactive' AND EXISTS (
                    SELECT 1 FROM hktransactions hk WHERE hk.unit_id = u.id
                ))

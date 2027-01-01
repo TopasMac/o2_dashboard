@@ -1,6 +1,11 @@
 .condo-panel { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 2px 16px; }
 .condo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
-.condo-grid .condo-contacts { grid-column: span 3; }
+.condo-grid .condo-neighborhood, .condo-grid .condo-contacts, .condo-grid .condo-amenities { grid-column: span 2; }
+@container (min-width: 1281px) {
+  .condo-grid:has(.condo-neighborhood) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .condo-grid:has(.condo-neighborhood) > section { grid-column: span 3; }
+  .condo-grid:has(.condo-neighborhood) > :is(.condo-amenities, .condo-neighborhood, .condo-contacts) { grid-column: span 4; }
+}
 .condo-grid dl > div { grid-template-columns: minmax(105px, 2fr) minmax(0, 3fr); }
 .condo-grid dd, .condo-directory td { white-space: pre-wrap; overflow-wrap: anywhere; }
 .condo-grid a { text-decoration: none; color: var(--teal); font-weight: 500; }
@@ -17,6 +22,27 @@
 .condo-directory th { background: var(--subtle); font-weight: 600; }
 .condo-directory td { min-width: 80px; max-width: 210px; }
 .condo-directory td:last-child { min-width: 30px; width: 30px; }
-@container (max-width: 1280px) { .condo-grid .condo-contacts { grid-column: auto; } .condo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 720px) { .condo-grid { grid-template-columns: 1fr; } .condo-grid .condo-contacts { grid-column: auto; } }
+@container (max-width: 1280px) { .condo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 720px) {
+  .condo-grid { grid-template-columns: 1fr; }
+  .condo-grid .condo-neighborhood, .condo-grid .condo-contacts, .condo-grid .condo-amenities { grid-column: 1 / -1; }
+}
 .condo-grid .uo-photo-warning { width: 100%; margin-top: 10px; gap: 4px; }
+
+.condo-amenities .uo-heading { flex-wrap: wrap; }
+.condo-amenity-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+.condo-amenity { min-width: 0; font-size: .81rem; }
+.condo-amenity > label { display: inline-flex; align-items: center; cursor: pointer; }
+.condo-amenity .MuiCheckbox-root { padding: 4px; }
+.condo-amenity-editor { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 10px 28px; }
+.condo-amenity-editor > .MuiTextField-root { flex: 1 1 155px; min-width: 0; }
+.condo-amenity-editor > .MuiTextField-root:has(input[type="number"]) { flex: 0 0 76px; }
+@container (max-width: 360px) { .condo-amenity-grid { grid-template-columns: 1fr; } }
+.condo-amenity-summary {
+  display: block; margin: 0 0 6px 28px; padding: 0; max-width: calc(100% - 28px);
+  background: none; border: none; font: inherit; color: var(--muted); cursor: pointer;
+  text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.condo-unit-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; border-top:1px solid var(--line); }
+.condo-unit-row a { flex:1; min-width:0; overflow-wrap:anywhere; }
+.condo-unit-row button { font-size:.76rem; }

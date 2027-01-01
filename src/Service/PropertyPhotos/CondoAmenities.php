@@ -11,7 +11,9 @@ final class CondoAmenities
     public const NAMES = [
         'pool'=>'Pool', 'rooftopPool'=>'Rooftop Pool', 'work'=>'Working Area',
         'gym'=>'Gym', 'kids'=>"Kids' Club", 'spa'=>'Spa', 'parking'=>'Parking',
-        'security'=>'Security', 'frontDesk'=>'Front Desk', 'laundryRoom'=>'Laundry Room',
+        'security'=>'Security', 'frontDesk'=>'Front Desk', 'elevator'=>'Elevator', 'laundryRoom'=>'Laundry Room',
+        'exterior'=>'Exterior', 'gameRoom'=>'Game Room', 'garage'=>'Garage', 'hotTub'=>'Hot Tub',
+        'movieTheater'=>'Movie Theater', 'rooftop'=>'Rooftop', 'patio'=>'Patio',
     ];
 
     public static function read(Connection $db, int $id): array
@@ -80,9 +82,24 @@ final class CondoAmenities
         return $settings;
     }
 
+    // Retain legacy division values as optional tags, never as separate tour areas.
+    public static function photoTag(string $name): ?string
+    {
+        return match (strtolower(trim($name))) {
+            'elevator'=>'Elevator', 'security'=>'Security', 'front desk'=>'Front Desk',
+            default=>null,
+        };
+    }
+
+    public static function photoArea(string $name): string
+    {
+        return self::photoTag($name) !== null ? 'Other' : $name;
+    }
+
     public static function areas(Connection $db, int $id): array
     {
-        return array_keys(self::brief($db, $id)['enabledAmenities']);
+        return array_values(array_filter(array_keys(self::brief($db, $id)['enabledAmenities']),
+            static fn (string $name) => self::photoArea($name) === $name));
     }
 
     public static function brief(Connection $db, int $id): array

@@ -54,7 +54,7 @@ final class CondoDetailsController extends AbstractController
                 : CondoAmenities::save($files->db, $id, $request->toArray());
             return $this->json($profile, 200, $headers);
         }
-        $units = $em->createQuery('SELECT u.id, u.unitName, u.unitNumber, u.unitFloor FROM '.Unit::class.' u
+        $units = $em->createQuery('SELECT u.id, u.unitName, u.unitNumber, u.unitFloor, u.pax FROM '.Unit::class.' u
             WHERE IDENTITY(u.condo)=:id AND LOWER(u.status)=:active AND u.dateEnded IS NULL ORDER BY u.unitName')
             ->setParameter('id', $id)->setParameter('active', 'active')->getArrayResult();
         $contacts = $em->createQuery('SELECT p.id, p.department, p.name, p.phone, p.email, p.notes

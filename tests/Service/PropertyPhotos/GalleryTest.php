@@ -24,6 +24,25 @@ final class GalleryTest extends TestCase
         $this->image = ob_get_clean();
     }
 
+    public function testEnglishEditsPreserveTranslations(): void
+    {
+        foreach (['unit', 'condo'] as $type) {
+            $id = $this->gallery->upload($type, 1, 2, $this->image);
+            $fields = ['action'=>'edit', 'labels'=>[], 'division'=>'', 'caption'=>'Sky', 'alt'=>'Blue sky'];
+            $this->gallery->change($type, 1, 2, $id, $fields + ['captionEs'=>'Cielo', 'altEs'=>'Cielo azul']);
+            $this->gallery->change($type, 1, 2, $id, ['caption'=>'View'] + $fields);
+            $photo = $this->gallery->photos($type, 1)[0];
+            self::assertSame('View', $photo['caption']);
+            self::assertSame('Cielo', $photo['captionEs']);
+            self::assertSame('Cielo azul', $photo['altEs']);
+        }
+        $this->gallery->saveArea('condo', 1, ['key'=>'Gym', 'description'=>'Gym', 'descriptionEs'=>'Gimnasio']);
+        $this->gallery->saveArea('condo', 1, ['key'=>'Gym', 'description'=>'Fitness room']);
+        $areas = array_column($this->gallery->areas('condo', 1), null, 'key');
+        self::assertSame('Gimnasio', $areas['Gym']['descriptionEs']);
+        self::assertSame('Fitness room', $areas['Gym']['description']);
+    }
+
     public function testAccessBoundary(): void
     {
         $controller = new \ReflectionClass(PropertyPhotosController::class);

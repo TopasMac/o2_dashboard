@@ -12,3 +12,8 @@ services:
   App\EventListener\UnitMediaDeleteListener:
     arguments:
       $bucketName: 'owners2-local-disabled'
+
+  App\Service\XifraMail:
+    autoconfigure: true
+    arguments:
+      $transport: null

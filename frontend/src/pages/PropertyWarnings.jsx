@@ -24,20 +24,23 @@ export default function PropertyWarnings({ warnings, id, type }) {
   const { sections, areas, empty } = summary;
   const path = '/' + type + 's/' + id + '/overview';
   const photos = [
-    empty && 'No active ' + type + ' photos',
+    type !== 'unit' && empty && 'No active ' + type + ' photos',
     areas > 0 && areas + (areas === 1 ? ' area' : ' areas') + ' missing photos',
   ].filter(Boolean).join(' · ');
-  function badge(label, target, Icon, color) {
-    return <Tooltip title={label} arrow>
-      <Link to={target} aria-label={label} data-row-action="" style={{ display: 'inline-flex', color, padding: 2 }}>
-        <Icon sx={{ fontSize: 17 }} />
+  const fieldNames = { pax: 'guest capacity', cooking: 'kitchen', wifi_name: 'Wi-Fi name', wifi_password: 'Wi-Fi password',
+    internet_pago: 'internet payment', half_bath: 'half-bathrooms' };
+  const missingFields = Object.values(summary.fields || {}).flat().map(key => fieldNames[key] || key.replace(/_/g, ' '));
+  function badge(label, target, Icon, color, count, details) {
+    return <Tooltip title={details?.length ? label + ' · ' + details.join(', ') : label} arrow>
+      <Link to={target} aria-label={label} data-row-action="" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color, padding: 3, textDecoration: 'none' }}>
+        <Icon sx={{ fontSize: 17 }} />{type === 'unit' && count}
       </Link>
     </Tooltip>;
   }
-  if (!sections.length && !photos) return null;
+  if (!sections.length && !photos) return type === 'unit' ? '—' : null;
   return <span style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center' }}>
     {!!sections.length && badge('Missing information · ' + sections.join(', '),
-      type === 'unit' ? path + '?tab=configuration' : path, ErrorOutline, '#b42318')}
-    {photos && badge(photos, path + '?tab=pictures', HideImageOutlined, '#a65b00')}
+      type === 'unit' ? path + '?tab=configuration' : path, ErrorOutline, '#b42318', missingFields.length || sections.length, missingFields)}
+    {photos && badge(photos, path + '?tab=pictures', HideImageOutlined, '#a65b00', areas, summary.missingRooms)}
   </span>;
 }

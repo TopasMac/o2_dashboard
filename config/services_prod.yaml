@@ -1,0 +1,15 @@
+services:
+  App\Communications\XifraGraph:
+    arguments:
+      $enabled: '%env(XIFRA_SEND_ENABLED)%'
+      $activation: '%env(XIFRA_ACTIVATED_AT)%'
+      $directory: '%env(XIFRA_CERTIFICATE_DIR)%'
+      $debug: '%kernel.debug%'
+
+  App\Service\XifraMail:
+    autowire: true
+    autoconfigure: true
+    arguments:
+      $environment: '%kernel.environment%'
+      $transport: null
+      $graph: '@App\Communications\XifraGraph'

@@ -1,0 +1,50 @@
+---
+interface Props { english?: boolean }
+const t = (es: string, en: string) => Astro.props.english ? en : es;
+const steps = [
+  {
+    title: t('Acuerdo', 'Agree on terms'),
+    copy: t('Revisamos tu propiedad contigo y acordamos las condiciones del servicio.',
+      'We review your property with you and agree on the management terms.'),
+  },
+  {
+    title: t('Preparación', 'Prepare your home'),
+    copy: t('Hacemos un inventario y preparamos tu propiedad para recibir a los primeros huéspedes.',
+      'We take inventory and get your home ready for its first guests.'),
+  },
+  {
+    title: t('Publicación', 'Launch your listing'),
+    copy: t('Coordinamos la sesión de fotos profesional, publicamos tu anuncio y lo optimizamos.',
+      'We arrange professional photography, publish your listing and fine-tune it for guests.'),
+  },
+];
+---
+<section id="getting-started" aria-labelledby="start-title">
+  <div class="wrap editorial">
+    <small>{t('Cómo empezar con HausIn', 'Getting started with HausIn')}</small>
+    <h2 id="start-title">{t('Trabajar con', 'Working with')} <em>{t('nosotros', 'us')}</em></h2>
+    <p>{t('Un proceso claro y sencillo en tres pasos.', 'Three simple steps to your first booking.')}</p>
+    <ol role="list">
+      {steps.map(({ title, copy }, index) => (
+        <li>
+          <span aria-hidden="true">{index + 1}</span>
+          <h3>{title}</h3>
+          <p>{copy}</p>
+        </li>
+      ))}
+    </ol>
+    <div class="setup-cost">
+      <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="11" cy="7" rx="8" ry="3" />
+        <path d="M3 7v14c0 1.7 3.6 3 8 3M19 7v4M3 12c0 1.7 3.6 3 8 3h2M3 17c0 1.7 3.6 3 8 3" />
+        <circle cx="21.5" cy="21" r="8.5" />
+        <path d="M24 18c-1.5-1.5-5-1-5 1 0 2.6 5 1.4 5 4 0 2-3.5 2.5-5 1M21.5 16v1M21.5 25v1" />
+      </svg>
+      <div>
+        <h3>{t('Inversión inicial', 'Initial investment')}</h3>
+        <p>{t('Se requiere para cubrir las fotos profesionales, los blancos y los artículos que falten.',
+          'Required for professional photography, linens and any missing essentials.')}</p>
+      </div>
+    </div>
+  </div>
+</section>

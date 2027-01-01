@@ -1,28 +1,92 @@
 ---
-import { live, routes } from './site';
-interface Props { english?: boolean; privacy?: boolean }
-const {english: en, privacy} = Astro.props;
+import { cities, type City, controller, live, routes, socialProfiles } from './site';
+interface Props { brokers?: boolean; city?: City; english?: boolean; privacy?: boolean; services?: string[][] }
+const {english: en, brokers, city, privacy, services = []} = Astro.props;
 const t = (es:string, english:string) => en ? english : es;
-const title = privacy ? t('Aviso de privacidad | HausIn','Privacy notice | HausIn')
-  : t('Gestión de rentas vacacionales en Playa del Carmen y Tulum | HausIn',
-      'Vacation Rental Management in Playa del Carmen & Tulum | HausIn');
-const description = privacy
-  ? t('Conoce cómo HausIn usa tus datos cuando solicitas una propuesta o nos escribes y cómo ejercer tus derechos.',
-      'Learn how HausIn uses your information when you request a proposal or send a message and how to exercise your privacy rights.')
-  : t('Administramos tu renta vacacional en Playa del Carmen y Tulum. Precios dinámicos, atención a huéspedes y mantenimiento. Solicita tu propuesta gratuita.',
-      'We manage vacation rentals in Playa del Carmen and Tulum, from dynamic pricing and guest care to maintenance. Request a free proposal.');
+const title = brokers ? t('Alianzas con brokers inmobiliarios en la Riviera Maya | HausIn','Real estate broker partnerships in the Riviera Maya | HausIn') : city ? t('Administración de propiedades en ','Property Management in ') + cities[city] + ' | HausIn'
+  : privacy ? t('Aviso de privacidad | HausIn','Privacy notice | HausIn')
+  : t('Administración de propiedades en Playa del Carmen y Tulum | HausIn',
+      'Property Management in Playa del Carmen & Tulum | HausIn');
+const description = brokers ? t('Colabora con HausIn y ofrece a tus clientes administración de rentas vacacionales en Playa del Carmen y Tulum.', 'Partner with HausIn to offer your clients vacation rental management in Playa del Carmen and Tulum.') : city === 'tulum'
+  ? t('Administración de rentas vacacionales en Tulum. Gestionamos tu anuncio en Airbnb, ajustamos tarifas por zona y atendemos a tus huéspedes desde su llegada.',
+      'Vacation rental management in Tulum. Our local team handles Airbnb listings, neighborhood pricing, check-ins, cleaning and care between stays.')
+  : city === 'playa'
+  ? t('Administramos tu renta vacacional en Playa del Carmen. Nuestro equipo local gestiona precios, reservas en Airbnb, limpieza y mantenimiento. Hablemos de tu propiedad.',
+      'Our Playa del Carmen team manages your vacation rental, from Airbnb pricing and guest care to cleaning and maintenance. Let’s talk about your property.')
+  : privacy
+  ? t('Conoce cómo HausIn usa tus datos cuando nos consultas sobre tu propiedad o nos escribes y cómo ejercer tus derechos.',
+      'Learn how HausIn uses your information when you ask about property management or send a message and how to exercise your privacy rights.')
+  : t('Administración de rentas vacacionales en Playa del Carmen y Tulum. Gestionamos tu anuncio en Airbnb, tarifas y reservas. Hablemos de tu propiedad.',
+      'Vacation rental management in Playa del Carmen and Tulum. Our local team handles Airbnb listings, pricing, guest care and maintenance. Let’s talk about your property.');
 const absolute = (path:string) => new URL(path, Astro.site).href;
-const [esUrl,enUrl] = (privacy ? routes.privacy : routes.home).map(absolute);
+const [esUrl,enUrl] = (brokers ? routes.brokers : privacy ? routes.privacy : city ? routes[city] : routes.home).map(absolute);
 const canonical = en ? enUrl : esUrl;
-const image = absolute('/hero.jpg');
-const alt = t('Sala abierta a una terraza con alberca y palmeras','Living room overlooking a pool and palm trees');
-const organization = {
-  '@context':'https://schema.org', '@type':'Organization', name:'HausIn',
-  url:absolute('/'), logo:absolute('/logo.png'), image,
-  email:'contact@myhausin.com', telephone:'+529841663140',
-  areaServed:['Playa del Carmen','Tulum'],
-  contactPoint:{'@type':'ContactPoint',contactType:'customer service',email:'contact@myhausin.com',availableLanguage:['es','en']},
+const image = absolute(brokers ? '/images/brokers-hero.webp' : city ? '/images/' + city + '-hero.webp' : '/hero.jpg');
+const alt = brokers ? t('Casa con alberca al anochecer','Poolside home at dusk') : city === 'tulum' ? t('Terraza con alberca y vista a la selva de Tulum','Pool terrace overlooking the Tulum jungle') : city ? t('Terraza con vista al Caribe','Terrace overlooking the Caribbean') : t('Sala abierta a una terraza con alberca y palmeras','Living room overlooking a pool and palm trees');
+const provider = { '@id': absolute('/#organization') };
+const areaServed = ['Playa del Carmen', 'Tulum'].map(name => ({
+  '@type': 'City', name,
+  containedInPlace: {
+    '@type': 'State', name: 'Quintana Roo',
+    containedInPlace: { '@type': 'Country', name: t('México', 'Mexico') },
+  },
+}));
+const contact = { email: 'contact@myhausin.com', telephone: '+529841663140' };
+const management = { '@id': absolute(city ? routes[city][0] + '#management' : '/#vacation-rental-management') };
+const serviceName = t('Administración de rentas vacacionales', 'Vacation rental management');
+const businessDescription = t(
+  'HausIn administra rentas vacacionales en Playa del Carmen y Tulum, desde la gestión de anuncios en Airbnb hasta el mantenimiento de cada propiedad.',
+  'HausIn manages vacation rentals in Playa del Carmen and Tulum, from Airbnb listings to property maintenance.',
+);
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization', ...provider, name: 'HausIn', legalName: controller,
+      url: absolute('/'), logo: absolute('/logo.png'), image,
+      description: businessDescription, foundingDate: '2017', areaServed,
+      makesOffer: { '@type': 'Offer', itemOffered: management },
+      sameAs: Object.values(socialProfiles),
+      ...contact,
+      contactPoint: {
+        '@type': 'ContactPoint', ...contact, availableLanguage: ['es', 'en'],
+        contactType: t('Atención a propietarios', 'Property owner inquiries'),
+        hoursAvailable: [
+          {
+            '@type': 'OpeningHoursSpecification',
+            dayOfWeek: ['Monday','Tuesday','Wednesday','Thursday','Friday'].map(day => 'https://schema.org/' + day),
+            opens: '09:00', closes: '18:00',
+          },
+          {
+            '@type': 'OpeningHoursSpecification', dayOfWeek: 'https://schema.org/Saturday',
+            opens: '09:00', closes: '13:00',
+          },
+        ],
+      },
+    },
+    {
+      '@type': 'WebSite', '@id': absolute('/#website'), name: 'HausIn',
+      url: absolute('/'), inLanguage: ['es-MX', 'en'], publisher: provider,
+    },
+    {
+      '@type': 'Service', ...management,
+      name: serviceName, serviceType: serviceName, provider, areaServed: city ? areaServed.filter(area => area.name === cities[city]) : areaServed,
+      url: canonical + '#services',
+      hasOfferCatalog: {
+        '@type': 'OfferCatalog', name: serviceName,
+        itemListElement: services.map(([name, description], index) => ({
+          '@type': 'Offer',
+          itemOffered: {
+            '@type': 'Service', name, description, provider,
+            url: canonical + '#service-' + (index + 1),
+          },
+        })),
+      },
+    },
+  ],
 };
+// Prevent embedded text from closing the JSON script.
+const jsonLd = JSON.stringify(structuredData).replaceAll('<', '\\u003c');
 ---
 <title>{title}</title>
 <meta name="description" content={description} />
@@ -40,12 +104,12 @@ const organization = {
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={image} />
-<meta property="og:image:width" content="2000" />
-<meta property="og:image:height" content="1126" />
+<meta property="og:image:width" content={brokers || city ? 1672 : 2000} />
+<meta property="og:image:height" content={brokers || city ? 941 : 1126} />
 <meta property="og:image:alt" content={alt} />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={image} />
 <meta name="twitter:image:alt" content={alt} />
-{!privacy && <script type="application/ld+json" set:html={JSON.stringify(organization)} />}
+{!privacy && !brokers && <script type="application/ld+json" set:html={jsonLd} />}

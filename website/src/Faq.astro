@@ -1,0 +1,145 @@
+---
+import { routes, type City } from "./site";
+interface Props { city?: City; english?: boolean }
+const en = Astro.props.english;
+const t = (es: string, english: string) => en ? english : es;
+const general = [
+  {
+    question: t('¿Cuánto cuesta administrar una renta vacacional en Playa del Carmen o Tulum?',
+      'How much does vacation rental management cost in Playa del Carmen or Tulum?'),
+    answer: t('Cobramos una comisión del 20% sobre el ingreso neto de cada reserva, después de descontar los impuestos. También se aplica una cuota operativa mensual fija según el número de recámaras de tu propiedad. Puedes consultar todas las tarifas en la ',
+      'We charge a 20% management fee on the net income from each booking, after taxes. A fixed monthly operating fee also applies, based on the number of bedrooms in your property. All fees are clearly outlined in our '),
+    link: { href: '#pricing', label: t('sección de comisiones', 'commission section'), suffix: t(' de arriba.', ' above.') },
+  },
+  {
+    question: t('¿Qué incluye el servicio de administración de propiedades de HausIn?',
+      'What’s included in HausIn’s property management service?'),
+    answer: t('Nuestro servicio de administración de Airbnb incluye optimizar tu anuncio, ajustar las tarifas según la demanda, gestionar las reservas y atender a tus huéspedes. También coordinamos la limpieza profesional, la lavandería y el mantenimiento de tu propiedad. Cada mes recibes un reporte financiero detallado para que siempre estés al tanto.',
+      'Our Airbnb management service covers listing optimization, dynamic pricing, bookings and guest communication. We also coordinate professional cleaning, laundry and property maintenance. Each month, you receive a detailed financial report showing how your property performed.'),
+  },
+  {
+    question: t('¿Puedo seguir disfrutando de mi propiedad durante mis vacaciones?',
+      'Can I still use my property for personal vacations?'),
+    answer: t('¡Por supuesto! Es tu propiedad y puedes disfrutarla cuando quieras, siempre que no haya reservas confirmadas para esas fechas. Solo avísanos con anticipación y bloquearemos las fechas en tu calendario y prepararemos tu propiedad para tu llegada.',
+      'Absolutely. It’s your property, and you’re free to enjoy it whenever you wish, provided there are no confirmed reservations for those dates. Simply let us know in advance, and we’ll block the dates on your calendar and prepare your property for your arrival.'),
+  },
+  {
+    question: t('¿Cómo determinan la tarifa por noche de mi propiedad?',
+      'How do you determine the nightly rate for my property?'),
+    answer: t('Utilizamos precios dinámicos para maximizar tus ingresos por renta durante todo el año. Tomamos en cuenta la demanda local, la temporada, los próximos eventos, las tendencias de ocupación, las tarifas de propiedades similares y las características únicas de tu propiedad. Revisamos y ajustamos las tarifas continuamente para lograr el mejor equilibrio posible entre la ocupación y los ingresos por noche.',
+      'We use dynamic pricing to maximize your rental income throughout the year. Our pricing strategy considers local market demand, seasonality, upcoming events, occupancy trends, comparable properties and your property’s unique features. We continuously monitor and adjust rates to achieve the best possible balance between occupancy and nightly revenue.'),
+  },
+  {
+    question: t('¿Pueden administrar mi propiedad si vivo en el extranjero?', 'Can you manage my property if I live abroad?'),
+    answer: t('¡Por supuesto! Nuestro equipo local en Playa del Carmen y Tulum se encarga de toda la operación diaria de tu propiedad, desde la atención a los huéspedes y la limpieza hasta el mantenimiento y las inspecciones. Mantenemos una comunicación constante contigo, te enviamos reportes financieros transparentes y te damos acceso a las reservas en tiempo real. Así puedes estar al tanto y mantener el control desde cualquier parte del mundo.',
+      'Absolutely. Our local team in Playa del Carmen and Tulum takes care of every aspect of your property’s day-to-day operations, from guest assistance and housekeeping to maintenance and inspections. Through regular communication, transparent financial reporting and real-time booking visibility, you can stay informed and in control, wherever you are in the world.'),
+  },
+  {
+    question: t('¿Cómo puedo dar seguimiento al rendimiento financiero de mi propiedad?',
+      'How can I track my property’s financial performance?'),
+    answer: t('Cada mes recibes un reporte financiero detallado con el desglose de cada reserva, los ingresos por renta, las comisiones de administración, los gastos operativos y las ganancias netas. También incluimos el comprobante de pago para que tengas una visión completa y transparente del rendimiento financiero de tu propiedad.',
+      'Every month, you receive a detailed financial report with a breakdown of each reservation, rental income, management fees, operating expenses and net earnings. We also include proof of payment, giving you complete transparency over your property’s financial performance.'),
+  },
+  {
+    question: t('¿Puedo consultar las reservas de mi propiedad en tiempo real?',
+      'Can I monitor my property’s bookings in real time?'),
+    answer: t('¡Por supuesto! En plataformas como Airbnb, te agregamos como coanfitrión para que tengas acceso directo al calendario de tu propiedad, a los detalles de las reservas y a los mensajes de los huéspedes. Desde tu propia cuenta puedes ver las nuevas reservas, consultar la disponibilidad y revisar las conversaciones con los huéspedes en tiempo real.',
+      'Absolutely. On platforms such as Airbnb, we add you as a co-host, giving you direct access to your property’s booking calendar, reservation activity and guest communications. You can follow new bookings, check availability and review conversations with guests in real time, directly from your own account.'),
+  },
+  {
+    question: t('¿Pueden ayudarme a preparar mi propiedad antes de la entrega?',
+      'Can you help me prepare my property before delivery?'),
+    answer: t('¡Por supuesto! Podemos asesorarte incluso antes de que recibas las llaves de tu propiedad. Te recomendamos muebles y equipamiento, te ayudamos a identificar las amenidades esenciales y te orientamos sobre cómo preparar tu propiedad para la renta vacacional. Así podrás tomar decisiones informadas y tener todo listo para recibir a tus primeros huéspedes.',
+      'Absolutely. We can assist you even before you receive the keys to your property. From furnishing and equipment recommendations to identifying essential amenities and preparing your property for vacation rentals, we help you make informed decisions and get ready to welcome your first guests.'),
+  },
+  {
+    question: t('¿Qué ingresos puedo esperar al rentar mi propiedad?',
+      'How much rental income can I expect from my property?'),
+    answer: t('El potencial de ingresos de tu propiedad depende de varios factores, como la ubicación, el tamaño, las amenidades, la disponibilidad y la demanda de cada temporada. Analizamos propiedades similares, las tendencias del mercado local y las características únicas de tu propiedad para ofrecerte una estimación personalizada de tus ingresos por renta.',
+      'Your earning potential depends on several factors, including location, property size, amenities, availability and seasonal demand. We analyze comparable properties, local market trends and your property’s unique characteristics to provide a personalized rental income estimate.'),
+    proposalLabel: t('Hablemos →', 'Let’s talk →'),
+  },
+];
+const questions: typeof general = Astro.props.city ? [
+  Astro.props.city === 'tulum' ? {
+    question: t('¿En qué zonas de Tulum trabajan?', 'Which areas of Tulum do you cover?'),
+    answer: t('Hemos administrado propiedades en Aldea Zamá, La Veleta y Región 15, así como en Tulum Centro. Si tu propiedad está en otra zona, dinos dónde se encuentra para confirmar si podemos atenderte.',
+      'We’ve managed homes in Aldea Zamá, the La Veleta and Región 15 area, and Tulum Centro. If your home is elsewhere in Tulum, send us the location so we can check coverage.'),
+  } : {
+    question: t('¿En qué zonas de Playa del Carmen trabajan?', 'Which areas of Playa del Carmen do you cover?'),
+    answer: t('Trabajamos en Coco Beach, Zazil-Ha, Centro, Colosio, Corasol y Ciudad Mayakoba. Si tu propiedad está en otra zona, escríbenos para consultar la cobertura.',
+      'We cover Coco Beach, Zazil-Ha, Centro, Colosio, Corasol and Ciudad Mayakoba. If your home is elsewhere in Playa, contact us to check coverage.'),
+  },
+  general[4], general[8],
+] : general;
+const [fees, services, stays, rates, abroad, reports, reservations, preparation, income] = general;
+const priority = [fees, services, income, abroad];
+const groups = Astro.props.city ? [{ title: '', items: questions }] : [
+  { title: t('Gestión y servicios', 'Management and services'), items: [services, stays, abroad, preparation] },
+  { title: t('Ingresos y transparencia', 'Income and transparency'), items: [fees, rates, reports, reservations, income] },
+];
+---
+<section id="faq" class="wrap editorial" aria-labelledby="faq-title">
+  <h2 id="faq-title">{t('Preguntas', 'Frequently asked')} <em>{t('frecuentes', 'questions')}</em></h2>
+  <div class:list={{ 'faq-columns': !Astro.props.city }}>
+    {groups.map(({ title, items }, index) => (
+      <div>
+        {title && <h3>{title}</h3>}
+        {items.map(item => {
+          const { question, answer, link, proposalLabel } = item;
+          return (
+            <details name={'owner-faq-' + index} data-priority={priority.indexOf(item)}>
+              <summary>{question}</summary>
+              <p>
+                {(!Astro.props.city && answer.includes('Playa del Carmen')) ? <>{answer.split('Playa del Carmen')[0]}<a href={routes.playa[en ? 1 : 0]}>Playa del Carmen</a>{t(' y ',' and ')}<a href={routes.tulum[en ? 1 : 0]}>Tulum</a>{answer.split('Tulum')[1]}</> : answer}{link && <><a href={link.href}>{link.label}</a>{link.suffix}</>}
+                {proposalLabel && (
+                  <button type="button" aria-haspopup="dialog" aria-controls="proposal-dialog">{proposalLabel}</button>
+                )}
+              </p>
+            </details>
+          );
+        })}
+      </div>
+    ))}
+  </div>
+  {!Astro.props.city && <button class="faq-toggle" hidden aria-expanded="false" aria-controls="extra-questions">
+    <span>{t('Ver 5 preguntas más','Show 5 more questions')} ↓</span>
+    <span>{t('Ver menos preguntas','Show fewer questions')} ↑</span>
+  </button>}
+</section>
+
+<script>
+  const columns = document.querySelector<HTMLElement>('.faq-columns');
+  if (columns) {
+    const toggle = document.querySelector<HTMLButtonElement>('.faq-toggle')!;
+    const groups = Array.from(columns.children);
+    const rows = groups.map(group => Array.from(group.querySelectorAll('details')));
+    const extra = document.createElement('div');
+    extra.id = 'extra-questions';
+    const mobile = matchMedia('(max-width: 900px)');
+
+    // Move the original accordions so keyboard order follows the visual order.
+    function layout() {
+      toggle.hidden = !mobile.matches;
+      if (mobile.matches) {
+        const all = rows.flat();
+        const rank = (row: HTMLDetailsElement) => Number(row.dataset.priority);
+        const first = all.filter(row => rank(row) >= 0).sort((a,b) => rank(a) - rank(b));
+        extra.replaceChildren(...all.filter(row => rank(row) < 0));
+        extra.hidden = !extra.querySelector('[open]');
+        toggle.setAttribute('aria-expanded', String(!extra.hidden));
+        columns!.replaceChildren(...first, extra);
+      } else {
+        groups.forEach((group, i) => group.append(...rows[i]));
+        columns!.replaceChildren(...groups);
+      }
+    }
+    toggle.addEventListener('click', () => {
+      extra.hidden = !extra.hidden;
+      toggle.setAttribute('aria-expanded', String(!extra.hidden));
+      if (!extra.hidden) extra.querySelector('summary')?.focus();
+    });
+    mobile.addEventListener('change', layout);
+    layout();
+  }
+</script>

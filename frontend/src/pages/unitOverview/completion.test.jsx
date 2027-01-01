@@ -1,4 +1,4 @@
-import { fieldValue, missingPhotoAreas } from './completion';
+import { fieldValue, missingAmenities, missingPhotoAreas } from './completion';
 
 import { matchRoom, matchDescription } from './importRooms';
 
@@ -29,4 +29,12 @@ test('only active photos cover rooms and enabled shared areas', () => {
   expect([...missingPhotoAreas(rooms, data)]).toEqual([2, 'shared/Gym']);
   data.active.push(...data.archive);
   expect(missingPhotoAreas(rooms, data).size).toBe(0);
+});
+
+test('Security, Front Desk and Elevator never require photos in condo or linked unit warnings', () => {
+  const enabledAmenities = { Security: true, 'Front Desk': true, Elevator: true, Gym: true };
+  const sharedAreas = Object.keys(enabledAmenities).map(key => ({ key, configured: true }));
+  const data = { enabledAmenities, sharedAreas, active: [] };
+  expect(missingAmenities(data)).toEqual(['Gym']);
+  expect(missingPhotoAreas([], data)).toEqual(new Set(['shared/Gym']));
 });
