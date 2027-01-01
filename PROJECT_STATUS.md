@@ -132,11 +132,15 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2026-12-31 · Dashboard v2026.249** — EC2 deployed `d5855b1` (#248) from rollback point `154f41b`. HK Transactions again supports internal Housekeepers expenses. The owner confirmed smoke tests passed.
+- **Verification** — The live login page returned HTTP 200 with the expected version and commit. The published index matched the build. The checkout was clean, Nginx and PHP-FPM were active and Doctrine remained at 279/279 through `Version20261231000100` with no pending or unavailable migrations. The EC2 backup log recorded the upload of `owners2_dashboard_2026-12-31-02-30.sql`. The build completed with warnings and npm reported 75 findings, including one critical.
+- **Scope** — No migration, backfill, local database refresh, activation changes, S3 access, mobile publishing or website publishing.
+
+### Earlier dashboard releases
+
 - **2026-12-31 · Dashboard v2026.247** — EC2 deployed `154f41b` (#245) from rollback point `8159c03`. The Units and Condos tables now show thumbnails, Airbnb progress and property alerts. The owner confirmed smoke tests passed.
 - **Verification** — Live HTML, JavaScript and CSS matched the build. Both admin table summaries and the session endpoint returned HTTP 401 JSON for anonymous requests. The checkout was clean, Nginx and PHP-FPM were active, and the website delivery worker last succeeded. Doctrine remained at 279/279 through `Version20261231000100` with zero pending or unavailable migrations. S3 metadata confirmed `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes, 08:30 UTC).
 - **Scope** — No migrations, backfill, local database refresh, activation changes, mobile or website publishing. The website remains at `8159c03`. The build completed with warnings and npm reported 75 findings, including one critical.
-
-### Earlier dashboard releases
 
 - **2026-12-31 · Dashboard v2026.244 and public website** — Released `8159c03` (#243). EC2 rollback point `a1f5020`. Owner confirmed dashboard smoke tests. The checkout was clean, Nginx and PHP-FPM active, and Doctrine at 279/279 with no pending or unavailable migrations. Backup metadata verified for `owners2_dashboard_2026-12-30-04-24.sql` (4,243,787 bytes). No migration, backfill, local refresh or mobile publishing. Dashboard build warnings included 75 npm findings, one critical.
 - **Website verification** — Confirmed the existing production mapping before publishing to Amplify branch `preview`. All 41 files at www matched `HausIn-Amplify-Production-8159c03.zip` (SHA-256 `7fc6a6d150397347722647d2d6e033ecb4a2405ba866f2f3347f07dc7dbb4e9b`). Eight indexable pages include Tulum and Playa del Carmen in both languages. Verified apex and language redirects and HTTP 404 with the custom page in both URL namespaces. No DNS change.
