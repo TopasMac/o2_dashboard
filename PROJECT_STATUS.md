@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## Objective
 
@@ -12,6 +12,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 
 | Feature | Deployment reference | Status | Remaining requirements | Next action | Last reviewed |
 | --- | --- | --- | --- | --- | --- |
+| [Property backup and large transfers](docs/PHOTO_PACKAGE.md#recovery-requirements) | #250 `f5735f8` | 🟡 Awaiting verification | Enabled. Synthetic archive and request boundary checks passed. The recovery key copy is on the same host. | Arrange separate approval for protected off-host key recovery and an isolated restore and large transfer rehearsal. Verify assignments, photo counts and resource use before closing. | 2027-01-01 |
 | [Broker inquiries and email delivery](docs/website-inquiries.md) | #251 `b77bfe8`, Amplify job 6 | 🟡 Awaiting verification | Spanish and English forms are live. Production submission and delivery tests were deferred. | With separate approval, test both languages and both interest options. Verify required WhatsApp, one stored inquiry per submission, correct staff notification and visitor receipt in the selected language, no duplicates and no queue failures. | 2026-12-31 |
 | [Utilities email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224 `94bb409` | 🟡 Awaiting verification | Graph access and four CFE exclusions verified. No eligible mail yet. Import, Outlook acknowledgement and polling off. | Repeat the read-only preview on the first genuine bill and check mapping, amount and due date. | 2026-12-30 |
 | [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224, #235 `3bd2a8a` | 🟣 Activated (monitoring) | Branded test received. Automatic sending enabled for 4C, 5A and 5C. No eligible live event observed at review. | Check the first genuine event, dashboard outcome, Sent Items and any bounce. Confirm one delivery before closing. | 2026-12-30 |
@@ -36,7 +37,7 @@ See `FEATURE_INVENTORY.md` for the evidence-based feature map and cleanup candid
 
 ## Property management
 
-[Photo request limits](docs/operations/nginx/property-photos/README.md) are active on both desktop domains for photo POSTs only. Nginx uses a host and method filter and internal routes to preserve other limits. Verified 20 MiB single and 130 MiB import boundaries and the shared two-request cap. Full concurrent load testing remains outstanding. The [independent AWS backup plan](docs/operations/property-photo-backup.md) is deferred. Originals are kept in OneDrive. S3 expires noncurrent versions after 30 days. Database dumps contain metadata only.
+[Photo request limits](docs/operations/nginx/property-photos/README.md) are active on both desktop domains for photo POSTs only. Nginx uses a host and method filter and internal routes to preserve other limits. Single uploads allow 20 MiB. Imports and restore chunks allow 130 MiB per request. Backup creation retains the 100 MiB request limit. All share the two-request cap. Full concurrent load testing remains outstanding. The [independent AWS backup plan](docs/operations/property-photo-backup.md) is deferred. Originals are kept in OneDrive. S3 expires noncurrent versions after 30 days. Database dumps contain metadata only.
 
 **Local pilot caution.** Production property migrations end in 00400 through 00600. The existing pilot ledger still uses IDs that overlap main. Preserve the website history and the local pilot. See the [production readiness review](docs/property-readiness.md) before integration.
 
@@ -133,13 +134,19 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2027-01-01 · Dashboard v2027.001** — EC2 deployed `f5735f8` (#250) from rollback point `b77bfe8`. Admins can import a single reviewed ZIP in batches, export updated listing photos and create or preview encrypted unit and condo backups. The owner confirmed dashboard smoke tests passed.
+- **Verification** — Both desktop domains served the expected revision. The published index matched the build, Git was clean, Nginx and PHP-FPM were active and Doctrine remained at 279/279 through `Version20261231000100` with no pending or unavailable migrations. Rechecked `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes). The build completed with warnings and npm reported 75 findings including one critical.
+- **Encryption** — Configured a persistent production `APP_SECRET` in the protected Symfony override. PHP-FPM signed and verified a synthetic Unit Inventory report link and round-tripped a synthetic image through the deployed encrypted archive service. Both backup and restore POST routes were registered. Preserve the key across rollbacks and host changes. See [recovery and request limits](docs/operations/nginx/property-photos/README.md).
+- **Uploads** — Extended the desktop photo POST rules to backup and restore. Both hosts accepted restore headers for 128 MiB plus framing and rejected requests one byte over 130 MiB. Actual large transfers and real property restoration remain unverified.
+- **Scope** — No migrations, backfill, local database refresh, mobile or website publishing. The public website remains at `b77bfe8` (Amplify job 6).
+
+### Earlier dashboard releases
+
 - **2026-12-31 · Dashboard v2026.251 and public website** — Deployed `b77bfe8` (#251) to EC2, then published the bilingual Brokers pages and updated navigation, owner content, privacy notices and metadata. The owner confirmed dashboard and website smoke tests passed.
 - **Server** — Rollback point `d5855b1`. The live login returned HTTP 200 with the expected version and commit. The checkout was clean, Nginx and PHP-FPM were active and Doctrine had 279/279 migrations through `Version20261231000100`, none pending or unavailable. Verified backup metadata for `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes). The build completed with warnings. npm reported 75 findings including one critical.
 - **Website** — Amplify app `d16mi1r492iouw`, production branch `preview`, job 6 succeeded. All 45 files on [www.myhausin.com](https://www.myhausin.com/) matched `HausIn-Amplify-Production-b77bfe824bba220e80b252059fc98f2037be0326.zip` (SHA-256 `618b514c75da17f78e743ce07b1dc78ab14eddb5572f65e81742c98a6eaec787`). Verified 10 canonical pages, 222 internal links, both Brokers routes, sitemap, indexing directives and both custom 404 checks.
 - **Website rollback** — The previous live site (job 5) matched all 41 files in `HausIn-Amplify-Production-8159c03.zip` (SHA-256 `7fc6a6d150397347722647d2d6e033ecb4a2405ba866f2f3347f07dc7dbb4e9b`). If reverting both targets, restore the prior website before removing broker support from the backend. Preserve stored inquiries and queued mail.
 - **Scope** — No migration, backfill, local database refresh, mobile publishing or DNS changes. The existing production intake and outbound delivery remain enabled. Broker submissions and delivery are pending separate verification in the register above.
-
-### Earlier dashboard releases
 
 - **2026-12-31 · Dashboard v2026.249** — EC2 deployed `d5855b1` (#248) from rollback point `154f41b`. HK Transactions again supports internal Housekeepers expenses. The owner confirmed smoke tests passed.
 - **Verification** — The live login page returned HTTP 200 with the expected version and commit. The published index matched the build. The checkout was clean, Nginx and PHP-FPM were active and Doctrine remained at 279/279 through `Version20261231000100` with no pending or unavailable migrations. The EC2 backup log recorded the upload of `owners2_dashboard_2026-12-31-02-30.sql`. The build completed with warnings and npm reported 75 findings, including one critical.
