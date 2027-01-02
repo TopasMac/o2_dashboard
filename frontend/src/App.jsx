@@ -67,6 +67,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import SocialPosts from './pages/SocialPosts';
 import SocialCalendar from './pages/SocialCalendar';
 import ShareLinkHandler from './pages/ShareLinkHandler';
+import Onboarding from './pages/Onboarding';
 import UnitAmenities from './pages/UnitAmenities';
 import UnitInventoryPage from './pages/UnitInventory';
 import AppBranding from './components/AppBranding';
@@ -270,6 +271,7 @@ function AppRoutes({ mobileHost }) {
           />
           <Route path="/clients/new" element={<ClientForm />} />
           <Route path="/clients/edit/:id" element={<EditClientForm />} />
+          <Route path="/onboarding" element={<RoleRoute roles={['ROLE_ADMIN']}><Onboarding /></RoleRoute>} />
           <Route path="/units" element={<RoleRoute roles={['ROLE_ADMIN']}><Units canManage={propertyDashboard} /></RoleRoute>} />
           <Route path="/units/:id/overview" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitOverview canManage={propertyDashboard} /></RoleRoute>} />
           <Route path="/units/:id" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitDetails /></RoleRoute>} />

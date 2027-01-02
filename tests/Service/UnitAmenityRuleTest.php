@@ -72,7 +72,7 @@ final class UnitAmenityRuleTest extends TestCase
     {
         $db = DriverManager::getConnection(['driver'=>'pdo_sqlite','memory'=>true]);
         $db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER PRIMARY KEY, kind TEXT, en TEXT UNIQUE,
-            es TEXT UNIQUE, active INTEGER, revision INTEGER, settings TEXT, category_id INTEGER, group_id INTEGER)');
+            es TEXT UNIQUE, active INTEGER, revision INTEGER, settings TEXT, category_id INTEGER, group_id INTEGER, procurement TEXT)');
         $db->executeStatement('CREATE TABLE unit_amenity_group (id INTEGER PRIMARY KEY, en TEXT UNIQUE,
             es TEXT UNIQUE, active INTEGER, revision INTEGER, settings TEXT)');
         $db->executeStatement('CREATE TABLE unit (id INTEGER, unit_name TEXT)');
@@ -97,14 +97,17 @@ final class UnitAmenityRuleTest extends TestCase
         $member = ['kind'=>'item','en'=>'Curtains','es'=>'Cortinas','active'=>true,'category_id'=>1,
             'settings'=>$rule,'group_id'=>1];
         self::assertSame(400, $save(['group_id'=>99] + $member));
+        self::assertSame(400, $save(['procurement'=>'other'] + $member));
         self::assertSame(201, $save($member));
+        self::assertSame('on_request', $db->fetchOne('SELECT procurement FROM unit_amenity_catalog WHERE id=2'));
         self::assertSame(400, $save(['revision'=>1,'active'=>false] + $group, 1));
         self::assertSame(200, $save(['revision'=>1,'en'=>'Blackout'] + $group, 1));
         self::assertSame(409, $save(['revision'=>1] + $group, 1));
         $rows = json_decode($controller->catalog($db)->getContent(), true)['rows'];
         self::assertSame(1, array_column($rows, 'group_id', 'en')['Curtains']);
         self::assertSame('group', array_column($rows, 'kind', 'en')['Blackout']);
-        self::assertSame(200, $save(['revision'=>1,'group_id'=>null] + $member, 2));
+        self::assertSame(200, $save(['revision'=>1,'group_id'=>null,'procurement'=>'standard'] + $member, 2));
+        self::assertSame('standard', $db->fetchOne('SELECT procurement FROM unit_amenity_catalog WHERE id=2'));
         self::assertSame(200, $save(['revision'=>2,'active'=>false] + $group, 1));
         self::assertSame(400, $save(['revision'=>2] + $member, 2));
     }

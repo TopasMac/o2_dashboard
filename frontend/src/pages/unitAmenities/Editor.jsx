@@ -49,7 +49,8 @@ function Quantity({ rule, set, beds }) {
 }
 
 export default function Editor({ row, catalog, close, save }) {
-  const [draft, setDraft] = useState(row);
+  const [draft, setDraft] = useState(() => row.kind === 'item'
+    ? { ...row, procurement: row.procurement ?? 'on_request' } : row);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const item = row.kind === 'item';
@@ -88,6 +89,12 @@ export default function Editor({ row, catalog, close, save }) {
           <TextField required select label="Category" value={draft.category_id ?? ''} onChange={e => patch({ category_id: e.target.value })}>
             {catalog.rows.filter(r => r.kind === 'category' && (r.active || r.id === draft.category_id))
               .map(r => <MenuItem key={r.id} value={r.id}>{r.en}{!r.active && ' (archived)'}</MenuItem>)}
+          </TextField>
+          <TextField select label="Procurement type" value={draft.procurement}
+            onChange={e => patch({ procurement: e.target.value })}
+            helperText="HausIn purchases Standard items during onboarding.">
+            <MenuItem value="standard">Standard</MenuItem>
+            <MenuItem value="on_request">On request</MenuItem>
           </TextField>
           <TextField select label="Alternative group" value={draft.group_id ?? ''}
             onChange={e => patch({ group_id: e.target.value || null })}
