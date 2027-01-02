@@ -87,6 +87,10 @@ export function estimate(draft, catalog, prices, language, { editing = false } =
     }
     // Adjust the sellable line after resolving sets and shared requirements.
     const item_id = ref.item_id;
+    // A secondary component may generate the set while its reference is On request.
+    if (ref.unit === 'set' && !catalog.rows.some(row => row.kind === 'item' && row.id === item_id && row.active)) {
+      throw new EstimateError('Check the active purchasing reference for ' + name + ' in Unit Amenities.');
+    }
     const unit = ref.unit === 'set' ? 'set' : 'each';
     const edit = adjustments.get(item_id);
     const adjusted = edit?.unit === unit;

@@ -4,6 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
 import api from '../api';
 import Onboarding from './Onboarding';
+import setAdjustments from './onboarding/__fixtures__/setAdjustments.json';
 import { simulationRooms } from './onboarding/simulation';
 import { renderSimulation } from './onboarding/simulationPdf';
 import { blankAssessment, changeLayout, essentials, missingDetails } from './onboarding/assessment';
@@ -1002,4 +1003,35 @@ test.each(['Preview PDF', 'Generate PDF', 'Save changes'])('%s requires a curren
   expect(renderSimulation).not.toHaveBeenCalled();
   expect(api.put).not.toHaveBeenCalled();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('mixed procurement saves the same set references accepted by the onboarding endpoint', async () => {
+  const rows = [
+    { ...item(86, 'King fitted'), procurement: 'on_request' }, standardItem(90, 'King flat', 2),
+    { ...item(136, 'Bath'), procurement: 'on_request' }, standardItem(138, 'Hand', 2),
+  ];
+  const costs = { sets: { 86: { size: 'King', flat: 90 } }, rows: [
+    { item_id: 86, active: true, unit: 'set', selling_cents: 78000 },
+    { item_id: 136, active: true, unit: 'set', selling_cents: 30000,
+      parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }] },
+  ] };
+  open([{ ...draft, ...contact, id: 61, revision: 1, cost_simulation: true, simulation_language: 'en',
+    beds: { 'bedroom:1': { king: 1 }, 'bedroom:2': { single: 1 } } }]);
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/costs') ? costs : { rows } }));
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByLabelText('Quantity for Sheet set · King')).toHaveValue(2);
+  fill('Quantity for Sheet set · King', '3');
+  fill('Quantity for Towel set', '0');
+  api.put.mockResolvedValueOnce({ data: { id: 61, revision: 2 } });
+  fireEvent.click(screen.getByText('Save changes'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.put.mock.calls[0][1].standard_adjustments).toEqual(setAdjustments);
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByLabelText('Quantity for Sheet set · King')).toHaveValue(3);
+  expect(screen.getByLabelText('Quantity for Towel set')).toHaveValue(0);
+  fireEvent.click(screen.getByText('Reset Standard'));
+  expect(screen.getByLabelText('Quantity for Sheet set · King')).toHaveValue(2);
+  expect(screen.getByLabelText('Quantity for Towel set')).toHaveValue(12);
 });

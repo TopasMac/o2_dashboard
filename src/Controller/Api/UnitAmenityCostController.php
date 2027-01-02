@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Service\UnitAmenityPurchases;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -16,14 +17,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/api/admin/unit-amenities/costs')]
 final class UnitAmenityCostController extends AbstractController
 {
-    // Use each fitted sheet's stable catalog ID as the price reference for its complete set.
-    private const SETS = [
-        86 => ['size'=>'King', 'flat'=>90],
-        87 => ['size'=>'Queen', 'flat'=>91],
-        88 => ['size'=>'Double', 'flat'=>92],
-        89 => ['size'=>'Single', 'flat'=>93],
-    ];
-
     #[Route('', methods: ['GET'])]
     public function index(Connection $db): JsonResponse
     {
@@ -37,7 +30,7 @@ final class UnitAmenityCostController extends AbstractController
             $row['active'] = (bool) $row['active'];
             $row['second_option'] = (bool) $row['second_option'];
         }
-        return new JsonResponse(['rows'=>$rows, 'sets'=>self::SETS]);
+        return new JsonResponse(['rows'=>$rows, 'sets'=>UnitAmenityPurchases::SHEETS]);
     }
 
     private function parts(Connection $db, ?int $id = null): array
@@ -66,10 +59,10 @@ final class UnitAmenityCostController extends AbstractController
         $id = self::number($input['item_id'] ?? null, 1);
         $price = self::number($input['purchase_cents'] ?? null, 1);
         $qty = self::number($input['package_qty'] ?? null, 1);
-        $sheet = isset(self::SETS[$id]);
+        $sheet = isset(UnitAmenityPurchases::SHEETS[$id]);
         $format = $input['format'] ?? ($sheet ? 'set' : ($qty > 1 ? 'multipack' : 'individual'));
         $unit = $input['unit'] ?? ($sheet ? 'set' : 'each');
-        $blocked = [85, ...array_column(self::SETS, 'flat')];
+        $blocked = [UnitAmenityPurchases::PILLOWCASE, ...array_column(UnitAmenityPurchases::SHEETS, 'flat')];
         $values = ['item_id'=>$id, 'package_qty'=>$qty, 'purchase_cents'=>$price, 'unit'=>$unit, 'set_name'=>null];
         $parts = $input['parts'] ?? [];
         if (!in_array($format, ['individual','multipack','set'], true)
@@ -108,7 +101,7 @@ final class UnitAmenityCostController extends AbstractController
         foreach ($parts as $part) {
             $item = self::number($part['item_id'] ?? null, 1);
             $count = self::number($part['qty'] ?? null, 1);
-            if (isset($lines[$item]) || isset(self::SETS[$item]) || in_array($item, $blocked, true)) {
+            if (isset($lines[$item]) || isset(UnitAmenityPurchases::SHEETS[$item]) || in_array($item, $blocked, true)) {
                 throw new \InvalidArgumentException('Use each item once. Sheets have separate set prices.');
             }
             $cost = $sale = null;
@@ -192,7 +185,7 @@ final class UnitAmenityCostController extends AbstractController
             if ($parts || $previous) {
                 $composition = array_column($parts, 'qty', 'item_id');
                 if ($previous ? ($composition !== array_column($previous, 'qty', 'item_id') || $values['set_name'] !== $old['set_name'])
-                    : ($values['item_id'] !== 136 || $values['set_name'] !== 'Towels' || $composition !== [136=>1, 138=>1])) {
+                    : ($values['item_id'] !== array_key_first(UnitAmenityPurchases::TOWELS) || $values['set_name'] !== 'Towels' || $composition !== UnitAmenityPurchases::TOWELS)) {
                     return new JsonResponse(['error'=>'Choose a predefined set with its original contents.'], 400);
                 }
             }

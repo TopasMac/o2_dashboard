@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Service\PropertyConfiguration\ConfigurationStore;
+use App\Service\UnitAmenityPurchases;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -164,9 +165,13 @@ final class OnboardingController extends AbstractController
                 $adjustments[$item] = ['item_id'=>$item, 'unit'=>$unit, 'qty'=>$qty];
             }
             if ($adjustments) {
-                $ids = $db->fetchFirstColumn("SELECT id FROM unit_amenity_catalog WHERE kind='item' AND procurement='standard'");
-                if (array_diff(array_keys($adjustments), $ids)) {
-                    return new JsonResponse(['error'=>'Reset Standard adjustments for unavailable items before saving.'], 400);
+                $activeItems = $db->fetchAllKeyValue(
+                    "SELECT id, procurement FROM unit_amenity_catalog WHERE kind='item' AND active=1"
+                );
+                foreach ($adjustments as $item=>$line) {
+                    if (!UnitAmenityPurchases::allowsStandardAdjustment($activeItems, $item, $line['unit'])) {
+                        return new JsonResponse(['error'=>'Reset Standard adjustments for unavailable items before saving.'], 400);
+                    }
                 }
             }
             $values['standard_adjustments'] = $adjustments ? json_encode(array_values($adjustments), JSON_THROW_ON_ERROR) : null;

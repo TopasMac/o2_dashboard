@@ -205,7 +205,7 @@ test.each(['en', 'es'])('Standard towels always require a current whole set (%s)
         { rows: [supply(136), supply(138)] }, { sets: {}, rows }, lang, { editing })).toThrow(/Towels.*Costs/);
     }
   }
-  const handOnly = { rows: [supply(138)] };
+  const handOnly = { rows: [{ ...supply(136), procurement: 'on_request' }, supply(138)] };
   expect(() => estimate(draft, handOnly, { sets: {}, rows: singles }, lang)).toThrow(/Towels.*Costs/);
   expect(estimate(draft, handOnly, prices, lang).lines).toMatchObject([{ unit: 'set', count: 4, amount: 120000 }]);
 });
@@ -218,5 +218,11 @@ test('an explicit On request bath towel uses the individual price in either orde
   for (const order of [rows, [...rows].reverse()]) {
     const quote = estimate(request, supplies, { ...prices, rows: order }, 'en');
     expect(quote.requestedTotal).toBe(22000);
+  }
+});
+
+test.each([[136, 138], [86, 90]])('a Standard component cannot use an unavailable reference %i', (id, component) => {
+  for (const rows of [[supply(component)], [{ ...supply(id), active: false }, supply(component)]]) {
+    expect(() => estimate(draft, { rows }, prices, 'en')).toThrow(/active purchasing reference/);
   }
 });

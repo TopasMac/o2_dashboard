@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import fs from 'fs';
+import setAdjustments from './__fixtures__/setAdjustments.json';
 import pdfMake from 'pdfmake/build/pdfmake';
 import { amount, margin, width } from '../../documents/hausinPdf';
 import { estimate as calculate } from './estimate';
@@ -57,6 +58,22 @@ function estimate(lines, requested = [], fee = 0) {
 }
 
 describe.each(['en', 'es'])('real onboarding PDFs (%s)', language => {
+  test('mixed procurement prints the adjusted sheet set and excludes the zero towel set', async () => {
+    const rows = [86, 90, 136, 138].map(id => ({ ...item('Item ' + id, id),
+      procurement: [90, 138].includes(id) ? 'standard' : 'on_request' }));
+    const costs = { sets: { 86: { size: 'King', flat: 90 } }, rows: [
+      { item_id: 86, active: true, unit: 'set', selling_cents: 78000 },
+      { item_id: 136, active: true, unit: 'set', selling_cents: 30000,
+        parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }] },
+    ] };
+    const quote = calculate({ ...draft, standard_adjustments: setAdjustments }, { rows }, costs, language);
+    expect(quote.total).toBe(234000);
+    const text = textOf((await render(draft, rows, language, quote)).flat());
+    expect(text).toContain(language === 'es' ? 'Ajustada' : 'Adjusted');
+    expect(text).toContain('2.340,00');
+    expect(text).not.toMatch(/Towelset|Juegodetoallas/);
+  });
+
   test('zero Standard quantities are absent from the rendered report', async () => {
     const rows = [item('ExcludedProduct', 330), item('IncludedProduct', 331)].map(row => ({ ...row, procurement: 'standard' }));
     const costs = { sets: {}, rows: rows.map(row => ({ item_id: row.id, active: true, unit: 'each', selling_cents: 15000 })) };

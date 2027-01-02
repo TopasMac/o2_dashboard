@@ -35,7 +35,7 @@ final class OnboardingTest extends TestCase
 
     private function save(array $input, ?int $id = null): int
     {
-        $request = Request::create('/', $id ? 'PUT' : 'POST', [], [], [], [], json_encode($input, JSON_THROW_ON_ERROR));
+        $request = Request::create('/api/admin/onboarding'.($id ? '/'.$id : ''), $id ? 'PUT' : 'POST', [], [], [], [], json_encode($input, JSON_THROW_ON_ERROR));
         return $this->controller->save($this->db, $request, $id)->getStatusCode();
     }
 
@@ -137,24 +137,77 @@ final class OnboardingTest extends TestCase
         self::assertNull($this->db->fetchOne('SELECT cost_source_id FROM onboarding_assessment WHERE id=5'));
     }
 
+    public static function purchasingSets(): iterable
+    {
+        foreach ([136=>138, 86=>90, 87=>91, 88=>92, 89=>93] as $reference=>$component) {
+            foreach (['secondary', 'primary', 'both', 'neither'] as $mode) {
+                foreach ([3, 0] as $qty) {
+                    yield "$reference $mode qty $qty" => [$reference, $component, $mode, $qty];
+                }
+            }
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('purchasingSets')]
+    public function testStandardPurchasingSet(int $reference, int $component, string $mode, int $qty): void
+    {
+        $this->db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER, kind TEXT, active INTEGER, procurement TEXT)');
+        foreach (['primary'=>$reference, 'secondary'=>$component] as $role=>$id) {
+            $this->db->insert('unit_amenity_catalog', ['id'=>$id, 'kind'=>'item', 'active'=>1,
+                'procurement'=>in_array($mode, [$role,'both'], true) ? 'standard' : 'on_request']);
+        }
+        $bed = [86=>'king',87=>'queen',88=>'double',89=>'single'][$reference] ?? 'king';
+        $cost = ['name'=>'Home','simulation_language'=>'en','cost_simulation'=>true,'layout'=>self::LAYOUT,
+            'beds'=>['studio:1'=>[$bed=>1]], 'client_name'=>'Test','phone'=>'123','email'=>'test@example.com',
+            'pdf_base64'=>base64_encode("%PDF-1.4\nfirst\n%%EOF")];
+        $line = ['item_id'=>$reference,'unit'=>'set','qty'=>$qty];
+        $result = $this->save(['standard_adjustments'=>[$line]] + $cost);
+        if ($mode === 'neither') {
+            self::assertSame(400, $result);
+            return;
+        }
+        self::assertSame(201, $result);
+        $read = fn() => json_decode($this->controller->index($this->db)->getContent(), true)[0];
+        self::assertSame([$line], $read()['standard_adjustments']);
+        $line['qty'] = $qty ? 0 : 3;
+        self::assertSame(200, $this->save(['revision'=>1, 'standard_adjustments'=>[$line],
+            'pdf_base64'=>base64_encode("%PDF-1.4\nreplacement\n%%EOF")] + $cost, 1));
+        self::assertSame([$line], $read()['standard_adjustments']);
+        self::assertSame(2, $read()['pdf_revision']);
+        self::assertSame(200, $this->save(['revision'=>2,'standard_adjustments'=>[]]+$cost, 1));
+        self::assertArrayNotHasKey('standard_adjustments', $read());
+    }
+
     public function testCostAdjustmentsAreValidatedAndCanBeReset(): void
     {
-        $this->db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER, kind TEXT, procurement TEXT)');
-        $this->db->executeStatement("INSERT INTO unit_amenity_catalog VALUES (86,'item','standard'),(136,'item','standard'),(5,'item','on_request')");
+        $this->db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER, kind TEXT, active INTEGER, procurement TEXT)');
+        $this->db->executeStatement("INSERT INTO unit_amenity_catalog VALUES (86,'item',1,'on_request'),(136,'item',1,'on_request'),
+            (90,'item',1,'standard'),(138,'item',1,'standard'),(5,'item',1,'on_request'),(66,'item',1,'standard'),
+            (85,'item',1,'standard'),(67,'item',0,'standard'),(68,'category',1,'standard'),(91,'item',1,'standard'),
+            (88,'item',0,'on_request'),(92,'item',1,'standard')");
         $guide = ['name'=>'Home','layout'=>self::LAYOUT,'beds'=>[],'simulation_language'=>'es'];
         $cost = ['cost_simulation'=>true] + $guide;
         $line = ['item_id'=>86,'unit'=>'set','qty'=>3];
-        $changes = ['standard_adjustments'=>[$line, ['item_id'=>136,'unit'=>'set','qty'=>0]]];
+        $changes = ['standard_adjustments'=>json_decode(file_get_contents(
+            __DIR__.'/../../frontend/src/pages/onboarding/__fixtures__/setAdjustments.json'
+        ), true, 512, JSON_THROW_ON_ERROR)];
         self::assertSame(400, $this->save($changes + $guide));
         foreach ([[$line,$line], [['qty'=>-1]+$line], [['qty'=>1.5]+$line], [['qty'=>10000]+$line],
             [['item_id'=>5]+$line], [['unit'=>'box']+$line], [['item_id'=>404]+$line]] as $bad) {
             self::assertSame(400, $this->save(['standard_adjustments'=>$bad]+$cost));
+        }
+        foreach ([5,66,85,90,138,67,68,87,88] as $id) {
+            self::assertSame(400, $this->save(['standard_adjustments'=>[['item_id'=>$id]+$line]]+$cost));
+        }
+        foreach ([5,85,86,90,136,138,67,68,404] as $id) {
+            self::assertSame(400, $this->save(['standard_adjustments'=>[['item_id'=>$id,'unit'=>'each','qty'=>3]]]+$cost));
         }
         self::assertSame(201, $this->save($changes + $cost));
         $read = fn() => json_decode($this->controller->index($this->db)->getContent(), true)[0];
         self::assertSame($changes['standard_adjustments'], $read()['standard_adjustments']);
         self::assertSame(200, $this->save(['standard_adjustments'=>[], 'revision'=>1]+$cost, 1));
         self::assertArrayNotHasKey('standard_adjustments', $read());
+        self::assertSame(200, $this->save(['revision'=>2,'standard_adjustments'=>[['item_id'=>66,'unit'=>'each','qty'=>3]]]+$cost, 1));
     }
 
     public function testRequestedItemsAreCostOnlyValidatedAndRemovable(): void
