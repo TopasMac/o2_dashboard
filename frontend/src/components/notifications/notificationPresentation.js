@@ -57,7 +57,7 @@ export function notificationActionUrl(value) {
 
 export function notificationAction(item) {
   const type = item.notification_type;
-  if (type === 'front_desk_booking') return null;
+  if (type === 'front_desk_booking' || type === 'software_expense') return null;
   const href = notificationActionUrl(item.action_url);
   if (!href) return null;
   if (type === 'gignet_invoice' && (item.source !== 'gignet'

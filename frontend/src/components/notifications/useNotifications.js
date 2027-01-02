@@ -206,7 +206,7 @@ export default function useNotifications(open, view) {
     }
   }, [refreshCount]);
 
-  const changeArchive = useCallback(async (id, action) => {
+  const changeArchive = useCallback(async (id, action, failureMessage) => {
     if (acting.current.has(id)) return;
     acting.current.add(id);
     setBusy([...acting.current]);
@@ -219,7 +219,7 @@ export default function useNotifications(open, view) {
         else refreshCount();
       }
     } catch {
-      if (alive.current) setActionError('The notification could not be updated. Please try its action again.');
+      if (alive.current) setActionError(failureMessage || 'The notification could not be updated. Please try its action again.');
     } finally {
       acting.current.delete(id);
       if (alive.current) setBusy([...acting.current]);

@@ -74,6 +74,7 @@ export default function NewO2TransactionForm({ formId, onSubmittingChange, defau
 
     setFormData((prev) => ({
       ...prev,
+      category: defaultValues.categoryId ? String(defaultValues.categoryId) : prev.category,
       date: defaultValues.date || prev.date,
       amount: defaultValues.amount || prev.amount,
       description: defaultValues.notes || prev.description,
@@ -365,6 +366,8 @@ export default function NewO2TransactionForm({ formId, onSubmittingChange, defau
         date: normDate,
         category: `/api/transaction_categories/${formData.category}`,
         type: resolvedType,
+        ...(isSoftware && formData.description === 'AWS' && resolvedType === 'Gasto' && defaultValues?.awsBillingMonth
+          ? { awsBillingMonth: defaultValues.awsBillingMonth } : {}),
         description: formData.description || null,
         amount: normalizedAmountStr === '' ? null : String(parseFloat(normalizedAmountStr).toFixed(2)),
         comments: formData.comments || null,

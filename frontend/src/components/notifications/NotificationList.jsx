@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, CircularProgress, IconButton, Snackbar, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, Snackbar, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { ArchiveBoxIcon, ClipboardDocumentIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import { buildReviewText } from '../../utils/airbnbReviewDraft';
@@ -8,9 +8,13 @@ import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
 import { notificationStayLabel } from './notificationStayLabel';
 import FrontDeskBooking, { frontDeskText } from './FrontDeskBooking';
 import PublishedReviewDetails from './PublishedReviewDetails';
+import { dashboardFormSx, DashboardFormActions } from '../layout/DashboardForm';
+import { softwareTransaction } from './softwareTransaction';
 import { notificationActions, notificationPresentation } from './notificationPresentation';
 
 export { notificationActionUrl } from './notificationPresentation';
+
+const NewO2TransactionForm = React.lazy(() => import('../forms/NewO2TransactionForm'));
 
 function receivedLabel(value, includeYear = true) {
   const date = new Date(value);
@@ -27,6 +31,11 @@ function NotificationRefreshButton({ controller }) {
 
 export default function NotificationList({ controller, inline = false, highOnly = false, active = true }) {
   const colors = useTheme().hausin.colors;
+  const [expenseDialog, setExpenseDialog] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const closeTransaction = () => {
+    if (!saving) setExpenseDialog(null);
+  };
   const [copyFeedback, setCopyFeedback] = useState({});
 
   const [bookingFeedback, setBookingFeedback] = useState('');
@@ -128,6 +137,22 @@ export default function NotificationList({ controller, inline = false, highOnly 
 
   const actionStyle = { color: colors.primaryTeal, fontSize: 12, minWidth: 0, px: 0.5, py: 0.25, gap: 0.5, lineHeight: 1.5 };
   return <>
+      {expenseDialog && <Dialog open onClose={closeTransaction} fullWidth maxWidth="md"
+        sx={dashboardFormSx} aria-labelledby="software-transaction-title">
+        <DialogTitle id="software-transaction-title">New HausIn Transaction</DialogTitle>
+        <DialogContent>
+          <React.Suspense fallback={<CircularProgress size={20} />}>
+            <NewO2TransactionForm defaultValues={expenseDialog.defaults} formId="software-transaction-form" onSubmittingChange={setSaving}
+              onSaved={() => {
+                setSaving(false);
+                setExpenseDialog(null);
+                changeArchive(expenseDialog.notificationId, 'archive',
+                  'Transaction saved. Could not archive the notification. Use Archive to retry without saving again.');
+              }} onCancel={closeTransaction} />
+          </React.Suspense>
+        </DialogContent>
+        <DashboardFormActions formId="software-transaction-form" onCancel={closeTransaction} saving={saving} />
+      </Dialog>}
       <Snackbar open={Boolean(bookingFeedback)} message={bookingFeedback} autoHideDuration={2500} onClose={() => setBookingFeedback('')} />
       {(error || readError || actionError) && <Box role="alert" sx={{ px: 2, pb: 1, fontSize: 13, color: colors.danger }}>
         {error || readError || actionError}
@@ -143,8 +168,10 @@ export default function NotificationList({ controller, inline = false, highOnly 
         {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey, status: mailStatus, sent, bill } = notificationPresentation(item);
           const booking = item.notification_type === 'front_desk_booking';
+          const software = item.notification_type === 'software_expense';
+          const transaction = software && softwareTransaction(item.payload);
           const actions = notificationActions(item);
-          const hasActions = actions.length > 0;
+          const hasActions = software || actions.length > 0;
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
@@ -156,7 +183,7 @@ export default function NotificationList({ controller, inline = false, highOnly 
           const utility = cfe || bill || item.notification_type === 'gas_receipt';
           const unknown = utility && item.payload?.unit_id === null && item.payload.contract;
           const priorityUnderIcon = inline || booking || utility;
-          const fixedHeight = booking || utility || stripePayment;
+          const fixedHeight = software || booking || utility || stripePayment;
           const compactDetails = booking || publishedReview || moneySent || stripePayment || (inline && changeRequest);
           const receivedReview = item.notification_type === 'review_received';
           const title = booking || bill ? presentationTitle : stripePayment ? stripePaymentTitle(item.payload) : moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
@@ -196,13 +223,26 @@ export default function NotificationList({ controller, inline = false, highOnly 
                 {changes.has_guest_change && <div>Guests: {changes.original_guests} → {changes.requested_guests}</div>}
               </Box>}
               {booking ? <FrontDeskBooking payload={item.payload} status={mailStatus} sent={sent} /> : stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
-                : !utility && !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
+                : !software && !utility && !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
               {!priorityUnderIcon && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: utility ? 'nowrap' : 'wrap', gap: utility ? 0.5 : 1, mt: unknown || bill ? 0 : 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: mailStatus || stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: utility || software ? 'nowrap' : 'wrap', gap: utility ? 0.5 : 1, mt: unknown || bill ? 0 : 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: mailStatus || stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+                {software && <Typography noWrap title={item.message} sx={{ flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary }}>
+                  {item.message?.replace(' · Automatic payment', ' · Autopay')}
+                </Typography>}
                 {receivedReview && <Typography sx={{ flex: '1 1 140px', fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{reviewContext || item.message}</Typography>}
                 {booking && !mailStatus && <Button sx={actionStyle} onClick={() => copyText(item, true)}>
                   Copy<ClipboardDocumentIcon width={15} height={15} aria-hidden="true" />
                 </Button>}
+                {software && <Button aria-haspopup="dialog" aria-label="New HausIn Transaction"
+                  disabled={busy.includes(item.id)}
+                  onClick={() => setExpenseDialog({ notificationId: item.id, defaults: transaction.defaults })} sx={{ ...actionStyle, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  New transaction
+                </Button>}
+                {transaction?.billUrl && <IconButton component="a" href={transaction.billUrl} target="_blank" rel="noopener noreferrer"
+                  aria-label={`Open AWS bill for ${item.payload.billing_period}`} title="Open AWS bill"
+                  onClick={event => event.stopPropagation()} sx={{ p: 0.5, color: colors.primaryTeal }}>
+                  <ArrowTopRightOnSquareIcon width={15} height={15} aria-hidden="true" />
+                </IconButton>}
                 {actions.map(action => <Button key={action.label} component="a" href={action.href} target="_blank" rel="noopener noreferrer"
                   onClick={receivedReview ? () => { copyText(item); } : undefined}
                   title={receivedReview ? copyFeedback[item.id] || 'Copy review text and open Airbnb' : undefined} sx={{ ...actionStyle, ...(bill ? { whiteSpace: 'nowrap', px: 0, py: 0 } : {}), ...(receivedReview ? { ml: 'auto', flexShrink: 0 } : {}) }}>

@@ -954,6 +954,8 @@ Calendario shares the teal header, current date, date picker, return-to-today ic
 
 ### HausIn Transactions (local)
 
+AWS expenses saved from a notification with a known billing period show a paperclip in Files. It opens the original month in the AWS console in a new tab. Uploaded files retain the document preview drawer.
+
 The desktop `/o2-transactions` page uses the HausIn table variant and the shared 25-row pagination footer. The title row places New Transaction on the right. Category and Description support typed searches and dropdown suggestions across all visible months, including future-dated transactions.
 
 ### Housekeepers Transactions (local)

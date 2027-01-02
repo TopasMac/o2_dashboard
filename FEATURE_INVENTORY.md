@@ -18,6 +18,13 @@ Snapshot basis:
 
 ## Critical integrations
 
+### Administration billing emails — Keep
+
+[Utilities and Software](docs/api/dashboard-notifications.md#software-expense-preview-and-import)
+share one six-hour check with independent Graph checkpoints. Software invoices generate normal-priority notifications. AWS is enabled by default.
+Microsoft and ChatGPT have independent switches and remain off pending invoice validation. Development leaves Outlook unchanged.
+Production import and acknowledgement require separate activation.
+
 ### HausIn public inquiries and communications — Live on www.myhausin.com
 
 The Spanish and English proposal and message forms on Amplify use the production
