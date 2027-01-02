@@ -205,7 +205,11 @@ test('preview is read-only and generating a new simulation saves and downloads i
     expect(screen.queryByText(/Save assessment|Save draft/)).toBeNull();
     fireEvent.click(screen.getByText('Preview PDF'));
     expect(await screen.findByTitle('Owner guide PDF')).toHaveAttribute('src', 'blob:test#navpanes=0&view=FitH');
-    expect(renderSimulation).toHaveBeenCalledWith(expect.objectContaining({ name: 'New prospect' }), catalog, 'es');
+    expect(renderSimulation).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'New prospect', client_name: contact.client_name,
+    }), catalog, 'es');
+    expect(renderSimulation.mock.calls[0][0]).not.toHaveProperty('email');
+    expect(renderSimulation.mock.calls[0][0]).not.toHaveProperty('phone');
     expect(screen.getByText('Generate PDF')).toBeEnabled();
     fireEvent.click(screen.getByText('Edit simulation'));
     expect(screen.getByLabelText('King')).toHaveValue(1);

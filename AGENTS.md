@@ -68,6 +68,10 @@ When a feature chat creates local Docker containers or volumes solely for a test
 2. Recheck the context, ownership and mounts. Stop and remove only the recorded disposable containers. Before deleting each recorded volume, confirm no remaining container, including stopped containers, references it. Preserve pre-existing resources, bind mounts, images, shared services such as MySQL and Mailpit, and `owners2_mysql_dev_data`. Never use broad pruning or infer ownership from names alone.
 3. Verify removal and report any leftovers. If interrupted, revisit recorded leftovers during `Finish` or `Cleanup` under the same safeguards. If ownership or exclusive use is uncertain, leave the resource intact and report it.
 
+## Document and communication design standards
+
+Before creating or modifying PDFs, reports, emails or other owner or guest communications, read [HausIn document standards](docs/documents/README.md) and the applicable feature notes linked there. Apply the approved standards within the requested scope. Reuse opt-in components where compatible, check every supported language and verify rendered output with synthetic data. Record approved changes and implementation status. The deferred designs are references for explicitly scoped future work, not instructions to migrate other consumers.
+
 ## UI design standards
 
 Before changing UI, read `docs/ui/IMPLEMENTATION_STATUS.md` and the relevant standards linked from `docs/ui/README.md`. Unit Transactions (`frontend/src/pages/Owners2UnitTransactions.jsx`) is the deployed reference for desktop table pages.
