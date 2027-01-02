@@ -732,7 +732,7 @@ To resume with the existing plist, use `launchctl bootstrap "gui/$(id -u)" "$job
 
 ### Production utility preview
 
-**2026-12-28 · #224 — configured, activation pending.** Verified the enabled Admin
+**2026-12-28 · #224 — initial configuration.** Verified the enabled Admin
 recipient, private mappings and six referenced active units. EC2 authenticated
 to the Administration mailbox and resolved Accounting/Utilities. Removed the
 misplaced Email Notifications certificate registration from Email Automation
@@ -740,10 +740,7 @@ and verified EC2 authentication again. Keep the development and production
 certificates separate. The EC2 certificate expires on 2027-12-28.
 
 The initial preview returned zero eligible messages across all four providers.
-Live parsing and Outlook write access remain unverified. Wait for the first
-eligible bill and repeat this preview before the staged activation below.
-Keep Xifra disabled and leave existing Power Automate flows unchanged until
-a separately approved cutover.
+Live parsing and acknowledgement were verified later for CFE and AWS.
 
 On 2026-12-31 UTC the production mapping review excluded four CFE references.
 Three belonged to inactive units (Macondo_304, NickPrice_302A and Solemn_203).
@@ -822,10 +819,28 @@ Recommended activation sequence, subject to separate production approval at each
    mode starts a fresh eligible scan. Verify mailbox results and checkpoint
    success before enabling the separately managed recurring job.
 
-### Production utility acknowledgement (pending activation)
+### Production utility acknowledgement
+
+Activated 2027-01-02 on EC2 at revision `2dc922f`. The systemd service
+`hausin-utilities.service` runs as ubuntu from `/home/ubuntu/owners2_main` with
+`APP_ENV=prod APP_DEBUG=0` and private file permissions. It runs
+`/usr/bin/php bin/console app:utilities:sync --utilities --apply --mark-read --no-debug --no-interaction`.
+The persistent `hausin-utilities.timer` runs at 02:37, 08:37, 14:37 and 20:37 UTC.
+Utilities includes Cancun Gas, both Totalplay formats, CFE and GigNet. Software
+includes AWS alone. Microsoft and ChatGPT remain off. The first service run
+acknowledged two emails and identified four duplicates. Both delta files were verified.
+
+Check `TZ=UTC systemctl list-timers --all hausin-utilities.timer` and
+`sudo journalctl -u hausin-utilities.service -n 30` privately. Verify both folder
+summaries and check for rejected messages, failed acknowledgements and blocked imports.
+With approval, pause future runs using `sudo systemctl disable --now hausin-utilities.timer`.
+Let any running service finish. Preserve both checkpoints and notifications. Pausing
+does not reverse read flags. Diagnose failures with the read-only preview above
+before resuming with `sudo systemctl enable --now hausin-utilities.timer` after approval.
+A persistent timer may catch up immediately.
 
 The command is now named `app:utilities:sync`. The dev launch agent retains its old alias.
-No production schedule is installed. Before activation verify the private mapping file, recipient,
+Before reactivation verify the private mapping file, recipient,
 certificate and mailbox-scoped Exchange Application Mail.ReadWrite access. This permission applies
 to the entire Administration mailbox. Keep development read-only and review additive grants.
 Use `--utilities --no-debug` for preview. Only production with both `--apply --mark-read`
