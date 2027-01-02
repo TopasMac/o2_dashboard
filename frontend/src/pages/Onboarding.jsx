@@ -270,7 +270,7 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
             }
             if (!blob) blob = await renderSimulation(record, response.data, language, quote);
           } else {
-            blob = await renderSimulation({ name: draft.name.trim(), layout, beds }, response.data, language);
+            blob = await renderSimulation({ name: draft.name.trim(), client_name: draft.client_name.trim(), layout, beds }, response.data, language);
           }
           if (action === 'preview') setPdf({ blob, url: URL.createObjectURL(blob) });
         }

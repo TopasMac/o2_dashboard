@@ -16,7 +16,7 @@ const labels = {
   kitchen: ['Kitchen', 'Cocina'], kitchenette: ['Kitchenette', 'Cocineta'],
   dining: ['Dining room', 'Comedor'], dining_area: ['Dining area', 'Área de comedor'],
   bar: ['Breakfast bar', 'Barra desayunadora'], living: ['Living room', 'Sala'],
-  studio: ['Sleeping area', 'Área de descanso'], bedroom: ['Bedroom', 'Recámara'],
+  studio: ['Sleeping area', 'Recámara'], bedroom: ['Bedroom', 'Recámara'],
   bathroom: ['Full bathroom', 'Baño completo'], half_bath: ['Half bathroom', 'Medio baño'],
   laundry: ['Laundry area', 'Área de lavado'], office: ['Office', 'Oficina'],
   office_area: ['Office area', 'Área de trabajo'], balcony: ['Balcony', 'Balcón'],
@@ -41,7 +41,7 @@ const areaLabels = {
 };
 
 const bedLabels = {
-  king: ['King bed', 'Cama King'], queen: ['Queen bed', 'Cama Queen'],
+  king: ['King bed', 'Cama king size'], queen: ['Queen bed', 'Cama Queen'],
   double: ['Double bed', 'Cama matrimonial'], single: ['Single bed', 'Cama individual'],
   bunk: ['Bunk bed', 'Litera'],
 };

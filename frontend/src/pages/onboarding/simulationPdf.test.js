@@ -1,49 +1,71 @@
 import { simulationDocument } from './simulationPdf';
-import { simulationRooms } from './simulation';
+import { amount, issueDate } from '../../documents/hausinPdf';
 
-jest.mock('./simulation', () => ({ simulationRooms: jest.fn() }));
-jest.mock('pdfmake/build/pdfmake', () => ({}));
-jest.mock('pdfmake/build/vfs_fonts', () => ({}));
+jest.mock('../../documents/renderPdf', () => ({}));
 
-test.each([[5, 2], [1, 7], [0, 3], [4, 0], [1, 0], [3, 3], [2, 0], [43, 14], [9, 13], [2, 2], [1, 1]])('PDF keeps %i essentials and %i optionals in filled columns', (a, b) => {
-  const items = (kind, length) => Array.from({ length }, (_, i) => ({ name: kind + i, count: i + 10 }));
-  const room = { title: 'Kitchen', details: '', essential: items('E', a), optional: items('O', b) };
-  simulationRooms.mockReturnValue([room]);
-  const doc = simulationDocument({ name: '', layout: { bedroom: 0, pax: 2, bathroom: 1 } }, {}, 'en');
-  const section = doc.content.find(node => node.table);
-  expect(section.layout.defaultBorder).toBe(false);
-  const { body } = section.table;
-  const rows = body.slice(1);
-  const read = i => rows.filter(row => row[i + 1].text)
-    .map(row => ({ name: row[i].text, count: Number(row[i + 1].text) }));
-  const columns = [0, 2, 4].map(read);
-  const cells = [0, 2, 4].flatMap(i => rows.map(row => row[i]));
-  const used = a + b + (a && b ? 2 : 0);
-  expect(cells.slice(0, used).every(cell => cell.text)).toBe(true);
-  expect(cells.slice(used).every(cell => cell === '')).toBe(true);
-  for (const i of [0, 2, 4]) {
-    expect(rows[rows.length - 1][i].colSpan).toBeUndefined();
-  }
-  expect(columns.flat()).toEqual([...room.essential, ...room.optional]);
-  const title = body[0][0].text.map(part => part.text).join('');
-  const labels = ['Essentials', 'Optional'];
-  const starts = labels.filter(label => title.includes(label)).map(label => [label, 0]);
-  let count = 0;
-  for (const i of [0, 2, 4]) {
-    for (const row of rows) {
-      if (row[i].colSpan === 2) starts.push([row[i].text, count]);
-      if (row[i + 1].text) count++;
+const draft = {
+  name: 'Sumatra', client_name: 'Sample Owner', email: 'private@example.org', phone: '5551234567',
+  layout: { bedroom: 0, pax: 2, bathroom: 1, half_bath: 0, cooking: 'kitchenette', office: 2,
+    outdoor: 'both', dining: 3, dining_seats: 2 },
+  beds: { 'studio:1': { king: 1, sofa_bed: 2 } },
+};
+const item = (id, optional, room = 'kitchenette') => ({
+  id: id + 500, kind: 'item', active: true, en: 'Kitchen ' + id, es: 'Cocina ' + id,
+  settings: { types: [], rooms: [room], basis: 'room', qty: id + 10, classification: optional ? 'optional' : 'essential' },
+});
+const date = new Date('2027-01-03T04:00:00Z');
+const build = (rows, language = 'en') => simulationDocument(draft, { rows }, language, null, date);
+const section = doc => doc.content.find(node => node.table?.headerRows).table;
+const lists = table => table.body[0][0].stack[1].columns;
+
+test.each([[5, 2], [1, 7], [0, 3], [4, 0], [1, 0], [3, 3], [2, 0], [43, 14], [9, 13], [2, 2], [1, 1], [10, 13], [100, 0]])(
+  'retains all quantities and category order for %i essentials and %i optional items', (a, b) => {
+    const items = Array.from({ length: a + b }, (_, i) => item(i, i >= a));
+    const table = section(build(items));
+    const labels = lists(table).map(col => col.table.body[0][0].columns[0].text);
+    expect(labels).toEqual([...(a ? ['Essentials'] : []), ...(b ? ['Optional'] : [])]);
+    const rows = table.body.slice(1);
+    labels.forEach((label, j) => {
+      const actual = rows.flatMap(row => row[0].columns[j].columns || []).filter(cell => cell.stack)
+        .map(cell => cell.stack[0].columns.slice(1).map(v => v.text));
+      const expected = items.filter(row => (row.settings.classification === 'optional') === (label === 'Optional'));
+      expect(actual.sort()).toEqual(expected.map(row => [row.en, String(row.settings.qty)]).sort());
+    });
+    expect(table.dontBreakRows).toBe(true);
+    expect(table.keepWithHeaderRows).toBeGreaterThan(0);
+    if (a === 10 && b === 13) expect(rows).toHaveLength(7);
+    if (a === 9 && b === 13) expect(rows).toHaveLength(9);
+    if (!a || !b) {
+      expect(rows).toHaveLength(Math.ceil((a + b) / 2));
+      expect(lists(table)[0].width).toBeLessThan(350);
     }
-  }
-  expect(starts).toEqual([...(a ? [['Essentials', 0]] : []), ...(b ? [['Optional', a]] : [])]);
+  });
+
+test('long names fall back to a wider column without truncation', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => item(i, false));
+  rows[0].en = 'An unusually long equipment label with a detailed description';
+  const table = section(build(rows));
+  expect(table.body).toHaveLength(13);
+  expect(JSON.stringify(table)).toContain(rows[0].en);
 });
 
-test('laundry keeps the washer-dryer below the drying rack and leaves the third column blank', () => {
-  const item = name => ({ name, count: 1 });
-  simulationRooms.mockReturnValue([{ title: 'Laundry', essential: [item('Iron'), item('Ironing board')],
-    optional: [item('Clothes drying rack'), item('Washer-dryer combo')] }]);
-  const doc = simulationDocument({ name: '', layout: { bedroom: 0, pax: 2, bathroom: 1 } }, {}, 'en');
-  const rows = doc.content.find(node => node.table).table.body.slice(1);
-  expect(rows.map(row => row[2].text)).toEqual(['Optional', 'Clothes drying rack', 'Washer-dryer combo']);
-  expect(rows.every(row => row[4] === '' && row[5] === '')).toBe(true);
+test('Spanish guide shows the client and layout but no contact data or excluded bedding', () => {
+  const doc = build([item(0, false, 'studio'), { ...item(1, false), id: 85 }], 'es');
+  const data = JSON.stringify(doc.content);
+  for (const label of ['Recámara', 'Cama king size', 'Balcón y terraza', 'Área de trabajo', 'Sample Owner', 'Esenciales']) {
+    expect(data).toContain(label);
+  }
+  for (const label of ['Cocina 1', draft.email, draft.phone, 'sofa_bed']) expect(data).not.toContain(label);
+  expect(JSON.stringify(doc.header())).toContain('Sumatra  |  02 ene 2027');
+  expect(JSON.stringify(doc.footer(1, 2))).toContain('Continúa en la página 2');
+  expect(JSON.stringify(doc.footer(2, 2))).not.toContain('Continúa');
+});
+
+test('date uses Cancún time and money uses integer centavos', () => {
+  expect(issueDate(date, 'en')).toBe('02 Jan 2027');
+  expect(amount(-123456789)).toBe('−1.234.567,89');
+  expect(amount(1)).toBe('0,01');
+  expect(amount(0)).toBe('0,00');
+  expect(() => amount(null)).toThrow();
+  expect(() => simulationDocument({ ...draft, layout: { ...draft.layout, dining: 0 } }, { rows: [] }, 'en')).toThrow(/No applicable/);
 });
