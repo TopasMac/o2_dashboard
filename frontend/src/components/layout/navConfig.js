@@ -29,7 +29,8 @@ import {
     // Direct links (no submenu)
     { key: 'dashboard', label: 'Dashboard', icon: HomeIcon, to: '/dashboard', roles: ['ROLE_ADMIN'] },
     { key: 'manager', label: 'Manager', icon: HomeIcon, to: '/manager-dashboard', roles: ['ROLE_MANAGER'] },
-    { key: 'settings', label: 'Settings', icon: Cog6ToothIcon, to: '/settings', roles: ['ROLE_ADMIN'] },
+    { key: 'settings', label: 'Settings', icon: Cog6ToothIcon, to: '/settings', roles: ['ROLE_ADMIN'],
+      submenu: [{ label: 'Unit Amenities', icon: ClipboardDocumentListIcon, to: '/settings/unit-amenities', roles: ['ROLE_ADMIN'] }] },
   
     // Group: Management
     {
@@ -150,6 +151,7 @@ import {
   };
   
 export const NAV_GROUPS = {
+  settings: buildLinksFromGroup('settings'),
   management: buildLinksFromGroup('management'),
   bookings: buildLinksFromGroup('bookings'),
   housekeepers: buildLinksFromGroup('housekeepers'),
