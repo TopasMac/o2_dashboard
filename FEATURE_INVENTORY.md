@@ -39,6 +39,9 @@ Since `b77bfe8`, [Brokers in Spanish](https://www.myhausin.com/brokers/) and
 and queue. The broker form requires a WhatsApp number and records the selected
 interest (partnership or referral terms). Staff receive the inquiry details.
 Visitor confirmations use fixed bilingual copy in the selected language.
+The optional [dashboard inquiry alerts](docs/website-inquiries.md#dashboard-inquiry-notifications)
+cover new submissions from all three forms after the mail jobs commit. Production
+creation defaults to off and requires separate activation.
 For pending broker verification and Inbox synchronization see [Pending Production Activations](PROJECT_STATUS.md#pending-production-activations). See [website inquiries](docs/website-inquiries.md) and
 [Inbox operations](docs/communications-inbox.md).
 

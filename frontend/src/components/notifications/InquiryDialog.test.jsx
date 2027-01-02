@@ -1,14 +1,42 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import api from '../../api';
 import NotificationList from './NotificationList';
+import useNotifications from './useNotifications';
 
-jest.mock('../../api', () => ({ get: jest.fn() }));
+jest.mock('../../api', () => ({ get: jest.fn(), post: jest.fn() }));
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
 
 const contact = { name: 'John Smith', email: 'john+test@example.com', language: 'en', comments: 'Hello <b>team</b>' };
+function InquiryList() {
+  const controller = useNotifications(true, 'active');
+  return <NotificationList controller={controller} inline />;
+}
+
+test('Retry resubmits the opened inquiry only after a failed read', async () => {
+  const items = [91, 92].map(id => ({ id, notification_type: 'website_inquiry', priority: 'high',
+    title: 'General Inquiry', message: contact.name, payload: { kind: 'message' },
+    received_at: '2027-01-02T15:24:00Z', read_at: null }));
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/inquiry')
+    ? { ...contact, kind: 'message' } : { items, total: 2, unread_count: 2, latest_id: 92 } }));
+  api.post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+  render(<ThemeProvider theme={theme}><InquiryList /></ThemeProvider>);
+  const buttons = await screen.findAllByRole('button', { name: 'View inquiry' });
+  fireEvent.click(screen.getAllByRole('article')[1]);
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(buttons[0]);
+  fireEvent.click(await screen.findByLabelText('Close inquiry'));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(api.post).toHaveBeenCalledTimes(1);
+  fireEvent.click(retry);
+  expect(api.post).toHaveBeenCalledTimes(2);
+  expect(api.post).toHaveBeenLastCalledWith('/api/notifications/state', { action: 'read', ids: [91] });
+  await waitFor(() => expect(screen.getAllByLabelText('Unread')).toHaveLength(1));
+  expect(within(screen.getAllByRole('article')[1]).getByLabelText('Unread')).toBeVisible();
+});
+
 function show(kind, title, details, inline = true) {
   const item = { id: 91, notification_type: 'website_inquiry', priority: 'high', title, message: contact.name,
     payload: { kind }, received_at: '2027-01-02T15:24:00Z' };

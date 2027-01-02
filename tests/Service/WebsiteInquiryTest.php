@@ -28,12 +28,66 @@ final class WebsiteInquiryTest extends TestCase
         $this->store = new WebsiteInquiries($this->db,'test');
     }
 
-    public function testDevAlertsArePrivateHighPriorityAndIdempotent(): void
+    private function notificationDatabase(): Connection
     {
         $db = NotificationDatabase::create();
         $migration = new \DoctrineMigrations\Version20261227000200($db, new \Psr\Log\NullLogger());
         $migration->up(new \Doctrine\DBAL\Schema\Schema());
         foreach ($migration->getSql() as $sql) $db->executeStatement($sql->getStatement());
+        return $db;
+    }
+
+    public function testProductionActivationOnlyCoversNewSubmissions(): void
+    {
+        $db = $this->notificationDatabase();
+        $store = new NotificationStore($db, new NotificationClock());
+        $off = new WebsiteInquiries($db,'prod','public',$store,2);
+        $on = new WebsiteInquiries($db,'prod','public',$store,2,'1');
+        self::assertSame(201,$off->save(self::INPUT,'ip'));
+        self::assertSame(200,$on->save(self::INPUT,'ip'));
+        self::assertSame(409,$on->save(['name'=>'Changed'] + self::INPUT,'ip'));
+        self::assertSame(0,$db->fetchOne('SELECT COUNT(*) FROM notification'));
+        foreach ([
+            'proposal'=>['location'=>'Tulum','bedrooms'=>'studio'],
+            'broker'=>['location'=>'both','interest'=>'terms','phone'=>'15555550123'],
+            'message'=>[],
+        ] as $kind=>$fields) {
+            $data = ['id'=>substr(self::INPUT['id'],0,-1).$db->fetchOne('SELECT COUNT(*) FROM website_inquiry'),
+                'kind'=>$kind,'language'=>'es'] + $fields + self::INPUT;
+            self::assertSame(201,$on->save($data,'ip'));
+            self::assertSame(200,$on->save($data,'ip'));
+            $id = $db->fetchOne('SELECT id FROM notification WHERE external_id=?',[$data['id']]);
+            self::assertSame($kind,$store->inquiryDetails(2,$id,'prod')['kind']);
+            self::assertNull($store->inquiryDetails(1,$id,'prod'));
+        }
+        self::assertSame(3,$store->inbox(2,'active',1,25)['high_count']);
+        self::assertSame(8,$db->fetchOne('SELECT COUNT(*) FROM website_mail'));
+        self::assertSame(201,$off->save(['id'=>substr(self::INPUT['id'],0,-1).'8'] + self::INPUT,'ip'));
+        self::assertSame(3,$db->fetchOne('SELECT COUNT(*) FROM notification'));
+    }
+
+    public function testBadRecipientAndNotificationWriteFailurePreserveSubmissionAndBothJobs(): void
+    {
+        foreach ([0, '2invalid', 99, 3, 4, 2, 1] as $recipient) {
+            $db = $this->notificationDatabase();
+            $db->executeStatement('UPDATE user SET is_enabled=0 WHERE id=2');
+            if ($recipient === 1) {
+                $db->executeStatement("CREATE TRIGGER fail_assignment BEFORE INSERT ON notification_user_state
+                    BEGIN SELECT RAISE(ABORT,'Synthetic assignment error'); END");
+            }
+            $prod = new WebsiteInquiries($db,'prod','public',new NotificationStore($db,new NotificationClock()),$recipient,'1');
+            self::assertSame(201,$prod->save(self::INPUT,'ip'));
+            self::assertSame(200,$prod->save(self::INPUT,'ip'));
+            self::assertSame(1,$db->fetchOne('SELECT COUNT(*) FROM website_inquiry'));
+            self::assertSame(['staff','visitor'],$db->fetchFirstColumn('SELECT audience FROM website_mail ORDER BY audience'));
+            self::assertSame(0,$db->fetchOne('SELECT COUNT(*) FROM notification'));
+            self::assertSame(0,$db->fetchOne('SELECT COUNT(*) FROM notification_user_state'));
+        }
+    }
+
+    public function testDevAlertsArePrivateHighPriorityAndIdempotent(): void
+    {
+        $db = $this->notificationDatabase();
         $store = new NotificationStore($db, new NotificationClock());
         $inquiries = new WebsiteInquiries($db, 'dev', notifications: $store);
         foreach ([

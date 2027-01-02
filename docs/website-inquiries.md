@@ -7,12 +7,57 @@ outgoing jobs committed together. An identical retry with the same UUID returns
 Changed payloads with an existing UUID return 409. The public endpoint cannot
 list inquiries or choose the sender, subject or internal destination.
 
-In development, saving a new website submission creates one High dashboard notification in the same transaction. The recipient is `DASHBOARD_NOTIFICATION_ADMIN_USER_ID` or local admin 1 when unset. The submission UUID prevents duplicate alerts on retry. Only the assigned administrator can retrieve the full submission through `GET /api/notifications/{id}/inquiry` in the same environment. This uses the original submission and requires no Outlook polling. Production creation is disabled.
-
 For contact, proposal and broker forms, the staff notification goes from
 `contact@myhausin.com` to itself. Graph skips the Sent Items copy for that
 notification. Replying from the Inbox still addresses the visitor. Visitor
 confirmations retain their Sent Items copy and direct replies to the contact mailbox.
+
+## Dashboard inquiry notifications
+
+After a new website submission and both email jobs commit, the web request can
+create one High notification for the assigned administrator. Proposal, broker
+and message forms produce Management Inquiry, Broker Inquiry and General Inquiry.
+Development enables all three with the configured recipient or local admin 1
+when unset. Production defaults to off. Only a newly inserted submission (201)
+qualifies. Existing UUIDs, including retries after enabling, never trigger alerts.
+There is no historical scan, mailbox polling or additional worker.
+
+The dashboard list includes a name and short summary. The assigned admin can
+open the original submission in the same environment through
+`GET /api/notifications/{id}/inquiry`. Opening the dialog marks the dashboard
+alert read. Retry repeats failed reads for explicitly opened inquiries. Archive
+is manual. Outlook read status stays independent.
+
+### Production activation and rollback
+
+1. Follow the [standalone activation procedure](../DEPLOYMENT.md#standalone-activation).
+   After server and dashboard deployment, record pending activation in
+   [project status](../PROJECT_STATUS.md#pending-production-activations).
+   Verify the existing inquiry, mail queue and notification tables. No new migration
+   or public website publication is required. Coordinate separate approved mobile
+   publication before activation and refresh open dashboard and mobile sessions.
+   Older clients can mark a visible or tapped inquiry read without opening it.
+   Check the web process has the intended
+   positive `DASHBOARD_NOTIFICATION_ADMIN_USER_ID`. It must identify an enabled
+   `ROLE_ADMIN` without `ROLE_POWER_AUTOMATE`. Production has no fallback.
+2. With separate owner approval, back up the private configuration and set
+   `HAUSIN_INQUIRY_NOTIFICATIONS=1` in the server's ignored `.env.prod.local`
+   or equivalent web runtime environment. Only literal `1` enables it. Refresh
+   the effective web configuration as needed and verify the flag and recipient
+   without printing other settings. Preserve website access, Graph and mail timers.
+3. Observe the next genuine submission of each type or get separate authorization
+   for live test submissions, which send mail. Verify one High alert per new UUID,
+   correct recipient and language, both mail jobs, staff Reply-To and visitor
+   confirmation. Confirm the alert stays unread until opened, remains active until
+   archived and leaves Outlook unchanged. Record sanitized evidence only.
+4. If a notification fails, the inquiry and email jobs remain committed. Check
+   PHP error logs for `Website inquiry saved but dashboard notification failed.`
+   Verify the recipient and use the staff email to follow up. A failure or process
+   interruption after commit can leave a missing alert. No automatic replay occurs.
+5. To roll back notification creation, restore `HAUSIN_INQUIRY_NOTIFICATIONS=0`
+   and verify the effective setting on all web processes. Existing alerts stay
+   accessible. Preserve submissions and queued deliveries. Disabling the flag
+   leaves the staff Sent Items correction in place.
 
 ## Development
 
