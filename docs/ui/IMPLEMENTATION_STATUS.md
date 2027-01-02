@@ -1,5 +1,29 @@
 # HausIn UI Design-System Implementation Status
 
+## Settings → Unit Amenities
+
+Items and Categories limit cells to two lines. Bilingual names and category rules reserve one line per value. Rooms stays on one line with an ellipsis for overflow. Hovering reveals the full text.
+
+The Categories table shows the active item count in parentheses after the English name, above the Spanish name. Category rows provide the category filter for Items. Reset in Items clears the selection. Preview retains its Category dropdown.
+
+The Items and Categories tables align the status icon to the right edge of the name cell, level with the first English line. A green check marks active entries and a gray archive icon marks archived entries. Both have tooltips and accessible labels. Each table retains its Status filter.
+
+The Items & Categories tab gives Items roughly two-thirds of the width and Categories one-third. A thin divider separates the tables and runs horizontally when they stack at 1080px or less. Each has its own search, filters, pagination and add action. Both name columns show English above Spanish. The Items table shows the quantity rule below the category. Search matches either language.
+
+The admin page at `/settings/unit-amenities` uses the shared table scaffold, toolbar and pagination. An item row opens its edit drawer. Selecting a category row filters Items and highlights that category. Selecting it again clears the category filter. The category status icon opens its edit drawer without changing the selection. Archive preserves IDs. The initial catalog includes 30 categories, 168 active items, one archived item and two alternative groups.
+
+Alternative groups define a bilingual name, classification, rooms and one shared quantity rule. Assign each item to at most one group in Items. The group rule replaces individual requirements while linked. Unlinking restores the saved standalone rule for review. New items created in a group start with a copy of its rule. Archive or reassign active members before archiving a group.
+
+Preview lists each active group with active members once, including all eligible choices even when a search matches just one. Groups without active members are visible in Alternative groups only. A per-room rule applies independently in each qualifying room. Surplus in another room cannot meet that requirement. Preview describes requirements only. Recording and reconciling inspection counts is future work.
+
+Per dining seat multiplies the item quantity by Dining seats from Unit Configuration. Dining area includes breakfast bars. Preview excludes units with no dining facilities and flags missing seat counts. By room assigns the quantity once to the configured dining space. Furniture remains in Unit Configuration.
+
+Preview opens on Unit totals. By room groups per-room quantities and assigned bedding by individual room. Select a room to isolate its requirements. Fixed, guest and capacity-range rules appear once under Whole unit. Incomplete calculations appear under Needs review.
+
+Preview reads saved unit layouts without changing inventory, purchasing or listing amenities. New items apply to all unit types. The table and drawer omit unit types, and edits preserve any previously saved restrictions. A match in any selected room qualifies the unit. Only the per-room rule multiplies by matching room count. Per-bed rules use all assigned beds by size. Guest ranges use inclusive lower thresholds and maximum capacity. Suggested layouts and missing inputs require review.
+
+Items and Preview filter by Essential or Optional. Optional items show zero required and a separate reference quantity in the rule column. Per-guest rules multiply by capacity, add the extra quantity once, then apply the minimum total. Guest ranges allow zero. Older rules default to Essential with no extra quantity or floor.
+
 ## Unit and condo details
 
 The first icon in each Units row opens a quick-access drawer. ES and EN copy WhatsApp-ready details, the pin copies the map link, and Wi-Fi has its own ES and EN actions. The drawer ends after Wi-Fi. Internal notes, parking and type are excluded from messages.

@@ -176,6 +176,7 @@ const TableLite = forwardRef(function TableLite(
     total = 0,
     onPageChange,
     onActivateRow,
+    selectedRowId,
     enableFilters = false,
     filterValues = {},
     onFilterChange,
@@ -1023,6 +1024,7 @@ const TableLite = forwardRef(function TableLite(
             {!loading && !error &&
               displayRows.map((row, rIdx) => {
                 const rowDomId = row?.id ?? row?.rowId ?? row?.uuid ?? row?.bookingId ?? undefined;
+                const isSelected = selectedRowId != null && selectedRowId === rowDomId;
                 const isHighlighted =
                   highlightId !== null &&
                   highlightId !== undefined &&
@@ -1048,14 +1050,14 @@ const TableLite = forwardRef(function TableLite(
                     sx={{
                       minWidth: 'auto',
                       ...(onActivateRow && { cursor: 'pointer', '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: -2 } }),
-                      ...(isHausinVariant && !isHighlighted
+                      ...(isHausinVariant && !isHighlighted && !isSelected
                         ? {
                             '&.MuiTableRow-hover:hover': {
                               backgroundColor: (theme) => alpha(theme.hausin.colors.primaryTeal, 0.04),
                             },
                           }
                         : {}),
-                      ...(isHighlighted
+                      ...(isHighlighted || isSelected
                         ? {
                             backgroundColor: isHausinVariant
                               ? (theme) => alpha(theme.hausin.colors.primaryTeal, 0.10)
@@ -1067,6 +1069,7 @@ const TableLite = forwardRef(function TableLite(
                           }
                         : {}),
                     }}
+                    aria-selected={selectedRowId === undefined ? undefined : isSelected}
                     data-row-id={rowDomId}
                   >
                   {normalizedColumns.map((col, cIdx) => {
@@ -1410,6 +1413,7 @@ TableLite.propTypes = {
   total: PropTypes.number,
   onPageChange: PropTypes.func,
   onActivateRow: PropTypes.func,
+  selectedRowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   enableFilters: PropTypes.bool,
   filterValues: PropTypes.object,
   onFilterChange: PropTypes.func,

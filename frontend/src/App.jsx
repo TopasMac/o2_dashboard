@@ -67,6 +67,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import SocialPosts from './pages/SocialPosts';
 import SocialCalendar from './pages/SocialCalendar';
 import ShareLinkHandler from './pages/ShareLinkHandler';
+import UnitAmenities from './pages/UnitAmenities';
 import UnitInventoryPage from './pages/UnitInventory';
 import AppBranding from './components/AppBranding';
 import MobileV2AccessGate from './mobile/MobileV2AccessGate';
@@ -272,7 +273,8 @@ function AppRoutes({ mobileHost }) {
           <Route path="/units" element={<RoleRoute roles={['ROLE_ADMIN']}><Units canManage={propertyDashboard} /></RoleRoute>} />
           <Route path="/units/:id/overview" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitOverview canManage={propertyDashboard} /></RoleRoute>} />
           <Route path="/units/:id" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitDetails /></RoleRoute>} />
-          <Route path="/settings" element={<div>Settings Page</div>} />
+          <Route path="/settings" element={<Navigate replace to="/settings/unit-amenities" />} />
+          <Route path="/settings/unit-amenities" element={<RoleRoute roles={['ROLE_ADMIN']}><UnitAmenities /></RoleRoute>} />
           <Route path="/condos" element={<RoleRoute roles={['ROLE_ADMIN']}><Condos canOpenDetails={propertyDashboard} /></RoleRoute>} />
           {propertyDashboard && (
             <Route path="/condos/:id/overview" element={<RoleRoute roles={['ROLE_ADMIN']} fallback="/condos"><CondoDetails /></RoleRoute>} />
