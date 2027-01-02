@@ -34,7 +34,7 @@ Cost item selectors use active Items & Categories entries. When no item matches,
 
 Deployed on 2027-01-01 in dashboard v2027.005 (#256, `b2ccd7d`). The owner confirmed smoke tests passed.
 
-On `feature/inventory`, Unit Amenities shares the Property setup header with a teal icon, page title and inline view buttons for Items & Categories, Alternative groups and Costs. Preview has been removed from Settings. The saved-layout API and calculation helpers remain available for future Inventory work.
+Since dashboard v2027.010 (#260), Unit Amenities shares the Property setup header with a teal icon, page title and inline view buttons for Items & Categories, Alternative groups and Costs. Preview has been removed from Settings. The saved-layout API and calculation helpers remain available for future Inventory work.
 
 The item drawer sets procurement independently of Essential and Optional, including for alternative group members. New items default to On request. Standard covers HausIn onboarding purchases.
 

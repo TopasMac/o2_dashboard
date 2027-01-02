@@ -4,7 +4,7 @@ These decisions apply when a feature creates or revises a document. Existing fea
 
 | Scope | Status | Reference |
 | --- | --- | --- |
-| Equipment Guide and Onboarding Cost PDFs | Release 1, implemented on the feature branch | [Onboarding specifications and checks](onboarding.md) |
+| Equipment Guide and Onboarding Cost PDFs | Release 1, live in dashboard v2027.010 | [Onboarding specifications and checks](onboarding.md) |
 | Monthly reports, payment handling and email | Approved design, implementation deferred | [Future release handoff](deferred.md) |
 
 ## Common PDF rules

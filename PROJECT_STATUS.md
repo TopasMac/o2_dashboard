@@ -1,6 +1,6 @@
 # Owners2 project status
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## Objective
 
@@ -12,6 +12,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 
 | Feature | Deployment reference | Status | Remaining requirements | Next action | Last reviewed |
 | --- | --- | --- | --- | --- | --- |
+| [Onboarding Cost pricing](docs/documents/onboarding.md) | #260, #261 `4063651` | 🔴 Blocked | Production has no selling prices. Priced estimates still need verification. | Enter approved selling prices in Settings → Unit Amenities → Costs, then compare a representative estimate and its PDF against the expected quantities and total. | 2027-01-02 |
 | [Property backup and large transfers](docs/PHOTO_PACKAGE.md#recovery-requirements) | #250 `f5735f8` | 🟡 Awaiting verification | Enabled. The off-host key decrypted a synthetic production ZIP locally. Request boundary checks passed. | Obtain approval for a large synthetic upload and end-to-end restore in isolation. Verify assignments, photo counts and resource use before closing. | 2027-01-01 |
 | [Broker inquiries and email delivery](docs/website-inquiries.md) | #251 `b77bfe8`, Amplify job 6 | 🟡 Awaiting verification | Spanish and English forms are live. Production submission and delivery tests were deferred. | With separate approval, test both languages and both interest options. Verify required WhatsApp, one stored inquiry per submission, correct staff notification and visitor receipt in the selected language, no duplicates and no queue failures. | 2026-12-31 |
 | [Utilities email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224 `94bb409` | 🟡 Awaiting verification | Graph access and four CFE exclusions verified. No eligible mail yet. Import, Outlook acknowledgement and polling off. | Repeat the read-only preview on the first genuine bill and check mapping, amount and due date. | 2026-12-30 |
@@ -134,13 +135,19 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2027-01-02 · Dashboard v2027.010** — Deployed `4063651` from `b2ccd7d` on EC2. #260 adds Onboarding and amenity procurement and pricing. #261 updates newly rendered English and Spanish Equipment Guide and Onboarding Cost PDFs. The owner confirmed smoke tests passed.
+- **Verification** — Clean checkout, Nginx active, live login HTML matched the build and `/onboarding` returned 200. Signed-out onboarding and amenity cost API requests returned 401 JSON. Build warnings remain. npm reported 75 vulnerabilities including one critical.
+- **Database** — All 12 migrations from `Version20270101000400` through `Version20270101001500` applied. Doctrine reported 294/294 with none pending or unavailable. All 14 expected Standard items were active. Of 155 On request items, 154 were active. The assessment, price and price component tables were empty. Pricing remains pending above.
+- **Recovery** — Verified `owners2_dashboard_2027-01-02-01-50.sql` before deployment (4,612,232 bytes) and `owners2_dashboard_2027-01-02-01-57.sql` afterward (4,620,455 bytes). The downloaded post-release file matched S3 by size and SHA-256. Deferred the shared Docker refresh while Utilities development servers were running. Preserve new data during code rollback. Versions `20270101000800` and `20270101000900` are irreversible.
+- **Scope** — Server and dashboard only. No mobile or website publishing. Monthly report and email redesigns remain deferred.
+
+### Earlier dashboard releases
+
 - **2027-01-01 · Dashboard v2027.005** — Deployed `b2ccd7d` (#256) to EC2 from `f5735f8`. Settings → Unit Amenities is live for administrators. The owner confirmed smoke tests passed.
 - **Verification** — Clean checkout, Nginx and PHP-FPM active. Both desktop domains served the deployed HTML and JavaScript. Signed-out catalog and layout requests returned HTTP 401. Build warnings remain. npm reported 75 findings including one critical.
 - **Database** — Applied `Version20270101000100`, `Version20270101000200` and `Version20270101000300`. Doctrine reported 282/282 with no unavailable versions. All 201 rows matched the reviewed snapshot, including 30 categories, 168 active items, one archived item and two alternative groups. The layout reader returned 3 configured, 25 suggested and 24 missing layouts. On code rollback preserve both catalog tables and subsequent edits.
 - **Backups** — Verified `owners2_dashboard_2027-01-01-18-57.sql` before deployment (4,571,687 bytes) and `owners2_dashboard_2027-01-01-19-03.sql` afterward (4,611,313 bytes). Verified the downloaded size and SHA-256, refreshed idle Docker `owners2_dev` and confirmed the same migration ledger totals and exact catalog contents.
 - **Scope** — No separate activation, mobile or website publishing. No change to pending activations.
-
-### Earlier dashboard releases
 
 - **2027-01-01 · Dashboard v2027.001** — EC2 deployed `f5735f8` (#250) from rollback point `b77bfe8`. Admins can import a single reviewed ZIP in batches, export updated listing photos and create or preview encrypted unit and condo backups. The owner confirmed dashboard smoke tests passed.
 - **Verification** — Both desktop domains served the expected revision. The published index matched the build, Git was clean, Nginx and PHP-FPM were active and Doctrine remained at 279/279 through `Version20261231000100` with no pending or unavailable migrations. Rechecked `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes). The build completed with warnings and npm reported 75 findings including one critical.
