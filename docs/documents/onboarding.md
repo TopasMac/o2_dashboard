@@ -1,6 +1,6 @@
 # Onboarding PDF design • Release 1
 
-Based on PR #260. The onboarding foundation and this presentation change are intended for the same deployment. Verify the prerequisites and migrations from #260 in the release process. No additional schema changes are required by this design. The branch changes only newly rendered onboarding PDFs. Existing stored PDFs remain available as saved.
+Deployed alongside the onboarding foundation on 2027-01-02 in dashboard v2027.010 (#260 and #261, `4063651`). All twelve migrations came from #260. The design applies to newly rendered onboarding PDFs. Existing stored PDFs remain available as saved.
 
 ## Equipment guide
 
