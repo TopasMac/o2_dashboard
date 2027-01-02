@@ -1,4 +1,4 @@
-import { EnvelopeIcon, BoltIcon, WifiIcon, FireIcon, BanknotesIcon, BellIcon, CalendarDaysIcon, CurrencyDollarIcon, PencilSquareIcon, SparklesIcon, StarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+import { HomeIcon, BriefcaseIcon, EnvelopeIcon, BoltIcon, WifiIcon, FireIcon, BanknotesIcon, BellIcon, CalendarDaysIcon, CurrencyDollarIcon, PencilSquareIcon, SparklesIcon, StarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
 const TYPES = {
   gignet_invoice: { Icon: WifiIcon },
@@ -22,6 +22,11 @@ export function bookingGuest(name) {
 }
 
 export function notificationPresentation(item) {
+  if (item.notification_type === 'website_inquiry') {
+    const kind = item.payload?.kind;
+    const Icon = kind === 'proposal' ? HomeIcon : kind === 'broker' ? BriefcaseIcon : EnvelopeIcon;
+    return { Icon, key: 'website_inquiry', title: item.title };
+  }
   if (['totalplay_statement', 'gignet_invoice'].includes(item.notification_type)) {
     const provider = item.notification_type === 'totalplay_statement' ? 'Totalplay' : 'GigNet';
     const suffix = ' · ' + provider;
@@ -57,7 +62,7 @@ export function notificationActionUrl(value) {
 
 export function notificationAction(item) {
   const type = item.notification_type;
-  if (type === 'front_desk_booking' || type === 'software_expense') return null;
+  if (type === 'website_inquiry' || type === 'front_desk_booking' || type === 'software_expense') return null;
   const href = notificationActionUrl(item.action_url);
   if (!href) return null;
   if (type === 'gignet_invoice' && (item.source !== 'gignet'

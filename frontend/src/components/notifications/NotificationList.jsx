@@ -6,6 +6,7 @@ import { buildReviewText } from '../../utils/airbnbReviewDraft';
 import StripePaymentDetails, { stripePaymentTitle } from './StripePaymentDetails';
 import MoneySentDetails, { moneySentTitle } from './MoneySentDetails';
 import { notificationStayLabel } from './notificationStayLabel';
+import InquiryDialog from './InquiryDialog';
 import FrontDeskBooking, { frontDeskText } from './FrontDeskBooking';
 import PublishedReviewDetails from './PublishedReviewDetails';
 import { dashboardFormSx, DashboardFormActions } from '../layout/DashboardForm';
@@ -31,6 +32,7 @@ function NotificationRefreshButton({ controller }) {
 
 export default function NotificationList({ controller, inline = false, highOnly = false, active = true }) {
   const colors = useTheme().hausin.colors;
+  const [inquiry, setInquiry] = useState(null);
   const [expenseDialog, setExpenseDialog] = useState(null);
   const [saving, setSaving] = useState(false);
   const closeTransaction = () => {
@@ -55,7 +57,7 @@ export default function NotificationList({ controller, inline = false, highOnly 
   const [displayedIds, setDisplayedIds] = useState([]);
   const selectRow = (id) => {
     setSelectedId(id);
-    markRead([id]);
+    if (controller.items.find(item => item.id === id)?.notification_type !== 'website_inquiry') markRead([id]);
   };
   const moveSelection = (event) => {
     if (event.target !== event.currentTarget) return;
@@ -98,7 +100,7 @@ export default function NotificationList({ controller, inline = false, highOnly 
   useEffect(() => {
     const root = list.current;
     if (inline || !root || loading || readError || document.visibilityState === 'hidden') return undefined;
-    const rows = [...root.querySelectorAll('[data-notification-id]')];
+    const rows = [...root.querySelectorAll('[data-notification-id]:not([data-inquiry])')];
     const read = (ids) => {
       if (!ids.length || document.visibilityState === 'hidden') return;
       setDisplayedIds((previous) => ids.every((id) => previous.includes(id)) ? previous : [...new Set([...previous, ...ids])]);
@@ -137,6 +139,11 @@ export default function NotificationList({ controller, inline = false, highOnly 
 
   const actionStyle = { color: colors.primaryTeal, fontSize: 12, minWidth: 0, px: 0.5, py: 0.25, gap: 0.5, lineHeight: 1.5 };
   return <>
+      {inquiry && <InquiryDialog key={inquiry.id} item={inquiry} busy={busy.includes(inquiry.id)}
+        onClose={() => setInquiry(null)} onArchive={() => {
+          changeArchive(inquiry.id, 'archive');
+          setInquiry(null);
+        }} />}
       {expenseDialog && <Dialog open onClose={closeTransaction} fullWidth maxWidth="md"
         sx={dashboardFormSx} aria-labelledby="software-transaction-title">
         <DialogTitle id="software-transaction-title">New HausIn Transaction</DialogTitle>
@@ -168,10 +175,11 @@ export default function NotificationList({ controller, inline = false, highOnly 
         {visibleItems.map((item) => {
           const { Icon, title: presentationTitle, key: iconKey, status: mailStatus, sent, bill } = notificationPresentation(item);
           const booking = item.notification_type === 'front_desk_booking';
+          const website = item.notification_type === 'website_inquiry';
           const software = item.notification_type === 'software_expense';
           const transaction = software && softwareTransaction(item.payload);
           const actions = notificationActions(item);
-          const hasActions = software || actions.length > 0;
+          const hasActions = website || software || actions.length > 0;
           const priority = ['high', 'critical'].includes(item.priority) ? item.priority : null;
           const iconColor = priority === 'critical' ? colors.danger : priority === 'high' ? colors.warningAccent : colors.primaryTeal;
           const publishedReview = item.notification_type === 'review_published';
@@ -182,14 +190,14 @@ export default function NotificationList({ controller, inline = false, highOnly 
           const cfe = item.notification_type === 'cfe_invoice';
           const utility = cfe || bill || item.notification_type === 'gas_receipt';
           const unknown = utility && item.payload?.unit_id === null && item.payload.contract;
-          const priorityUnderIcon = inline || booking || utility;
-          const fixedHeight = software || booking || utility || stripePayment;
+          const priorityUnderIcon = website || inline || booking || utility;
+          const fixedHeight = website || software || booking || utility || stripePayment;
           const compactDetails = booking || publishedReview || moneySent || stripePayment || (inline && changeRequest);
           const receivedReview = item.notification_type === 'review_received';
           const title = booking || bill ? presentationTitle : stripePayment ? stripePaymentTitle(item.payload) : moneySent ? moneySentTitle(item.payload) : receivedReview && item.payload?.guest_name ? `${item.payload.guest_name} wrote a review` : publishedReview ? presentationTitle : item.title;
           const reviewContext = [item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
           const context = [item.payload?.guest_name, item.payload?.unit_name, notificationStayLabel(item.payload?.booking_dates)].filter(Boolean).join(' · ');
-          return <Box component="article" key={item.id} data-notification-id={item.id} aria-label={title}
+          return <Box component="article" key={item.id} data-inquiry={website || undefined} data-notification-id={item.id} aria-label={title}
             tabIndex={inline ? 0 : undefined}
             onKeyDown={inline ? moveSelection : undefined}
             onClick={inline ? (event) => {
@@ -223,9 +231,21 @@ export default function NotificationList({ controller, inline = false, highOnly 
                 {changes.has_guest_change && <div>Guests: {changes.original_guests} → {changes.requested_guests}</div>}
               </Box>}
               {booking ? <FrontDeskBooking payload={item.payload} status={mailStatus} sent={sent} /> : stripePayment ? <StripePaymentDetails payload={item.payload} /> : moneySent ? <MoneySentDetails payload={item.payload} /> : item.notification_type === 'review_published' ? <PublishedReviewDetails item={item} bell />
-                : !software && !utility && !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
+                : !website && !software && !utility && !receivedReview && !changeRequest && <Typography sx={{ fontSize: 13, color: colors.textSecondary, overflowWrap: 'anywhere' }}>{context || item.message}</Typography>}
               {!priorityUnderIcon && priority && <Typography sx={{ fontSize: 12, color: iconColor }}>{priority === 'critical' ? 'Critical' : 'High'}</Typography>}
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: utility || software ? 'nowrap' : 'wrap', gap: utility ? 0.5 : 1, mt: unknown || bill ? 0 : 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: mailStatus || stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: website || utility || software ? 'nowrap' : 'wrap', gap: utility || website ? 0.5 : 1, mt: unknown || bill ? 0 : 0.5, ...(compactDetails ? { gridColumn: 2, gridRow: 2, alignSelf: mailStatus || stripePayment || (inline && changeRequest) ? 'end' : 'start', flexWrap: 'nowrap', mt: 0 } : {}) }}>
+                {website && <>
+                  <Typography noWrap title={item.message} sx={{ flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary }}>
+                    {item.message}
+                  </Typography>
+                  <Button aria-haspopup="dialog" sx={{ ...actionStyle, whiteSpace: 'nowrap', flexShrink: 0 }}
+                    onClick={() => {
+                      setInquiry(item);
+                      setSelectedId(item.id);
+                      if (!inline) setDisplayedIds(previous => [...new Set([...previous, item.id])]);
+                      if (!item.read_at) markRead([item.id]);
+                    }}>View inquiry</Button>
+                </>}
                 {software && <Typography noWrap title={item.message} sx={{ flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary }}>
                   {item.message?.replace(' · Automatic payment', ' · Autopay')}
                 </Typography>}

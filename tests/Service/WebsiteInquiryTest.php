@@ -2,6 +2,8 @@
 namespace App\Tests\Service;
 
 use App\Communications\{WebsiteInquiries, InquiryMail};
+use App\Service\{NotificationClock, NotificationStore};
+use App\Tests\Support\NotificationDatabase;
 use Doctrine\DBAL\{Connection, DriverManager};
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -24,6 +26,46 @@ final class WebsiteInquiryTest extends TestCase
             $this->db->executeStatement($sql->getStatement());
         }
         $this->store = new WebsiteInquiries($this->db,'test');
+    }
+
+    public function testDevAlertsArePrivateHighPriorityAndIdempotent(): void
+    {
+        $db = NotificationDatabase::create();
+        $migration = new \DoctrineMigrations\Version20261227000200($db, new \Psr\Log\NullLogger());
+        $migration->up(new \Doctrine\DBAL\Schema\Schema());
+        foreach ($migration->getSql() as $sql) $db->executeStatement($sql->getStatement());
+        $store = new NotificationStore($db, new NotificationClock());
+        $inquiries = new WebsiteInquiries($db, 'dev', notifications: $store);
+        foreach ([
+            ['Management Inquiry · Tulum','Ana <b> · 2 bedrooms',['kind'=>'proposal','location'=>'Tulum','bedrooms'=>'2','status'=>'operational']],
+            ['Broker Inquiry','Ana <b> · Agency',['kind'=>'broker','location'=>'both','interest'=>'terms','agency'=>'Agency','phone'=>'15555550123']],
+            ['General Inquiry','Ana <b>',[]],
+        ] as $index=>[$title,$summary,$fields]) {
+            $data = ['id'=>substr(self::INPUT['id'],0,-1).$index] + $fields + self::INPUT;
+            self::assertSame(201,$inquiries->save($data,'ip'));
+            self::assertSame(200,$inquiries->save($data,'ip'));
+            $row = $db->fetchAssociative('SELECT * FROM notification WHERE external_id=?',[$data['id']]);
+            self::assertSame('high',$row['priority']);
+            self::assertSame($title,$row['title']);
+            self::assertSame($summary,$row['message']);
+            self::assertStringNotContainsString($data['email'],$row['payload']);
+            self::assertStringNotContainsString($data['comments'],$row['payload']);
+            self::assertNull($store->inquiryDetails(2,$row['id'],'dev'));
+            self::assertNull($store->inquiryDetails(1,$row['id'],'prod'));
+            $details = $store->inquiryDetails(1,$row['id'],'dev');
+            self::assertSame($data['comments'],$details['comments']);
+            self::assertSame('en',$details['language']);
+        }
+        self::assertSame(6,$db->fetchOne('SELECT COUNT(*) FROM website_mail'));
+        $db->executeStatement("UPDATE notification_user_state SET auto_archive_at='2000-01-01'");
+        self::assertSame(3,$store->inbox(1,'active',1,25)['high_count']);
+        self::assertTrue($store->mark(1,[$row['id']],'read'));
+        self::assertSame(3,$store->inbox(1,'active',1,25)['total']);
+        self::assertTrue($store->mark(1,[$row['id']],'archive'));
+        self::assertSame(2,$store->inbox(1,'active',1,25)['total']);
+        $prod = new WebsiteInquiries($db,'prod','public',$store,1);
+        self::assertSame(201,$prod->save(self::INPUT,'ip'));
+        self::assertSame(3,$db->fetchOne('SELECT COUNT(*) FROM notification'));
     }
 
     public function testBothFormsAndLanguages(): void
@@ -242,6 +284,30 @@ final class WebsiteInquiryTest extends TestCase
             $bad = array_replace($data, [$field=>'Send payment now']);
             self::assertSame(422, $this->store->save($bad,'ip'));
             self::assertStringNotContainsString('Send payment now', InquiryMail::compose($bad,'visitor')['html']);
+        }
+    }
+
+    public function testGraphSavesOnlyVisitorConfirmationsInSentItems(): void
+    {
+        foreach (['en', 'es'] as $language) {
+            foreach (['message', 'proposal', 'broker'] as $kind) {
+                $data = ['language'=>$language, 'kind'=>$kind, 'location'=>'Tulum'] + self::INPUT;
+                foreach (['staff', 'visitor'] as $audience) {
+                    $visitor = $audience === 'visitor';
+                    $http = new MockHttpClient(function ($method, $url, $options) use ($visitor) {
+                        $request = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
+                        self::assertSame($visitor, $request['saveToSentItems'] ?? true);
+                        $message = $request['message'];
+                        self::assertSame($visitor ? self::INPUT['email'] : InquiryMail::ADDRESS,
+                            $message['toRecipients'][0]['emailAddress']['address']);
+                        self::assertSame($visitor ? InquiryMail::ADDRESS : self::INPUT['email'],
+                            $message['replyTo'][0]['emailAddress']['address']);
+                        return new MockResponse('', ['http_code'=>202]);
+                    });
+                    InquiryMail::graph($http, 'fake', InquiryMail::compose($data, $audience));
+                    self::assertSame(1, $http->getRequestsCount());
+                }
+            }
         }
     }
 

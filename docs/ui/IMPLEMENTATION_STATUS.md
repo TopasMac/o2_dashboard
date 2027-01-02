@@ -1,5 +1,9 @@
 # HausIn UI Design-System Implementation Status
 
+## Website inquiries (development)
+
+The desktop dashboard and notification bell show Management Inquiry, Broker Inquiry and General Inquiry as High priority in standard 72 px rows. **View inquiry** marks the alert read and opens the submission in a dialog. The dialog shows the form language, contact details, relevant property or broker fields and any message. Email and optional WhatsApp actions open the respective client. Archive is manual.
+
 ## Management → Onboarding
 
 The admin page at `/onboarding` uses the desktop table scaffold, search and pagination. New Onboarding opens a dialog for property layout and room-specific beds. Save a partial assessment with a provisional reference or calculate without saving. Select a saved row to resume. Layout status reflects whether the inputs for calculation are complete.

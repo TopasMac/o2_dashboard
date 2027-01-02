@@ -17,6 +17,44 @@ final class NotificationStore
         $this->ratings = new PublishedReviewRatings($db);
     }
 
+    /** Store a short summary only. The dialog reads the original submission on demand. */
+    public function notifyInquiry(array $data, int $recipientId, int $submittedAt): void
+    {
+        $title = match ($data['kind']) {
+            'proposal' => 'Management Inquiry'.($data['location'] === 'other' ? '' : ' · '.$data['location']),
+            'broker' => 'Broker Inquiry',
+            'message' => 'General Inquiry',
+        };
+        $detail = match ($data['kind']) {
+            'proposal' => match ($data['bedrooms']) {
+                'studio' => 'Studio',
+                '1' => '1 bedroom',
+                default => $data['bedrooms'].' bedrooms',
+            },
+            'broker' => $data['agency'] ?? '',
+            default => '',
+        };
+        [$status] = $this->import([
+            'source'=>'website', 'notification_type'=>'website_inquiry', 'external_id'=>$data['id'],
+            'kind'=>$data['kind'], 'title'=>$title, 'summary'=>$data['name'].($detail === '' ? '' : ' · '.$detail),
+            'received_at'=>gmdate(DATE_ATOM, $submittedAt), 'action_url'=>null,
+        ], $recipientId);
+        if ($status >= 300) throw new \RuntimeException('Cannot deliver inquiry notification.');
+    }
+
+    public function inquiryDetails(int $userId, int $notificationId, string $environment): ?array
+    {
+        $body = $this->db->fetchOne(
+            "SELECT i.payload FROM notification n
+             JOIN notification_user_state s ON s.notification_id=n.id
+             JOIN website_inquiry i ON i.id=n.external_id
+             WHERE n.id=? AND s.user_id=? AND n.source='website'
+             AND n.notification_type='website_inquiry' AND i.environment=?",
+            [$notificationId, $userId, $environment]
+        );
+        return $body === false ? null : json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
     public function import(array $payload, int $recipientId): array
     {
         try {
@@ -30,6 +68,7 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $inquiry = $payload['source'] === 'website' && $payload['notification_type'] === 'website_inquiry';
                 $software = $payload['source'] === 'software' && $payload['notification_type'] === 'software_expense';
                 $gas = $payload['source'] === 'cancun_gas' && $payload['notification_type'] === 'gas_receipt';
                 $totalplay = $payload['source'] === 'totalplay' && $payload['notification_type'] === 'totalplay_statement';
@@ -50,6 +89,7 @@ final class NotificationStore
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
                     'title' => match (true) {
+                        $inquiry => $payload['title'],
                         $software && $payload['provider'] === 'AWS' => 'AWS · '.($payload['billing_period'] ?? 'Monthly statement'),
                         $software => $payload['provider'].' · Invoice',
                         $gigNet => 'GigNet · '.$unit,
@@ -64,7 +104,7 @@ final class NotificationStore
                         default => 'Guest wrote a review',
                     },
                     'message' => match (true) {
-                        $software => $payload['summary'],
+                        $software, $inquiry => $payload['summary'],
                         $gigNet, $totalplay => $payload['amount_label'].' · '.$payload['due_label'],
                         $cfe => $payload['unit_id'] === null ? 'Service '.$payload['contract'] : 'Electricity invoice',
                         $gas => 'Contract '.$payload['contract'],
@@ -75,9 +115,10 @@ final class NotificationStore
                         $published => ($payload['guest_name'] ?? 'A guest').' left a '.$payload['rating'].'-star review.',
                         default => $payload['guest_name'].' has written you a review.',
                     },
-                    'priority' => $gas || $cfe || $gigNet || $totalplay || $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
+                    'priority' => $inquiry || $gas || $cfe || $gigNet || $totalplay || $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
                     'action_url' => $frontDesk ? '' : $payload['action_url'],
                     'action_label' => match (true) {
+                        $inquiry => 'View inquiry',
                         $software => null,
                         $gigNet => 'Link de pago',
                         $totalplay => 'Ver estado de cuenta',
@@ -310,6 +351,9 @@ final class NotificationStore
     public function archiveDue(?int $userId = null): int
     {
         $sql = 'UPDATE notification_user_state SET archived_at = auto_archive_at WHERE archived_at IS NULL AND auto_archive_at <= ?';
+        // Leads remain active until explicitly archived, including after a restore.
+        $sql .= " AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.id=notification_user_state.notification_id
+            AND n.source='website' AND n.notification_type='website_inquiry')";
         $params = [$this->clock->now()->format('Y-m-d H:i:s')];
         if ($userId !== null) { $sql .= ' AND user_id = ?'; $params[] = $userId; }
         return $this->db->executeStatement($sql, $params);

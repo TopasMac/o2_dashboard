@@ -1,6 +1,7 @@
 <?php
 namespace App\Communications;
 
+use App\Service\NotificationStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -13,6 +14,8 @@ final class WebsiteInquiries
         private Connection $db,
         #[Autowire('%kernel.environment%')] private string $environment,
         #[Autowire('%env(HAUSIN_WEBSITE_ACCESS)%')] string $access = 'closed',
+        private readonly ?NotificationStore $notifications = null,
+        #[Autowire('%env(int:DASHBOARD_NOTIFICATION_ADMIN_USER_ID)%')] private readonly int $recipient = 0,
     ) {
         $this->restrictedTo = WebsiteAccess::restriction($environment, $access);
     }
@@ -86,6 +89,10 @@ final class WebsiteInquiries
                     ]);
                     foreach (['staff','visitor'] as $audience) {
                         $this->db->insert('website_mail',['inquiry_id'=>$id,'audience'=>$audience,'due_at'=>$now]);
+                    }
+                    if ($this->environment === 'dev' && $this->notifications) {
+                        // The local dashboard admin is user 1 when no explicit recipient is configured.
+                        $this->notifications->notifyInquiry($data, $this->recipient ?: 1, $now);
                     }
                     return 201;
                 });

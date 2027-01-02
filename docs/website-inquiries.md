@@ -7,6 +7,13 @@ outgoing jobs committed together. An identical retry with the same UUID returns
 Changed payloads with an existing UUID return 409. The public endpoint cannot
 list inquiries or choose the sender, subject or internal destination.
 
+In development, saving a new website submission creates one High dashboard notification in the same transaction. The recipient is `DASHBOARD_NOTIFICATION_ADMIN_USER_ID` or local admin 1 when unset. The submission UUID prevents duplicate alerts on retry. Only the assigned administrator can retrieve the full submission through `GET /api/notifications/{id}/inquiry` in the same environment. This uses the original submission and requires no Outlook polling. Production creation is disabled.
+
+For contact, proposal and broker forms, the staff notification goes from
+`contact@myhausin.com` to itself. Graph skips the Sent Items copy for that
+notification. Replying from the Inbox still addresses the visitor. Visitor
+confirmations retain their Sent Items copy and direct replies to the contact mailbox.
+
 ## Development
 
 Run the focused tests without connecting to MySQL or Microsoft.
