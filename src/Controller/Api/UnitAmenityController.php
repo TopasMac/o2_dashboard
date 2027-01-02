@@ -92,6 +92,12 @@ final class UnitAmenityController extends AbstractController
                 return new JsonResponse(['error'=>'Choose a category and minimum.'], 400);
             }
             $values['category_id'] = $input['category_id'];
+            if ($id === null || array_key_exists('procurement', $input)) {
+                $values['procurement'] = $input['procurement'] ?? 'on_request';
+                if (!in_array($values['procurement'], ['standard', 'on_request'], true)) {
+                    return new JsonResponse(['error'=>'Select a procurement type.'], 400);
+                }
+            }
             if (array_key_exists('group_id', $input)) {
                 if ($input['group_id'] !== null && !is_int($input['group_id'])) {
                     return new JsonResponse(['error'=>'Select a valid alternative group.'], 400);

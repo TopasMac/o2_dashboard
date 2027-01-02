@@ -1,18 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, IconButton, MenuItem, Stack, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
 import api from '../api';
 import O2Tooltip from '../components/common/O2Tooltip';
 import PageScaffold from '../components/layout/PageScaffold';
 import TableLite from '../components/layout/TableLite';
+import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
+import TableViewTitle from '../components/layout/TableViewTitle';
 import TableToolbar from '../components/layout/TableToolbar';
 import { catalogRows } from './unitAmenities/alternatives';
+import Costs from './unitAmenities/Costs';
 import Editor from './unitAmenities/Editor';
-import { describe, quantity, roomLabels, roomRequirements } from './unitAmenities/minimum';
+import { describe } from './unitAmenities/minimum';
 
 const path = '/api/admin/unit-amenities';
-const initial = { byRoom: false, classification: '', search: '', room: '', category: '', status: 'Active' };
+const initial = { classification: '', search: '', room: '', category: '', status: 'Active' };
 const column = (id, header, width) => ({ id, accessor: id, header, width, minWidth: width });
 const names = [column('en', 'English', '160px'), column('es', 'Spanish', '160px')];
 const stackedColumn = (id, header, width, secondary) => ({
@@ -68,7 +71,7 @@ const itemRooms = {
 const status = column('status', 'Status', '110px');
 const classificationColumn = column('classification', 'Classification', '135px');
 const roomsColumn = column('locations', 'Rooms', '160px');
-const details = [classificationColumn, column('category', 'Category', '140px'), roomsColumn, column('formula', 'Quantity rule', '180px')];
+const details = [classificationColumn, roomsColumn, column('formula', 'Quantity rule', '180px')];
 
 const categoryDefaults = { search: '', status: 'Active' };
 
@@ -134,16 +137,10 @@ export default function UnitAmenities() {
   const [draft, edit] = useState(null);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState(initial);
-  const [unit, select] = useState(null);
-  const [view, setView] = useState(null);
   const [revision, refresh] = useState(0);
-  const preview = tab === 'preview';
   const catalog = tab === 'item';
   const [categoryFilters, setCategoryFilters] = useState(categoryDefaults);
   const alternatives = tab === 'group';
-  const byRoom = preview && filters.byRoom;
-  const locations = byRoom ? roomLabels(view, data?.rooms || {}) : data?.rooms || {};
-
   useEffect(() => {
     let live = true;
     setError('');
@@ -151,14 +148,6 @@ export default function UnitAmenities() {
       .catch(() => { if (live) setError('Could not load unit amenities.'); });
     return () => { live = false; };
   }, [revision]);
-
-  useEffect(() => {
-    if (!unit || !preview) return;
-    let live = true;
-    api.get(path + '/layout/' + unit.id).then(result => { if (live) setView(result.data); })
-      .catch(() => { if (live) setView({ state: 'error' }); });
-    return () => { live = false; };
-  }, [unit, preview, revision]);
 
   async function save(record) {
     const endpoint = record.kind === 'group' ? path + '/groups' : path;
@@ -173,102 +162,67 @@ export default function UnitAmenities() {
   }
 
   const groups = data?.rows.filter(r => r.kind === 'category') || [];
+  const viewTitle = <TableViewTitle icon={AssignmentOutlinedIcon} title="Unit Amenities"
+    views={[['item', 'Items & Categories'], ['group', 'Alternative groups'], ['costs', 'Costs']]}
+    value={tab} onChange={value => { setTab(value); setFilters(initial); }} />;
+  if (tab === 'costs') return <Costs title={viewTitle} catalog={data} error={error} itemColumn={itemName}
+    retry={() => refresh(n => n + 1)} />;
   const records = catalogRows(data?.rows || [], tab);
   const needsCategory = !groups.some(r => r.active);
-  const kind = preview ? 'item' : tab;
-  const previewNames = names.map(col => ({ ...col, truncate: false }));
-  const groupDetails = details.filter(c => c.id !== 'category');
-  const columns = alternatives ? [...names, { ...column('options','Active alternatives','210px'), truncate: false }, ...groupDetails, status]
-    : byRoom ? [column('location', 'Room', '155px'), ...previewNames, column('minimum','Required','115px'),
-      ...details.filter(c => c.id !== 'locations')]
-    : preview ? [...previewNames, column('minimum','Required','115px'), ...details]
+  const columns = alternatives ? [...names, { ...column('options','Active alternatives','210px'), truncate: false }, ...details, status]
     : [itemName, itemClassification, itemCategory, itemRooms];
   const rows = [];
   for (const row of records) {
     const state = row.active ? 'Active' : 'Archived';
-    if (preview ? !row.active || !view?.rooms : filters.status && state !== filters.status) continue;
+    if (filters.status && state !== filters.status) continue;
     const query = filters.search.trim().toLowerCase();
     const choices = row.members || [];
     const searchable = [row, ...choices, ...(row.group ? [row.group] : [])];
     if (!searchable.some(entry => [entry.en, entry.es].some(s => s.toLowerCase().includes(query)))) continue;
     const rule = row.settings;
-    if (!byRoom && filters.room && !rule.rooms.includes(filters.room)) continue;
-    const categoryIds = row.members ? new Set(choices.map(item => item.category_id)) : new Set([row.category_id]);
-    if (filters.category && !categoryIds.has(filters.category)) continue;
+    if (filters.room && !rule.rooms.includes(filters.room)) continue;
+    if (filters.category && row.category_id !== filters.category) continue;
     const classification = rule.classification === 'optional' ? 'Optional' : 'Essential';
     if (filters.classification && classification !== filters.classification) continue;
-    const optional = classification === 'Optional';
-    const entries = byRoom ? roomRequirements(rule, view) : [['', preview ? quantity(rule, view) : undefined]];
-    for (const [key, count] of entries) {
-      if (count === null || (byRoom && filters.room && filters.room !== key)) continue;
-      const id = row.kind + '-' + row.id;
-      const formula = preview && optional ? describe(rule) + ' · Reference: ' + count : describe(rule);
-      rows.push({ ...row, recordId: row.id, id: byRoom ? id + '-' + key : id, status: state, classification,
-        en: preview && row.members ? row.en + ' — ' + choices.map(item => item.en).join(' or ') : row.en,
-        es: preview && row.members ? row.es + ' — ' + choices.map(item => item.es).join(' o ') : row.es,
-        options: choices.map(item => item.en).join(', ') || 'No active items',
-        location: locations[key], minimum: optional ? 0 : count,
-        formula: row.group ? row.group.en + ' · Shared ' + formula : formula,
-        category: groups.filter(g => categoryIds.has(g.id)).map(g => g.en).join(', '),
-        locations: rule.rooms.map(code => data.rooms[code]).join(', ') || 'Whole unit' });
-    }
+    const formula = describe(rule);
+    rows.push({ ...row, recordId: row.id, id: row.kind + '-' + row.id, status: state, classification,
+      options: choices.map(item => item.en).join(', ') || 'No active items',
+      formula: row.group ? row.group.en + ' · Shared ' + formula : formula,
+      category: groups.find(g => g.id === row.category_id)?.en || '',
+      locations: rule.rooms.map(code => data.rooms[code]).join(', ') || 'Whole unit' });
   }
-  if (byRoom) rows.sort((a,b) => a.location.localeCompare(b.location, 'en', { numeric: true }));
 
   const field = key => ({ size: 'small', value: filters[key], onChange: e => setFilters({ ...filters, [key]: e.target.value }) });
-  const toolbar = <TableToolbar title={catalog ? 'Items' : 'Unit Amenities'} layout="stacked" actions={preview ?
-      <Tabs aria-label="Preview layout" value={byRoom ? 'rooms' : 'totals'}
-        onChange={(_, mode) => setFilters({ ...filters, byRoom: mode === 'rooms', room: '' })}>
-        <Tab value="totals" label="Unit totals" /><Tab value="rooms" label="By room" />
-      </Tabs> :
-      <AddButton label={alternatives ? '+ Add Group' : '+ Add Item'} disabled={!data || (kind === 'item' && needsCategory)}
-        onClick={() => edit({ kind, active: true })}>{alternatives ? '+ Add Group' : '+ Add'}</AddButton>}
+  const toolbar = <TableToolbar title={catalog ? 'Items' : viewTitle} layout="stacked" actions={
+      <AddButton label={alternatives ? '+ Add Group' : '+ Add Item'} disabled={!data || (catalog && needsCategory)}
+        onClick={() => edit({ kind: tab, active: true })}>{alternatives ? '+ Add Group' : '+ Add'}</AddButton>}
       filters={<>
-        {preview && <Autocomplete size="small" sx={{ width: 230 }} options={data?.units || []} value={unit}
-          isOptionEqualToValue={(a,b) => a.id === b.id} getOptionLabel={u => u.name}
-          onChange={(_, value) => { select(value); setView(null); setFilters({ ...filters, room: '' }); }}
-          renderInput={params => <TextField {...params} label="Select unit" />} />}
         <TextField {...field('search')} label="Search English or Spanish" sx={{ width: 220 }} />
-          {preview && <TextField select {...field('category')} label="Category" sx={{ width: 165 }}>
-            <MenuItem value="">All categories</MenuItem>
-            {groups.map(g => <MenuItem key={g.id} value={g.id}>{g.en}</MenuItem>)}
-          </TextField>}
-          <TextField select {...field('classification')} label="Classification" sx={{ width: 150 }}>
-            <MenuItem value="">All</MenuItem><MenuItem value="Essential">Essential</MenuItem><MenuItem value="Optional">Optional</MenuItem>
-          </TextField>
-          <TextField select {...field('room')} label="Room" sx={{ width: 155 }}>
-            <MenuItem value="">All rooms</MenuItem>
-            {Object.entries(locations).map(([key,name]) => <MenuItem key={key} value={key}>{name}</MenuItem>)}
-          </TextField>
-        {!preview && <TextField select {...field('status')} label="Status" sx={{ width: 125 }}>
+        <TextField select {...field('classification')} label="Classification" sx={{ width: 150 }}>
+          <MenuItem value="">All</MenuItem><MenuItem value="Essential">Essential</MenuItem><MenuItem value="Optional">Optional</MenuItem>
+        </TextField>
+        <TextField select {...field('room')} label="Room" sx={{ width: 155 }}>
+          <MenuItem value="">All rooms</MenuItem>
+          {Object.entries(data?.rooms || {}).map(([key,name]) => <MenuItem key={key} value={key}>{name}</MenuItem>)}
+        </TextField>
+        <TextField select {...field('status')} label="Status" sx={{ width: 125 }}>
           <MenuItem value="">All</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Archived">Archived</MenuItem>
-        </TextField>}
-        <Button onClick={() => setFilters({ ...initial, byRoom })}>Reset</Button>
+        </TextField>
+        <Button onClick={() => setFilters(initial)}>Reset</Button>
       </>} />;
   const header = <Stack spacing={1.5}>
-    <Tabs value={tab} onChange={(_, value) => { setTab(value); setFilters(initial); setView(null); }} aria-label="Unit amenities">
-      <Tab value="item" label="Items & Categories" /><Tab value="group" label="Alternative groups" /><Tab value="preview" label="Preview" />
-    </Tabs>
-    {!catalog && toolbar}
-    {alternatives && <Typography variant="body2">Set a shared minimum, then assign alternatives in the Items table.
-      Only groups with active items appear in Preview.</Typography>}
+    {catalog ? <TableToolbar title={viewTitle} /> : toolbar}
+    {alternatives && <Typography variant="body2">Set a shared minimum, then assign alternatives in the Items table.</Typography>}
     {error && <Alert severity="error" action={<Button onClick={() => refresh(n => n+1)}>Retry</Button>}>{error}</Alert>}
-    {preview && view?.rooms && <Typography variant="body2">
-      {view.state === 'suggested' ? 'Suggested layout · Verify room and bed assignments' : 'Configured layout'}
-      {' · '}{view.type || 'Unknown type'} · {view.pax ?? 'Unknown'} guests
-    </Typography>}
   </Stack>;
   let empty = 'No matching entries';
-  if (preview && !unit) empty = 'Select a unit to see its minimum quantities.';
-  else if (preview && view?.state === 'missing') empty = 'This unit has no saved layout.';
-  else if (preview && view?.state === 'error') empty = 'Could not load the layout. Select the unit again.';
-  else if (alternatives && !records.length) empty = 'Add a group to let different items meet the same minimum.';
+  if (alternatives && !records.length) empty = 'Add a group to let different items meet the same minimum.';
   else if (needsCategory && catalog) empty = 'Add or reactivate a category to start adding items.';
   else if (!alternatives && !records.length) empty = 'No items yet. Add an item in the Items table.';
-  const table = <TableLite key={byRoom ? 'rooms' : tab} columns={columns} rows={rows} visualVariant="hausin" clientPagination height="100%"
-        loading={(!data && !error) || (preview && !!unit && !view)} emptyText={empty}
-        paginationResetKey={JSON.stringify([filters,unit?.id])}
-        onActivateRow={preview ? undefined : row => edit(data.rows.find(r => r.kind === row.kind && r.id === (row.recordId ?? row.id)))} />;
+  const table = <TableLite key={tab} columns={columns} rows={rows} visualVariant="hausin" clientPagination height="100%"
+        loading={!data && !error} emptyText={empty}
+        paginationResetKey={JSON.stringify(filters)}
+        onActivateRow={row => edit(data.rows.find(r => r.kind === row.kind && r.id === (row.recordId ?? row.id)))} />;
   return <PageScaffold title="Unit Amenities" sectionKey="settings" currentPath="/settings/unit-amenities"
     layout="table" tableToolbar stickyHeader={header}>
     {catalog ? <Box sx={{ containerType: 'inline-size', height: '100%', width: '100%', minWidth: 0, overflowY: 'auto' }}>

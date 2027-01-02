@@ -43,6 +43,7 @@ import {
         { label: 'Clients', icon: UserGroupIcon, to: '/clients' },
         { label: 'Units', icon: BuildingOfficeIcon, to: '/units', roles: ['ROLE_ADMIN'] },
         { label: 'Condos', icon: BuildingOffice2Icon, to: '/condos', roles: ['ROLE_ADMIN'] },
+        { label: 'Onboarding', icon: ClipboardDocumentListIcon, to: '/onboarding', roles: ['ROLE_ADMIN'] },
         { label: 'HR', icon: UserGroupIcon, to: '/employees', roles: ['ROLE_ADMIN','ROLE_MANAGER'] },
         { label: 'Service Providers', icon: WrenchScrewdriverIcon, to: '/service-providers', roles: ['ROLE_ADMIN'] },
 

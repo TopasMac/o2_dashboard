@@ -41,22 +41,10 @@ final class ConfigurationStore
     public function saveUnit(int $id, int $revision, array $layout, array $beds, bool $suggested = false): void
     {
         $layout += ['parking'=>null];
-        $rooms = self::roomsFor($layout);
-        if (($suggested && $revision !== 0) || array_diff_key($beds, $rooms)) {
+        if ($suggested && $revision !== 0) {
             throw new \InvalidArgumentException('Invalid suggestion or unknown room.');
         }
-        foreach ($beds as $key=>$types) {
-            $room = $rooms[$key]['type'];
-            if (!is_array($types) || !in_array($room, ['bedroom','studio','living'], true)) {
-                throw new \InvalidArgumentException('Invalid sleeping area.');
-            }
-            foreach ($types as $type=>$quantity) {
-                if (!in_array($type, self::BED_TYPES, true) || ($room === 'living' && $type !== 'sofa_bed')
-                    || !is_int($quantity) || $quantity < 1 || $quantity > 99) {
-                    throw new \InvalidArgumentException('Invalid bed assignment.');
-                }
-            }
-        }
+        $rooms = self::validatedRooms($layout, $beds);
         $this->db->transactional(function () use ($id,$revision,$layout,$rooms,$beds,$suggested) {
             $this->write('unit_layout', 'unit_id', $id, $revision, $layout + ['state'=>$suggested ? 'suggested' : 'configured']);
             $existing = $this->unit($id)['rooms'];
@@ -89,12 +77,27 @@ final class ConfigurationStore
         });
     }
 
-    private static function roomsFor(array $layout): array
+    public static function validatedRooms(array $layout, array $beds): array
     {
         $rooms = [];
         foreach (UnitLayout::roomCounts($layout) as $type=>$count) {
             for ($number=1; $number <= $count; ++$number) {
                 $rooms[$type.':'.$number] = compact('type','number');
+            }
+        }
+        if (array_diff_key($beds, $rooms)) {
+            throw new \InvalidArgumentException('Invalid suggestion or unknown room.');
+        }
+        foreach ($beds as $key=>$types) {
+            $room = $rooms[$key]['type'];
+            if (!is_array($types) || !in_array($room, ['bedroom','studio','living'], true)) {
+                throw new \InvalidArgumentException('Invalid sleeping area.');
+            }
+            foreach ($types as $type=>$quantity) {
+                if (!in_array($type, self::BED_TYPES, true) || ($room === 'living' && $type !== 'sofa_bed')
+                    || !is_int($quantity) || $quantity < 1 || $quantity > 99) {
+                    throw new \InvalidArgumentException('Invalid bed assignment.');
+                }
             }
         }
         return $rooms;

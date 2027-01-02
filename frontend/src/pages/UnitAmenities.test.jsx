@@ -4,7 +4,8 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
 import api from '../api';
 import UnitAmenities from './UnitAmenities';
-import { minimum, roomRequirements, roomLabels } from './unitAmenities/minimum';
+import { catalogRows } from './unitAmenities/alternatives';
+import { quantity, minimum, roomRequirements, roomLabels } from './unitAmenities/minimum';
 
 jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), put: jest.fn() }));
 jest.mock('../components/layout/PageScaffold', () => ({ stickyHeader, children }) => <>{stickyHeader}{children}</>);
@@ -34,11 +35,24 @@ test('guest thresholds include lower bound and an open final range', () => {
 
 const category = { id: 12, en: 'Bedding', es: 'Ropa de cama', active: true, kind: 'category' };
 const item = { id: 15, revision: 4, en: 'Pillow', es: 'Almohada', active: true, kind: 'item', category_id: 12, settings: rule };
-function open(rows) {
-  const data = { rows, rooms: { bedroom: 'Bedroom', living: 'Living room', dining: 'Dining room', dining_area: 'Dining area' }, types: ['Studio'], beds: Object.keys(rule.beds), units: [{ id: 7, name: 'Test unit' }] };
-  api.get.mockImplementation(async url => ({ data: url.endsWith('/layout/7') ? view : data }));
+function open(rows, costs) {
+  const data = { rows, rooms: { bedroom: 'Bedroom', living: 'Living room', dining: 'Dining room', dining_area: 'Dining area' }, types: ['Studio'], beds: Object.keys(rule.beds) };
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/costs') ? costs : data }));
   render(<ThemeProvider theme={theme}><UnitAmenities /></ThemeProvider>);
 }
+test('the Unit Amenities heading shows the active view when switching sections', async () => {
+  open([category, item]);
+  await screen.findByText('Pillow');
+  const heading = () => within(screen.getByRole('heading', { name: /Unit Amenities/ }));
+  expect(heading().getByRole('button', { name: 'Items & Categories', pressed: true })).toBeInTheDocument();
+  expect(screen.queryByText('Preview')).toBeNull();
+  for (const name of ['Alternative groups', 'Items & Categories']) {
+    fireEvent.click(heading().getByRole('button', { name, pressed: false }));
+    expect(heading().getByRole('button', { pressed: true })).toHaveTextContent(name);
+  }
+  expect(screen.getByText('Pillow')).toBeInTheDocument();
+});
+
 test('empty catalog starts with bilingual category creation', async () => {
   open([]);
   await screen.findByText(/reactivate a category/);
@@ -129,20 +143,15 @@ test('editing an item keeps its ID, revision and bed settings', async () => {
   expect(screen.queryByText(/unit types/i)).toBeNull();
   fireEvent.click(row);
   expect(screen.queryByLabelText(/unit types/i)).toBeNull();
+  fireEvent.mouseDown(screen.getByLabelText('Procurement type'));
+  fireEvent.click(await screen.findByRole('option', { name: 'Standard' }));
   fireEvent.change(screen.getByLabelText(/English name/), { target: { value: 'Bed pillow' } });
   fireEvent.click(screen.getByText('Save'));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/admin/unit-amenities/15',
-    expect.objectContaining({ revision: 4, en: 'Bed pillow', settings: expect.objectContaining(savedRule) })));
+    expect.objectContaining({ revision: 4, en: 'Bed pillow', procurement: 'standard', settings: expect.objectContaining(savedRule) })));
 });
-test('preview calculates active items only', async () => {
-  open([category,item,{ ...item, id: 16, active: false, en: 'Archived pillow' }]);
-  await screen.findByText('Almohada');
-  fireEvent.click(screen.getByText('Preview'));
-  expect(screen.getByLabelText('Category')).toBeInTheDocument();
-  fireEvent.mouseDown(screen.getByLabelText('Select unit'));
-  fireEvent.click(await screen.findByText('Test unit'));
-  expect(await screen.findByText('8')).toBeVisible();
-  expect(screen.queryByText('Archived pillow')).toBeNull();
+test('requirements exclude archived items', () => {
+  expect(catalogRows([category, item, { ...item, id: 16, active: false }], 'requirements')).toEqual([item]);
 });
 
 test('creates a whole-unit item with an existing category', async () => {
@@ -156,7 +165,7 @@ test('creates a whole-unit item with an existing category', async () => {
   fireEvent.change(screen.getByLabelText(/Minimum per unit/), { target: { value: '1' } });
   fireEvent.click(screen.getByText('Save'));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/unit-amenities',
-    expect.objectContaining({ category_id: 12, settings: expect.objectContaining({ basis: 'unit', qty: 1 }) })));
+    expect.objectContaining({ category_id: 12, procurement: 'on_request', settings: expect.objectContaining({ basis: 'unit', qty: 1 }) })));
 });
 
 test('per guest adds extras once, applies the floor, and preserves missing capacity', () => {
@@ -170,17 +179,10 @@ test('ranges can switch from zero to a positive minimum at a threshold', () => {
   expect([1,4,5,6].map(pax => minimum(ranged, { ...view, pax }))).toEqual([0,0,1,1]);
 });
 
-test('optional quantities are reference only in Preview', async () => {
-  open([category,{ ...item, settings: { ...rule, classification: 'optional' } }]);
-  await screen.findByText('Almohada');
-  fireEvent.click(screen.getByText('Preview'));
-  fireEvent.mouseDown(screen.getByLabelText('Select unit'));
-  fireEvent.click(await screen.findByText('Test unit'));
-  expect(await screen.findByText(/Reference: 8/)).toBeVisible();
-  expect(screen.getByText('0')).toBeVisible();
-  fireEvent.mouseDown(screen.getByLabelText('Classification'));
-  fireEvent.click(await screen.findByRole('option', { name: 'Essential' }));
-  expect(screen.queryByText('Almohada')).toBeNull();
+test('optional quantities remain available for reference without a minimum', () => {
+  const optional = { ...rule, classification: 'optional' };
+  expect(quantity(optional, view)).toBe(8);
+  expect(minimum(optional, view)).toBe(0);
 });
 
 test('editor saves per-guest inputs and classification together', async () => {
@@ -207,23 +209,9 @@ test('sleeping area gets eight hangers, and fixed or guest quantities remain sha
   expect(roomRequirements(rule, view)).toEqual([['bedroom:1',2],['bedroom:2',2],['bedroom:3',4]]);
 });
 
-test('Preview switches between totals and individual bedroom checklists', async () => {
-  open([category,item,{ ...item, id: 99, en: 'Clothes hanger', es: 'Gancho para ropa', settings: hangers }]);
-  await screen.findByText('Almohada');
-  fireEvent.click(screen.getByText('Preview'));
-  fireEvent.mouseDown(screen.getByLabelText('Select unit'));
-  fireEvent.click(await screen.findByText('Test unit'));
-  expect(await screen.findByText('24')).toBeVisible();
-  fireEvent.click(screen.getByText('By room'));
-  expect(screen.getAllByText('Clothes hanger')).toHaveLength(3);
-  expect(screen.getAllByText('8')).toHaveLength(3);
-  fireEvent.mouseDown(screen.getByLabelText('Room'));
-  fireEvent.click(await screen.findByRole('option', { name: 'Bedroom 3' }));
-  expect(screen.getAllByText('Clothes hanger')).toHaveLength(1);
-  expect(screen.getByText('8')).toBeVisible();
-  expect(screen.getByText('4')).toBeVisible();
-  fireEvent.click(screen.getByText('Unit totals'));
-  expect(screen.getByText('24')).toBeVisible();
+test('hanger totals match the individual bedroom requirements', () => {
+  expect(minimum(hangers, view)).toBe(24);
+  expect(roomRequirements(hangers, view)).toEqual([['bedroom:1', 8], ['bedroom:2', 8], ['bedroom:3', 8]]);
 });
 
 const blackout = { id: 15, kind: 'group', en: 'Blackout', es: 'Oscurecimiento', active: true, revision: 1,
@@ -231,22 +219,11 @@ const blackout = { id: 15, kind: 'group', en: 'Blackout', es: 'Oscurecimiento', 
 const curtains = { ...item, en: 'Curtains', es: 'Cortinas', group_id: 15 };
 const blinds = { ...item, id: 16, en: 'Blinds', es: 'Persianas', group_id: 15 };
 
-test('one shared requirement per bedroom, including when searching by a single alternative', async () => {
-  open([category,blackout,curtains,blinds,{ ...blinds, id: 17, en: 'Old', active: false }]);
-  await screen.findByText('Curtains');
-  fireEvent.click(screen.getByText('Preview'));
-  fireEvent.mouseDown(screen.getByLabelText('Select unit'));
-  fireEvent.click(await screen.findByText('Test unit'));
-  expect(await screen.findByText('Blackout — Curtains or Blinds')).toBeVisible();
-  expect(screen.getByText('3')).toBeVisible();
-  fireEvent.change(screen.getByLabelText('Search English or Spanish'), { target: { value: 'persianas' } });
-  fireEvent.click(screen.getByText('By room'));
-  expect(screen.getAllByText('Blackout — Curtains or Blinds')).toHaveLength(3);
-  expect(screen.getAllByText('1')).toHaveLength(3);
-  expect(screen.queryByText('Living room')).toBeNull();
-  fireEvent.mouseDown(screen.getByLabelText('Room'));
-  fireEvent.click(await screen.findByRole('option', { name: 'Bedroom 2' }));
-  expect(screen.getAllByText('Oscurecimiento — Cortinas o Persianas')).toHaveLength(1);
+test('active alternatives share one requirement per bedroom', () => {
+  const rows = catalogRows([category, blackout, curtains, blinds, { ...blinds, id: 17, active: false }], 'requirements');
+  expect(rows).toEqual([{ ...blackout, members: [curtains, blinds] }]);
+  expect(minimum(rows[0].settings, view)).toBe(3);
+  expect(roomRequirements(rows[0].settings, view)).toEqual([['bedroom:1', 1], ['bedroom:2', 1], ['bedroom:3', 1]]);
 });
 
 test('group drawer saves the shared rule even when an item has the same ID', async () => {
@@ -296,4 +273,226 @@ test('switching to per dining seat selects both dining spaces in the editor', as
   fireEvent.click(screen.getByText('Save'));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/admin/unit-amenities/15',
     expect.objectContaining({ settings: expect.objectContaining(placemat) })));
+});
+
+async function showAvailableOptions() {
+  fireEvent.mouseDown(screen.getByLabelText('Status'));
+  const choices = await screen.findAllByRole('option');
+  expect(choices.map(choice => choice.textContent)).toEqual(['All', 'Current', 'Available options']);
+  fireEvent.click(choices[2]);
+  await waitFor(() => expect(screen.queryByRole('listbox', { hidden: true })).toBeNull());
+}
+
+test('Costs displays four complete sheet sets and prices each set once', async () => {
+  const sets = Object.fromEntries(['King','Queen','Double','Single'].map((size, i) => [86+i, { size, flat: 90+i, asin: 'sample'+i }]));
+  const sheets = Array.from({ length: 9 }, (_, i) => ({ ...item, id: 85+i, procurement: 'standard', en: 'Component '+i }));
+  open([category, ...sheets], { sets, rows: [] });
+  await screen.findByText('Component 0');
+  fireEvent.click(screen.getByText('Costs'));
+  await showAvailableOptions();
+  await screen.findByText('Sheets · King');
+  expect(screen.getByRole('columnheader', { name: 'Item' })).toBeVisible();
+  expect(screen.queryByRole('columnheader', { name: 'Size' })).toBeNull();
+  expect(screen.getByRole('columnheader', { name: 'Cost' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: 'Sale price' })).toBeVisible();
+  expect(screen.getAllByText(/^Sheets · /)).toHaveLength(4);
+  expect(screen.getByText(/^Sábanas · Matrimonial/)).toBeVisible();
+  expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+    'Item', 'Format', 'Cost', 'Sale price', 'Provider', 'Procurement', 'Last review',
+  ]);
+  expect(screen.getByRole('cell', { name: /Set · Whole 1 × fitted, 1 × flat, 1 × pillowcase/ })).toBeVisible();
+  expect(screen.getAllByText('1 × fitted, 1 × flat, 2 × pillowcases')).toHaveLength(3);
+  expect(screen.getByText('1 × fitted, 1 × flat, 1 × pillowcase')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Search item or provider'), { target: { value: 'Queen' } });
+  expect(screen.getAllByText(/^Sheets · /)).toHaveLength(1);
+  expect(screen.queryByText(/NaN/)).toBeNull();
+  expect(screen.queryByText(/Component/)).toBeNull();
+  fireEvent.click(screen.getByText('Sheets · Queen'));
+  expect(screen.getByLabelText(/Provider/)).toHaveValue('Amazon México');
+  expect(screen.getByLabelText(/Sets per package/)).toHaveValue(1);
+  fireEvent.change(screen.getByLabelText(/Purchase price/), { target: { value: '650.25' } });
+  expect(screen.getByLabelText(/Cost per set/)).toHaveValue('$650.25');
+  fireEvent.change(screen.getByLabelText(/Package selling price/), { target: { value: '700' } });
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/unit-amenities/costs',
+    expect.objectContaining({ item_id: 87, package_qty: 1, purchase_cents: 65025, package_selling_cents: 70000, active: true })));
+});
+
+test('Costs uses individual prices for bulk products and shows older prices on demand', async () => {
+  const ref = { id: 1, item_id: 15, provider: 'Test shop', active: true, purchase_cents: 30000,
+    package_qty: 12, selling_cents: 3000, reviewed_on: '2027-03-19', revision: 1 };
+  open([category, { ...item, procurement: 'on_request' }], { sets: {}, rows: [ref, { ...ref, active: false, id: 2, provider: 'Old shop' }] });
+  await screen.findByText('Pillow');
+  fireEvent.click(screen.getByText('Costs'));
+  expect(screen.getByLabelText('Procurement type')).toHaveTextContent('Standard');
+  expect(screen.queryByText('Test shop')).toBeNull();
+  fireEvent.mouseDown(screen.getByLabelText('Procurement type'));
+  fireEvent.click(await screen.findByRole('option', { name: 'On request' }));
+  await screen.findByText('Test shop');
+  expect(screen.getByText('19-03-2027')).toBeVisible();
+  expect(screen.getByText('Pillow')).toBeVisible();
+  expect(screen.getByText('$25.00')).toBeInTheDocument();
+  expect(screen.getByText('$30.00')).toBeInTheDocument();
+  expect(screen.queryByText('Old shop')).toBeNull();
+  fireEvent.mouseDown(screen.getByLabelText('Status'));
+  fireEvent.click(await screen.findByRole('option', { name: 'All' }));
+  expect(screen.getByText('Old shop')).toBeInTheDocument();
+});
+
+const towels = [category, { ...item, id: 136, en: 'Bath towel', es: 'Toalla de baño', procurement: 'standard' },
+  { ...item, id: 138, en: 'Hand towel', es: 'Toalla de mano', procurement: 'standard' }];
+const enterPrice = (label, value, i = 0) => fireEvent.change(screen.getAllByLabelText(label)[i], { target: { value } });
+
+test('one towel purchase covers four usable pieces and requires exact cost allocation', async () => {
+  open(towels, { sets: {}, rows: [] });
+  await screen.findByText('Bath towel');
+  fireEvent.click(screen.getByText('Costs'));
+  await showAvailableOptions();
+  fireEvent.click(await screen.findByText('Towels'));
+  expect(screen.getByLabelText(/Website/)).toHaveValue('https://www.amazon.com.mx/dp/B0CSJQ26YK');
+  expect(screen.getAllByLabelText(/Quantity/).map(i => i.value)).toEqual(['1','1']);
+  fireEvent.mouseDown(screen.getByText('As a set'));
+  fireEvent.click(await screen.findByRole('option', { name: 'Individually' }));
+  enterPrice(/Purchase price/, '536.01');
+  enterPrice(/Allocated cost/, '400');
+  enterPrice(/Allocated cost/, '136', 1);
+  expect(screen.getByText('$0.01 left to allocate')).toBeInTheDocument();
+  expect(screen.getByText('Save')).toBeDisabled();
+  enterPrice(/Allocated cost/, '136.01', 1);
+  enterPrice(/Selling price per item/, '225');
+  enterPrice(/Selling price per item/, '80', 1);
+  expect(screen.getByText('Unit cost $200.00')).toBeVisible();
+  expect(screen.getByText('Fully allocated')).toBeVisible();
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/unit-amenities/costs', expect.objectContaining({
+    purchase_cents: 53601, format: 'set', unit: 'each', package_qty: 2,
+    parts: [{ item_id: 136, qty: 1, allocated_cents: 40000, selling_cents: 22500 },
+      { item_id: 138, qty: 1, allocated_cents: 13601, selling_cents: 8000 }],
+  })));
+});
+
+test('a mixed purchase sold as one set uses a single selling price', async () => {
+  open(towels, { sets: {}, rows: [] });
+  await screen.findByText('Bath towel');
+  fireEvent.click(screen.getByText('Costs'));
+  await showAvailableOptions();
+  const name = await screen.findByText('Towels');
+  expect(screen.queryByText(/LANE LINEN/)).toBeNull();
+  expect(screen.getByText('Set · Whole')).toBeInTheDocument();
+  expect(screen.getByText('1 × bath, 1 × hand')).toBeVisible();
+  expect(screen.queryByText(/face towel/i)).toBeNull();
+  fireEvent.click(name);
+  expect(screen.getByText('As a set')).toBeInTheDocument();
+  expect(screen.getByText('Brand · LANE LINEN')).toBeVisible();
+  expect(screen.queryByLabelText(/Allocated cost/)).toBeNull();
+  enterPrice(/Purchase price/, '536.01');
+  expect(screen.getByLabelText(/Sets per package/)).toHaveValue(2);
+  expect(screen.getByLabelText(/Cost per set/)).toHaveValue('$268.01');
+  expect(screen.getByLabelText(/Selling price per set/)).toHaveValue('$268.01');
+  enterPrice(/Package selling price/, '600');
+  expect(screen.getByLabelText(/Selling price per set/)).toHaveValue('$300.00');
+  expect(screen.getByLabelText(/Selling price per set/)).toHaveAttribute('readonly');
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/unit-amenities/costs', expect.objectContaining({
+    package_selling_cents: 60000, package_qty: 2, set_name: 'Towels', format: 'set', unit: 'set', parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }],
+  })));
+});
+
+test('new purchases switch between individual, multipack and mixed set fields', async () => {
+  open(towels, { sets: {}, rows: [] });
+  await screen.findByText('Bath towel');
+  fireEvent.click(screen.getByText('Costs'));
+  await showAvailableOptions();
+  await screen.findByText('Towels');
+  fireEvent.click(screen.getByText('+ Add'));
+  expect(screen.getByText('Individual')).toBeVisible();
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: /Purchase format/ }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Multipack' }));
+  enterPrice(/Items per package/, '12');
+  enterPrice(/Purchase price/, '300');
+  expect(screen.getByLabelText(/Unit cost/)).toHaveValue('$25.00');
+  enterPrice(/Package selling price/, '360');
+  expect(screen.getByLabelText(/Selling price per item/)).toHaveValue('$30.00');
+  enterPrice(/Items per package/, '6');
+  expect(screen.getByLabelText(/Selling price per item/)).toHaveValue('$60.00');
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: /Purchase format/ }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Set' }));
+  expect(screen.getByText('As a set')).toBeVisible();
+  expect(screen.getAllByLabelText(/Quantity/)).toHaveLength(2);
+});
+
+test.each([[null, 360], [36001, 360.01]])('multipack editor recovers package total %s and preserves rounded price', async (total, expected) => {
+  const ref = { id: 2, item_id: 15, provider: 'Pack shop', active: true, purchase_cents: 30000, format: 'multipack',
+    unit: 'each', package_qty: 12, package_selling_cents: total, selling_cents: 3000, reviewed_on: '2027-01-01', revision: 1 };
+  open([category, { ...item, procurement: 'standard' }], { sets: {}, rows: [ref] });
+  await screen.findByText('Pillow');
+  fireEvent.click(screen.getByText('Costs'));
+  fireEvent.click(await screen.findByText('Pack shop'));
+  expect(screen.getByLabelText(/Package selling price/)).toHaveValue(expected);
+  expect(screen.getByLabelText(/Selling price per item/)).toHaveValue('$30.00');
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/admin/unit-amenities/costs/2',
+    expect.objectContaining({ package_selling_cents: total ?? 36000, package_qty: 12 })));
+});
+
+const currentCost = { id: 9, item_id: 15, provider: 'Main shop', active: true, format: 'multipack',
+  purchase_cents: 30000, package_qty: 12, selling_cents: 3000, reviewed_on: '2027-01-01', revision: 1 };
+
+test('adding a second option copies the product without changing current pricing', async () => {
+  open([category, { ...item, procurement: 'standard' }], { sets: {}, rows: [currentCost] });
+  await screen.findByText('Pillow');
+  fireEvent.click(screen.getByText('Costs'));
+  fireEvent.click(await screen.findByText('Main shop'));
+  fireEvent.click(screen.getByText('+ Add second option'));
+  expect(screen.getByText('Second option')).toBeVisible();
+  expect(screen.getByLabelText(/Items per package/)).toHaveValue(12);
+  expect(screen.getByLabelText(/Provider/)).toHaveValue('');
+  expect(screen.getByLabelText(/Purchase price/)).toHaveValue(null);
+  expect(screen.getByLabelText(/Package selling price/)).toHaveValue(null);
+  fireEvent.change(screen.getByLabelText(/Provider/), { target: { value: 'Backup shop' } });
+  enterPrice(/Purchase price/, '360');
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/unit-amenities/costs',
+    expect.objectContaining({ provider: 'Backup shop', active: false, second_option: true, item_id: 15, package_qty: 12 })));
+});
+
+test('available options groups the current and second supplier, with a direct backup link and status filter', async () => {
+  const backup = { ...currentCost, id: 10, provider: 'Other shop', active: false, second_option: true, website: 'https://example.com/other' };
+  open([category, { ...item, procurement: 'standard' }], { sets: {}, rows: [backup, currentCost] });
+  await screen.findByText('Pillow');
+  fireEvent.click(screen.getByText('Costs'));
+  await screen.findByText('Main shop');
+  expect(screen.getByLabelText('Status')).toHaveTextContent('Current');
+  expect(screen.queryByText(/Other shop/)).toBeNull();
+  await showAvailableOptions();
+  expect(screen.getByRole('button', { name: 'No website for Main shop' })).toBeDisabled();
+  expect(screen.getByText('Other shop')).toBeVisible();
+  const link = screen.getByRole('link', { name: 'Open website for Other shop' });
+  expect(link).toHaveAttribute('href', backup.website);
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(screen.getByText('Current').compareDocumentPosition(screen.getByText('Second option')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.mouseDown(screen.getByLabelText('Procurement type'));
+  fireEvent.click(await screen.findByRole('option', { name: 'On request' }));
+  await waitFor(() => expect(screen.queryByRole('listbox', { hidden: true })).toBeNull());
+  expect(screen.queryByText('Main shop')).toBeNull();
+  fireEvent.click(screen.getByText('Reset'));
+  expect(screen.getByLabelText('Procurement type')).toHaveTextContent('Standard');
+  expect(screen.getByLabelText('Status')).toHaveTextContent('Current');
+  expect(screen.getByText('Main shop')).toBeInTheDocument();
+  expect(screen.queryByText(/Other shop/)).toBeNull();
+});
+
+test('Costs only offers active catalog items and cannot save an unmatched name', async () => {
+  open([category, item, { ...item, id: 16, en: 'Old pillow', active: false }], { sets: {}, rows: [] });
+  await screen.findByText('Pillow');
+  fireEvent.click(screen.getByText('Costs'));
+  await waitFor(() => expect(screen.getByText('+ Add')).toBeEnabled());
+  fireEvent.click(screen.getByText('+ Add'));
+  const input = await screen.findByRole('combobox', { name: /^Item/ });
+  fireEvent.focus(input);
+  fireEvent.mouseDown(input);
+  expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual(['Pillow']);
+  fireEvent.change(input, { target: { value: 'Unknown product' } });
+  expect(await screen.findByText(/No matching active item/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 });
