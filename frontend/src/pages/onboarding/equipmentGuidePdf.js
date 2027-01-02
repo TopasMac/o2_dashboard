@@ -1,4 +1,4 @@
-import { cells, colors, panel, right, rule, width } from '../../documents/hausinPdf';
+import { cells, colors, equalColumns, panel, right, rule, width } from '../../documents/hausinPdf';
 import { simulationBeds } from './simulation';
 
 const { teal, muted, amber, mint, sand } = colors;
@@ -36,7 +36,8 @@ function overview({ layout, beds }, es) {
   const fields = labels.map((text, i) => ({
     stack: [{ text, fontSize: 7.6, color: muted }, { text: String(values[i] ?? unknown), bold: true, fontSize: 9, margin: [0, 2, 0, 0] }],
   }));
-  return { ...panel({ stack: [{ columns: fields.slice(0, 4) }, { columns: fields.slice(4), margin: [0, 7, 0, 0] }] }, '#F4F8F7', 10, 7),
+  const overviewRow = start => equalColumns(fields.slice(start, start + 4), 0, width - 20);
+  return { ...panel({ stack: [overviewRow(0), { ...overviewRow(4), margin: [0, 7, 0, 0] }] }, '#F4F8F7', 10, 7),
     margin: [0, 6, 0, 6] };
 }
 
@@ -67,18 +68,19 @@ function category(items, optional, es, available, solo) {
   ] }, optional ? sand : mint, 5, 2.5);
   const column = item => {
     if (!item) return { text: '' };
+    const countWidth = 6 + 6 * String(item.count).length;
     return { stack: [
       { columns: [
         { width: 12, canvas: [{ type: 'rect', x: 2, y: 2, w: 6, h: 6, r: 1, lineColor: '#96AAA9', lineWidth: 0.5 }] },
-        { text: item.name, fontSize: size },
-        { ...right(String(item.count)), width: 'auto', margin: [3, 0, 3, 0], bold: true, fontSize: size, color },
+        { text: item.name, width: columnWidth - 12 - countWidth, fontSize: size },
+        { ...right(String(item.count)), width: countWidth, margin: [3, 0, 3, 0], bold: true, fontSize: size, color },
       ], columnGap: 0, margin: [0, 1.1, 0, 1.1] },
       rule(columnWidth),
     ] };
   };
-  return { header, rows, row: i => ({
-    columns: split ? [column(items[i]), column(items[i + rows])] : [column(items[i])], columnGap: gap,
-  }) };
+  return { header, rows, row: i => equalColumns(
+    split ? [column(items[i]), column(items[i + rows])] : [column(items[i])], gap, available,
+  ) };
 }
 
 function section(room, es) {
@@ -89,16 +91,22 @@ function section(room, es) {
   const lists = [];
   if (essential.length) lists.push(category(essential, false, es, left, solo));
   if (optional.length) lists.push(category(optional, true, es, solo ? left : width - gap - left, solo));
-  const line = get => ({ columns: lists.map((list, i) => ({ ...get(list), width: i ? '*' : left })), columnGap: gap });
+  const line = get => ({ columns: lists.map((list, i) => ({ ...get(list), width: i ? width - gap - left : left })), columnGap: gap });
   const rows = Math.max(...lists.map(list => list.rows));
   const body = [[{ stack: [
     { text: [room.title, room.details].filter(Boolean).join('  ·  '), bold: true, fontSize: 10, margin: [0, 0, 0, 2] },
     line(list => list.header),
   ] }]];
   for (let i = 0; i < rows; i++) body.push([line(list => i < list.rows ? list.row(i) : { text: '' })]);
+  // A large group of alternatives can exceed a page. Never make those rows atomic.
+  const labels = essential.concat(optional).map(item => item.name);
+  const longest = Math.max(...labels.map(label => label.length));
+  const compact = rows <= 12 && longest <= 60;
+  const allowSplit = longest > 400 || labels.some(label => /[\r\n]/.test(label));
   return {
     margin: [0, 7, 0, 0], layout: cells(0, 0),
-    table: { widths: ['*'], headerRows: 1, keepWithHeaderRows: rows <= 12 ? rows : 1, dontBreakRows: true, body },
+    table: { widths: [width], headerRows: 1, keepWithHeaderRows: allowSplit ? 0 : compact ? rows : 1,
+      dontBreakRows: !allowSplit, body },
   };
 }
 

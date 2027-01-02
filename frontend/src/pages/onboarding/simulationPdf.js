@@ -1,4 +1,4 @@
-import { colors, documentFrame, right } from '../../documents/hausinPdf';
+import { colors, documentFrame, equalColumns, right } from '../../documents/hausinPdf';
 import { renderPdf } from '../../documents/renderPdf';
 import { simulationRooms } from './simulation';
 import { equipmentGuide } from './equipmentGuidePdf';
@@ -17,7 +17,7 @@ export function simulationDocument(draft, catalog, language, quote, date = new D
     : es ? 'Estimación preliminar para el propietario. Se excluyen los artículos que proporciona HausIn.'
       : 'Preliminary estimate for the owner. Items supplied by HausIn are excluded.';
   const content = quote ? costEstimate(draft.layout, quote, es, property, prepared) : [
-    { columns: [property, { ...right(prepared), fontSize: 9, color: colors.muted, margin: [0, 8, 0, 0] }], columnGap: 12 },
+    equalColumns([property, { ...right(prepared), fontSize: 9, color: colors.muted, margin: [0, 8, 0, 0] }], 12),
     ...equipmentGuide(draft, simulationRooms(draft, catalog, language), es),
   ];
   return documentFrame({ title, reference, language, date, footer, content });

@@ -1,4 +1,4 @@
-import { amount, cells, colors, heading, panel, right } from '../../documents/hausinPdf';
+import { amount, cells, colors, equalColumns, heading, panel, right, width } from '../../documents/hausinPdf';
 import { unitLabel } from './equipmentGuidePdf';
 
 const { teal, muted, amber, mint, sand, ivory, slate, fog } = colors;
@@ -30,6 +30,16 @@ function itemTable(title, items, subtotal, es, optional = false) {
   const caption = optional ? (es ? 'Subtotal de opcionales' : 'Optional items subtotal')
     : (es ? 'Subtotal de esenciales' : 'Essential items subtotal');
   const color = optional ? amber : teal;
+  // Reserve space for the widest quantity and MXN values before allocating
+  // the remaining width to the wrapping description. Include all five cell gutters.
+  const moneyWidth = cents => Array.from(amount(cents)).reduce((sum, c) => sum + (/\d/.test(c) ? 6.8 : 3.4), 0);
+  const qty = Math.max(30, ...items.map(item => String(item.count).length * 7));
+  const unit = Math.max(72, ...items.map(item => moneyWidth(item.price)));
+  const total = Math.max(81, moneyWidth(subtotal), ...items.map(item => moneyWidth(item.amount)));
+  const description = width - 5 * 12 - qty - 86 - unit - total;
+  // Long bundles can exceed a whole page. pdfmake drops oversized unbreakable rows.
+  const allowSplit = items.some(({ name, contents = '', rule = '' }) =>
+    name.length + (contents || '').length > 400 || rule?.length > 200 || /[\r\n]/.test(name + contents + rule));
   const header = labels.map((text, i) => ({
     text, bold: true, fontSize: 8, color, fillColor: optional ? sand : mint,
     alignment: i === 0 || i === 2 ? 'left' : 'right',
@@ -46,7 +56,8 @@ function itemTable(title, items, subtotal, es, optional = false) {
     margin: [0, 18, 0, 0],
     layout: { ...cells(6, 6), hLineWidth: i => i > 2 && i <= rows.length + 1 ? 0.5 : 0, hLineColor: () => colors.line },
     table: {
-      widths: ['*', 30, 86, 72, 81], headerRows: 2, keepWithHeaderRows: 1, dontBreakRows: true,
+      widths: [description, qty, 86, unit, total], headerRows: 2,
+      keepWithHeaderRows: allowSplit ? 0 : 1, dontBreakRows: !allowSplit,
       body: [[{ ...heading(title, color), colSpan: 5 }, {}, {}, {}, {}], header, ...rows, sum],
     },
   };
@@ -69,15 +80,15 @@ export function costEstimate(layout, quote, es, property, prepared) {
   const totalLabel = pending ? 'Subtotal' : (es ? 'Total estimado' : 'Estimated total');
   const withOptions = requested.length ? (es ? ' con todos los artículos opcionales' : ' with all optional items') : '';
   return [
-    { columns: [property, { ...right(quote.test ? (es ? 'MUESTRA  ·  PRECIOS DE PRUEBA' : 'SAMPLE  ·  TEST PRICES') : ''),
-      fontSize: 8, color: amber, bold: true, margin: [0, 6, 0, 0] }] },
-    { columns: [{ text: prepared }, { ...right(summary), color: muted }], columnGap: 10, fontSize: 9, margin: [0, 5, 0, 16] },
-    { columns: [
+    equalColumns([property, { ...right(quote.test ? (es ? 'MUESTRA  ·  PRECIOS DE PRUEBA' : 'SAMPLE  ·  TEST PRICES') : ''),
+      fontSize: 8, color: amber, bold: true, margin: [0, 6, 0, 0] }]),
+    { ...equalColumns([{ text: prepared }, { ...right(summary), color: muted }], 10), fontSize: 9, margin: [0, 5, 0, 16] },
+    equalColumns([
       card(essential, mxn(supplies), '#EFF6F5', teal),
       card(es ? 'Artículos opcionales' : 'Optional items', mxn(requestedTotal), ivory, amber),
       card(es ? 'Sesión fotográfica' : 'Photography', photo, fog, slate),
       card('Total', mxn(total), '#DCEFEB', teal),
-    ], columnGap: 6 },
+    ], 6),
     itemTable(essential, lines, supplies, es),
     ...(requested.length ? [itemTable(es ? 'Artículos opcionales bajo pedido' : 'Optional items available on request', requested, requestedTotal, es, true)] : []),
     { unbreakable: true, margin: [0, 22, 0, 0], stack: [

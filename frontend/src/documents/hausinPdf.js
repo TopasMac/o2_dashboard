@@ -8,6 +8,13 @@ const { ink, muted, teal, line, accent } = colors;
 export const margin = 34;
 export const width = 595.28 - 2 * margin;
 
+// pdfmake sizes star columns to the longest token BEFORE line breaking.
+// Numeric widths let its line breaker split even unspaced text at glyph boundaries.
+export function equalColumns(columns, columnGap = 0, available = width) {
+  const size = (available - (columns.length - 1) * columnGap) / columns.length;
+  return { columns: columns.map(column => ({ ...column, width: size })), columnGap };
+}
+
 export function amount(cents) {
   if (!Number.isSafeInteger(cents)) throw new Error('Expected integer centavos');
   const n = Math.abs(cents);
@@ -47,7 +54,8 @@ export function panel(content, fillColor, horizontal = 7, vertical = 6) {
 }
 
 export function documentFrame({ title, reference, language, date, footer, content }) {
-  const shortName = reference.length > 34 ? reference.slice(0, 33) + '…' : reference;
+  const singleLine = reference.replace(/[\r\n]+/g, ' ');
+  const shortName = singleLine.length > 34 ? singleLine.slice(0, 33) + '…' : singleLine;
   const caption = [title, shortName, issueDate(date, language)].filter(Boolean).join('  |  ');
   return {
     info: { title, author: 'HausIn' }, pageSize: 'A4', pageMargins: [margin, 73, margin, 54],
@@ -57,7 +65,7 @@ export function documentFrame({ title, reference, language, date, footer, conten
       stack: [
         { columns: [
           { image: 'hausin', width: 84 },
-          { ...right(caption), fontSize: 8.5, color: teal, margin: [12, 9, 0, 0] },
+          { ...right(caption), width: width - 84, fontSize: 8.5, color: teal, margin: [12, 9, 0, 0] },
         ] },
         { ...rule(width, accent), margin: [0, 10, 0, 0] },
       ],

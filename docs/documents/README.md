@@ -17,6 +17,12 @@ These decisions apply when a feature creates or revises a document. Existing fea
 - Keep section headings with their first row. Repeat table headings across pages. Keep short groups together when possible. Show a localized continuation cue on nonfinal pages and current / total page numbers. Preserve original third-party attachments intact.
 - Use a date appropriate to the document. Onboarding shows the issue date in Cancún and monthly reports show the reporting month. For new file naming use sortable ISO dates, translated type and property reference, e.g. 2027-01_MonthlyReport_CasaPalma.pdf or 2027-01_ReporteMensual_CasaPalma.pdf. Preserve existing storage IDs and download contracts unless a change is specifically authorized.
 
+## Overflow and pagination
+
+- Give every variable text column a numeric width within its parent, including nested lists and cards. Deduct padding, gutters, checkboxes and numeric fields first. Use `equalColumns` for equal shares. In pdfmake an unbroken token can expand a star or auto column before wrapping starts.
+- Keep full references and recipient names in the body. Only the repeated reference in the header may be abbreviated. Wrap names, alternatives, set contents and quantity rules vertically, including uninterrupted text. Preserve font sizes, quantities and monetary precision. Reserve enough space for the widest right-aligned value, including subtotals.
+- Allow oversized rows to flow across pages with repeated headings. Check the rendered PDF with the bundled fonts and artwork in both languages. Verify line bounds, adjacent columns, header and footer clearance, complete values, page numbering and the applicable storage limit. Include maximum-length names, accents, hyphens, underscores and large amounts. Compare ordinary content against the approved layout.
+
 ## Implementation boundaries
 
 The opt-in frontend helpers in `frontend/src/documents/hausinPdf.js` provide the document frame, date and money formatting, color values and table primitives. `renderPdf.js` loads the bundled HausIn PNG (same artwork as `website/public/logo.png`) and Inter Latin WOFF files from the existing Fontsource package. Pass fonts and images to the specific pdfmake document. Do not set global pdfmake fonts, change app CSS or import a new renderer into unrelated reports. Server templates can follow these standards independently in their own release.

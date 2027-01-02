@@ -34,4 +34,6 @@ Keep the price-change disclaimer and currency explanation. Preserve revalidation
 
 ## Verification
 
+Run `CI=true npm test -- --watch=false --runInBand --testPathPattern=pdfOverflow` from frontend for the real renderer checks. These use the packaged Inter fonts and HausIn logo, a 120-character reference, a 160-character recipient, 120-character equipment labels and 150-character purchasing set names. The A4 body spans 34–561.28 pt horizontally and 73–787.89 pt vertically. Check both purchasing tables, shared quantities for alternatives, multipage bundles and all photography states. The tests inspect pdfmake 0.2 line boxes and output bytes. Revisit the test adapter when upgrading pdfmake.
+
 Use the root Node pin. From frontend run `CI=true npm test -- --watch=false --runInBand --testPathPattern='[Oo]nboarding|[Uu]nitAmenities|/documents/|unitMonthlyReport'` and `npm run build`. Verify English and Spanish renders with synthetic data and compare to the design references in the [handoff](deferred.md). Include 43 kitchen essentials, 10/13 bedroom items, single-category rooms, long names, a long estimate, no extras and all photography states. Check the 1,400,000-character base64 storage limit from #260.
