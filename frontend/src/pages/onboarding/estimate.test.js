@@ -157,3 +157,66 @@ test('independent sets, split sets and multipacks retain per-sale prices and qua
   const quote = calculate([supply(1), supply(2), supply(3, 3), supply(4, 2), supply(5, 2), supply(6), supply(7, 2)], costs);
   expect(quote.total).toBe(52702);
 });
+
+test.each(['en', 'es'])('adjusted Standard sets and exclusions reach the %s report', lang => {
+  const edited = { ...draft, photography_cents: 12550, standard_adjustments: [
+    { item_id: 86, unit: 'set', qty: 3 }, { item_id: 136, unit: 'set', qty: 0 },
+  ] };
+  const quote = estimate(edited, catalog, prices, lang);
+  expect(quote.total).toBe(246550);
+  expect(quote.lines).toHaveLength(1);
+  expect(quote.lines[0]).toMatchObject({ count: 3, price: 78000, amount: 234000 });
+  const pdf = JSON.stringify(simulationDocument(edited, catalog, lang, quote).content);
+  expect(pdf).toContain(lang === 'es' ? 'Ajustada' : 'Adjusted');
+  expect(pdf).toContain('2.465,50');
+  expect(pdf).not.toMatch(/Towel set|Juego de toallas/);
+  const without = estimate({ ...edited, standard_adjustments: edited.standard_adjustments.map(l => ({ ...l, qty: 0 })) }, catalog, prices, lang);
+  expect(without.total).toBe(12550);
+  expect(without.lines).toHaveLength(0);
+  expect(estimate(draft, catalog, prices, lang).total).toBe(276000);
+});
+
+test('a set adjustment never transfers to an individual item, and invalid edits cannot be quoted', () => {
+  const rows = [supply(66)];
+  const adjustment = { item_id: 66, unit: 'set', qty: 0 };
+  const quote = (change) => estimate({ ...draft, standard_adjustments: [change] }, { rows }, { sets: {}, rows: [each(66, 15000)] }, 'en');
+  expect(quote(adjustment).total).toBe(15000);
+  for (const qty of ['', -1, 1.2, 10000]) expect(() => quote({ ...adjustment, unit: 'each', qty })).toThrow(/quantity/);
+});
+
+test.each(['en', 'es'])('whole towel prices cover individual requirements exactly once (%s)', lang => {
+  const singles = [each(136, 22000), each(138, 9000)];
+  const rows = [...prices.rows, ...singles];
+  for (const order of [rows, [...rows].reverse()]) {
+    const quote = estimate(draft, catalog, { ...prices, rows: order }, lang);
+    expect(quote.lines.map(line => line.amount)).toEqual([156000, 120000]);
+    expect(quote.total).toBe(276000);
+  }
+});
+
+test.each(['en', 'es'])('Standard towels always require a current whole set (%s)', lang => {
+  const towel = prices.rows[2];
+  const singles = [each(136, 22000), each(138, 9000)];
+  for (const rows of [singles, [...singles, { ...towel, active: false }],
+    [...singles, { ...towel, second_option: true }], [{ ...towel, selling_cents: null }],
+    [{ ...towel, unit: 'each', parts: singles }], [{ ...towel, parts: towel.parts.slice(0, 1) }]]) {
+    for (const editing of [true, false]) {
+      expect(() => estimate({ ...draft, standard_adjustments: [{ item_id: 136, unit: 'set', qty: 0 }] },
+        { rows: [supply(136), supply(138)] }, { sets: {}, rows }, lang, { editing })).toThrow(/Towels.*Costs/);
+    }
+  }
+  const handOnly = { rows: [supply(138)] };
+  expect(() => estimate(draft, handOnly, { sets: {}, rows: singles }, lang)).toThrow(/Towels.*Costs/);
+  expect(estimate(draft, handOnly, prices, lang).lines).toMatchObject([{ unit: 'set', count: 4, amount: 120000 }]);
+});
+
+test('an explicit On request bath towel uses the individual price in either order', () => {
+  const supplies = { rows: catalog.rows.map(row => [136, 138].includes(row.id)
+    ? { ...row, procurement: 'on_request' } : row) };
+  const request = { ...draft, requested_items: [{ item_id: 136, qty: 1 }] };
+  const rows = [...prices.rows, each(136, 22000)];
+  for (const order of [rows, [...rows].reverse()]) {
+    const quote = estimate(request, supplies, { ...prices, rows: order }, 'en');
+    expect(quote.requestedTotal).toBe(22000);
+  }
+});

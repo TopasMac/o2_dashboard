@@ -89,7 +89,7 @@ export function costEstimate(layout, quote, es, property, prepared) {
       card(es ? 'Sesión fotográfica' : 'Photography', photo, fog, slate),
       card('Total', mxn(total), '#DCEFEB', teal),
     ], 6),
-    itemTable(essential, lines, supplies, es),
+    ...(lines.length ? [itemTable(essential, lines, supplies, es)] : []),
     ...(requested.length ? [itemTable(es ? 'Artículos opcionales bajo pedido' : 'Optional items available on request', requested, requestedTotal, es, true)] : []),
     { unbreakable: true, margin: [0, 22, 0, 0], stack: [
       heading(es ? 'Sesión fotográfica profesional' : 'Professional photography'),
@@ -103,7 +103,10 @@ export function costEstimate(layout, quote, es, property, prepared) {
       ], color: '#FFFFFF', bold: true }, teal, 10, 10),
       ...(pending ? [{ ...note(es ? 'La fotografía se cotiza por separado.' : 'Photography requires a separate quote.'), bold: true, color: amber }] : []),
       { ...heading(es ? 'Sobre este presupuesto' : 'About this estimate'), margin: [0, 18, 0, 0] },
-      note(es ? 'Las cantidades se basan en la distribución y las camas de la propiedad. Los precios se expresan en pesos mexicanos.'
+      quote.excluded || lines.some(line => line.adjusted)
+        ? note(es ? 'La selección y las cantidades se ajustaron para este presupuesto. Los precios se expresan en pesos mexicanos.'
+          : 'Items and quantities were adjusted for this estimate. All prices are in Mexican pesos.')
+        : note(es ? 'Las cantidades se basan en la distribución y las camas de la propiedad. Los precios se expresan en pesos mexicanos.'
         : 'Quantities reflect the property layout and sleeping arrangements. All prices are in Mexican pesos.'),
       note(es ? 'Este presupuesto es preliminar. Los precios pueden cambiar antes de la compra.'
         : 'This estimate is preliminary. Prices may change before purchase.'),

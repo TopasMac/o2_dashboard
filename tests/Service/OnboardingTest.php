@@ -29,7 +29,7 @@ final class OnboardingTest extends TestCase
             id INTEGER PRIMARY KEY, name TEXT, layout TEXT, beds TEXT, revision INTEGER, simulation_language TEXT,
             client_name TEXT, email TEXT, phone TEXT, updated_at TEXT, guide_pdf BLOB, pdf_revision INTEGER, pillow_sizes TEXT,
             cost_simulation INTEGER DEFAULT 0, photography_cents INTEGER,
-            requested_items TEXT, cost_source_id INTEGER UNIQUE REFERENCES onboarding_assessment(id) ON DELETE SET NULL)');
+            standard_adjustments TEXT, requested_items TEXT, cost_source_id INTEGER UNIQUE REFERENCES onboarding_assessment(id) ON DELETE SET NULL)');
         $this->controller = new OnboardingController();
     }
 
@@ -135,6 +135,26 @@ final class OnboardingTest extends TestCase
         self::assertSame(4, $this->db->fetchOne('SELECT cost_source_id FROM onboarding_assessment WHERE id=5'));
         $this->controller->deleteSimulation($this->db, Request::create('/?revision=1', 'DELETE'), 4);
         self::assertNull($this->db->fetchOne('SELECT cost_source_id FROM onboarding_assessment WHERE id=5'));
+    }
+
+    public function testCostAdjustmentsAreValidatedAndCanBeReset(): void
+    {
+        $this->db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER, kind TEXT, procurement TEXT)');
+        $this->db->executeStatement("INSERT INTO unit_amenity_catalog VALUES (86,'item','standard'),(136,'item','standard'),(5,'item','on_request')");
+        $guide = ['name'=>'Home','layout'=>self::LAYOUT,'beds'=>[],'simulation_language'=>'es'];
+        $cost = ['cost_simulation'=>true] + $guide;
+        $line = ['item_id'=>86,'unit'=>'set','qty'=>3];
+        $changes = ['standard_adjustments'=>[$line, ['item_id'=>136,'unit'=>'set','qty'=>0]]];
+        self::assertSame(400, $this->save($changes + $guide));
+        foreach ([[$line,$line], [['qty'=>-1]+$line], [['qty'=>1.5]+$line], [['qty'=>10000]+$line],
+            [['item_id'=>5]+$line], [['unit'=>'box']+$line], [['item_id'=>404]+$line]] as $bad) {
+            self::assertSame(400, $this->save(['standard_adjustments'=>$bad]+$cost));
+        }
+        self::assertSame(201, $this->save($changes + $cost));
+        $read = fn() => json_decode($this->controller->index($this->db)->getContent(), true)[0];
+        self::assertSame($changes['standard_adjustments'], $read()['standard_adjustments']);
+        self::assertSame(200, $this->save(['standard_adjustments'=>[], 'revision'=>1]+$cost, 1));
+        self::assertArrayNotHasKey('standard_adjustments', $read());
     }
 
     public function testRequestedItemsAreCostOnlyValidatedAndRemovable(): void

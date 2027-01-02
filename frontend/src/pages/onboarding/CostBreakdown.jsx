@@ -22,7 +22,7 @@ export default function CostBreakdown({ draft, data, failed, language, photograp
   let message = missing.length ? 'Complete the layout to calculate supplies — ' + missing.join(', ') + '.' : 'Loading supplies…';
   if (data && !missing.length) {
     try {
-      quote = estimate({ ...draft, requested_items: [], photography_cents: null }, ...data, language);
+      quote = estimate({ ...draft, requested_items: [], photography_cents: null }, ...data, language, { editing: true });
     } catch (error) {
       message = error instanceof EstimateError ? error.message : 'Could not calculate standard supplies.';
     }
@@ -56,7 +56,7 @@ export default function CostBreakdown({ draft, data, failed, language, photograp
 
   return <>
     {photographyField}
-    <StandardItems quote={quote} message={message} warning={!!data && !missing.length} />
+    <StandardItems draft={draft} update={update} busy={busy} quote={quote} message={message} warning={!!data && !missing.length} />
     <RequestedItems language={language} draft={draft} update={update} busy={busy} options={options}
       amounts={amounts} subtotal={requested} loading={!data} />
     <Stack component="section" aria-label="Cost summary" aria-live="polite" spacing={0.75}

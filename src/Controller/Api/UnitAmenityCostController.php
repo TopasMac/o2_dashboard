@@ -18,16 +18,16 @@ final class UnitAmenityCostController extends AbstractController
 {
     // Use each fitted sheet's stable catalog ID as the price reference for its complete set.
     private const SETS = [
-        86 => ['size'=>'King', 'flat'=>90, 'asin'=>'B07KP9771Y'],
-        87 => ['size'=>'Queen', 'flat'=>91, 'asin'=>'B07KP4DQRX'],
-        88 => ['size'=>'Double', 'flat'=>92, 'asin'=>'B07KP9SJXQ'],
-        89 => ['size'=>'Single', 'flat'=>93, 'asin'=>'B07KP8H26Z'],
+        86 => ['size'=>'King', 'flat'=>90],
+        87 => ['size'=>'Queen', 'flat'=>91],
+        88 => ['size'=>'Double', 'flat'=>92],
+        89 => ['size'=>'Single', 'flat'=>93],
     ];
 
     #[Route('', methods: ['GET'])]
     public function index(Connection $db): JsonResponse
     {
-        $rows = $db->fetchAllAssociative('SELECT id, item_id, unit, set_name, provider, website, purchase_cents, package_qty,
+        $rows = $db->fetchAllAssociative('SELECT id, item_id, unit, set_name, provider, brand, website, purchase_cents, package_qty,
             selling_cents, package_selling_cents, reviewed_on, notes, active, second_option, revision FROM unit_amenity_cost ORDER BY reviewed_on DESC, id DESC');
         $parts = $this->parts($db);
         foreach ($rows as &$row) {
@@ -136,7 +136,7 @@ final class UnitAmenityCostController extends AbstractController
     {
         $input = $request->toArray();
         $values = [];
-        foreach (['provider'=>150, 'website'=>2048, 'notes'=>2000, 'reviewed_on'=>10] as $key=>$limit) {
+        foreach (['provider'=>150, 'brand'=>150, 'website'=>2048, 'notes'=>2000, 'reviewed_on'=>10] as $key=>$limit) {
             $text = $input[$key] ?? '';
             if (!is_string($text) || mb_strlen(trim($text)) > $limit) {
                 return new JsonResponse(['error'=>"Check $key (maximum $limit characters)."], 400);
@@ -185,6 +185,17 @@ final class UnitAmenityCostController extends AbstractController
             if ($previous && !array_key_exists('parts', $input)) {
                 return new JsonResponse(['error'=>'Reload before editing this set.'], 409);
             }
+            if ($old && !array_key_exists('brand', $input)) {
+                $values['brand'] = $old['brand'];
+            }
+            // Preserve historical set contents. New mixed sets are one bath and one hand towel.
+            if ($parts || $previous) {
+                $composition = array_column($parts, 'qty', 'item_id');
+                if ($previous ? ($composition !== array_column($previous, 'qty', 'item_id') || $values['set_name'] !== $old['set_name'])
+                    : ($values['item_id'] !== 136 || $values['set_name'] !== 'Towels' || $composition !== [136=>1, 138=>1])) {
+                    return new JsonResponse(['error'=>'Choose a predefined set with its original contents.'], 400);
+                }
+            }
             if ($values['active'] || $values['second_option']) {
                 // A purchasing fallback competes only with another fallback, never with a current price.
                 $slot = $values['active'] ? 'active' : 'second_option';
@@ -192,9 +203,9 @@ final class UnitAmenityCostController extends AbstractController
                 $keys = $values['unit'] === 'each' ? $ids : [$values['item_id']];
                 $marks = implode(',', array_fill(0, count($keys), '?'));
                 $db->executeStatement("UPDATE unit_amenity_cost SET $slot=0, revision=revision+1
-                    WHERE $slot=1 AND id<>? AND (item_id IN ($marks) OR id IN (
+                    WHERE $slot=1 AND id<>? AND unit=? AND (item_id IN ($marks) OR id IN (
                       SELECT cost_id FROM unit_amenity_cost_part WHERE selling_cents IS NOT NULL AND item_id IN ($marks)
-                    ))", [$id ?? 0, ...$keys, ...$keys]);
+                    ))", [$id ?? 0, $values['unit'], ...$keys, ...$keys]);
             }
             // Reopening a legacy unit price must not create a price revision by itself.
             if ($old && $old['package_selling_cents'] === null && $values['package_selling_cents'] !== null) {
@@ -202,7 +213,7 @@ final class UnitAmenityCostController extends AbstractController
             }
             // Keep the previous supplier and prices whenever a reference is repriced.
             $priceFields = array_flip([
-                'provider', 'purchase_cents', 'package_qty', 'selling_cents', 'package_selling_cents', 'unit', 'set_name',
+                'provider', 'brand', 'purchase_cents', 'package_qty', 'selling_cents', 'package_selling_cents', 'unit', 'set_name',
             ]);
             if ($old && ($previous !== $parts || array_diff_assoc(array_intersect_key($values, $priceFields), $old))) {
                 if ($old['active'] || $old['second_option']) {

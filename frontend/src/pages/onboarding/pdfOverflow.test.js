@@ -2,6 +2,7 @@
 import fs from 'fs';
 import pdfMake from 'pdfmake/build/pdfmake';
 import { amount, margin, width } from '../../documents/hausinPdf';
+import { estimate as calculate } from './estimate';
 import { simulationDocument } from './simulationPdf';
 
 const fonts = { Inter: { normal: 'Regular.woff', bold: 'Semibold.woff' } };
@@ -56,6 +57,18 @@ function estimate(lines, requested = [], fee = 0) {
 }
 
 describe.each(['en', 'es'])('real onboarding PDFs (%s)', language => {
+  test('zero Standard quantities are absent from the rendered report', async () => {
+    const rows = [item('ExcludedProduct', 330), item('IncludedProduct', 331)].map(row => ({ ...row, procurement: 'standard' }));
+    const costs = { sets: {}, rows: rows.map(row => ({ item_id: row.id, active: true, unit: 'each', selling_cents: 15000 })) };
+    const changes = [{ item_id: 330, qty: 0, unit: 'each' }, { item_id: 331, qty: 3, unit: 'each' }];
+    const quote = calculate({ ...draft, standard_adjustments: changes }, { rows }, costs, language);
+    const text = textOf((await render(draft, rows, language, quote)).flat());
+    expect(text).not.toContain('ExcludedProduct');
+    expect(text).toContain('IncludedProduct');
+    expect(text).toContain(language === 'es' ? 'Ajustada' : 'Adjusted');
+    expect(text).toContain('450,00');
+  });
+
   test.each([[reference, kit], ['Sumatra', 'Lamp']])('keeps both sides visible for %s', async (name, label) => {
     const property = { ...draft, name };
     const guide = await render(property, [item(label, 500)], language);

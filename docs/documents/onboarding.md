@@ -30,6 +30,8 @@ Show the property and recipient, compact layout, test-price warning for sample p
 | Positive price | MXN amount and one on-site session | Estimated total |
 | Explicit zero | Not required / No se requiere, amount MXN 0,00 | Estimated total |
 
+On feature/costsitem, use the simulation’s adjusted quantities for Standard lines. Show Adjusted / Ajustada in the basis column for manual quantities. Omit zero-quantity rows and omit the essential detail table if all its quantities are zero. Keep the summary card at zero in that case. Use the adjusted estimate note when any active quantity was changed, including setting it to zero.
+
 Keep the price-change disclaimer and currency explanation. Preserve revalidation of current prices and alternative or bundle handling. No revisions to catalog pricing, downloads, API permissions, linking, saving, revision checks or replacement logic. Preview is read-only. Generating from preview reuses its PDF. A complete edit can replace a saved PDF and incomplete edits retain the previous file.
 
 ## Verification
