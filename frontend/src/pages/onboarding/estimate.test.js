@@ -1,8 +1,7 @@
 import { estimate, photographyCents } from './estimate';
 import { simulationDocument } from './simulationPdf';
 
-jest.mock('pdfmake/build/pdfmake', () => ({}));
-jest.mock('pdfmake/build/vfs_fonts', () => ({}));
+jest.mock('../../documents/renderPdf', () => ({}));
 
 const draft = { client_name: 'Client', name: 'Property', layout: { bedroom: 1, bathroom: 3, pax: 2 },
   beds: { 'bedroom:1': { king: 1, sofa_bed: 2 } } };
@@ -20,13 +19,18 @@ const prices = { sets: { 86: { size: 'King', flat: 90 } }, rows: [
     selling_cents: 30000, parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }] },
 ] };
 
-test.each([['', null, 'en', 'Pending quote'], ['0', 0, 'es', '-'], ['123,45', 12345, 'es', '$123.45']])(
+test.each([['', null, 'en', 'Quote needed'], ['0', 0, 'es', 'No se requiere'], ['123,45', 12345, 'es', 'MXN 123,45']])(
   'two towel sets per guest even with more bathrooms, photography %s', (input, fee, lang, label) => {
     const quote = estimate({ ...draft, photography_cents: photographyCents(input) }, catalog, prices, lang);
     expect(quote.lines.map(row => row.count)).toEqual([2, 4]);
     expect(quote).toMatchObject({ fee, total: 276000 + (fee || 0), test: true });
     const doc = simulationDocument(draft, catalog, lang, quote);
-    expect(doc.content.filter(node => node.table)[1].table.body[0][1].text).toBe(label);
+    const cards = doc.content[2].columns.map(card => card.table.body[0][0].stack[1].text);
+    expect(cards).toEqual(['MXN 2.760,00', 'MXN 0,00', label, fee ? 'MXN 2.883,45' : 'MXN 2.760,00']);
+    const output = JSON.stringify(doc.content);
+    expect(output).toContain(lang === 'es' ? 'PRECIOS DE PRUEBA' : 'TEST PRICES');
+    expect(output.includes('Photography requires a separate quote.')).toBe(fee === null);
+    expect(output).toContain(lang === 'es' ? '1 ajustable, 1 plana y 2 fundas' : '1 fitted, 1 flat and 2 pillowcases');
   });
 
 test('invalid fees and missing current prices cannot create an understated quote', () => {
@@ -51,7 +55,7 @@ test.each(['en', 'es'])('only selected extras contribute to the %s report and ma
   const costs = { ...prices, rows: [...prices.rows,
     { item_id: 200, unit: 'each', active: true, selling_cents: 11555 },
     { item_id: 201, active: false, selling_cents: 1, second_option: true }] };
-  const label = lang === 'es' ? 'Bajo pedido' : 'On request';
+  const label = lang === 'es' ? 'Artículos opcionales bajo pedido' : 'Optional items available on request';
   const pdf = row => JSON.stringify(simulationDocument(row, supplies, lang, estimate(row, supplies, costs, lang)).content);
   expect(pdf(draft)).not.toContain(label);
   const row = { ...draft, photography_cents: 100, requested_items: [
@@ -64,7 +68,7 @@ test.each(['en', 'es'])('only selected extras contribute to the %s report and ma
   expect(quote.requested[0].rule).toBe(lang === 'es' ? '2 por huésped' : '2 per guest');
   expect(quote.requested[1].rule).toBe(lang === 'es' ? 'a solicitud' : 'as requested');
   expect(pdf(row)).toContain(label);
-  expect(pdf(row)).toContain('$3,373.20');
+  expect(pdf(row)).toContain('MXN 3.373,20');
   expect(pdf(row)).toContain(extra[lang]);
   expect(() => pdf({ ...draft, requested_items: [{ item_id: 201, qty: 1 }] })).toThrow(/selling price/);
   expect(() => pdf({ ...draft, requested_items: [{ item_id: 200, qty: 0 }] })).toThrow(/quantity/);
@@ -102,7 +106,7 @@ test.each(['en', 'es'])('a shared requirement cannot charge both Standard altern
   const explicit = estimate({ ...draft, requested_items: [{ item_id: 2, qty: 1 }] }, { rows }, { sets: {}, rows: options }, lang);
   expect(explicit).toMatchObject({ standardTotal: 60000, requestedTotal: 15000, total: 75000 });
   const pdf = JSON.stringify(simulationDocument(draft, { rows }, lang, quote).content);
-  expect(pdf).toContain('$600.00');
+  expect(pdf).toContain('MXN 600,00');
   expect(pdf).toContain(mixed[1][lang]);
   expect(pdf).not.toContain(mixed[2][lang]);
 });
