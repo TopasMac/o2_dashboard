@@ -2,6 +2,8 @@
 
 ## Settings → Unit Amenities
 
+Deployed on 2027-01-01 in dashboard v2027.005 (#256, `b2ccd7d`). The owner confirmed smoke tests passed.
+
 Items and Categories limit cells to two lines. Bilingual names and category rules reserve one line per value. Rooms stays on one line with an ellipsis for overflow. Hovering reveals the full text.
 
 The Categories table shows the active item count in parentheses after the English name, above the Spanish name. Category rows provide the category filter for Items. Reset in Items clears the selection. Preview retains its Category dropdown.
