@@ -134,13 +134,19 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2027-01-01 · Dashboard v2027.005** — Deployed `b2ccd7d` (#256) to EC2 from `f5735f8`. Settings → Unit Amenities is live for administrators. The owner confirmed smoke tests passed.
+- **Verification** — Clean checkout, Nginx and PHP-FPM active. Both desktop domains served the deployed HTML and JavaScript. Signed-out catalog and layout requests returned HTTP 401. Build warnings remain. npm reported 75 findings including one critical.
+- **Database** — Applied `Version20270101000100`, `Version20270101000200` and `Version20270101000300`. Doctrine reported 282/282 with no unavailable versions. All 201 rows matched the reviewed snapshot, including 30 categories, 168 active items, one archived item and two alternative groups. The layout reader returned 3 configured, 25 suggested and 24 missing layouts. On code rollback preserve both catalog tables and subsequent edits.
+- **Backups** — Verified `owners2_dashboard_2027-01-01-18-57.sql` before deployment (4,571,687 bytes) and `owners2_dashboard_2027-01-01-19-03.sql` afterward (4,611,313 bytes). Verified the downloaded size and SHA-256, refreshed idle Docker `owners2_dev` and confirmed the same migration ledger totals and exact catalog contents.
+- **Scope** — No separate activation, mobile or website publishing. No change to pending activations.
+
+### Earlier dashboard releases
+
 - **2027-01-01 · Dashboard v2027.001** — EC2 deployed `f5735f8` (#250) from rollback point `b77bfe8`. Admins can import a single reviewed ZIP in batches, export updated listing photos and create or preview encrypted unit and condo backups. The owner confirmed dashboard smoke tests passed.
 - **Verification** — Both desktop domains served the expected revision. The published index matched the build, Git was clean, Nginx and PHP-FPM were active and Doctrine remained at 279/279 through `Version20261231000100` with no pending or unavailable migrations. Rechecked `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes). The build completed with warnings and npm reported 75 findings including one critical.
 - **Encryption** — Configured a persistent production `APP_SECRET` in the protected Symfony override. PHP-FPM signed and verified a synthetic Unit Inventory report link and round-tripped a synthetic image through the deployed encrypted archive service. Both backup and restore POST routes were registered. The owner confirmed that the private Bitwarden copy matched production after sync and readback. The owner then used the saved key locally to decrypt a synthetic ZIP generated on EC2. The metadata and image matched exactly. This check did not apply a property restore. Preserve the key across rollbacks and host changes. See [recovery and request limits](docs/operations/nginx/property-photos/README.md).
 - **Uploads** — Extended the desktop photo POST rules to backup and restore. Both hosts accepted restore headers for 128 MiB plus framing and rejected requests one byte over 130 MiB. Actual large transfers and real property restoration remain unverified.
 - **Scope** — No migrations, backfill, local database refresh, mobile or website publishing. The public website remains at `b77bfe8` (Amplify job 6).
-
-### Earlier dashboard releases
 
 - **2026-12-31 · Dashboard v2026.251 and public website** — Deployed `b77bfe8` (#251) to EC2, then published the bilingual Brokers pages and updated navigation, owner content, privacy notices and metadata. The owner confirmed dashboard and website smoke tests passed.
 - **Server** — Rollback point `d5855b1`. The live login returned HTTP 200 with the expected version and commit. The checkout was clean, Nginx and PHP-FPM were active and Doctrine had 279/279 migrations through `Version20261231000100`, none pending or unavailable. Verified backup metadata for `owners2_dashboard_2026-12-31-02-30.sql` (4,415,997 bytes). The build completed with warnings. npm reported 75 findings including one critical.
