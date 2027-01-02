@@ -38,24 +38,13 @@ final class UtilityPreview
         foreach ($events ?? [] as $event) {
             $key = $event['source'].':'.$event['notification_type'].':'.$event['external_id'];
             // A repeated event later in this scan would see the first import.
-            $identity = true;
-            if ($this->software) {
-                $normalized = $event;
-                unset($normalized['received_at']);
-                $identity = hash('sha256', json_encode($normalized, JSON_THROW_ON_ERROR));
-            }
-            if (isset($this->planned[$key])) {
-                $decision = $this->planned[$key] === $identity ? 'duplicate' : 'blocked';
-            } else {
-                $decision = $this->software
-                    ? $this->store->previewSoftwareExpense($event, $this->recipient)
-                    : $this->store->previewUtility($event, $this->recipient);
-            }
+            $decision = $this->software ? $this->softwareDecision($event)
+                : (isset($this->planned[$key]) ? 'duplicate' : $this->store->previewUtility($event, $this->recipient));
             ++$counts[$decision];
             if ($decision === 'blocked') {
                 $eligible = false;
-            } else {
-                $this->planned[$key] = $identity;
+            } elseif (!$this->software) {
+                $this->planned[$key] = true;
             }
             if (!$this->software && $event['unit_id'] === null) {
                 ++$counts['unknown'];
@@ -69,6 +58,18 @@ final class UtilityPreview
             default => 'mark_processed',
         };
         ++$counts[$action];
+    }
+
+    public function softwareDecision(array $event): string
+    {
+        $key = $event['external_id'];
+        $identity = SoftwareExpense::fingerprint($event);
+        if (isset($this->planned[$key])) {
+            return $this->planned[$key] === $identity ? 'duplicate' : 'blocked';
+        }
+        $decision = $this->store->previewSoftwareExpense($event, $this->recipient);
+        if ($decision !== 'blocked') $this->planned[$key] = $identity;
+        return $decision;
     }
 
     public function report(): array

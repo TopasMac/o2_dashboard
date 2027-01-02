@@ -144,6 +144,38 @@ final class NotificationStore
         return isset($original['unit_id']) ? null : $original;
     }
 
+    /** Read-only compatibility with AWS notifications saved before billing-month keys. */
+    public function softwareExpense(array $mail): ?array
+    {
+        $event = SoftwareExpense::parse($mail);
+        if (!$event || $event['provider'] !== 'AWS') return $event;
+
+        SoftwareExpense::matches($mail['from'], $mail['subject'], $match);
+        $legacyId = null;
+        $rows = $this->db->iterateAssociative(
+            'SELECT external_id, payload FROM notification WHERE source = ? AND notification_type = ? AND payload NOT LIKE ?',
+            ['software', 'software_expense', '%"billing_month"%']
+        );
+        foreach ($rows as $row) {
+            $old = json_decode($row['payload'], true, flags: JSON_THROW_ON_ERROR);
+            if (($old['provider'] ?? null) !== 'AWS') continue;
+            // The previous importer always serialized received_at in UTC.
+            $expected = hash('sha256', 'AWS:'.$match[1].':'.substr($old['received_at'], 0, 7));
+            if ($expected !== $row['external_id']) continue;
+            if (empty($old['billing_period'])) return null;
+            if ($old['billing_period'] !== $event['billing_period']) continue;
+            if ($legacyId !== null) return null;
+            $legacyId = $expected;
+        }
+        if ($legacyId !== null) {
+            if ($this->existing($event)) return null;
+            // Compare against the original payload without changing its identifier or state.
+            $event['external_id'] = $legacyId;
+            unset($event['billing_month']);
+        }
+        return $event;
+    }
+
     public function previewSoftwareExpense(array $payload, int $recipientId): string
     {
         $existing = $this->existing($payload);
@@ -198,11 +230,12 @@ final class NotificationStore
         // JSON key order is not meaningful, but every submitted normalized value is.
         $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
         if ($payload['source'] === 'software' && $payload['notification_type'] === 'software_expense') {
-            unset($original['received_at'], $payload['received_at']);
+            $same = SoftwareExpense::fingerprint($original) === SoftwareExpense::fingerprint($payload);
+        } else {
+            ksort($original);
+            ksort($payload);
+            $same = $original === $payload;
         }
-        ksort($original);
-        ksort($payload);
-        $same = $original === $payload;
         return [$same ? 200 : 409, ['status' => $same ? 'duplicate' : 'conflict', 'persisted' => false, 'id' => (int) $existing['id']]];
     }
 

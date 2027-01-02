@@ -896,8 +896,28 @@ It scans eligible mail on demand, uses no Utilities checkpoint and never changes
 APP_ENV=dev APP_DEBUG=0 DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1 php bin/console app:dev:software-expenses --no-debug
 ```
 
-Add `--apply` to create normal-priority notifications in local owners2_dev. AWS statements use
-account and UTC receipt month, Microsoft invoices use invoice number and ChatGPT invoice emails
-with attachments use Internet Message ID. The identifiers are hashed. Conflicting summaries for
-one identifier are blocked for review. AWS titles use the billing month from the statement link when available, falling back to “Monthly statement”. The desktop notification opens an editable Software expense with the AWS billing month end and MXN total when available. A separate icon opens that month in the AWS console. Saving an AWS Software expense from the notification also stores the statement link as a transaction document in the same database operation. The server builds the URL from the validated original billing month. No file is uploaded. Existing transactions are unchanged. A successful save archives just the originating software notification. Cancelling or failing to save leaves it active. If archiving fails, retry Archive only. No PDFs are
+Add `--apply` to create normal-priority notifications in local owners2_dev.
+Microsoft invoices use invoice number and ChatGPT invoices with attachments use Internet Message ID.
+Identifiers are hashed.
+
+#### AWS billing identity and replay
+
+AWS statements use a SHA-256 hash of `AWS:bill:<account>:YYYY-MM`. The month comes from
+the AWS console Bills link. Account numbers and original URLs are excluded from the event.
+The email receipt date determines eligibility only. Identical links and equivalent month
+formats are accepted. Missing, malformed or conflicting periods are rejected for manual
+review. No notification or Outlook acknowledgement is generated for those messages.
+A change to the normalized invoice summary, including amount or currency, blocks the
+import for that identity. An identical resend counts as a duplicate and is eligible for
+production acknowledgement. Rejections or conflicts prevent Software checkpoint advancement.
+
+Older development builds hashed the account and UTC receipt month. Both commands check
+older AWS rows, including archived ones, using their original receipt month and the incoming
+account. A single match for the same billing period is compared against the old payload
+without rewriting it. An old row without a period for that account, multiple matches or
+coexisting old and new keys for one statement require manual review. Run the read-only
+preview before activation. No migration, automatic historical cleanup or checkpoint reset
+is needed. Confirm any suspected historical duplicates separately before changing data.
+
+The desktop notification opens an editable Software expense with the AWS billing month end and MXN total when available. A separate icon opens that month in the AWS console. Saving an AWS Software expense from the notification also stores the statement link as a transaction document in the same database operation. The server builds the URL from the validated original billing month. No file is uploaded. Existing transactions are unchanged. A successful save archives just the originating software notification. Cancelling or failing to save leaves it active. If archiving fails, retry Archive only. No PDFs are
 downloaded or parsed. The standalone development command never advances either checkpoint.

@@ -114,7 +114,7 @@ final class CancunGasCommand extends Command
     private function parse(array $mail, array $settings, bool $software = false): array
     {
         if ($software) {
-            return [SoftwareExpense::parse($mail) ?? throw new \InvalidArgumentException('Incomplete software invoice.')];
+            return [$this->store->softwareExpense($mail) ?? throw new \InvalidArgumentException('Unresolved software invoice. Review the message and prior notifications.')];
         }
         return match (strtolower($mail['from'] ?? '')) {
             GigNet::SENDER => [GigNet::parse($mail, $settings['gignet'] ?? [])],

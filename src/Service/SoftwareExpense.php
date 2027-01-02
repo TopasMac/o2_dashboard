@@ -51,7 +51,10 @@ final class SoftwareExpense
         ));
 
         if ($provider === 'AWS') {
-            $key = $match[1].':'.$received->setTimezone(new \DateTimeZone('UTC'))->format('Y-m');
+            $month = self::awsPeriod($mail['html']);
+            if ($month === null) return null;
+            // Separate the billing key from the older account + receipt month namespace.
+            $key = 'bill:'.$match[1].':'.$month;
             $summary = self::amount($text, 'Total in', 'Statement available');
             if (stripos($text, 'we will automatically charge') !== false) {
                 $summary .= ' · Automatic payment';
@@ -71,7 +74,10 @@ final class SoftwareExpense
             'source' => 'software', 'notification_type' => 'software_expense',
             'external_id' => hash('sha256', $provider.':'.$key),
             'provider' => $provider, 'summary' => $summary, 'action_url' => null,
-            ...($provider === 'AWS' ? ['billing_period' => self::awsPeriod($mail['html'])] : []),
+            ...($provider === 'AWS' ? [
+                'billing_month' => $month,
+                'billing_period' => (new \DateTimeImmutable($month.'-01'))->format('F Y'),
+            ] : []),
             'received_at' => $received->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),
         ];
     }
@@ -82,16 +88,32 @@ final class SoftwareExpense
         $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $pattern = '~(?:^|[\s>"\'])https://console\.aws\.amazon\.com/billing/home\#/bills\?([^\s<>"\']+)~';
         preg_match_all($pattern, $html, $matches);
+        $period = null;
         foreach ($matches[1] as $query) {
-            parse_str($query, $params);
-            $year = $params['year'] ?? null;
-            $month = $params['month'] ?? null;
-            if (is_string($year) && preg_match('/^20\d{2}$/D', $year)
-                && is_string($month) && preg_match('/^(?:0?[1-9]|1[0-2])$/D', $month)) {
-                return \DateTimeImmutable::createFromFormat('!Y-n', "$year-$month")->format('F Y');
+            // parse_str silently overwrites repeated keys. Require one year and month per link.
+            $params = [];
+            foreach (explode('&', $query) as $field) {
+                [$name, $value] = array_pad(explode('=', $field, 2), 2, '');
+                $name = urldecode($name);
+                if (str_starts_with($name, 'year[') || str_starts_with($name, 'month[')) return null;
+                if (!in_array($name, ['year', 'month'], true)) continue;
+                if (isset($params[$name])) return null;
+                $params[$name] = urldecode($value);
             }
+            if (!preg_match('/^20[0-9]{2}$/D', $params['year'] ?? '')
+                || !preg_match('/^(?:0?[1-9]|1[0-2])$/D', $params['month'] ?? '')) return null;
+            $candidate = sprintf('%s-%02d', $params['year'], (int) $params['month']);
+            if ($period !== null && $period !== $candidate) return null;
+            $period = $candidate;
         }
-        return null;
+        return $period;
+    }
+
+    public static function fingerprint(array $event): string
+    {
+        unset($event['received_at']);
+        ksort($event);
+        return hash('sha256', json_encode($event, JSON_THROW_ON_ERROR));
     }
 
     private static function amount(string $text, string $label, string $fallback): string

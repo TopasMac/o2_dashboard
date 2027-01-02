@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Communications\AdministrationGraph;
-use App\Service\{NotificationStore, SoftwareExpense};
+use App\Service\{NotificationStore, SoftwareExpense, UtilityPreview};
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -53,22 +53,29 @@ final class SoftwareExpenseCommand extends Command
             $http = HttpClient::create(['max_duration' => 25]);
             $token = AdministrationGraph::authenticate($http, getenv('HOME').'/.config/hausin/email-automation');
             $count = 0;
+            $rejected = 0;
+            $preview = new UtilityPreview($this->store, $this->recipient, true);
             foreach (AdministrationGraph::software($http, $token, $settings) as $mail) {
-                $event = SoftwareExpense::parse($mail);
-                if (!$event) continue;
+                if (!SoftwareExpense::matches($mail['from'], $mail['subject'])) continue;
+                $event = $this->store->softwareExpense($mail);
+                if (!$event) {
+                    ++$rejected;
+                    continue;
+                }
                 ++$count;
                 if ($apply) {
                     [$code, $result] = $this->store->import($event, $this->recipient);
                     $status = $result['status'];
                     if ($code >= 300) $status = 'blocked';
                 } else {
-                    $status = $this->store->previewSoftwareExpense($event, $this->recipient);
+                    $status = $preview->softwareDecision($event);
                 }
                 $output->writeln($event['provider'].' | '.$event['summary'].' | '.$status);
                 if ($status === 'blocked') return self::FAILURE;
             }
             $output->writeln('Matched invoices: '.$count);
-            return self::SUCCESS;
+            $output->writeln('Rejected invoices: '.$rejected);
+            return $rejected ? self::FAILURE : self::SUCCESS;
         } catch (\Throwable $e) {
             $output->writeln('Software check failed: '.get_class($e).' ('.(int) $e->getCode().')');
             return self::FAILURE;
