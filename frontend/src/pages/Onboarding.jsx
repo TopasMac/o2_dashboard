@@ -231,6 +231,9 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
     if (Number.isNaN(fee)) return setError('Enter a non-negative photography amount with up to two decimal places, or leave it blank.');
     const record = { ...draft, name: draft.name.trim(), ...(simulation && { simulation_language: language }),
       ...(draft.cost_simulation && { photography_cents: fee }) };
+    if (draft.standard_adjustments?.some(a => !Number.isInteger(a.qty) || a.qty < 0 || a.qty > 9999)) {
+      return setError('Enter a whole quantity from 0 to 9,999 for each Standard item.');
+    }
     if (draft.cost_simulation && draft.requested_items) {
       record.requested_items = [];
       for (const line of draft.requested_items) {
@@ -317,7 +320,7 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
         <Box component="fieldset" disabled={!!busy} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
           {draft.cost_simulation && !initial.id && !initial.cost_source_id && <Box sx={{ pt: 1, mb: 1 }}>
             <CostSource units={costData?.[0].units || []} records={records} busy={!!busy} setBusy={setBusy} copy={(fields, lang) => {
-              update({ ...draft, ...fields });
+              update({ ...draft, ...fields, standard_adjustments: undefined });
               if (lang) setLanguage(lang);
             }} />
           </Box>}

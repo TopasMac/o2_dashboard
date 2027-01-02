@@ -15,7 +15,10 @@ export function requestOptions(catalog, prices, draft) {
   for (const ref of prices.rows.filter(r => r.active && !r.second_option)) {
     if (ref.unit === 'each' && ref.parts?.length) {
       for (const part of ref.parts) refs.set(part.item_id, { ...part, provider: ref.provider });
-    } else refs.set(ref.item_id, ref);
+    } else if (ref.unit !== 'set' || !refs.has(ref.item_id)) {
+      // An explicit request for a single item uses its own price when both are current.
+      refs.set(ref.item_id, ref);
+    }
   }
   return catalogRows(catalog.rows, 'item').filter(i => i.active && i.procurement === 'on_request').map(item => {
     const ref = refs.get(item.id);

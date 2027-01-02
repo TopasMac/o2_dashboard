@@ -4,6 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import theme from '../theme';
 import api from '../api';
 import Onboarding from './Onboarding';
+import setAdjustments from './onboarding/__fixtures__/setAdjustments.json';
 import { simulationRooms } from './onboarding/simulation';
 import { renderSimulation } from './onboarding/simulationPdf';
 import { blankAssessment, changeLayout, essentials, missingDetails } from './onboarding/assessment';
@@ -731,7 +732,7 @@ test('cost form calculates standard supplies before contacts and refreshes count
   const summary = within(summaryRegion);
   expect(summary.getByText('$5,480.00')).toBeVisible();
   expect(supplies.queryByText('Blender')).toBeNull();
-  expect(supplies.queryByRole('spinbutton')).toBeNull();
+  expect(supplies.getByRole('spinbutton')).toHaveValue(12);
   fill('Guest capacity', '2');
   expect(supplies.getByText('$960.00')).toBeVisible();
   expect(supplies.getAllByRole('row').at(-1)).toHaveTextContent('Subtotal$960.00 MXN');
@@ -768,8 +769,8 @@ test('cost form calculates standard supplies before contacts and refreshes count
   expect(api.put).not.toHaveBeenCalled();
 });
 
-function openCostFixture(rows, prices, language) {
-  open([{ ...draft, ...contact, id: 61, revision: 1, cost_simulation: true, simulation_language: language, photography_cents: 12550 }]);
+function openCostFixture(rows, prices, language, pdf_revision = null) {
+  open([{ ...draft, ...contact, id: 61, revision: 1, pdf_revision, cost_simulation: true, simulation_language: language, photography_cents: 12550 }]);
   api.get.mockImplementation(async url => ({ data: url.endsWith('/costs') ? { sets: {}, rows: prices } : { rows } }));
 }
 const standardItem = (id, name, qty = 1) => ({ ...item(id, name, { qty }), procurement: 'standard' });
@@ -943,4 +944,94 @@ describe('cost loading recovery', () => {
     expect(api.put).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
   });
+});
+
+test('Standard edits persist per estimate and zero quantities stay editable with no charge', async () => {
+  const rows = [{ ...standardItem(137, 'Beach towel'), settings: { ...rule, basis: 'guest', qty: 2 } },
+    standardItem(66, 'Kitchen towel', 2)];
+  const prices = rows.map(r => ({ item_id: r.id, unit: 'each', active: true, selling_cents: 10000 }));
+  openCostFixture(rows, prices, 'en');
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  await screen.findByRole('table', { name: 'Standard' });
+  const summary = within(screen.getByRole('region', { name: 'Cost summary' }));
+  expect(summary.getByText('$1,525.50')).toBeVisible();
+  fill('Quantity for Beach towel', '');
+  expect(summary.queryByText('$1,525.50')).toBeNull();
+  fireEvent.click(screen.getByText('Generate PDF'));
+  expect(renderSimulation).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+  fill('Quantity for Beach towel', '3');
+  fill('Quantity for Kitchen towel', '0');
+  expect(screen.getByLabelText('Quantity for Kitchen towel')).toHaveValue(0);
+  expect(within(screen.getByRole('table', { name: 'Standard' })).getByText('$0.00')).toBeVisible();
+  expect(screen.queryByLabelText('Remove Kitchen towel')).toBeNull();
+  expect(summary.getByText('$425.50')).toBeVisible();
+  fill('Guest capacity', '4');
+  expect(screen.getByLabelText('Quantity for Beach towel')).toHaveValue(3);
+  api.put.mockResolvedValueOnce({ data: { id: 61, revision: 2 } });
+  fireEvent.click(screen.getByText('Save changes'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.put.mock.calls[0][1].standard_adjustments).toEqual([
+    { item_id: 137, unit: 'each', qty: 3 }, { item_id: 66, unit: 'each', qty: 0 },
+  ]);
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByLabelText('Quantity for Beach towel')).toHaveValue(3);
+  expect(screen.getByLabelText('Quantity for Kitchen towel')).toHaveValue(0);
+  fill('Quantity for Kitchen towel', '2');
+  expect(screen.getByLabelText('Quantity for Kitchen towel')).toHaveValue(2);
+  fireEvent.click(screen.getByLabelText('Reset quantity for Beach towel'));
+  expect(screen.getByLabelText('Quantity for Beach towel')).toHaveValue(8);
+  fill('Quantity for Kitchen towel', '0');
+  fill('Quantity for Beach towel', '0');
+  expect(screen.getByText('$0.00 MXN')).toBeVisible();
+  fireEvent.click(screen.getByText('Reset Standard'));
+  expect(screen.getByText('$1,000.00 MXN')).toBeVisible();
+});
+
+test.each(['Preview PDF', 'Generate PDF', 'Save changes'])('%s requires a current whole towel set', async action => {
+  const rows = [standardItem(136, 'Bath towel'), standardItem(138, 'Hand towel')];
+  const singles = rows.map(row => ({ item_id: row.id, active: true, selling_cents: 10000, unit: 'each' }));
+  openCostFixture(rows, singles, 'en', action === 'Save changes' ? 1 : null);
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByText(/Towels.*Costs/)).toBeVisible();
+  fireEvent.click(screen.getByText(action));
+  await waitFor(() => expect(screen.getAllByText(/Towels.*Costs/)).toHaveLength(2));
+  expect(renderSimulation).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('mixed procurement saves the same set references accepted by the onboarding endpoint', async () => {
+  const rows = [
+    { ...item(86, 'King fitted'), procurement: 'on_request' }, standardItem(90, 'King flat', 2),
+    { ...item(136, 'Bath'), procurement: 'on_request' }, standardItem(138, 'Hand', 2),
+  ];
+  const costs = { sets: { 86: { size: 'King', flat: 90 } }, rows: [
+    { item_id: 86, active: true, unit: 'set', selling_cents: 78000 },
+    { item_id: 136, active: true, unit: 'set', selling_cents: 30000,
+      parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }] },
+  ] };
+  open([{ ...draft, ...contact, id: 61, revision: 1, cost_simulation: true, simulation_language: 'en',
+    beds: { 'bedroom:1': { king: 1 }, 'bedroom:2': { single: 1 } } }]);
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/costs') ? costs : { rows } }));
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByLabelText('Quantity for Sheet set · King')).toHaveValue(2);
+  fill('Quantity for Sheet set · King', '3');
+  fill('Quantity for Towel set', '0');
+  api.put.mockResolvedValueOnce({ data: { id: 61, revision: 2 } });
+  fireEvent.click(screen.getByText('Save changes'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.put.mock.calls[0][1].standard_adjustments).toEqual(setAdjustments);
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByLabelText('Quantity for Sheet set · King')).toHaveValue(3);
+  expect(screen.getByLabelText('Quantity for Towel set')).toHaveValue(0);
+  fireEvent.click(screen.getByText('Reset Standard'));
+  expect(screen.getByLabelText('Quantity for Sheet set · King')).toHaveValue(2);
+  expect(screen.getByLabelText('Quantity for Towel set')).toHaveValue(12);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Service\PropertyConfiguration\ConfigurationStore;
+use App\Service\UnitAmenityPurchases;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,12 +23,14 @@ final class OnboardingController extends AbstractController
     public function index(Connection $db): JsonResponse
     {
         $rows = $db->fetchAllAssociative('SELECT id, name, layout, beds, pillow_sizes, revision, simulation_language,
-            client_name, email, phone, updated_at, pdf_revision, cost_simulation, photography_cents, cost_source_id, requested_items FROM onboarding_assessment ORDER BY updated_at DESC, id DESC');
+            client_name, email, phone, updated_at, pdf_revision, cost_simulation, photography_cents, cost_source_id, requested_items, standard_adjustments FROM onboarding_assessment ORDER BY updated_at DESC, id DESC');
         foreach ($rows as &$row) {
-            if ($row['requested_items'] === null) {
-                unset($row['requested_items']);
-            } else {
-                $row['requested_items'] = json_decode($row['requested_items'], true, 512, JSON_THROW_ON_ERROR);
+            foreach (['requested_items', 'standard_adjustments'] as $key) {
+                if ($row[$key] === null) {
+                    unset($row[$key]);
+                } else {
+                    $row[$key] = json_decode($row[$key], true, 512, JSON_THROW_ON_ERROR);
+                }
             }
             if ($row['cost_source_id'] === null) {
                 unset($row['cost_source_id']);
@@ -143,6 +146,35 @@ final class OnboardingController extends AbstractController
                 }
             }
             $values['pillow_sizes'] = json_encode((object) $sizes, JSON_THROW_ON_ERROR);
+        }
+        if (array_key_exists('standard_adjustments', $input)) {
+            $changes = $input['standard_adjustments'];
+            if (!$cost || !is_array($changes) || !array_is_list($changes)) {
+                return new JsonResponse(['error'=>'Check the Standard adjustments.'], 400);
+            }
+            $adjustments = [];
+            foreach ($changes as $line) {
+                $item = $line['item_id'] ?? null;
+                $unit = $line['unit'] ?? null;
+                $qty = $line['qty'] ?? null;
+                // Zero explicitly excludes a line. Prices always come from the current cost reference.
+                if (!is_int($item) || $item < 1 || isset($adjustments[$item]) || !in_array($unit, ['set','each'], true)
+                    || !is_int($qty) || $qty < 0 || $qty > 9999) {
+                    return new JsonResponse(['error'=>'Check Standard items and quantities.'], 400);
+                }
+                $adjustments[$item] = ['item_id'=>$item, 'unit'=>$unit, 'qty'=>$qty];
+            }
+            if ($adjustments) {
+                $activeItems = $db->fetchAllKeyValue(
+                    "SELECT id, procurement FROM unit_amenity_catalog WHERE kind='item' AND active=1"
+                );
+                foreach ($adjustments as $item=>$line) {
+                    if (!UnitAmenityPurchases::allowsStandardAdjustment($activeItems, $item, $line['unit'])) {
+                        return new JsonResponse(['error'=>'Reset Standard adjustments for unavailable items before saving.'], 400);
+                    }
+                }
+            }
+            $values['standard_adjustments'] = $adjustments ? json_encode(array_values($adjustments), JSON_THROW_ON_ERROR) : null;
         }
         if (array_key_exists('requested_items', $input)) {
             $requested = $input['requested_items'];
