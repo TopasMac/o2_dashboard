@@ -11,6 +11,7 @@ import { copyText } from './unitsModel';
 import { notificationStayLabel } from '../components/notifications/notificationStayLabel';
 import { bookingGuest, notificationActions, notificationPresentation } from '../components/notifications/notificationPresentation';
 import useNotifications from '../components/notifications/useNotifications';
+import InquiryDialog from '../components/notifications/InquiryDialog';
 import { mobilePath } from './mobileRoutes';
 import './MobileV2Home.css';
 
@@ -83,6 +84,8 @@ function NotificationAction({ item, setFeedback }) {
 
 function NotificationRow({ item, busy, changeArchive, onRead }) {
   const [feedback, setFeedback] = useState('');
+  const [inquiryOpen, setInquiryOpen] = useState(false);
+  const inquiry = item.notification_type === 'website_inquiry';
   const colors = useTheme().hausin.colors;
   const { Icon, title, status, sent, bill } = notificationPresentation(item);
   const booking = item.notification_type === 'front_desk_booking' && item.payload;
@@ -96,7 +99,7 @@ function NotificationRow({ item, busy, changeArchive, onRead }) {
     ? `${guestReview.guest_name?.trim().split(/\s+/)[0] || 'Guest'} wrote a review`
     : moneySent ? moneySentTitle(moneySent)
     : review ? 'New Airbnb Review' : booking || bill ? title : item.title || title;
-  return <li onClick={item.read_at ? undefined : () => onRead(item.id)}>
+  return <li onClick={item.read_at || inquiry ? undefined : () => onRead(item.id)}>
     {item.priority === 'high' ? (
       <div className="notification-high" style={{ color: colors.warningAccent }}>
         <span style={{ backgroundColor: colors.subtle }}><Icon width={20} height={20} aria-hidden="true" /></span>
@@ -107,7 +110,8 @@ function NotificationRow({ item, busy, changeArchive, onRead }) {
       <div className="notification-heading">
         <strong>{heading}</strong>
         {!bill && Number.isFinite(receivedAt) && <time dateTime={item.received_at}>{received.format(receivedAt)}</time>}
-        {!item.read_at && <button type="button" aria-label="Sin leer" title="Marcar como leída" />}
+        {!item.read_at && <button type="button" aria-label="Sin leer" disabled={inquiry}
+          title={inquiry ? 'Sin leer' : 'Marcar como leída'} />}
       </div>
       <div className="mobile-notification-body" data-type={item.notification_type}>
         <div>
@@ -122,7 +126,15 @@ function NotificationRow({ item, busy, changeArchive, onRead }) {
           {!bill && !booking && !review && !stayDetails && item.message && <div>{item.message}</div>}
         </div>
         <div className="mobile-notification-action">
-          <NotificationAction item={item} setFeedback={setFeedback} />
+          {inquiry ? <button type="button" aria-haspopup="dialog" onClick={() => {
+            setInquiryOpen(true);
+            if (!item.read_at) onRead(item.id);
+          }}>View inquiry</button> : <NotificationAction item={item} setFeedback={setFeedback} />}
+          {inquiryOpen && <InquiryDialog item={item} busy={busy} onClose={() => setInquiryOpen(false)}
+            onArchive={() => {
+              setInquiryOpen(false);
+              changeArchive(item.id, 'archive');
+            }} />}
           <button type="button" disabled={busy} aria-label={`Archivar ${heading}`}
             title="Archivar" onClick={event => {
               event.stopPropagation();

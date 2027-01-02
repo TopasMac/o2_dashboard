@@ -29,6 +29,7 @@ export default function useNotifications(open, view) {
   const page = useRef(0);
   const failedPage = useRef(1);
   const reading = useRef(new Set());
+  const failedInquiryReads = useRef(new Set());
   const acting = useRef(new Set());
   const confirmedReads = useRef(new Map());
   const currentItems = useRef(items);
@@ -184,6 +185,7 @@ export default function useNotifications(open, view) {
     setError(null);
     setActionError(null);
     setReadError(null);
+    failedInquiryReads.current.clear();
     if (open) fetchPage(1);
   }, [open, view, fetchPage]);
 
@@ -191,20 +193,34 @@ export default function useNotifications(open, view) {
     const ids = visibleIds.filter((id) => !reading.current.has(id)
       && currentItems.current.some((item) => item.id === id && !item.read_at));
     if (!ids.length) return;
+    const inquiries = currentItems.current.filter(item =>
+      item.notification_type === 'website_inquiry' && ids.includes(item.id));
     ids.forEach((id) => reading.current.add(id));
     try {
       await api.post('/api/notifications/state', { action: 'read', ids });
       if (!alive.current) return;
+      inquiries.forEach(item => failedInquiryReads.current.delete(item.id));
       const stamp = new Date().toISOString();
       ids.forEach((id) => confirmedReads.current.set(id, stamp));
       setItems((previous) => previous.map((item) => ids.includes(item.id) ? { ...item, read_at: item.read_at || stamp } : item));
       refreshCount();
     } catch {
-      if (alive.current) setReadError('Notifications could not be marked as read.');
+      if (alive.current) {
+        inquiries.forEach(item => failedInquiryReads.current.add(item.id));
+        setReadError('Notifications could not be marked as read.');
+      }
     } finally {
       ids.forEach((id) => reading.current.delete(id));
     }
   }, [refreshCount]);
+
+  const retryReads = () => {
+    setReadError(null);
+    // Other notifications retry through the visibility observer. Inquiries never do.
+    const ids = [...failedInquiryReads.current];
+    failedInquiryReads.current.clear();
+    if (ids.length) markRead(ids);
+  };
 
   const changeArchive = useCallback(async (id, action, failureMessage) => {
     if (acting.current.has(id)) return;
@@ -229,5 +245,5 @@ export default function useNotifications(open, view) {
   const dismissArrival = useCallback(() => setArrivals((queue) => queue.slice(1)), []);
 
   return { items, total, highCount, unreadCount, loading, error, readError, actionError, busy, arrivals, dismissArrival,
-    refresh, loadMore, retry, markRead, changeArchive, retryReads: () => setReadError(null) };
+    refresh, loadMore, retry, markRead, changeArchive, retryReads };
 }

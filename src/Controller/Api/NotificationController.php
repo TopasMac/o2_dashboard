@@ -40,6 +40,14 @@ final class NotificationController extends AbstractController
         return $this->response($store->inbox($user->getId(), $view, (int) $page, (int) $limit));
     }
 
+    #[Route('/api/notifications/{id}/inquiry', requirements: ['id'=>'[1-9][0-9]{0,9}'], methods: ['GET'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function inquiry(int $id, #[CurrentUser] User $user, NotificationStore $store): JsonResponse
+    {
+        $details = $store->inquiryDetails($user->getId(), $id, $this->getParameter('kernel.environment'));
+        return $details === null ? $this->response(['error'=>'Inquiry unavailable.'], 404) : $this->response($details);
+    }
+
     #[Route('/api/notifications/state', name: 'api_notifications_state', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
     public function state(Request $request, #[CurrentUser] User $user, NotificationStore $store): JsonResponse

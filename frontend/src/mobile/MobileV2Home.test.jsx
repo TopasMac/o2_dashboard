@@ -224,6 +224,21 @@ test('Notificaciones opens the active inbox without marking messages read', asyn
   expect(await screen.findByRole('link', { name: 'Notificaciones 1' })).toBeVisible();
 });
 
+test('tapping an inquiry summary leaves it unread until View inquiry opens the details', async () => {
+  const item = { id: 77, notification_type: 'website_inquiry', title: 'General Inquiry', priority: 'high',
+    message: 'Sample visitor', payload: { kind: 'message' }, received_at: '2027-01-02T12:00:00Z' };
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/inquiry')
+    ? { name: item.message, email: 'test@example.com', kind: 'message', language: 'en', comments: 'Sample question' }
+    : { items: [item], total: 1, unread_count: 1, high_count: 1 } }));
+  api.post.mockResolvedValue({});
+  render(<ThemeProvider theme={theme}><MemoryRouter><MobileV2Notifications /></MemoryRouter></ThemeProvider>);
+  fireEvent.click(await screen.findByText(item.message));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'View inquiry' }));
+  expect(await screen.findByText('Sample question')).toBeVisible();
+  expect(api.post).toHaveBeenCalledWith('/api/notifications/state', { action: 'read', ids: [77] });
+});
+
 test('High finds priority notifications on later pages and All restores the inbox', async () => {
   const normal = { id: 2, title: 'Normal item', priority: 'normal', read_at: date };
   const high = { id: 1, title: 'Priority item', notification_type: 'review_published', priority: 'high', read_at: date };

@@ -57,7 +57,7 @@ final class InquiryMail
             '<p style="border-top:1px solid #dbe8e6;padding-top:18px;font-size:13px">HausIn · Playa del Carmen &amp; Tulum<br>'.
             '<a style="color:#00746f" href="mailto:'.self::ADDRESS.'">'.self::ADDRESS.'</a></p></div></body></html>';
         return ['subject'=>'HausIn | '.$subject,'html'=>$html,'to'=>self::ADDRESS,
-            'reply'=>$data['email']];
+            'reply'=>$data['email'], 'saveToSentItems'=>false];
     }
 
     private static function confirmation(array $data, string $subject): array
@@ -128,7 +128,7 @@ final class InquiryMail
                 'subject'=>$mail['subject'],'body'=>['contentType'=>'HTML','content'=>$mail['html']],
                 'toRecipients'=>[['emailAddress'=>['address'=>$mail['to']]]],
                 'replyTo'=>[['emailAddress'=>['address'=>$mail['reply']]]],
-            ]],
+            ], 'saveToSentItems'=>$mail['saveToSentItems'] ?? true],
         ]);
         if ($response->getStatusCode() !== 202) {
             throw new \RuntimeException('Graph did not accept website email.', $response->getStatusCode());

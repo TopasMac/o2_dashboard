@@ -1,6 +1,7 @@
 <?php
 namespace App\Communications;
 
+use App\Service\NotificationStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -13,6 +14,9 @@ final class WebsiteInquiries
         private Connection $db,
         #[Autowire('%kernel.environment%')] private string $environment,
         #[Autowire('%env(HAUSIN_WEBSITE_ACCESS)%')] string $access = 'closed',
+        private readonly ?NotificationStore $notifications = null,
+        #[Autowire('%env(DASHBOARD_NOTIFICATION_ADMIN_USER_ID)%')] private readonly string $recipient = '0',
+        #[Autowire('%env(HAUSIN_INQUIRY_NOTIFICATIONS)%')] private readonly string $productionAlerts = '0',
     ) {
         $this->restrictedTo = WebsiteAccess::restriction($environment, $access);
     }
@@ -65,7 +69,7 @@ final class WebsiteInquiries
         $now = time();
         for ($retry=0; $retry<3; ++$retry) {
             try {
-                return $this->db->transactional(function () use ($data,$payload,$id,$now,$ip) {
+                $status = $this->db->transactional(function () use ($data,$payload,$id,$now,$ip) {
                     $previous = $this->db->fetchOne('SELECT payload FROM website_inquiry WHERE id=?',[$id]);
                     if ($previous !== false) {
                         return $previous === $payload ? 200 : 409;
@@ -91,8 +95,33 @@ final class WebsiteInquiries
                 });
             } catch (UniqueConstraintViolationException) {
                 // A simultaneous first request may have created the bucket or inquiry.
+                continue;
             }
+            // The submission and both mail jobs must commit before any dashboard work.
+            if ($status === 201) {
+                $this->notifyAfterCommit($data, $now);
+            }
+            return $status;
         }
         return 503;
+    }
+
+    private function notifyAfterCommit(array $data, int $now): void
+    {
+        $dev = $this->environment === 'dev';
+        if (!$dev && !($this->environment === 'prod' && $this->productionAlerts === '1')) {
+            return;
+        }
+        $recipient = filter_var($dev ? ($this->recipient ?: '1') : $this->recipient,
+            FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        try {
+            if (!$recipient || !$this->notifications) {
+                throw new \RuntimeException('Inquiry notifications are not configured.');
+            }
+            $this->notifications->notifyInquiry($data, $recipient, $now);
+        } catch (\Throwable) {
+            // Avoid logging submitted fields, SQL details or exception messages.
+            error_log('Website inquiry saved but dashboard notification failed.');
+        }
     }
 }

@@ -8,6 +8,7 @@ parameters:
     env(XIFRA_ACTIVATED_AT): ''
     env(XIFRA_CERTIFICATE_DIR): ''
     env(HAUSIN_WEBSITE_ACCESS): 'closed'
+    env(HAUSIN_INQUIRY_NOTIFICATIONS): '0'
     env(TRUSTED_DESKTOP_USER_ID): "0"
     env(TRUSTED_DESKTOP_CODE_SHA256): ""
     env(STRIPE_READ_ONLY_API_KEY): ''
