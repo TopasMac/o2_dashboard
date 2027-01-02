@@ -68,20 +68,7 @@ final class PrivateFiles
             ($memory ? ['memory'=>true] : ['path'=>$directory.($active ? '/media.sqlite' : '/library.sqlite')]));
         $db->executeStatement('PRAGMA foreign_keys = ON');
         $db->executeStatement('PRAGMA busy_timeout = 5000');
-        $version = (int) $db->fetchOne('PRAGMA user_version');
-        foreach ([Version20261226000100::class, Version20261226000200::class, Version20261226000300::class, Version20261226000400::class, Version20261226000500::class, Version20261226000600::class, Version20261226000700::class, Version20261226000800::class, Version20261226000900::class, Version20261226001000::class, Version20261226001100::class, Version20261226001200::class, Version20261226001300::class, Version20261226001400::class, Version20261226001500::class, Version20261226001600::class, Version20261226001700::class] as $index => $class) {
-            if ($version > $index) {
-                continue;
-            }
-            require_once dirname(__DIR__, 3).'/local-migrations/photos/'.basename(str_replace('\\', '/', $class)).'.php';
-            $migration = new $class($db, new NullLogger());
-            $migration->up(new Schema());
-            $db->transactional(static function (Connection $db) use ($migration) {
-                foreach ($migration->getSql() as $query) {
-                    $db->executeStatement($query->getStatement());
-                }
-            });
-        }
+        self::migrateLocalDatabase($db);
         $enabled = !$memory && is_file($directory.'/mysql.enabled');
         if ($enabled && !$configuration) {
             throw new \LogicException('The local MySQL configuration adapter is unavailable.');
@@ -91,6 +78,51 @@ final class PrivateFiles
             $this->configuration->checkTarget();
             $this->configuration->refresh($this);
             if ($active) $this->media->refresh($db, trim(file_get_contents($marker)));
+        }
+    }
+
+    private static function migrateLocalDatabase(Connection $db): void
+    {
+        $migrations = [
+            Version20261226000100::class,
+            Version20261226000200::class,
+            Version20261226000300::class,
+            Version20261226000400::class,
+            Version20261226000500::class,
+            Version20261226000600::class,
+            Version20261226000700::class,
+            Version20261226000800::class,
+            Version20261226000900::class,
+            Version20261226001000::class,
+            Version20261226001100::class,
+            Version20261226001200::class,
+            Version20261226001300::class,
+            Version20261226001400::class,
+            Version20261226001500::class,
+            Version20261226001600::class,
+            Version20261226001700::class,
+        ];
+        if ((int) $db->fetchOne('PRAGMA user_version') >= count($migrations)) {
+            return;
+        }
+
+        // SQLite's default deferred transaction lets workers read the same stale version.
+        // Reserve the writer first, then recheck after any competing worker commits.
+        $db->executeStatement('BEGIN IMMEDIATE');
+        try {
+            $version = (int) $db->fetchOne('PRAGMA user_version');
+            foreach (array_slice($migrations, $version) as $class) {
+                require_once dirname(__DIR__, 3).'/local-migrations/photos/'.basename(str_replace('\\', '/', $class)).'.php';
+                $migration = new $class($db, new NullLogger());
+                $migration->up(new Schema());
+                foreach ($migration->getSql() as $query) {
+                    $db->executeStatement($query->getStatement());
+                }
+            }
+            $db->executeStatement('COMMIT');
+        } catch (\Throwable $error) {
+            $db->executeStatement('ROLLBACK');
+            throw $error;
         }
     }
 
