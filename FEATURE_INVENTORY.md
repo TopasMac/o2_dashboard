@@ -23,7 +23,7 @@ Snapshot basis:
 [Utilities and Software](docs/api/dashboard-notifications.md#software-expense-preview-and-import)
 share one six-hour check with independent Graph checkpoints. Software invoices generate normal-priority notifications. AWS is enabled by default.
 Microsoft and ChatGPT have independent switches and remain off pending invoice validation. Development leaves Outlook unchanged.
-The initial production import ran on 2027-01-02 (#263). Outlook acknowledgement and recurring polling remain off pending separate approval.
+The initial production import ran on 2027-01-02 (#263). Outlook acknowledgement and six-hour polling were activated separately that day for Utilities and AWS.
 
 ### HausIn public inquiries and communications — Live on www.myhausin.com
 
