@@ -16,15 +16,15 @@ final class UtilityPreview
     private array $providers;
     private array $planned = [];
 
-    public function __construct(private readonly NotificationStore $store, private readonly int $recipient)
+    public function __construct(private readonly NotificationStore $store, private readonly int $recipient, private readonly bool $software = false)
     {
-        $this->providers = array_fill_keys(['cancun_gas','cfe','gignet','totalplay'], self::EMPTY_COUNTS);
+        $this->providers = array_fill_keys($software ? ['AWS','Microsoft','ChatGPT'] : ['cancun_gas','cfe','gignet','totalplay'], self::EMPTY_COUNTS);
     }
 
     /** Null means the parser rejected this email. An empty array means no notification is needed. */
     public function record(array $mail, ?array $events): void
     {
-        $provider = match (strtolower($mail['from'])) {
+        $provider = $this->software ? SoftwareExpense::provider($mail['from']) : match (strtolower($mail['from'])) {
             Totalplay::SECOND_SENDER, Totalplay::SENDER => 'totalplay',
             Cfe::SENDER => 'cfe',
             GigNet::SENDER => 'gignet',
@@ -38,14 +38,26 @@ final class UtilityPreview
         foreach ($events ?? [] as $event) {
             $key = $event['source'].':'.$event['notification_type'].':'.$event['external_id'];
             // A repeated event later in this scan would see the first import.
-            $decision = isset($this->planned[$key]) ? 'duplicate' : $this->store->previewUtility($event, $this->recipient);
+            $identity = true;
+            if ($this->software) {
+                $normalized = $event;
+                unset($normalized['received_at']);
+                $identity = hash('sha256', json_encode($normalized, JSON_THROW_ON_ERROR));
+            }
+            if (isset($this->planned[$key])) {
+                $decision = $this->planned[$key] === $identity ? 'duplicate' : 'blocked';
+            } else {
+                $decision = $this->software
+                    ? $this->store->previewSoftwareExpense($event, $this->recipient)
+                    : $this->store->previewUtility($event, $this->recipient);
+            }
             ++$counts[$decision];
             if ($decision === 'blocked') {
                 $eligible = false;
             } else {
-                $this->planned[$key] = true;
+                $this->planned[$key] = $identity;
             }
-            if ($event['unit_id'] === null) {
+            if (!$this->software && $event['unit_id'] === null) {
                 ++$counts['unknown'];
                 $eligible = false;
             }

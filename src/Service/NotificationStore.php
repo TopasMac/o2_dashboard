@@ -30,6 +30,7 @@ final class NotificationStore
                     return [503, ['status' => 'unavailable', 'persisted' => false, 'message' => 'Notification recipient is not configured as an enabled administrator.']];
                 }
                 $now = $this->clock->now();
+                $software = $payload['source'] === 'software' && $payload['notification_type'] === 'software_expense';
                 $gas = $payload['source'] === 'cancun_gas' && $payload['notification_type'] === 'gas_receipt';
                 $totalplay = $payload['source'] === 'totalplay' && $payload['notification_type'] === 'totalplay_statement';
                 $cfe = $payload['source'] === 'cfe' && $payload['notification_type'] === 'cfe_invoice';
@@ -49,6 +50,8 @@ final class NotificationStore
                 $this->db->insert('notification', [
                     'source' => $payload['source'], 'notification_type' => $payload['notification_type'], 'external_id' => $payload['external_id'],
                     'title' => match (true) {
+                        $software && $payload['provider'] === 'AWS' => 'AWS · '.($payload['billing_period'] ?? 'Monthly statement'),
+                        $software => $payload['provider'].' · Invoice',
                         $gigNet => 'GigNet · '.$unit,
                         $totalplay => 'Totalplay · '.$unit,
                         $cfe => $unit.' · CFE',
@@ -61,6 +64,7 @@ final class NotificationStore
                         default => 'Guest wrote a review',
                     },
                     'message' => match (true) {
+                        $software => $payload['summary'],
                         $gigNet, $totalplay => $payload['amount_label'].' · '.$payload['due_label'],
                         $cfe => $payload['unit_id'] === null ? 'Service '.$payload['contract'] : 'Electricity invoice',
                         $gas => 'Contract '.$payload['contract'],
@@ -74,6 +78,7 @@ final class NotificationStore
                     'priority' => $gas || $cfe || $gigNet || $totalplay || $frontDesk || $change || self::isLowRatedReview($payload) ? 'high' : 'normal',
                     'action_url' => $frontDesk ? '' : $payload['action_url'],
                     'action_label' => match (true) {
+                        $software => null,
                         $gigNet => 'Link de pago',
                         $totalplay => 'Ver estado de cuenta',
                         $cfe => 'View PDF',
@@ -139,6 +144,13 @@ final class NotificationStore
         return isset($original['unit_id']) ? null : $original;
     }
 
+    public function previewSoftwareExpense(array $payload, int $recipientId): string
+    {
+        $existing = $this->existing($payload);
+        if (!$existing) return $this->validRecipient($recipientId) ? 'new' : 'blocked';
+        return $this->duplicate($existing, $payload)[0] === 200 ? 'duplicate' : 'blocked';
+    }
+
     /** Read-only equivalent of import for a parsed utility event. Never calls inbox (which can archive). */
     public function previewUtility(array $payload, int $recipientId): string
     {
@@ -185,6 +197,9 @@ final class NotificationStore
         }
         // JSON key order is not meaningful, but every submitted normalized value is.
         $original = json_decode($existing['payload'], true, flags: JSON_THROW_ON_ERROR);
+        if ($payload['source'] === 'software' && $payload['notification_type'] === 'software_expense') {
+            unset($original['received_at'], $payload['received_at']);
+        }
         ksort($original);
         ksort($payload);
         $same = $original === $payload;

@@ -1,4 +1,4 @@
-import { BriefcaseIcon, LinkIcon } from '@heroicons/react/24/outline';
+import { BriefcaseIcon, LinkIcon, PaperClipIcon } from '@heroicons/react/24/outline';
 import { LinkedAllocationDialog } from '../components/forms/AllocationDialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -188,7 +188,14 @@ export default function O2Transactions() {
       header: 'Files',
       accessor: 'documentUrl',
       render: (value) =>
-        value ? (
+        /^https:\/\/console\.aws\.amazon\.com\/billing\/home#\/bills\?year=20\d{2}&month=([1-9]|1[0-2])$/.test(value) ? (
+          <IconButton component="a" href={value} target="_blank" rel="noopener noreferrer"
+            size="small" title="Open AWS bill" aria-label="Open AWS bill"
+            onClick={event => event.stopPropagation()}
+            sx={{ color: theme => theme.hausin.colors.primaryTeal }}>
+            <PaperClipIcon width={20} height={20} aria-hidden="true" />
+          </IconButton>
+        ) : value ? (
           <IconButton
             size="small"
             title="Open document"

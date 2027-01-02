@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Communications;
 
-use App\Service\{Cfe, GigNet, Totalplay};
+use App\Service\{Cfe, GigNet, SoftwareExpense, Totalplay};
 
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -20,8 +20,18 @@ final class AdministrationGraph
 
     public static function utilities(HttpClientInterface $http, #[\SensitiveParameter] string $token): string
     {
+        return self::accountingFolder($http, $token, 'Utilities');
+    }
+
+    public static function softwareFolder(HttpClientInterface $http, #[\SensitiveParameter] string $token): string
+    {
+        return self::accountingFolder($http, $token, 'Software');
+    }
+
+    private static function accountingFolder(HttpClientInterface $http, #[\SensitiveParameter] string $token, string $name): string
+    {
         $url = self::FOLDERS;
-        foreach (['Accounting', 'Utilities'] as $folder) {
+        foreach (['Accounting', $name] as $folder) {
             $response = $http->request('GET', $url, [
                 'auth_bearer' => $token, 'max_redirects' => 0,
                 'query' => ['$select' => 'id', '$filter' => "displayName eq '$folder'", '$top' => 2],
@@ -59,7 +69,6 @@ final class AdministrationGraph
             throw new \InvalidArgumentException('Missing forwarding address.');
         }
         $folder = self::utilities($http, $token);
-        $path = self::FOLDERS.'/'.rawurlencode($folder).'/messages?';
         $sender = str_replace("'", "''", $forwarder);
         $filter = "from/emailAddress/address eq '$sender' and contains(subject,'Su Ultimo Recibo')";
         $filter = "($filter) or (from/emailAddress/address eq '".Cfe::SENDER."' and subject eq '".Cfe::SUBJECT."')";
@@ -70,9 +79,28 @@ final class AdministrationGraph
         if ($acknowledge) {
             $filter = "($filter) or (from/emailAddress/address eq '".Totalplay::SECOND_SENDER."' and subject eq 'Estado de Cuenta TOTALPLAY')";
         }
+        yield from self::messages($http, $token, $folder, $filter, $acknowledge);
+    }
+
+    public static function software(HttpClientInterface $http, #[\SensitiveParameter] string $token, array $settings = []): \Generator
+    {
+        $providers = SoftwareExpense::enabledProviders($settings);
+        if (!$providers) return;
+        $folder = self::softwareFolder($http, $token);
+        $filter = implode(' or ', array_map(
+            fn ($provider) => "from/emailAddress/address eq '".SoftwareExpense::SENDERS[$provider]."'", $providers
+        ));
+        foreach (self::messages($http, $token, $folder, $filter, false, true) as $mail) {
+            if (in_array(SoftwareExpense::provider($mail['from']), $providers, true)) yield $mail;
+        }
+    }
+
+    private static function messages(HttpClientInterface $http, #[\SensitiveParameter] string $token, string $folder, string $filter, bool $acknowledge, bool $software = false): \Generator
+    {
+        $path = self::FOLDERS.'/'.rawurlencode($folder).'/messages?';
         $url = $path.http_build_query([
             '$filter' => "receivedDateTime ge ".UtilitiesDelta::ACTIVATION." and ($filter)",
-            '$select' => ($acknowledge ? 'id,isRead,' : '').'from,subject,receivedDateTime,body',
+            '$select' => ($acknowledge ? 'id,isRead,' : '').($software ? 'internetMessageId,hasAttachments,' : '').'from,subject,receivedDateTime,body',
             '$top' => 25,
         ], '', '&', PHP_QUERY_RFC3986);
         $seen = [];
@@ -95,6 +123,7 @@ final class AdministrationGraph
             foreach ($page['value'] as $message) {
                 if (!UtilitiesDelta::eligible($message)) continue;
                 yield [
+                    ...($software ? ['internetMessageId' => $message['internetMessageId'] ?? null, 'hasAttachments' => $message['hasAttachments'] ?? false] : []),
                     'folder' => $folder, 'id' => $message['id'] ?? '', 'isRead' => $message['isRead'] ?? null,
                     'from' => $message['from']['emailAddress']['address'] ?? '',
                     'subject' => $message['subject'] ?? '',

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Communications\{AdministrationGraph, UtilitiesDelta};
-use App\Service\{CancunGas, Cfe, GigNet, NotificationStore, Totalplay, UtilityPreview};
+use App\Service\{CancunGas, Cfe, GigNet, NotificationStore, SoftwareExpense, Totalplay, UtilityPreview};
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -17,7 +17,7 @@ use Symfony\Component\Process\Process;
 
 #[When(env: 'dev')]
 #[When(env: 'prod')]
-#[AsCommand(name: 'app:utilities:sync', aliases: ['app:dev:cancun-gas'], description: 'Preview or import Administration Utilities statements.')]
+#[AsCommand(name: 'app:utilities:sync', aliases: ['app:dev:cancun-gas'], description: 'Preview or import Administration Utilities and Software statements.')]
 final class CancunGasCommand extends Command
 {
     public function __construct(
@@ -34,7 +34,7 @@ final class CancunGasCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('eml', InputArgument::OPTIONAL, 'Local .eml file')
-            ->addOption('utilities', null, InputOption::VALUE_NONE, 'Preview all eligible utility imports and production read decisions unless --apply is specified')
+            ->addOption('utilities', null, InputOption::VALUE_NONE, 'Preview all eligible utility and software imports and production read decisions unless --apply is specified')
             ->addOption('apply', null, InputOption::VALUE_NONE, 'Import notifications')
             ->addOption('mark-read', null, InputOption::VALUE_NONE, 'Production only: acknowledge processed mail');
     }
@@ -111,8 +111,11 @@ final class CancunGasCommand extends Command
             && $this->db->fetchOne('SELECT DATABASE()') === 'owners2_dev';
     }
 
-    private function parse(array $mail, array $settings): array
+    private function parse(array $mail, array $settings, bool $software = false): array
     {
+        if ($software) {
+            return [SoftwareExpense::parse($mail) ?? throw new \InvalidArgumentException('Incomplete software invoice.')];
+        }
         return match (strtolower($mail['from'] ?? '')) {
             GigNet::SENDER => [GigNet::parse($mail, $settings['gignet'] ?? [])],
             Cfe::SENDER => Cfe::parse($mail, Cfe::mapping(
@@ -132,22 +135,24 @@ final class CancunGasCommand extends Command
 
     private function previewMailbox(
         \Symfony\Contracts\HttpClient\HttpClientInterface $http,
-        #[\SensitiveParameter] string $token, array $settings, OutputInterface $output,
+        #[\SensitiveParameter] string $token, array $settings, OutputInterface $output, ?array $providers,
     ): int {
+        $software = $providers !== null;
         // Request the same candidates and isRead metadata as production, starting at activation.
         // No state file, write lock, import, or acknowledgement path is reachable here.
-        $folder = AdministrationGraph::utilities($http, $token);
-        $messages = UtilitiesDelta::changes($http, $token, $folder, $settings['forwarder'], null, true);
-        $preview = new UtilityPreview($this->store, $this->recipient);
+        $folder = $software ? AdministrationGraph::softwareFolder($http, $token) : AdministrationGraph::utilities($http, $token);
+        $messages = UtilitiesDelta::changes($http, $token, $folder, $settings['forwarder'], null, true, $providers);
+        $preview = new UtilityPreview($this->store, $this->recipient, $software);
         foreach ($messages as $mail) {
             try {
-                $events = self::acknowledgementOnly($mail) ? [] : $this->parse($mail, $settings);
+                $events = self::acknowledgementOnly($mail) ? [] : $this->parse($mail, $settings, $software);
             } catch (\InvalidArgumentException) {
                 $events = null;
             }
             $preview->record($mail, $events);
         }
-        $report = $preview->report();
+        $report = $preview->report() + ['folder' => $software ? 'Software' : 'Utilities'];
+        if ($software) $report['enabled_providers'] = $providers;
         $output->writeln(json_encode($report, JSON_THROW_ON_ERROR));
         return $report['total']['rejected'] || $report['total']['blocked'] ? self::FAILURE : self::SUCCESS;
     }
@@ -155,17 +160,15 @@ final class CancunGasCommand extends Command
     private function sync(array $settings, bool $apply, bool $markRead, OutputInterface $output): int
     {
         try {
-            $statePath = null;
             if ($apply) {
-                $statePath = dirname($this->config).'/utilities-delta-'.$this->environment.'.json';
-                $lock = fopen($statePath.'.lock', 'c');
+                $lock = fopen(dirname($this->config).'/utilities-delta-'.$this->environment.'.json.lock', 'c');
                 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
                     throw new \RuntimeException('Utilities check already running.');
                 }
             }
             $http = HttpClient::create(['max_duration' => 25]);
             $token = AdministrationGraph::authenticate($http, getenv('HOME').'/.config/hausin/email-automation');
-            return $this->processMailbox($http, $token, $settings, $apply, $markRead, $output, $statePath);
+            return $this->processFolders($http, $token, $settings, $apply, $markRead, $output);
         } catch (\Throwable $e) {
             // Transport and database error messages can contain private URLs.
             $output->writeln('Utilities check failed: '.get_class($e).' ('.(int) $e->getCode().')');
@@ -173,24 +176,51 @@ final class CancunGasCommand extends Command
         }
     }
 
+    private function processFolders(
+        \Symfony\Contracts\HttpClient\HttpClientInterface $http,
+        #[\SensitiveParameter] string $token, array $settings, bool $apply, bool $markRead, OutputInterface $output,
+    ): int {
+        $result = self::SUCCESS;
+        foreach (['Utilities' => false, 'Software' => true] as $name => $software) {
+            $path = $apply ? dirname($this->config).'/'.strtolower($name).'-delta-'.$this->environment.'.json' : null;
+            try {
+                if ($this->processMailbox($http, $token, $settings, $apply, $markRead, $output, $path, $software) !== self::SUCCESS) {
+                    $result = self::FAILURE;
+                }
+            } catch (\Throwable $e) {
+                $output->writeln($name.' check failed: '.get_class($e).' ('.(int) $e->getCode().')');
+                $result = self::FAILURE;
+            }
+        }
+        return $result;
+    }
+
     private function processMailbox(
         \Symfony\Contracts\HttpClient\HttpClientInterface $http,
         #[\SensitiveParameter] string $token,
-        array $settings, bool $apply, bool $markRead, OutputInterface $output, ?string $statePath = null,
+        array $settings, bool $apply, bool $markRead, OutputInterface $output, ?string $statePath = null, bool $software = false,
     ): int {
-        if (!$apply) return $this->previewMailbox($http, $token, $settings, $output);
+        $providers = $software ? SoftwareExpense::enabledProviders($settings) : null;
+        // Software switches must not invalidate the Utilities checkpoint.
+        unset($settings['software_providers']);
+        if ($providers === []) {
+            $output->writeln(json_encode(['folder'=>'Software', 'enabled_providers'=>[], 'preview'=>!$apply, 'sync'=>'disabled'], JSON_THROW_ON_ERROR));
+            return self::SUCCESS;
+        }
+        if (!$apply) return $this->previewMailbox($http, $token, $settings, $output, $providers);
         $markRead = $markRead && $apply && $this->environment === 'prod' && !$this->debug;
         $counts = ['matched' => 0, 'created' => 0, 'duplicate' => 0, 'resolved' => 0, 'ignored' => 0, 'rejected' => 0];
+        if ($software) $counts['enabled_providers'] = $providers;
         $units = [];
         $pending = [];
         if ($statePath !== null) {
-            $folder = AdministrationGraph::utilities($http, $token);
-            $references = $this->db->fetchAllAssociative('SELECT id, cfe_reference FROM unit WHERE cfe = 1 AND cfe_reference IS NOT NULL ORDER BY id');
-            $key = hash('sha256', json_encode([UtilitiesDelta::ACTIVATION, $this->environment, $markRead, $folder, $settings, $references, $this->recipient], JSON_THROW_ON_ERROR));
+            $folder = $software ? AdministrationGraph::softwareFolder($http, $token) : AdministrationGraph::utilities($http, $token);
+            $references = $software ? [] : $this->db->fetchAllAssociative('SELECT id, cfe_reference FROM unit WHERE cfe = 1 AND cfe_reference IS NOT NULL ORDER BY id');
+            $key = hash('sha256', json_encode([UtilitiesDelta::ACTIVATION, $this->environment, $markRead, $folder, $providers ?? $settings, $references, $this->recipient], JSON_THROW_ON_ERROR));
             $state = is_file($statePath) ? json_decode(file_get_contents($statePath), true) : null;
             $cursor = ($state['key'] ?? null) === $key ? ($state['cursor'] ?? null) : null;
             $counts['sync'] = $cursor === null ? 'initial' : 'delta';
-            $messages = UtilitiesDelta::changes($http, $token, $folder, $settings['forwarder'], $cursor, $markRead);
+            $messages = UtilitiesDelta::changes($http, $token, $folder, $settings['forwarder'], $cursor, $markRead, $providers);
         } else {
             $messages = AdministrationGraph::receipts($http, $token, $settings['forwarder'], true, $markRead);
         }
@@ -202,7 +232,7 @@ final class CancunGasCommand extends Command
                 continue;
             }
             try {
-                $events = $this->parse($mail, $settings);
+                $events = $this->parse($mail, $settings, $software);
             } catch (\InvalidArgumentException $e) {
                 ++$counts['rejected'];
                 $output->writeln($e->getMessage());
@@ -210,10 +240,10 @@ final class CancunGasCommand extends Command
             }
             $mapped = true;
             foreach ($events as $event) {
-                if ($event['unit_id'] === null) {
+                if (!$software && $event['unit_id'] === null) {
                     $mapped = false;
                     $counts['unmapped'] = ($counts['unmapped'] ?? 0) + 1;
-                } else {
+                } elseif (!$software) {
                     $units[$event['unit_id']] = true;
                 }
                 if ($apply) {
@@ -245,7 +275,7 @@ final class CancunGasCommand extends Command
                 throw new \RuntimeException('Failed to save Utilities checkpoint.');
             }
         }
-        $output->writeln(json_encode($counts + ['units' => array_keys($units), 'preview' => !$apply], JSON_THROW_ON_ERROR));
+        $output->writeln(json_encode($counts + ['folder' => $software ? 'Software' : 'Utilities', 'units' => array_keys($units), 'preview' => !$apply], JSON_THROW_ON_ERROR));
         return ($counts['rejected'] || !empty($counts['read_failed'])) ? self::FAILURE : self::SUCCESS;
     }
 }

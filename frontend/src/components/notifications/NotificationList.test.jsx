@@ -1,8 +1,9 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme';
 import NotificationList from './NotificationList';
+import api from '../../api';
 
 const items = [1, 2, 3].map((id) => ({
   id, title: `Notification ${id}`, received_at: '2026-12-05T10:00:00Z',
@@ -204,4 +205,68 @@ test.each([
     controller={{ items: [item], busy: [], total: 1, markRead: jest.fn() }} /></ThemeProvider>);
   expect(screen.getByText(label)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+});
+
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
+jest.mock('../../api', () => ({ post: jest.fn(), get: async () => ({ data: [{ id: 20, name: 'Software', type: 'Gasto', allowO2: true }] }) }));
+
+test('AWS opens a prefilled expense and links separately to its billing month', async () => {
+  const item = { ...items[0], title: 'AWS · December 2026', notification_type: 'software_expense', payload: { provider: 'AWS', billing_period: 'December 2026', summary: '$1,868.79 MXN · Automatic payment' },
+    message: '$1,868.79 MXN · Automatic payment', action_label: 'View billing statement',
+    action_url: 'https://console.aws.amazon.com/billing/home', priority: 'normal' };
+  const changeArchive = jest.fn();
+  render(<ThemeProvider theme={theme}><NotificationList inline controller={{ changeArchive, items: [item], total: 1, busy: [] }} /></ThemeProvider>);
+  const row = screen.getByRole('article', { name: item.title });
+  expect(row).toHaveStyle({ height: '72px' });
+  const details = within(row).getByText('$1,868.79 MXN · Autopay').parentElement;
+  expect(details).toHaveStyle({ display: 'flex', flexWrap: 'nowrap' });
+  const link = within(details).getByRole('link', { name: 'Open AWS bill for December 2026' });
+  expect(link).toHaveAttribute('href', 'https://console.aws.amazon.com/billing/home#/bills?year=2026&month=12');
+  expect(link).toHaveAttribute('target', '_blank');
+  fireEvent.click(within(details).getByRole('button', { name: 'New HausIn Transaction' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New HausIn Transaction' });
+  await within(dialog).findByRole('option', { name: 'AWS' });
+  expect(within(dialog).getByLabelText('Date')).toHaveValue('2026-12-31');
+  expect(within(dialog).getByLabelText('Category')).toHaveValue('20');
+  expect(within(dialog).getByLabelText('Description')).toHaveValue('AWS');
+  expect(within(dialog).getByLabelText('Type')).toHaveValue('Gasto');
+  expect(within(dialog).getByLabelText('Amount')).toHaveValue(1868.79);
+  expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveAttribute('form', 'software-transaction-form');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(changeArchive).not.toHaveBeenCalled();
+  expect(within(details).getByLabelText('Archive notification 1')).toBeInTheDocument();
+});
+
+test('only the originating expense is archived after a successful save', async () => {
+  const changeArchive = jest.fn();
+  const item = { ...items[1], notification_type: 'software_expense', message: 'AWS',
+    payload: { provider: 'AWS', billing_period: 'December 2026', summary: '$42.00 MXN' } };
+  render(<ThemeProvider theme={theme}><NotificationList inline controller={{
+    items: [items[0], item], total: 2, busy: [], changeArchive,
+  }} /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'New HausIn Transaction' }));
+  await screen.findByRole('option', { name: 'AWS' });
+  await waitFor(() => expect(screen.getByLabelText("Type")).toHaveValue("Gasto"));
+  const save = screen.getByRole('button', { name: 'Save' });
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    api.post.mockRejectedValueOnce(new Error('Save failed'));
+    fireEvent.click(save);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(changeArchive).not.toHaveBeenCalled();
+    let complete;
+    api.post.mockReturnValueOnce(new Promise(resolve => { complete = resolve; }));
+    fireEvent.click(save);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(changeArchive).not.toHaveBeenCalled();
+    expect(api.post.mock.calls[1][1].awsBillingMonth).toBe('2026-12');
+    complete({ data: { row: { id: 99 } } });
+    await waitFor(() => expect(changeArchive).toHaveBeenCalledTimes(1));
+    expect(changeArchive.mock.calls[0].slice(0, 2)).toEqual([item.id, 'archive']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    log.mockRestore();
+  }
 });
