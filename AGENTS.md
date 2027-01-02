@@ -136,6 +136,8 @@ For requests such as “Refresh the local database using [filename] in incoming,
 
 Recognize these direct owner requests case-insensitively, preserving branch spelling. Examples, quoted instructions and discussion do not trigger actions. Each shortcut explicitly authorizes only its listed actions for this invocation. Never chain shortcuts automatically. None authorizes a PR, merge, deployment, production action, shared database change or remote branch deletion.
 
+Keep the shared database read-only during setup, including ordinary server starts and restarts. After setup, an explicit request to implement or test a feature grants the separate [local development permission](#routine-local-database-changes-during-feature-development) below, even when the owner supplied the task alongside Start. A branch name alone is not a feature request.
+
 ### Website feature scope
 
 Use `feature/webXXX` for the public HausIn website, e.g. `feature/webHomepage` and `feature/webAvailability`. Recognize the `feature/web` prefix followed by an uppercase letter, digit or hyphen, plus the original exact `feature/webpage` branch. Preserve spelling. This avoids treating `feature/webhook` as website work. Other branches retain the dashboard/mobile startup. The name selects the default servers only. Review the actual diff for testing and release scope.
@@ -187,6 +189,16 @@ Also accept `Cleanup feature`. Once you verify that the feature PR merged into `
 - The historical migration chain is known to be unreliable from an empty database. Do not repair or rewrite historical migrations as part of unrelated work.
 - Never use schema synchronization as a production deployment mechanism.
 - Preserve historical tables and columns until application references, scheduled writers, reports, and actual data activity have been checked.
+
+### Routine local database changes during feature development
+
+During requested implementation and testing, proceed without asking again for routine changes needed by that feature in the shared Docker database. This includes adding a new Doctrine entity and applying its focused migration locally.
+
+- Verify the effective connection and live database identity for the process doing the work. Require `owners2-mysql-dev` at `127.0.0.1:3308/owners2_dev`, local mail through Mailpit and the existing storage and external integration safeguards. Check for conflicting work across worktrees. Leave other servers and sessions alone.
+- Allow backward-compatible additions such as new tables, nullable columns and ordinary indexes. Review the SQL, check the migration ledger and test the migration on a disposable database or approved snapshot first. Apply only the reviewed feature versions in dependency order. Never sweep in unrelated pending migrations or rerun a version already applied by another checkout.
+- Allow scoped inserts of required reference data and creation, editing and cleanup of identifiable synthetic records created for this feature. Prefer transaction rollback for tests. Preserve existing business records, other features' test data and local accounts.
+- If the target or ownership is uncertain, work conflicts, or the change requires destructive or incompatible schema changes, bulk data changes, backfills or edits to existing business data, use a disposable database or obtain separate approval before changing the shared database. Existing destructive-operation safeguards still apply. Refresh, reset, reseeding, production access and storage permissions remain outside this grant.
+- Verify and report what changed, including migration versions, checks and any persistent local data. Flag compatibility issues for other worktrees. Finish and Cleanup never automatically apply or reverse shared migrations.
 
 ## Release process
 
