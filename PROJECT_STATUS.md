@@ -13,7 +13,7 @@ This is the sole register for deployed functionality awaiting a decision, enable
 | Feature | Deployment reference | Status | Remaining requirements | Next action | Last reviewed |
 | --- | --- | --- | --- | --- | --- |
 | [Property backup and large transfers](docs/PHOTO_PACKAGE.md#recovery-requirements) | #250 `f5735f8` | 🟡 Awaiting verification | Enabled. The off-host key decrypted a synthetic production ZIP locally. Request boundary checks passed. | Obtain approval for a large synthetic upload and end-to-end restore in isolation. Verify assignments, photo counts and resource use before closing. | 2027-01-01 |
-| [Broker inquiries and email delivery](docs/website-inquiries.md) | #251 `b77bfe8`, Amplify job 6 | 🟡 Awaiting verification | Spanish and English forms are live. Production submission and delivery tests were deferred. | With separate approval, test both languages and both interest options. Verify required WhatsApp, one stored inquiry per submission, correct staff notification and visitor receipt in the selected language, no duplicates and no queue failures. | 2026-12-31 |
+| [Website inquiry notifications and email delivery](docs/website-inquiries.md#dashboard-inquiry-notifications) | #251 `b77bfe8`, Amplify job 6 · #268 `7dc33ff` | 🟣 Activated (monitoring) | Admin 1 alerts enabled for new Management, Broker and General inquiries. End-to-end submission and email delivery remain unverified. | Observe genuine submissions or obtain separate approval for live tests. Complete the [inquiry verification checklist](#website-inquiry-verification), including both broker interests and languages. | 2027-01-02 |
 | [Utilities and Software email automation](docs/api/dashboard-notifications.md#production-utility-preview) | #224, #263 `2dc922f` | 🟣 Activated (monitoring) | Owner verified CFE and AWS. Both messages acknowledged, four duplicates confirmed, six-hour timer active. Microsoft and ChatGPT remain disabled. | Check first scheduled delta run, confirm no overlapping external flows and verify the next genuine arrivals. | 2027-01-02 |
 | [Xifra booking emails](docs/api/dashboard-notifications.md#xifra-reception-mail) | #224, #235 `3bd2a8a` | 🟣 Activated (monitoring) | Branded test received. Automatic sending enabled for 4C, 5A and 5C. No eligible live event observed at review. | Check the first genuine event, dashboard outcome, Sent Items and any bounce. Confirm one delivery before closing. | 2026-12-30 |
 | [Communications Inbox sync](docs/website-inquiries.md) | #214 in `d120ec3` | 🔵 Awaiting decision | Storage deployed. Outbound delivery works independently. Inbound sync off. | Decide whether to enable inbound sync and define mailbox scope. | 2026-12-30 |
@@ -134,13 +134,24 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 
 ## Current production release
 
+- **2027-01-02 · Dashboard and mobile v2027.017** — Deployed `7dc33ff` (#267 and #268) from server rollback point `2dc922f`. Both dashboard domains and mobile served build `1798882682338`. Clean checkout, active Nginx and PHP-FPM, desktop and mobile smoke tests confirmed by the owner. No website publication.
+- **Database** — Applied `Version20270102000100`, `Version20270102000200` and `Version20270102000300`. Verified nullable brand and Standard adjustments columns and both unique price indexes by unit of purchase. Doctrine 297/297 with zero pending or unavailable. Preserve new data on rollback. Verified pre-release `owners2_dashboard_2027-01-02-03-35.sql` (4,624,281 bytes) and post-release `owners2_dashboard_2027-01-02-03-46.sql` (4,624,617 bytes). Local copy matched S3 by size and SHA-256. Local replacement deferred because another feature server was running.
+- **Mobile** — Retained prior assets and published the no-cache entry page last. CloudFront invalidation `IART6NRFOGV59J9RQ307GVLKPF` completed. Nine routes, manifest, JS and CSS matched the build. Signed-out inquiry access returned 401. Rollback to v2026.226 (`94bb409`) using prior index version `.ciRb3_teHg55bw75232yFcBDGq4s6X0` and invalidate again under approval.
+- **Inquiries** — Activated at 09:45:31 UTC after mobile publication. PHP-FPM confirmed the flag changed from 0 to 1 and the recipient was enabled Admin 1. No historical alerts were created. The website delivery timer remained active. Inbox sync stayed off. Follow the [rollback procedure](docs/website-inquiries.md#production-activation-and-rollback) to pause new alerts independently of mail delivery.
+
+### Website inquiry verification
+
+No live test submissions or emails were initiated during activation. For Management, Broker and General inquiries, verify one stored submission, one High alert per new UUID for Admin 1, correct language and details, unread until explicitly opened, retry after a failed read and manual archive. Check desktop and mobile. Verify required WhatsApp and both broker interests (partnership and referral terms) in Spanish and English.
+
+Confirm both mail jobs succeed without duplicates or queue failures. Verify staff Inbox delivery with visitor Reply-To and no extra staff Sent Items copy, plus visitor receipt in the selected language with contact mailbox Reply-To and a retained Sent Items copy. Check mailbox evidence separately from Graph acceptance. Record only sanitized results. If alert creation fails after commit, follow up through staff mail since no automatic replay occurs.
+
+### Earlier dashboard releases
+
 - **2027-01-02 · Dashboard v2027.012** — Deployed `2dc922f` (#263) from rollback point `4063651`. Both dashboard domains served the new build and returned 401 JSON for signed-out session requests. Clean checkout, Nginx active and owner smoke tests passed. Build warnings remain, including one critical npm finding.
 - **Database** — Verified backup `owners2_dashboard_2027-01-02-01-57.sql` (4,620,455 bytes). No migrations or historical adjustments. Doctrine remained at 294/294.
 - **Controlled import** — Two eligible messages produced three high-priority CFE notifications and one normal-priority AWS notification for Admin 1. Verified all three active unit mappings and the December billing period. Both folder checkpoints were initialized. The repeat preview found four duplicates, zero new or blocked events and no checkpoint changes. Both messages remained unread. No expense was posted.
 - **Scope** — Server and dashboard only. No mobile or website publishing. The initial import left Outlook and scheduling unchanged.
 - **Follow-up activation** — On 2027-01-02 at 08:38:17 UTC the approved acknowledgement run started. It marked one CFE email and one AWS email read, creating no new notifications. Both checkpoints verified. At 08:38 UTC the six-hour timer was enabled with its first scheduled run due at 14:37 UTC. The eligibility boundary remains 2026-12-28 05:00 UTC. No Power Automate changes.
-
-### Earlier dashboard releases
 
 - **2027-01-02 · Dashboard v2027.010** — Deployed `4063651` from `b2ccd7d` on EC2. #260 adds Onboarding and amenity procurement and pricing. #261 updates newly rendered English and Spanish Equipment Guide and Onboarding Cost PDFs. The owner confirmed smoke tests passed.
 - **Verification** — Clean checkout, Nginx active, live login HTML matched the build and `/onboarding` returned 200. Signed-out onboarding and amenity cost API requests returned 401 JSON. Build warnings remain. npm reported 75 vulnerabilities including one critical.
@@ -204,7 +215,7 @@ Since #189, the [published review notification](docs/api/dashboard-notifications
 - Doctrine applied `20261229000100`, `20261229000200`, `20261229000300` and `20261230000100` (278/278). Verified expanded checks and listing guide foreign key. Counts held at 28 layouts, 250 condo areas, 83 photo assets, 249 variants and 20 channel selections. Before reverting to `94bb409`, review any new configuration values and saved guide progress against the rollback guards.
 - Verified pre-release backup `owners2_dashboard_2026-12-30-02-58.sql` and post-release backup `owners2_dashboard_2026-12-30-03-05.sql`. The downloaded post-release copy matched S3 by size and SHA-256. Local refresh deferred because development servers were active.
 
-### Previous server release and current mobile build
+### Previous server and mobile release
 
 - **2026-12-28 · #224** — Server and dashboard `94bb409` deployed from `c5def69`. Both login pages matched the build, unauthenticated session checks returned 401, Nginx was active and the checkout was clean. The website delivery timer remained active and its last run succeeded. No website publishing. npm reported 74 findings including one critical.
 - Doctrine remained at 274/274. No migration, backfill or local refresh. Latest verified backup at preflight was `owners2_dashboard_2026-12-27-19-16.sql`. Server rollback point is `c5def69`.
