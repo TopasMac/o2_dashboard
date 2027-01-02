@@ -831,3 +831,112 @@ test('changed selling prices require review of the refreshed total before issuin
   expect(renderSimulation).not.toHaveBeenCalled();
   expect(api.put).not.toHaveBeenCalled();
 });
+
+describe('cost loading recovery', () => {
+  async function failedLoad(action, language, endpoint, persistent = false) {
+    open([{ ...draft, ...contact, id: 62, revision: 2, cost_simulation: true, simulation_language: language,
+      pdf_revision: action === 'Save changes' ? 2 : null, requested_items: [{ item_id: 40, qty: 3 }] }]);
+    await screen.findByText(/Start a new onboarding/);
+    const rows = [standardItem(39, 'Towel', 2), { ...item(40, 'Fan'), procurement: 'on_request' }];
+    const prices = [39, 40].map((item_id, i) => ({ item_id, active: true, unit: 'each', selling_cents: i ? 5000 : 10000 }));
+    let failed = false;
+    api.get.mockClear().mockImplementation(async url => {
+      const costs = url.endsWith('/costs');
+      if (costs === (endpoint === 'prices') && (!failed || persistent)) {
+        failed = true;
+        throw new Error('Offline');
+      }
+      return { data: costs ? { sets: {}, rows: prices } : { rows } };
+    });
+    fireEvent.click(screen.getByText('Simulations'));
+    fireEvent.click(screen.getByText('Test home'));
+    await screen.findByText('Retry');
+    fill('Professional photography (MXN)', '125.50');
+    fill('Client name', 'Updated client');
+    fill('Guest capacity', '7');
+    fireEvent.click(screen.getByText(action));
+  }
+
+  test.each([
+    ['Generate PDF', 'en', 'prices'],
+    ['Preview PDF', 'es', 'catalog'],
+    ['Save changes', 'es', 'prices'],
+    ['Retry', 'en', 'catalog'],
+  ])('%s restores the visible %s quote after a failed %s request before issuing a PDF', async (action, language, endpoint) => {
+    await failedLoad(action, language, endpoint);
+    if (action !== 'Retry') await screen.findByText(/Costs changed/);
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Cost summary' })).toHaveTextContent('$475.50'));
+    expect(screen.queryByText('Retry')).toBeNull();
+    const standard = within(screen.getByRole('table', { name: 'Standard' }));
+    expect(standard.getByText('$100.00')).toBeVisible();
+    expect(standard.getByText('$200.00 MXN')).toBeVisible();
+    const requested = within(screen.getByRole('table', { name: 'On request' }));
+    expect(requested.getByRole('spinbutton')).toHaveValue(3);
+    expect(requested.getByText('$50.00')).toBeVisible();
+    expect(requested.getByText('$150.00 MXN')).toBeVisible();
+    expect(screen.getByLabelText('Professional photography (MXN)')).toHaveValue('125.50');
+    expect(screen.getByLabelText('Client name')).toHaveValue('Updated client');
+    expect(screen.getByLabelText('Guest capacity')).toHaveValue(7);
+    expect(api.get).toHaveBeenCalledTimes(4);
+    expect(renderSimulation).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.put).not.toHaveBeenCalled();
+
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:recovered');
+    URL.revokeObjectURL = jest.fn();
+    const download = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      renderSimulation.mockResolvedValueOnce(new Blob(['estimate']));
+      api.put.mockResolvedValueOnce({ data: { id: 62, revision: 3, pdf_revision: 3 } });
+      fireEvent.click(screen.getByText(action === 'Retry' ? 'Generate PDF' : action));
+      if (action === 'Preview PDF') {
+        await screen.findByTitle('Owner guide PDF');
+        expect(api.put).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Edit simulation'));
+      } else {
+        await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+        expect(api.put.mock.calls[0][1].pdf_base64).toBeTruthy();
+      }
+      const [record, , lang, quote] = renderSimulation.mock.calls[0];
+      expect(lang).toBe(language);
+      expect(quote.total).toBe(47550);
+      expect(record).toMatchObject({ ...contact, client_name: 'Updated client', name: draft.name,
+        layout: { ...draft.layout, pax: 7 }, beds: { 'bedroom:1': { queen: 1 }, 'bedroom:2': { single: 2 } },
+        photography_cents: 12550, requested_items: [{ item_id: 40, qty: 3 }] });
+    } finally {
+      download.mockRestore();
+      URL.createObjectURL = create;
+      URL.revokeObjectURL = revoke;
+    }
+  });
+
+  test('pending recovery cannot start concurrent PDF requests or replace a saved report', async () => {
+    open([{ ...draft, ...contact, id: 63, revision: 2, cost_simulation: true, simulation_language: 'en', pdf_revision: 2 }]);
+    await screen.findByText(/Start a new onboarding/);
+    let resolvePrices;
+    const pending = new Promise(resolve => { resolvePrices = resolve; });
+    api.get.mockClear().mockImplementation(url => url.endsWith('/costs') ? pending : Promise.resolve({ data: { rows: costRows } }));
+    fireEvent.click(screen.getByText('Simulations'));
+    fireEvent.click(screen.getByText('Test home'));
+    for (const label of ['Preview PDF', 'Generate PDF', 'Save changes']) expect(screen.getByText(label)).toBeDisabled();
+    expect(api.get).toHaveBeenCalledTimes(2);
+    await act(async () => resolvePrices({ data: { sets: {}, rows: costPrices } }));
+    expect(screen.getByRole('table', { name: 'Standard' })).toBeVisible();
+    expect(screen.getByText('Save changes')).toBeEnabled();
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  test('persistent failures keep Retry available without generating or replacing a PDF', async () => {
+    await failedLoad('Save changes', 'en', 'prices', true);
+    await screen.findByText(/Could not generate the PDF/);
+    expect(screen.getByText(/Could not load units and prices/)).toBeVisible();
+    fireEvent.click(screen.getByText('Retry'));
+    expect(await screen.findByText('Retry')).toBeVisible();
+    expect(api.get).toHaveBeenCalledTimes(6);
+    expect(renderSimulation).not.toHaveBeenCalled();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});

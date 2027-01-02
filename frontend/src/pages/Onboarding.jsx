@@ -175,16 +175,19 @@ function downloadGuide(blob, language, cost) {
 
 function Assessment({ initial, close, saved, deleted, simulation, records, openCost }) {
   const initialFee = initial.photography_cents == null ? '' : String(initial.photography_cents / 100);
-  const [costData, setCostData] = useState(null);
-  const [costFailed, setCostFailed] = useState(false);
+  // Only an initial load or an explicit Retry leaves the result pending.
+  const [costLoad, setCostLoad] = useState(null);
+  const costData = costLoad?.data;
+  const costFailed = costLoad?.failed;
+  const loadingCosts = initial.cost_simulation && !costLoad;
   useEffect(() => {
-    if (!initial.cost_simulation || costFailed) return;
+    if (!loadingCosts) return;
     let live = true;
     Promise.all([api.get('/api/admin/unit-amenities'), api.get('/api/admin/unit-amenities/costs')])
-      .then(([catalog, prices]) => { if (live) setCostData([catalog.data, prices.data]); })
-      .catch(() => { if (live) setCostFailed(true); });
+      .then(([catalog, prices]) => { if (live) setCostLoad({ data: [catalog.data, prices.data] }); })
+      .catch(() => { if (live) setCostLoad({ failed: true }); });
     return () => { live = false; };
-  }, [initial.cost_simulation, costFailed]);
+  }, [loadingCosts]);
   const [photography, setPhotography] = useState(initialFee);
   const [language, setLanguage] = useState(initial.simulation_language ?? null);
   const [pdf, setPdf] = useState(null);
@@ -253,7 +256,7 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
           if (draft.cost_simulation) {
             const prices = await api.get('/api/admin/unit-amenities/costs');
             // Check fresh references against the displayed estimate before issuing a quote.
-            setCostData([response.data, prices.data]);
+            setCostLoad({ data: [response.data, prices.data] });
             const quote = estimate(record, response.data, prices.data, language);
             let displayed;
             try {
@@ -320,7 +323,7 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
           </Box>}
           <LayoutForm busy={!!busy} draft={draft} update={update} language={language} setLanguage={value => { setLanguage(value); setError(''); }} />
           {draft.cost_simulation && costFailed &&
-            <Alert severity="error" action={<Button onClick={() => setCostFailed(false)}>Retry</Button>}>
+            <Alert severity="error" action={<Button disabled={!!busy} onClick={() => { setError(''); setCostLoad(null); }}>Retry</Button>}>
               Could not load units and prices. You can still copy a saved simulation.
             </Alert>}
           {draft.cost_simulation && <CostBreakdown draft={draft} data={costData} failed={costFailed} language={language} photography={photography}
@@ -345,14 +348,14 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
       {simulation && pdf && <Button disabled={!!busy} onClick={() => { setPdf(null); setError(''); }}>
         Edit simulation
       </Button>}
-      <Button disabled={!!busy} variant={catalog ? 'contained' : 'outlined'} onClick={() => run('save')} sx={catalog ? primary : undefined}>
+      <Button disabled={!!busy || !!(loadingCosts && initial.pdf_revision)} variant={catalog ? 'contained' : 'outlined'} onClick={() => run('save')} sx={catalog ? primary : undefined}>
         {busy === 'save' ? 'Saving…' : simulation ? (initial.id ? 'Save changes' : 'Save simulation')
           : missingDetails(draft).length ? 'Save draft' : 'Save assessment'}
       </Button>
-      {simulation && !pdf && <Button disabled={!!busy} variant="outlined" onClick={() => run('preview')}>
+      {simulation && !pdf && <Button disabled={!!busy || loadingCosts} variant="outlined" onClick={() => run('preview')}>
         {busy === 'preview' ? 'Preparing preview…' : 'Preview PDF'}
       </Button>}
-      {!catalog && <Button disabled={!!busy} variant="contained" sx={primary} onClick={() => run(simulation ? 'generate' : 'essentials')}>
+      {!catalog && <Button disabled={!!busy || loadingCosts} variant="contained" sx={primary} onClick={() => run(simulation ? 'generate' : 'essentials')}>
         {simulation ? (busy === 'generate' ? 'Generating PDF…' : 'Generate PDF') : 'Generate essentials'}
       </Button>}
     </DialogActions>
