@@ -25,7 +25,6 @@ const spanish = { King: 'King', Queen: 'Queen', Double: 'Matrimonial', Single: '
 const formats = { individual: 'Individual', multipack: 'Multipack', set: 'Set' };
 const towelSet = {
   item_id: 136, format: 'set', unit: 'set', set_name: 'Towels', package_qty: 2,
-  website: 'https://www.amazon.com.mx/dp/B0CSJQ26YK', provider: 'Amazon México',
   parts: [{ item_id: 136, qty: 1 }, { item_id: 138, qty: 1 }],
 };
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Cancun' }).format(new Date());
@@ -36,7 +35,7 @@ function products(catalog, sets) {
   return catalog.rows.filter(r => r.kind === 'item' && !included.has(r.id)).map(item => {
     const set = sets[item.id];
     return set ? { ...item, en: 'Sheets - ' + set.size, es: 'Sábanas - ' + spanish[set.size],
-      url: 'https://www.amazon.com.mx/dp/' + set.asin, set } : item;
+      set, complete: [85, set.flat].every(id => catalog.rows.some(r => r.kind === 'item' && r.active && r.id === id)) } : item;
   }).sort((a,b) => a.en.localeCompare(b.en));
 }
 
@@ -58,14 +57,14 @@ function itemCells(item, ref) {
 }
 
 function CostEditor({ items, row, prices, close, saved, addSecond }) {
-  const sheet = items.find(i => i.id === row.item_id)?.set;
+  const lockedSet = !!(row.id || row.second_option) && row.format === 'set';
   const packageSale = row.package_selling_cents ?? (row.selling_cents == null ? null : row.selling_cents * row.package_qty);
   const [draft, setDraft] = useState(() => ({
-    format: row.format || (sheet ? 'set' : row.package_qty > 1 ? 'multipack' : 'individual'),
-    unit: row.unit || (sheet ? 'set' : 'each'), set_name: row.set_name || '',
+    format: row.format || (row.package_qty > 1 ? 'multipack' : 'individual'),
+    unit: row.unit || 'each', set_name: row.set_name || '',
     parts: row.parts?.length ? [...row.parts].sort((a,b) => Number(b.item_id === row.item_id) - Number(a.item_id === row.item_id))
-      .map(p => ({ ...p, allocation: decimal(p.allocated_cents), selling: decimal(p.selling_cents) })) : [emptyPart(), emptyPart()],
-    item_id: row.item_id, provider: row.provider || '', website: row.website || '', notes: row.notes || '',
+      .map(p => ({ ...p, allocation: decimal(p.allocated_cents), selling: decimal(p.selling_cents) })) : [],
+    item_id: row.item_id, brand: row.brand || '', provider: row.provider || '', website: row.website || '', notes: row.notes || '',
     purchase: decimal(row.purchase_cents), selling: row.parts?.length && row.unit === 'each' ? '' : decimal(packageSale), quantity: row.package_qty ?? 1,
     reviewed_on: row.reviewed_on || today(), option: row.active == null ? 'Current' : optionOf(row),
   }));
@@ -73,10 +72,21 @@ function CostEditor({ items, row, prices, close, saved, addSecond }) {
   const [edited, setEdited] = useState(false);
   const [error, setError] = useState('');
   const set = draft.format === 'set';
-  const mixed = set && !sheet;
+  const product = items.find(item => item.id === draft.item_id);
+  const sheet = product?.set;
+  const mixed = set && !!draft.parts.length;
   const split = mixed && draft.unit === 'each';
   const singles = items.filter(i => !i.set);
-  const product = items.find(item => item.id === (mixed ? draft.parts[0].item_id : draft.item_id));
+  const choices = items.filter(i => i.active && i.set && i.complete).sort((a,b) => a.id - b.id).map(i => ({
+    item_id: i.id, label: itemCells(i, {}).en, package_qty: 1, parts: [],
+  }));
+  if (towelSet.parts.every(part => singles.some(i => i.active && i.id === part.item_id))) {
+    choices.unshift({ ...towelSet, label: towelSet.set_name });
+  }
+  if (lockedSet) {
+    // Existing references retain their saved labels and component quantities.
+    choices.splice(0, choices.length, { item_id: row.item_id, label: itemCells(product, row).en });
+  }
   const parts = mixed ? setLines(draft.parts, split, draft.quantity) : [];
   const remaining = split ? cents(draft.purchase) - parts.reduce((sum, p) => sum + p.allocated_cents, 0) : 0;
   const patch = values => {
@@ -94,20 +104,20 @@ function CostEditor({ items, row, prices, close, saved, addSecond }) {
   const conflicts = overlapping.filter(p => draft.option !== 'Inactive' && optionOf(p) === draft.option);
   const canAddSecond = row.active && !prices.some(p => p.second_option && priceKeys(p).some(id => priceKeys(row).includes(id)));
   function changeFormat(format) {
-    const first = mixed ? draft.parts[0].item_id : draft.item_id;
-    patch({ format, item_id: first, quantity: format === 'multipack' ? 2 : 1,
-      unit: format === 'set' ? 'set' : 'each', selling: '',
-      parts: [{ ...emptyPart(), item_id: first }, emptyPart()] });
+    patch({ format, item_id: set || format === 'set' ? null : draft.item_id, quantity: format === 'multipack' ? 2 : 1,
+      unit: format === 'set' ? 'set' : 'each', selling: '', parts: [], set_name: '' });
   }
-  function useTowels() {
-    patch({ ...towelSet, quantity: towelSet.package_qty, selling: '', purchase: '', parts: towelSet.parts.map(p => ({ ...emptyPart(), ...p })) });
+  function chooseSet(id) {
+    const choice = choices.find(c => c.item_id === id);
+    patch({ item_id: id, set_name: choice.set_name || '', quantity: choice.package_qty, unit: 'set',
+      parts: choice.parts.map(p => ({ ...emptyPart(), ...p })) });
   }
   async function submit(e) {
     e.preventDefault();
     if (busy || !product || !unit || remaining || parts.some(p => !p.item_id)) return;
     setBusy(true);
     const payload = { format: draft.format, unit: draft.unit, parts, set_name: draft.set_name,
-      item_id: product.id, provider: draft.provider, website: draft.website, notes: draft.notes,
+      item_id: product.id, brand: draft.brand, provider: draft.provider, website: draft.website, notes: draft.notes,
       reviewed_on: draft.reviewed_on, active: draft.option === 'Current', second_option: draft.option === 'Second option', package_qty: Number(draft.quantity),
       purchase_cents: cents(draft.purchase), revision: row.revision,
       ...(!split && (packaged ? { package_selling_cents: cents(selling) } : { selling_cents: cents(selling) })) };
@@ -133,31 +143,37 @@ function CostEditor({ items, row, prices, close, saved, addSecond }) {
         {row.active && draft.option !== 'Current' && <Alert severity="warning">
           Saving removes this supplier as the current option. No replacement will be selected automatically.
         </Alert>}
-        <TextField select label="Purchase format" value={draft.format} disabled={!!sheet}
+        <TextField select label="Purchase format" value={draft.format} disabled={lockedSet}
           onChange={e => changeFormat(e.target.value)}>
-          {Object.entries(formats).map(([key, name]) => <MenuItem key={key} value={key}>{name}</MenuItem>)}
+          {Object.entries(formats).filter(([key]) => key !== 'set' || lockedSet || (!row.id && !row.second_option)).map(([key, name]) => <MenuItem key={key} value={key}>{name}</MenuItem>)}
         </TextField>
-        {mixed ? <>
-          {!row.id && !row.set_name && [136,138].every(id => singles.some(i => i.active && i.id === id)) &&
-            <Button variant="outlined" onClick={useTowels}>Use LANE LINEN towel set</Button>}
-          <TextField label="Set name" required inputProps={{ maxLength: 150 }} {...bind('set_name')} />
-          <TextField select label="Sell" {...bind('unit')}>
-            <MenuItem value="set">As a set</MenuItem>
-            <MenuItem value="each">Individually</MenuItem>
+        {set ? <>
+          <TextField select required label="Set" value={draft.item_id ?? ''} disabled={lockedSet}
+            onChange={e => chooseSet(e.target.value)}
+            helperText={!choices.length ? 'No complete sets available. Check active items in Items & Categories.' : undefined}>
+            {choices.map(choice => <MenuItem key={choice.item_id} value={choice.item_id}>{choice.label}</MenuItem>)}
           </TextField>
-        </> : <Autocomplete noOptionsText={noMatchingItem} options={(sheet ? items : singles).filter(i => i.active || i.id === row.item_id)}
-          value={product || null} disabled={!!row.id || !!sheet || !!row.second_option} getOptionLabel={i => i.en}
+          {sheet && <Typography variant="body2">Each set includes a fitted sheet, a flat sheet and {sheet.size === 'Single' ? 'one pillowcase' : 'two pillowcases'}. Sell by complete set.</Typography>}
+          {mixed && <>
+            <Typography variant="body2">{draft.parts.map(p => p.qty + ' × ' + singles.find(i => i.id === p.item_id)?.en).join(' · ')}</Typography>
+            <TextField select label="Sell" {...bind('unit')}>
+              <MenuItem value="set">As a set</MenuItem>
+              <MenuItem value="each">Individually</MenuItem>
+            </TextField>
+          </>}
+        </> : <Autocomplete noOptionsText={noMatchingItem} options={singles.filter(i => i.active || i.id === row.item_id)}
+          value={product || null} disabled={!!row.id || !!row.second_option} getOptionLabel={i => i.en}
           onChange={(_, item) => patch({ item_id: item?.id })}
           renderInput={params => <TextField {...params} required label="Item" />} />}
-        {sheet && <Typography variant="body2">Each set includes a fitted sheet, a flat sheet and {sheet.size === 'Single' ? 'one pillowcase' : 'two pillowcases'}. Sell by complete set.</Typography>}
+        <TextField label="Brand" {...bind('brand')} inputProps={{ maxLength: 150 }} />
         <TextField required label="Provider" {...bind('provider')} inputProps={{ maxLength: 150 }} />
-        <TextField label="Website" type="url" {...bind('website')} helperText={draft.website === towelSet.website ? 'Brand · LANE LINEN' : undefined} inputProps={{ maxLength: 2048 }} />
+        <TextField label="Website" type="url" {...bind('website')} inputProps={{ maxLength: 2048 }} />
         <TextField label="Last review" type="date" required {...bind('reviewed_on')} InputLabelProps={{ shrink: true }} />
         <Divider />
         <TextField label="Purchase price (MXN)" type="number" required inputProps={{ min: 0.01, step: 0.01 }} {...bind('purchase')} />
         {packaged && <TextField label={set ? 'Sets per package' : 'Items per package'} type="number" required
           inputProps={{ min: set ? 1 : 2, step: 1 }} {...bind('quantity')} />}
-        {mixed && <SetContents parts={draft.parts} items={singles} fixed={!!row.id || !!row.second_option} split={split} remaining={remaining} setsPerPackage={draft.quantity}
+        {split && <SetContents parts={draft.parts} items={singles} remaining={remaining} setsPerPackage={draft.quantity}
           change={parts => patch({ parts })} />}
         {!split && <>
           <TextField label={set ? 'Cost per set (MXN)' : 'Unit cost (MXN)'} value={money(unit)} InputProps={{ readOnly: true }} />
@@ -168,9 +184,10 @@ function CostEditor({ items, row, prices, close, saved, addSecond }) {
             value={money(sellingPerUnit)} InputProps={{ readOnly: true }} />}
         </>}
         <TextField label="Notes" multiline minRows={2} {...bind('notes')} inputProps={{ maxLength: 2000 }} />
-        {conflicts.length > 0 && <Alert severity="info">
-          Saving moves the previous {draft.option.toLowerCase()} to history, including any other items in the same set.
-          {' '}{conflicts.map(p => p.set_name || p.provider).join(', ')}.</Alert>}
+        {conflicts.length > 0 && <Alert severity="warning">
+          Saving will move these {draft.option.toLowerCase()} prices to history, including all items sold together —
+          {' '}{conflicts.map(p => (p.set_name || items.find(i => i.id === p.item_id)?.en) + ' (' + p.provider + ')').join(', ')}.
+        </Alert>}
       </Stack>
       {error && <Alert severity="error">{error}</Alert>}
       <Divider />
@@ -205,11 +222,11 @@ export default function Costs({ title, catalog, error, retry, itemColumn }) {
     const refs = prices.filter(p => p.item_id === item.id)
       .sort((a,b) => options.indexOf(optionOf(a)) - options.indexOf(optionOf(b)));
     if (item.id === 136 && item.active && items.some(i => i.id === 138 && i.active)
-        && !prices.some(p => p.active && priceKeys(p).some(id => id === 136 || id === 138))) {
+        && !refs.some(p => p.active && p.unit === 'set')) {
       refs.unshift(towelSet);
     }
-    if (item.active && item.set && !refs.some(p => p.active)) {
-      refs.unshift({ format: 'set', unit: 'set', item_id: item.id, provider: 'Amazon México', website: item.url });
+    if (item.active && item.set && item.complete && !refs.some(p => p.active)) {
+      refs.unshift({ format: 'set', unit: 'set', item_id: item.id });
     }
     for (const ref of refs) {
       const status = ref.id ? optionOf(ref) : 'Unpriced';
@@ -218,7 +235,7 @@ export default function Costs({ title, catalog, error, retry, itemColumn }) {
       const members = ref.parts?.length ? items.filter(i => ref.parts.some(p => p.item_id === i.id)) : [item];
       if (filters.category && !members.some(i => i.category_id === filters.category)) continue;
       if (filters.procurement && !members.some(i => i.procurement === filters.procurement)) continue;
-      if (![ref.set_name, ref.website === towelSet.website ? 'LANE LINEN' : null, ref.provider, ...members.flatMap(i => [i.en,i.es])].some(v => v?.toLowerCase().includes(query))) continue;
+      if (![ref.set_name, ref.brand, itemCells(item, ref).es, ref.provider, ...members.flatMap(i => [i.en,i.es])].some(v => v?.toLowerCase().includes(query))) continue;
       const split = ref.parts?.length && ref.unit === 'each';
       const format = ref.format || (ref.package_qty > 1 ? 'multipack' : 'individual');
       const description = item.set
@@ -265,7 +282,7 @@ export default function Costs({ title, catalog, error, retry, itemColumn }) {
             </IconButton>
           </Box>
         </Stack>
-        {row.ref.id && <Typography variant="caption" color={row.active ? 'success.main' : 'text.secondary'}>{row.status}</Typography>}
+        {row.ref.id && <Typography variant="caption" noWrap title={row.brand || undefined} color={row.active ? 'success.main' : 'text.secondary'}>{row.brand ? row.brand + ' · ' : ''}{row.status}</Typography>}
       </Stack> },
     { accessor: 'procurement', header: 'Procurement', width: 145 },
     { accessor: 'reviewed_on', header: 'Last review', width: 130, render: value => value ? value.split('-').reverse().join('-') : '—' },
@@ -275,7 +292,7 @@ export default function Costs({ title, catalog, error, retry, itemColumn }) {
     <TableToolbar title={title} layout="stacked" actions={<Button variant="contained" disabled={!items.length}
       onClick={() => edit({})} sx={theme => ({ bgcolor: theme.hausin.colors.primaryTeal, height: theme.hausin.controls.height })}>+ Add</Button>}
       filters={<>
-        <TextField label="Search item or provider" {...field('search')} sx={{ width: 185 }} />
+        <TextField label="Item, brand or provider" {...field('search')} sx={{ width: 185 }} />
         <TextField select label="Procurement type" {...field('procurement')} sx={{ width: 185 }}>
           <MenuItem value="">All</MenuItem>
           {Object.entries(types).map(([key, value]) => <MenuItem key={key} value={key}>{value}</MenuItem>)}

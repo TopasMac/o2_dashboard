@@ -79,37 +79,41 @@ final class UnitAmenityRuleTest extends TestCase
         return $db;
     }
 
-    public function testGroupMembershipAndArchiveProtection(): void
+    public function testFixedAlternativesUseStableIdsAndPreserveStoredLinks(): void
     {
         $db = $this->database();
         $controller = new UnitAmenityController();
-        $save = function ($data, $id = null) use ($controller, $db) {
-            $request = Request::create('/', $id ? 'PUT' : 'POST', [], [], [], [], json_encode($data));
-            $method = $data['kind'] === 'group' ? 'saveGroup' : 'save';
-            return $controller->$method($db, $request, $id)->getStatusCode();
-        };
+        $save = fn ($data, $id = null) => $controller->save($db, Request::create('/', $id ? 'PUT' : 'POST',
+            [], [], [], [], json_encode($data)), $id)->getStatusCode();
+        $category = ['kind'=>'category','en'=>'Test','es'=>'Prueba','active'=>true];
+        self::assertSame(201, $save($category));
         $rule = ['basis'=>'room','rooms'=>['bedroom','studio'],'types'=>[],'qty'=>1];
-        $group = ['kind'=>'group','en'=>'Shade','es'=>'Sombra','active'=>true,'settings'=>$rule];
-        self::assertSame(400, $save(['settings'=>['rooms'=>[]] + $rule] + $group));
-        self::assertSame(201, $save($group));
-        self::assertSame(409, $save($group));
-        self::assertSame(201, $save(['kind'=>'category','en'=>'Test','es'=>'Prueba','active'=>true]));
-        $member = ['kind'=>'item','en'=>'Curtains','es'=>'Cortinas','active'=>true,'category_id'=>1,
-            'settings'=>$rule,'group_id'=>1];
-        self::assertSame(400, $save(['group_id'=>99] + $member));
+        $member = ['kind'=>'item','en'=>'Curtains','es'=>'Cortinas','active'=>true,'category_id'=>1,'settings'=>$rule];
+        self::assertSame(400, $save(['group_id'=>1] + $member));
         self::assertSame(400, $save(['procurement'=>'other'] + $member));
         self::assertSame(201, $save($member));
         self::assertSame('on_request', $db->fetchOne('SELECT procurement FROM unit_amenity_catalog WHERE id=2'));
-        self::assertSame(400, $save(['revision'=>1,'active'=>false] + $group, 1));
-        self::assertSame(200, $save(['revision'=>1,'en'=>'Blackout'] + $group, 1));
-        self::assertSame(409, $save(['revision'=>1] + $group, 1));
+        self::assertSame(400, $save(['revision'=>1,'active'=>false] + $category, 1));
+        foreach ([103,104,141,142] as $id) {
+            $db->insert('unit_amenity_catalog', ['id'=>$id,'kind'=>'item','en'=>"Member $id",'es'=>"ES $id",
+                'settings'=>json_encode($rule),'category_id'=>1,'active'=>1,'revision'=>1,'group_id'=>99]);
+        }
+        self::assertSame(400, $save(['revision'=>1,'group_id'=>null] + $member, 103));
+        self::assertSame(200, $save(['revision'=>1,'group_id'=>1,'en'=>'Renamed','es'=>'Otro','procurement'=>'standard'] + $member, 103));
+        self::assertSame(99, $db->fetchOne('SELECT group_id FROM unit_amenity_catalog WHERE id=103'));
         $rows = json_decode($controller->catalog($db)->getContent(), true)['rows'];
-        self::assertSame(1, array_column($rows, 'group_id', 'en')['Curtains']);
-        self::assertSame('group', array_column($rows, 'kind', 'en')['Blackout']);
-        self::assertSame(200, $save(['revision'=>1,'group_id'=>null,'procurement'=>'standard'] + $member, 2));
-        self::assertSame('standard', $db->fetchOne('SELECT procurement FROM unit_amenity_catalog WHERE id=2'));
-        self::assertSame(200, $save(['revision'=>2,'active'=>false] + $group, 1));
-        self::assertSame(400, $save(['revision'=>2] + $member, 2));
+        $links = array_column($rows, 'group_id', 'en');
+        self::assertNull($links['Curtains']);
+        self::assertSame([1,1,2,2], [$links['Renamed'],$links['Member 104'],$links['Member 141'],$links['Member 142']]);
+        $groups = array_column(array_filter($rows, fn ($r) => $r['kind']==='group'), 'settings','id');
+        self::assertSame([1,2], array_keys($groups));
+        self::assertSame(['bedroom','studio','living'], $groups[1]['rooms']);
+        self::assertSame(['living'], $groups[2]['rooms']);
+        foreach ($groups as $settings) {
+            self::assertSame('essential', $settings['classification']);
+            self::assertSame('room', $settings['basis']);
+            self::assertSame(1, $settings['qty']);
+        }
     }
 
     public function testAdminCatalogAndRevisionProtection(): void

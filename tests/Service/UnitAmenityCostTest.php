@@ -20,7 +20,7 @@ final class UnitAmenityCostTest extends TestCase
         $db->executeStatement('CREATE TABLE unit_amenity_catalog (id INTEGER PRIMARY KEY, kind TEXT, active INTEGER)');
         $db->executeStatement("INSERT INTO unit_amenity_catalog VALUES (86,'item',1),(87,'item',1),(90,'item',1),(66,'item',1),(136,'item',1),(138,'item',1),(139,'item',0),(140,'category',1)");
         $db->executeStatement('CREATE TABLE unit_amenity_cost (id INTEGER PRIMARY KEY, item_id INTEGER, unit TEXT,
-            set_name TEXT, package_selling_cents INTEGER, provider TEXT, website TEXT, purchase_cents INTEGER, package_qty INTEGER, selling_cents INTEGER,
+            set_name TEXT, package_selling_cents INTEGER, provider TEXT, brand TEXT, website TEXT, purchase_cents INTEGER, package_qty INTEGER, selling_cents INTEGER,
             reviewed_on TEXT, notes TEXT, active INTEGER, second_option INTEGER DEFAULT 0, revision INTEGER DEFAULT 1)');
         $db->executeStatement('CREATE TABLE unit_amenity_cost_part (cost_id INTEGER, item_id INTEGER, qty INTEGER,
             allocated_cents INTEGER, selling_cents INTEGER, PRIMARY KEY(cost_id,item_id))');
@@ -28,11 +28,15 @@ final class UnitAmenityCostTest extends TestCase
             [], [], [], [], json_encode($data)), $id)->getStatusCode();
         $price = ['item_id'=>86,'provider'=>'Test','purchase_cents'=>55000,'package_qty'=>1,
             'selling_cents'=>60000,'reviewed_on'=>'2027-01-01','active'=>true];
-        foreach ([['website'=>'javascript:bad'],['package_qty'=>0],['item_id'=>90],['reviewed_on'=>'2027-02-29'],
+        foreach ([['brand'=>str_repeat('a',151)],['website'=>'javascript:bad'],['package_qty'=>0],['item_id'=>90],['reviewed_on'=>'2027-02-29'],
             ['purchase_cents'=>0],['item_id'=>999],['item_id'=>140],['item_id'=>139],['item_id'=>139,'active'=>false],['selling_cents'=>-5]] as $invalid) {
             self::assertSame(400, $save($invalid + $price));
         }
-        self::assertSame(201, $save($price));
+        self::assertSame(201, $save(['brand'=>'  Sample  '] + $price));
+        $catalog = json_decode($controller->index($db)->getContent(), true);
+        self::assertSame('Sample', $catalog['rows'][0]['brand']);
+        self::assertSame('Test', $catalog['rows'][0]['provider']);
+        self::assertSame([], array_column($catalog['sets'], 'asin'));
         self::assertSame(201, $save(['item_id'=>87] + $price));
         self::assertSame(201, $save(['revision'=>1, 'selling_cents'=>62500] + $price, 1));
         self::assertSame(409, $save(['revision'=>1] + $price, 1));
@@ -42,10 +46,11 @@ final class UnitAmenityCostTest extends TestCase
         self::assertSame([true,true,true,false], array_column($rows, 'active'));
         self::assertSame(60000, $rows[3]['selling_cents']);
         self::assertSame(200, $save(['revision'=>2] + $price, 1));
+        self::assertSame('Sample', $db->fetchOne('SELECT brand FROM unit_amenity_cost WHERE id=1'));
         self::assertSame([1=>1,2=>1,3=>0,4=>1], $db->fetchAllKeyValue('SELECT id,active FROM unit_amenity_cost ORDER BY id'));
 
-        $bath = ['item_id'=>136, 'qty'=>2, 'allocated_cents'=>40000, 'selling_cents'=>22500];
-        $hand = ['item_id'=>138, 'qty'=>2, 'allocated_cents'=>13601, 'selling_cents'=>8000];
+        $bath = ['item_id'=>136, 'qty'=>1, 'allocated_cents'=>40000, 'selling_cents'=>22500];
+        $hand = ['item_id'=>138, 'qty'=>1, 'allocated_cents'=>13601, 'selling_cents'=>8000];
         $set = ['format'=>'set', 'unit'=>'each', 'set_name'=>'Towels', 'parts'=>[$bath,$hand],
             'item_id'=>136, 'purchase_cents'=>53601] + $price;
         foreach ([['parts'=>[$bath]], ['parts'=>[$bath,$bath]], ['purchase_cents'=>53600], ['format'=>'other'],
@@ -58,14 +63,15 @@ final class UnitAmenityCostTest extends TestCase
         $first = json_decode($controller->index($db)->getContent(), true)['rows'][0];
         self::assertSame('set', $first['format']);
         self::assertEquals([$bath,$hand], $first['parts']);
-        self::assertSame(61000, $first['selling_cents']);
+        self::assertSame(30500, $first['selling_cents']);
         self::assertSame(201, $save(['revision'=>1,'parts'=>[$bath,['selling_cents'=>8500]+$hand]] + $set, 5));
         self::assertSame(8000, $db->fetchOne('SELECT selling_cents FROM unit_amenity_cost_part WHERE cost_id=5 AND item_id=138'));
         self::assertSame(201, $save(['item_id'=>138,'format'=>'individual'] + $price));
         self::assertSame(0, $db->fetchOne('SELECT active FROM unit_amenity_cost WHERE id=6'));
         self::assertSame(200, $save(['revision'=>2] + $set, 5));
         self::assertSame(0, $db->fetchOne('SELECT active FROM unit_amenity_cost WHERE id=7'));
-        self::assertSame(201, $save(['unit'=>'set','parts'=>[['item_id'=>136,'qty'=>2],['item_id'=>138,'qty'=>2]]] + $set));
+        self::assertSame(400, $save(['unit'=>'set','parts'=>[['item_id'=>136,'qty'=>2],['item_id'=>138,'qty'=>2]]] + $set));
+        self::assertSame(201, $save(['unit'=>'set'] + $set));
         $whole = json_decode($controller->index($db)->getContent(), true)['rows'][0];
         self::assertSame('set', $whole['unit']);
         self::assertSame(60000, $whole['selling_cents']);
@@ -106,7 +112,20 @@ final class UnitAmenityCostTest extends TestCase
         self::assertSame(201, $save(['second_option'=>true,'active'=>false] + $set));
         self::assertSame(201, $save(['item_id'=>138] + $backup));
         self::assertSame(0, $db->fetchOne('SELECT COUNT(*) FROM unit_amenity_cost WHERE item_id=136 AND second_option=1'));
-        self::assertSame(1, $db->fetchOne('SELECT COUNT(*) FROM unit_amenity_cost WHERE item_id=136 AND active=1'));
+        // Whole towels and the split purchase coexist until an individual replaces the split.
+        self::assertSame(2, $db->fetchOne('SELECT COUNT(*) FROM unit_amenity_cost WHERE item_id=136 AND active=1'));
+        self::assertSame(201, $save(['active'=>false,'second_option'=>true] + $pairs));
+        foreach ([136,138] as $id) {
+            self::assertSame(201, $save(['item_id'=>$id] + $price));
+            self::assertSame(201, $save(['item_id'=>$id] + $backup));
+        }
+        self::assertSame(201, $save($pairs));
+        foreach (['active', 'second_option'] as $slot) {
+            self::assertSame(['136:each','136:set','138:each'], $db->fetchFirstColumn(
+                "SELECT item_id || ':' || unit FROM unit_amenity_cost WHERE item_id IN (136,138) AND $slot=1 ORDER BY item_id, unit"
+            ));
+        }
+        self::assertSame(400, $save(['format'=>'individual','unit'=>'each'] + $price));
         self::assertSame(400, $save(['format'=>'multipack'] + $price));
         self::assertSame(400, $save(['item_id'=>66,'format'=>'individual','package_qty'=>2] + $price));
     }

@@ -17,7 +17,6 @@ import { describe } from './unitAmenities/minimum';
 const path = '/api/admin/unit-amenities';
 const initial = { classification: '', search: '', room: '', category: '', status: 'Active' };
 const column = (id, header, width) => ({ id, accessor: id, header, width, minWidth: width });
-const names = [column('en', 'English', '160px'), column('es', 'Spanish', '160px')];
 const stackedColumn = (id, header, width, secondary) => ({
   ...column(id, header, width), truncate: false,
   render: (value, row) => <O2Tooltip placement="top" title={<>{value}<br />{row[secondary]}</>}>
@@ -68,11 +67,6 @@ const itemRooms = {
     <Typography variant="inherit" noWrap>{value}</Typography>
   </O2Tooltip>,
 };
-const status = column('status', 'Status', '110px');
-const classificationColumn = column('classification', 'Classification', '135px');
-const roomsColumn = column('locations', 'Rooms', '160px');
-const details = [classificationColumn, roomsColumn, column('formula', 'Quantity rule', '180px')];
-
 const categoryDefaults = { search: '', status: 'Active' };
 
 // Share the toolbar, scroll area and pagination tracks across the two desktop tables.
@@ -138,9 +132,7 @@ export default function UnitAmenities() {
   const [error, setError] = useState('');
   const [filters, setFilters] = useState(initial);
   const [revision, refresh] = useState(0);
-  const catalog = tab === 'item';
   const [categoryFilters, setCategoryFilters] = useState(categoryDefaults);
-  const alternatives = tab === 'group';
   useEffect(() => {
     let live = true;
     setError('');
@@ -150,9 +142,8 @@ export default function UnitAmenities() {
   }, [revision]);
 
   async function save(record) {
-    const endpoint = record.kind === 'group' ? path + '/groups' : path;
-    if (record.id) await api.put(endpoint + '/' + record.id, record);
-    else await api.post(endpoint, record);
+    if (record.id) await api.put(path + '/' + record.id, record);
+    else await api.post(path, record);
     edit(null);
     setData(null);
     const status = record.active ? 'Active' : 'Archived';
@@ -163,21 +154,19 @@ export default function UnitAmenities() {
 
   const groups = data?.rows.filter(r => r.kind === 'category') || [];
   const viewTitle = <TableViewTitle icon={AssignmentOutlinedIcon} title="Unit Amenities"
-    views={[['item', 'Items & Categories'], ['group', 'Alternative groups'], ['costs', 'Costs']]}
+    views={[['item', 'Items & Categories'], ['costs', 'Costs']]}
     value={tab} onChange={value => { setTab(value); setFilters(initial); }} />;
   if (tab === 'costs') return <Costs title={viewTitle} catalog={data} error={error} itemColumn={itemName}
     retry={() => refresh(n => n + 1)} />;
   const records = catalogRows(data?.rows || [], tab);
   const needsCategory = !groups.some(r => r.active);
-  const columns = alternatives ? [...names, { ...column('options','Active alternatives','210px'), truncate: false }, ...details, status]
-    : [itemName, itemClassification, itemCategory, itemRooms];
+  const columns = [itemName, itemClassification, itemCategory, itemRooms];
   const rows = [];
   for (const row of records) {
     const state = row.active ? 'Active' : 'Archived';
     if (filters.status && state !== filters.status) continue;
     const query = filters.search.trim().toLowerCase();
-    const choices = row.members || [];
-    const searchable = [row, ...choices, ...(row.group ? [row.group] : [])];
+    const searchable = [row, ...(row.group ? [row.group] : [])];
     if (!searchable.some(entry => [entry.en, entry.es].some(s => s.toLowerCase().includes(query)))) continue;
     const rule = row.settings;
     if (filters.room && !rule.rooms.includes(filters.room)) continue;
@@ -186,16 +175,15 @@ export default function UnitAmenities() {
     if (filters.classification && classification !== filters.classification) continue;
     const formula = describe(rule);
     rows.push({ ...row, recordId: row.id, id: row.kind + '-' + row.id, status: state, classification,
-      options: choices.map(item => item.en).join(', ') || 'No active items',
       formula: row.group ? row.group.en + ' · Shared ' + formula : formula,
       category: groups.find(g => g.id === row.category_id)?.en || '',
       locations: rule.rooms.map(code => data.rooms[code]).join(', ') || 'Whole unit' });
   }
 
   const field = key => ({ size: 'small', value: filters[key], onChange: e => setFilters({ ...filters, [key]: e.target.value }) });
-  const toolbar = <TableToolbar title={catalog ? 'Items' : viewTitle} layout="stacked" actions={
-      <AddButton label={alternatives ? '+ Add Group' : '+ Add Item'} disabled={!data || (catalog && needsCategory)}
-        onClick={() => edit({ kind: tab, active: true })}>{alternatives ? '+ Add Group' : '+ Add'}</AddButton>}
+  const toolbar = <TableToolbar title="Items" layout="stacked" actions={
+      <AddButton label="+ Add Item" disabled={!data || needsCategory}
+        onClick={() => edit({ kind: 'item', active: true })} />}
       filters={<>
         <TextField {...field('search')} label="Search English or Spanish" sx={{ width: 220 }} />
         <TextField select {...field('classification')} label="Classification" sx={{ width: 150 }}>
@@ -211,21 +199,18 @@ export default function UnitAmenities() {
         <Button onClick={() => setFilters(initial)}>Reset</Button>
       </>} />;
   const header = <Stack spacing={1.5}>
-    {catalog ? <TableToolbar title={viewTitle} /> : toolbar}
-    {alternatives && <Typography variant="body2">Set a shared minimum, then assign alternatives in the Items table.</Typography>}
+    <TableToolbar title={viewTitle} />
     {error && <Alert severity="error" action={<Button onClick={() => refresh(n => n+1)}>Retry</Button>}>{error}</Alert>}
   </Stack>;
-  let empty = 'No matching entries';
-  if (alternatives && !records.length) empty = 'Add a group to let different items meet the same minimum.';
-  else if (needsCategory && catalog) empty = 'Add or reactivate a category to start adding items.';
-  else if (!alternatives && !records.length) empty = 'No items yet. Add an item in the Items table.';
+  const empty = needsCategory ? 'Add or reactivate a category to start adding items.'
+    : records.length ? 'No matching entries' : 'No items yet. Add an item in the Items table.';
   const table = <TableLite key={tab} columns={columns} rows={rows} visualVariant="hausin" clientPagination height="100%"
         loading={!data && !error} emptyText={empty}
         paginationResetKey={JSON.stringify(filters)}
         onActivateRow={row => edit(data.rows.find(r => r.kind === row.kind && r.id === (row.recordId ?? row.id)))} />;
   return <PageScaffold title="Unit Amenities" sectionKey="settings" currentPath="/settings/unit-amenities"
     layout="table" tableToolbar stickyHeader={header}>
-    {catalog ? <Box sx={{ containerType: 'inline-size', height: '100%', width: '100%', minWidth: 0, overflowY: 'auto' }}>
+    <Box sx={{ containerType: 'inline-size', height: '100%', width: '100%', minWidth: 0, overflowY: 'auto' }}>
       <Box sx={catalogLayout}>
         <Stack component="section" aria-label="Items" sx={{ minWidth: 0, minHeight: 0 }}>
           {toolbar}
@@ -235,7 +220,7 @@ export default function UnitAmenities() {
         <Categories data={data} error={error} groups={groups} filters={categoryFilters} setFilters={setCategoryFilters} edit={edit}
           selectedId={filters.category} onSelect={id => setFilters(prev => ({ ...prev, category: prev.category === id ? '' : id }))} />
       </Box>
-    </Box> : <Box display="flex" height="100%" minHeight={0}>{table}</Box>}
+    </Box>
     {draft && <Editor row={draft} catalog={data} close={() => edit(null)} save={save} />}
   </PageScaffold>;
 }

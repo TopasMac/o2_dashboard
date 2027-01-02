@@ -54,22 +54,16 @@ export default function Editor({ row, catalog, close, save }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const item = row.kind === 'item';
-  const group = row.kind === 'group';
-  const groups = catalog.rows.filter(r => r.kind === 'group' && (r.active || r.id === draft.group_id));
-  const selected = item && groups.find(r => r.id === draft.group_id);
-  const members = group && row.id ? catalog.rows.filter(r => r.kind === 'item' && r.group_id === row.id && r.active) : [];
+  const selected = item && catalog.rows.find(r => r.kind === 'group' && r.id === row.group_id);
   const patch = values => setDraft(current => ({ ...current, ...values }));
-  const rule = { classification: 'essential', additional: 0, minimumTotal: 0, basis: group ? 'room' : 'unit', qty: group ? 1 : '', rooms: [], types: [], beds: {}, ranges: [{ from: 1, qty: '' }], ...draft.settings };
+  const rule = { classification: 'essential', additional: 0, minimumTotal: 0, basis: 'unit', qty: '', rooms: [], types: [], beds: {}, ranges: [{ from: 1, qty: '' }], ...draft.settings };
   const set = values => patch({ settings: { ...rule, ...values } });
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     try {
-      // Retain the standalone rule when linking an existing item. New members
-      // start with the group's rule as their editable fallback upon unlinking.
-      const settings = selected ? (row.settings || selected.settings) : rule;
-      await save({ ...draft, settings: item || group ? settings : null });
+      await save({ ...draft, settings: selected ? row.settings : item ? rule : null });
     } catch (e) {
       setError(e.response?.data?.error || 'Could not save. Check your connection and try again.');
       setBusy(false);
@@ -78,7 +72,7 @@ export default function Editor({ row, catalog, close, save }) {
   return <Drawer anchor="right" open onClose={busy ? undefined : close} PaperProps={{ sx: { width: 460, maxWidth: '100%' } }}>
     <Stack component="form" onSubmit={submit} height="100%">
       <Box p={3}>
-        <Typography variant="h6">{row.id ? 'Edit' : 'Add'} {group ? 'alternative group' : row.kind}</Typography>
+        <Typography variant="h6">{row.id ? 'Edit' : 'Add'} {row.kind}</Typography>
         {row.id && <Typography variant="caption">ID {row.id}</Typography>}
       </Box>
       <Divider />
@@ -96,22 +90,12 @@ export default function Editor({ row, catalog, close, save }) {
             <MenuItem value="standard">Standard</MenuItem>
             <MenuItem value="on_request">On request</MenuItem>
           </TextField>
-          <TextField select label="Alternative group" value={draft.group_id ?? ''}
-            onChange={e => patch({ group_id: e.target.value || null })}
-            helperText={groups.length ? 'Choose a group to share its rooms and minimum.' : 'Create a shared requirement in Alternative groups.'}>
-            <MenuItem value="">None</MenuItem>
-            {groups.map(r => <MenuItem key={r.id} value={r.id}>{r.en}{!r.active && ' (archived)'}</MenuItem>)}
-          </TextField>
           {selected && <Alert severity="info">
             {selected.en} · {describe(selected.settings)} · {selected.settings.rooms.map(code => catalog.rooms[code]).join(', ') || 'Whole unit'}.
             {' '}Any combination of active alternatives can meet this minimum. The item has no separate requirement.
           </Alert>}
         </>}
-        {group && <Alert severity="info">
-          {members.length ? 'Active alternatives: ' + members.map(r => r.en).join(', ') : 'Assign items from the Items table after saving.'}
-          {' '}Per-room minimums apply separately in each matching room.
-        </Alert>}
-        {(group || (item && !selected)) && <>
+        {item && !selected && <>
           <Autocomplete multiple disableCloseOnSelect options={rule.basis === 'dining_seat' ? diningRooms : Object.keys(catalog.rooms)} getOptionLabel={k => catalog.rooms[k]}
             value={rule.rooms} onChange={(_, rooms) => set({ rooms })}
             renderInput={params => <TextField {...params} label="Associated rooms"
