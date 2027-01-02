@@ -696,15 +696,15 @@ The first command previews eligible messages without advancing a checkpoint. The
 for the verified local Admin using [message delta](https://learn.microsoft.com/en-us/graph/delta-query-messages).
 Both environments use the mailbox received time, starting 28 December 2026 at 00:00
 America/Cancun (05:00 UTC), inclusive. The boundary covers Cancun Gas, both Totalplay
-formats, CFE and GigNet. Moving old mail into Utilities does not change its received time.
+formats, CFE, GigNet and Software invoices. Moving old mail into either folder does not change its received time.
 Offline dev file tests remain separate. No previous notifications are removed.
-The first apply scans eligible Accounting/Utilities headers. Later applies request changes since the last
+The first apply scans eligible headers in Accounting/Utilities and Accounting/Software. Later applies request changes since the last
 successful run. Only candidate messages need a body fetch. Removals leave notifications intact.
-A locked run saves the private Graph URL atomically to `var/private/utilities-delta-{dev,prod}.json` after
+A locked run saves each private Graph URL independently to `var/private/utilities-delta-{dev,prod}.json` or `var/private/software-delta-{dev,prod}.json` after
 the final page, successful imports and any requested read acknowledgements. Never share or log this file. Errors leave the previous
 checkpoint in place for idempotent retry. Expired tokens, folder changes and mapping changes
 (including enabled unit references) trigger a fresh scan. After a local database replacement,
-move the checkpoint aside while paused and verify the unit and recipient IDs before resuming.
+move both checkpoints aside while paused and verify the unit and recipient IDs before resuming.
 Eligible bills absent from the replacement can be reimported. Dev never changes Outlook.
 Keep the production checkpoint directory private, writable and persistent across releases. Changing acknowledgement mode starts a fresh eligible scan.
 
@@ -716,8 +716,8 @@ Replaying after configuration resolves the existing row by its stable provider k
 price, one valid discount deadline following “Ahorra pagando antes del” and a single HTTPS statement link on click.campaign.totalplay.com.mx. It never opens the link.
 
 For this macOS feature worktree, `python3 scripts/install_cancun_gas_dev.py --admin-id 1`
-creates a private per-user launch agent and runs it immediately then every six hours (21,600 seconds).
-It runs only on feature/emailAutomation, while logged in and awake with local MySQL available.
+creates a private per-user launch agent for both folders every six hours (21,600 seconds), with no immediate run.
+It runs only on feature/utilitiesemails, while logged in and awake with local MySQL available.
 The installer refuses to overwrite an existing plist. Check the last exit code with
 `launchctl print gui/$(id -u)/com.myhausin.dev.cancun-gas`. A nonzero result requires review.
 After local service definition changes, clear the no-debug dev cache before retrying.
@@ -732,7 +732,7 @@ To resume with the existing plist, use `launchctl bootstrap "gui/$(id -u)" "$job
 
 ### Production utility preview
 
-**2026-12-28 · #224 — configured, activation pending.** Verified the enabled Admin
+**2026-12-28 · #224 — initial configuration.** Verified the enabled Admin
 recipient, private mappings and six referenced active units. EC2 authenticated
 to the Administration mailbox and resolved Accounting/Utilities. Removed the
 misplaced Email Notifications certificate registration from Email Automation
@@ -740,10 +740,7 @@ and verified EC2 authentication again. Keep the development and production
 certificates separate. The EC2 certificate expires on 2027-12-28.
 
 The initial preview returned zero eligible messages across all four providers.
-Live parsing and Outlook write access remain unverified. Wait for the first
-eligible bill and repeat this preview before the staged activation below.
-Keep Xifra disabled and leave existing Power Automate flows unchanged until
-a separately approved cutover.
+Live parsing and acknowledgement were verified later for CFE and AWS.
 
 On 2026-12-31 UTC the production mapping review excluded four CFE references.
 Three belonged to inactive units (Macondo_304, NickPrice_302A and Solemn_203).
@@ -770,12 +767,13 @@ checkpoint, imports notifications, sends mail or changes Outlook. It does requir
 live mailbox read access. Development previews simulate the same decisions
 against the guarded development database.
 
-The command prints one JSON summary. This synthetic example shows the same
+The combined command prints one JSON summary per folder. Check both results. A failure returns a nonzero exit code but the other folder can still finish and advance independently. This synthetic Utilities example shows the same
 fields formatted for readability.
 
 ```json
 {
   "preview": true,
+  "folder": "Utilities",
   "providers": {
     "cancun_gas": {"emails":2,"rejected":0,"secondary":0,"new":1,"duplicate":1,"resolved":0,"unknown":0,"blocked":0,"mark_processed":2,"mark_only":0,"remain_unread":0,"already_read":0},
     "cfe": {"emails":2,"rejected":1,"secondary":0,"new":2,"duplicate":0,"resolved":0,"unknown":1,"blocked":0,"mark_processed":0,"mark_only":0,"remain_unread":2,"already_read":0},
@@ -791,7 +789,7 @@ fields formatted for readability.
   provider parser could not validate. They produce no notifications.
 - Notification decisions are `new` (insert), `duplicate` (existing or repeated
   earlier in this scan), `resolved` (update a previously unknown unit in place),
-  or `blocked` (invalid recipient or mapped unit). `unknown` overlaps these counts
+  or `blocked` (invalid recipient, mapped unit or conflicting invoice). `unknown` overlaps these counts
   and flags notification rows needing manual mapping. A CFE email can produce
   multiple decisions. Excluded services contribute none.
 - Four mutually exclusive email outcomes sum to `emails`. `mark_processed` covers
@@ -802,7 +800,7 @@ fields formatted for readability.
   even if the email produces a new notification.
 - Rejections and blocked imports return failure. A rejection prevents checkpoint
   advancement but other eligible messages can still be acknowledged. A blocked
-  import aborts apply before any acknowledgements, so preview reports all unread
+  import aborts that folder before any acknowledgements, so preview reports all unread
   mail as remaining unread. In this case notification counts describe candidates
   across the full scan, even beyond the first blocker. A failed Graph or database
   query can stop preview without a complete summary. Never treat missing output
@@ -821,10 +819,28 @@ Recommended activation sequence, subject to separate production approval at each
    mode starts a fresh eligible scan. Verify mailbox results and checkpoint
    success before enabling the separately managed recurring job.
 
-### Production utility acknowledgement (pending activation)
+### Production utility acknowledgement
+
+Activated 2027-01-02 on EC2 at revision `2dc922f`. The systemd service
+`hausin-utilities.service` runs as ubuntu from `/home/ubuntu/owners2_main` with
+`APP_ENV=prod APP_DEBUG=0` and private file permissions. It runs
+`/usr/bin/php bin/console app:utilities:sync --utilities --apply --mark-read --no-debug --no-interaction`.
+The persistent `hausin-utilities.timer` runs at 02:37, 08:37, 14:37 and 20:37 UTC.
+Utilities includes Cancun Gas, both Totalplay formats, CFE and GigNet. Software
+includes AWS alone. Microsoft and ChatGPT remain off. The first service run
+acknowledged two emails and identified four duplicates. Both delta files were verified.
+
+Check `TZ=UTC systemctl list-timers --all hausin-utilities.timer` and
+`sudo journalctl -u hausin-utilities.service -n 30` privately. Verify both folder
+summaries and check for rejected messages, failed acknowledgements and blocked imports.
+With approval, pause future runs using `sudo systemctl disable --now hausin-utilities.timer`.
+Let any running service finish. Preserve both checkpoints and notifications. Pausing
+does not reverse read flags. Diagnose failures with the read-only preview above
+before resuming with `sudo systemctl enable --now hausin-utilities.timer` after approval.
+A persistent timer may catch up immediately.
 
 The command is now named `app:utilities:sync`. The dev launch agent retains its old alias.
-No production schedule is installed. Before activation verify the private mapping file, recipient,
+Before reactivation verify the private mapping file, recipient,
 certificate and mailbox-scoped Exchange Application Mail.ReadWrite access. This permission applies
 to the entire Administration mailbox. Keep development read-only and review additive grants.
 Use `--utilities --no-debug` for preview. Only production with both `--apply --mark-read`
@@ -855,3 +871,68 @@ reference (for example `12345RF`) to a unit ID. Both query modes accept no_reply
 Use the account and CXC invoice number for replay protection. Extract Monto a pagar,
 Fecha límite de pago and only the Link de pago anchor. The importer validates the
 provider's HTTPS tracking host and path without following the redirect.
+
+### Software expense preview and import
+
+The same six-hour `app:utilities:sync --utilities` job includes Accounting/Software.
+The default is AWS only. To override individual providers without a deployment, add this
+top-level field to the existing private `var/private/cancun-gas.json` in the target environment,
+preserving the other settings.
+
+```json
+{"software_providers":{"aws":true,"microsoft":false,"chatgpt":false}}
+```
+
+Missing switches inherit the defaults above. Use JSON booleans. Invalid switches stop the
+Software check. The combined preview and import and the standalone dev command honor
+the same settings. Disabled providers produce no notifications or Outlook updates.
+With all three off, Software is skipped. A changed enabled list starts a fresh Software
+scan from the December 28, 2026 boundary, including invoices received while disabled.
+Existing imports are deduplicated. Utilities progress is independent.
+Before enabling a provider, pause polling, review a real invoice and run the read-only
+preview with the proposed switches. Verify `enabled_providers` and acknowledgement
+counts before resuming. Leave Microsoft and ChatGPT off pending invoice validation.
+
+After deployment review both folder previews before authorizing imports or acknowledgements.
+Production with `--apply --mark-read --no-debug` marks unread invoices read after creation or
+a verified duplicate. Unsupported subjects, incomplete ChatGPT invoices and conflicts are
+left untouched. Already-read invoices still qualify for import. Failed acknowledgements
+retain the previous folder checkpoint for retry. No additional schedule is needed.
+Software notifications have normal priority. Outlook acknowledgement is independent
+of saving the expense or archiving the dashboard notification.
+
+For a separate development-only check use the command below.
+
+With explicit mailbox authorization, use the Administration certificate to read Accounting → Software.
+The command uses the same receipt boundary as Utilities (December 28, 2026 at midnight in Cancún).
+It scans eligible mail on demand, uses no Utilities checkpoint and never changes Outlook.
+
+```sh
+APP_ENV=dev APP_DEBUG=0 DASHBOARD_NOTIFICATION_ADMIN_USER_ID=1 php bin/console app:dev:software-expenses --no-debug
+```
+
+Add `--apply` to create normal-priority notifications in local owners2_dev.
+Microsoft invoices use invoice number and ChatGPT invoices with attachments use Internet Message ID.
+Identifiers are hashed.
+
+#### AWS billing identity and replay
+
+AWS statements use a SHA-256 hash of `AWS:bill:<account>:YYYY-MM`. The month comes from
+the AWS console Bills link. Account numbers and original URLs are excluded from the event.
+The email receipt date determines eligibility only. Identical links and equivalent month
+formats are accepted. Missing, malformed or conflicting periods are rejected for manual
+review. No notification or Outlook acknowledgement is generated for those messages.
+A change to the normalized invoice summary, including amount or currency, blocks the
+import for that identity. An identical resend counts as a duplicate and is eligible for
+production acknowledgement. Rejections or conflicts prevent Software checkpoint advancement.
+
+Older development builds hashed the account and UTC receipt month. Both commands check
+older AWS rows, including archived ones, using their original receipt month and the incoming
+account. A single match for the same billing period is compared against the old payload
+without rewriting it. An old row without a period for that account, multiple matches or
+coexisting old and new keys for one statement require manual review. Run the read-only
+preview before activation. No migration, automatic historical cleanup or checkpoint reset
+is needed. Confirm any suspected historical duplicates separately before changing data.
+
+The desktop notification opens an editable Software expense with the AWS billing month end and MXN total when available. A separate icon opens that month in the AWS console. Saving an AWS Software expense from the notification also stores the statement link as a transaction document in the same database operation. The server builds the URL from the validated original billing month. No file is uploaded. Existing transactions are unchanged. A successful save archives just the originating software notification. Cancelling or failing to save leaves it active. If archiving fails, retry Archive only. No PDFs are
+downloaded or parsed. The standalone development command never advances either checkpoint.

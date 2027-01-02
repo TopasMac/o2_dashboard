@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LABEL = "com.myhausin.dev.cancun-gas"
-BRANCH = "feature/emailAutomation"
+BRANCH = "feature/utilitiesemails"
 
 
 def main():
@@ -29,7 +29,7 @@ def main():
              'shift; exec "$@"')
     job = {
         "Label": LABEL, "WorkingDirectory": str(ROOT),
-        "StartInterval": 21600, "RunAtLoad": True,
+        "StartInterval": 21600, "RunAtLoad": False,
         "ProgramArguments": ["/bin/sh", "-c", guard, LABEL, BRANCH, php, "bin/console",
                              "app:dev:cancun-gas", "--utilities", "--no-debug", "--apply", "--no-interaction"],
         "EnvironmentVariables": {

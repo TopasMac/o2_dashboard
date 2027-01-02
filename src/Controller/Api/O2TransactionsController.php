@@ -246,6 +246,14 @@ class O2TransactionsController extends AbstractController
             return $this->bad("This category only allows: " . implode(' or ', $allowed));
         }
 
+        // Accept only the billing month. Never persist a caller-supplied external URL.
+        $billingMonth = $data['awsBillingMonth'] ?? null;
+        if ($billingMonth !== null && ($categoryId !== 20 || $type !== 'Gasto'
+            || ($data['description'] ?? null) !== 'AWS' || !is_string($billingMonth)
+            || !preg_match('/^(20[0-9]{2})-(0[1-9]|1[0-2])$/D', $billingMonth, $period))) {
+            return $this->bad('Invalid AWS software expense or billing month.');
+        }
+
         // Build entity
         $tx = new O2Transactions();
         $tx->setCostCentre($costCentre);
@@ -282,6 +290,18 @@ class O2TransactionsController extends AbstractController
         $tx->setDate($date);
 
         $em->persist($tx);
+        if ($billingMonth !== null) {
+            $document = (new \App\Entity\UnitDocument())
+                ->setO2Transaction($tx)
+                ->setCategory('O2 Transactions')
+                ->setFilename('AWS '.$billingMonth)
+                ->setS3Url('')
+                ->setDocumentUrl(sprintf(
+                    'https://console.aws.amazon.com/billing/home#/bills?year=%s&month=%d',
+                    $period[1], (int) $period[2]
+                ));
+            $em->persist($document);
+        }
         $em->flush();
 
         // If called from an allocation flow, try to CLONE existing documents (by documentId) to this O2 transaction

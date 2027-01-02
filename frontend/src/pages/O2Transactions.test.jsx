@@ -81,3 +81,17 @@ test('shows income and expense types beneath their formatted amounts', async () 
   expect(screen.getByText('75,00').nextElementSibling).toHaveTextContent('Gasto');
   expect(screen.queryByRole('columnheader', { name: 'Type' })).toBeNull();
 });
+
+test('opens an attached AWS bill in a new tab without opening the document drawer', async () => {
+  const documentUrl = 'https://console.aws.amazon.com/billing/home#/bills?year=2026&month=12';
+  api.get.mockResolvedValue({ data: { member: [
+    { id: 1, transactionCode: 'BILL', description: 'AWS', documentUrl },
+  ] } });
+  render(<ThemeProvider theme={theme}><O2Transactions /></ThemeProvider>);
+  const link = await screen.findByRole('link', { name: 'Open AWS bill' });
+  expect(link).toHaveAttribute('href', documentUrl);
+  expect(link).toHaveAttribute('target', '_blank');
+  fireEvent.click(link);
+  expect(screen.queryByTitle('Document preview')).toBeNull();
+  expect(screen.queryByText('Edit transaction form')).toBeNull();
+});
