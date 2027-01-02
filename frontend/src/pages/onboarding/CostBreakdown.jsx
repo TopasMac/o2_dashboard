@@ -1,7 +1,7 @@
 import React from 'react';
 import { Stack, TextField, Typography } from '@mui/material';
 import { money } from '../unitAmenities/SetContents';
-import { estimate, EstimateError, photographyCents } from './estimate';
+import { estimate, EstimateError, estimateTotals, photographyCents } from './estimate';
 import { missingDetails } from './assessment';
 import { requestOptions } from './requested';
 import StandardItems from './StandardItems';
@@ -37,10 +37,10 @@ export default function CostBreakdown({ draft, data, failed, language, photograp
       && Number.isInteger(line.qty) && line.qty > 0 && line.qty <= 9999;
     return { line, item, price, amount: valid ? price * line.qty : null };
   });
-  const requested = amounts.every(a => a.amount != null) ? amounts.reduce((sum, a) => sum + a.amount, 0) : null;
   const fee = photographyCents(photography);
-  const total = quote && requested != null && !Number.isNaN(fee)
-    ? quote.standardTotal + requested + (fee ?? 0) : null;
+  const totals = amounts.every(a => a.amount != null) ? estimateTotals(quote?.lines || [], amounts, fee) : null;
+  const requested = totals?.requestedTotal;
+  const total = quote && totals?.total;
 
   const helpId = React.useId();
   const photographyField = <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 0.5, sm: 2 }}

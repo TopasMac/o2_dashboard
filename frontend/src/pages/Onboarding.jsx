@@ -242,7 +242,7 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
     setError('');
     let blob = pdf?.blob;
     const replaceGuide = action === 'save' && simulation && initial.pdf_revision && !missing.length;
-    if ((action !== 'save' || replaceGuide) && !blob) {
+    if ((action !== 'save' || replaceGuide) && (!blob || draft.cost_simulation)) {
       try {
         const response = await api.get('/api/admin/unit-amenities');
         if (!simulation) {
@@ -252,8 +252,20 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
           const { layout, beds } = draft;
           if (draft.cost_simulation) {
             const prices = await api.get('/api/admin/unit-amenities/costs');
+            // Check fresh references against the displayed estimate before issuing a quote.
+            setCostData([response.data, prices.data]);
             const quote = estimate(record, response.data, prices.data, language);
-            blob = await renderSimulation(record, response.data, language, quote);
+            let displayed;
+            try {
+              if (costData) displayed = estimate(record, ...costData, language);
+            } catch (err) {
+              // A previously blocked estimate now has valid prices. Show it for review first.
+              if (!(err instanceof EstimateError)) throw err;
+            }
+            if (!displayed || JSON.stringify(displayed) !== JSON.stringify(quote)) {
+              throw new EstimateError('Costs changed. Review the updated estimate before generating the PDF.');
+            }
+            if (!blob) blob = await renderSimulation(record, response.data, language, quote);
           } else {
             blob = await renderSimulation({ name: draft.name.trim(), layout, beds }, response.data, language);
           }
@@ -261,7 +273,10 @@ function Assessment({ initial, close, saved, deleted, simulation, records, openC
         }
       } catch (err) {
         setBusy(null);
-        if (err instanceof EstimateError) return setError(err.message);
+        if (err instanceof EstimateError) {
+          setPdf(null);
+          return setError(err.message);
+        }
         return setError(simulation ? 'Could not generate the PDF. Check the catalog and try again.' : 'Could not load the amenities catalog. Please try again.');
       }
     }

@@ -70,3 +70,86 @@ test.each(['en', 'es'])('only selected extras contribute to the %s report and ma
   expect(() => pdf({ ...draft, requested_items: [{ item_id: 200, qty: 0 }] })).toThrow(/quantity/);
   expect(() => pdf({ ...draft, requested_items: [{ item_id: 86, qty: 1 }] })).toThrow(/unavailable/);
 });
+
+const supply = (id, qty = 1) => ({ ...item(id, { basis: 'unit', qty }), es: 'Artículo ' + id });
+const each = (item_id, selling_cents) => ({ item_id, selling_cents, active: true, unit: 'each' });
+const bundle = (id, cents, shared = 3, qty = 1) => ({
+  ...each(id, cents), unit: 'set', set_name: 'Set ' + id,
+  parts: [{ item_id: id, qty: 1 }, { item_id: shared, qty }],
+});
+const alternatives = [
+  { ...supply(9), kind: 'group', en: 'Window covering', es: 'Cortina' },
+  { ...supply(1), group_id: 9 }, { ...supply(2), group_id: 9 },
+];
+const pair = [bundle(1, 10000), bundle(2, 15000)];
+const calculate = (rows, refs, lang = 'en') => estimate(draft, { rows }, { sets: {}, rows: refs }, lang);
+
+const mixed = [alternatives[0], alternatives[1], { ...alternatives[2], procurement: 'on_request' }];
+const options = [each(1, 10000), each(2, 15000)];
+
+test.each(['en', 'es'])('a shared requirement cannot charge both Standard alternatives (%s)', lang => {
+  for (const costs of [options, [...options].reverse(), [options[0]], []]) {
+    expect(() => calculate(alternatives, costs, lang)).toThrow(/Multiple Standard alternatives.*Unit Amenities/);
+  }
+  expect(calculate(mixed, options, lang).total).toBe(10000);
+  expect(calculate([mixed[0], { ...mixed[1], procurement: 'on_request' }, alternatives[2]], options, lang).total).toBe(15000);
+  const group = { ...mixed[0], settings: { ...mixed[0].settings, rooms: ['bathroom'], basis: 'room', qty: 2 } };
+  const rows = [group, ...mixed.slice(1)];
+  const quote = calculate(rows, options, lang);
+  expect(quote.lines).toHaveLength(1);
+  expect(quote.lines[0]).toMatchObject({ name: mixed[1][lang], count: 6, amount: 60000 });
+  expect(quote.total).toBe(60000);
+  const explicit = estimate({ ...draft, requested_items: [{ item_id: 2, qty: 1 }] }, { rows }, { sets: {}, rows: options }, lang);
+  expect(explicit).toMatchObject({ standardTotal: 60000, requestedTotal: 15000, total: 75000 });
+  const pdf = JSON.stringify(simulationDocument(draft, { rows }, lang, quote).content);
+  expect(pdf).toContain('$600.00');
+  expect(pdf).toContain(mixed[1][lang]);
+  expect(pdf).not.toContain(mixed[2][lang]);
+});
+
+test('missing, inactive or backup prices cannot substitute the On request alternative', () => {
+  for (const refs of [[], [{ ...options[0], active: false }], [{ ...options[0], second_option: true }]]) {
+    expect(() => calculate(mixed, [...refs, options[1]])).toThrow(/selling price for Item 1/);
+  }
+  expect(calculate([...mixed.slice(0, 2), { ...alternatives[2], active: false }], options).total).toBe(10000);
+});
+
+test('inactive, inapplicable and entirely On request groups have no automatic charge', () => {
+  const [group, a, b] = alternatives;
+  for (const rows of [
+    [{ ...group, active: false }, a, b],
+    [{ ...group, settings: { ...group.settings, rooms: ['studio'] } }, a, b],
+    [group, { ...a, procurement: 'on_request' }, mixed[2]],
+  ]) {
+    expect(calculate([...rows, supply(4)], [...options, each(4, 500)]).total).toBe(500);
+  }
+});
+
+describe.each([false, true])('whole set coverage (reverse %s)', reverse => {
+  const refs = reverse ? [...pair].reverse() : pair;
+  test('blocks a residual that either set could supply', () => {
+    expect(() => calculate([supply(1), supply(2), supply(3, 3)], refs))
+      .toThrow(/Overlapping sets .*Set 1, Set 2.*1 × Item 3.*Costs/);
+  });
+  test('credits all forced purchases before checking the shared requirement', () => {
+    const quote = calculate([supply(1), supply(2), supply(3, 2)], refs);
+    expect(quote.total).toBe(25000);
+    expect(quote).toEqual(calculate([supply(1), supply(2), supply(3, 2)], [...refs].reverse()));
+    expect(quote.lines.map(line => line.count)).toEqual([1, 1]);
+    expect(calculate([supply(1, 2), supply(2), supply(3, 3)], refs).total).toBe(35000);
+    expect(calculate([supply(1, 2), supply(3)], refs).total).toBe(20000);
+  });
+  test('takes component quantities into account and ignores inactive and backup suppliers', () => {
+    const multi = refs.map(ref => ref.item_id === 1 ? bundle(1, 10000, 3, 2) : ref);
+    expect(calculate([supply(1), supply(2), supply(3, 3)], multi).total).toBe(25000);
+    const single = multi.map(ref => ref.item_id === 2 ? { ...ref, active: false } : ref);
+    expect(calculate([supply(1), supply(3, 3)], [...single, { ...pair[1], second_option: true }]).total).toBe(20000);
+  });
+});
+
+test('independent sets, split sets and multipacks retain per-sale prices and quantities', () => {
+  const costs = [bundle(1, 10000, 3, 2), bundle(2, 15000, 4), { ...each(5, 1001), package_qty: 3 },
+    { ...each(6, 800), parts: [{ item_id: 6, qty: 2, selling_cents: 300 }, { item_id: 7, qty: 1, selling_cents: 200 }] }];
+  const quote = calculate([supply(1), supply(2), supply(3, 3), supply(4, 2), supply(5, 2), supply(6), supply(7, 2)], costs);
+  expect(quote.total).toBe(52702);
+});

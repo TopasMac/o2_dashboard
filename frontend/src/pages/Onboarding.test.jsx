@@ -763,3 +763,71 @@ test('cost form calculates standard supplies before contacts and refreshes count
   expect(supplies.getByText('Toalla de playa')).toBeVisible();
   expect(api.put).not.toHaveBeenCalled();
 });
+
+function openCostFixture(rows, prices, language) {
+  open([{ ...draft, ...contact, id: 61, revision: 1, cost_simulation: true, simulation_language: language, photography_cents: 12550 }]);
+  api.get.mockImplementation(async url => ({ data: url.endsWith('/costs') ? { sets: {}, rows: prices } : { rows } }));
+}
+const standardItem = (id, name, qty = 1) => ({ ...item(id, name, { qty }), procurement: 'standard' });
+const setPrice = (id, selling_cents) => ({ item_id: id, active: true, selling_cents, unit: 'set', set_name: 'Set ' + id,
+  parts: [{ item_id: id, qty: 1 }, { item_id: 33, qty: 1 }] });
+const costRows = [standardItem(31, 'A'), standardItem(32, 'B'), standardItem(33, 'C', 2)];
+const costPrices = [setPrice(31, 10000), setPrice(32, 15000)];
+
+test.each(['en', 'es'])('live quote agrees with the %s PDF including overlapping sets and photography', async language => {
+  openCostFixture(costRows, costPrices, language);
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  const summary = within(await screen.findByRole('region', { name: 'Cost summary' }));
+  expect(await summary.findByText('$375.50')).toBeVisible();
+  const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  URL.createObjectURL = jest.fn(() => 'blob:estimate');
+  URL.revokeObjectURL = jest.fn();
+  try {
+    renderSimulation.mockResolvedValueOnce(new Blob(['quote']));
+    fireEvent.click(screen.getByText('Preview PDF'));
+    await screen.findByTitle('Owner guide PDF');
+    expect(renderSimulation.mock.calls[0].slice(2)).toEqual([language, expect.objectContaining({ total: 37550, fee: 12550 })]);
+    api.get.mockResolvedValueOnce({ data: { rows: [...costRows.slice(0, 2), standardItem(33, 'C', 3)] } });
+    fireEvent.click(screen.getByText('Generate PDF'));
+    await waitFor(() => expect(screen.queryByTitle('Owner guide PDF')).toBeNull());
+    expect(screen.getAllByText(/Overlapping sets/).length).toBeGreaterThan(0);
+    expect(api.put).not.toHaveBeenCalled();
+  } finally {
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+  }
+});
+
+test.each([
+  [[...costRows.slice(0, 2), standardItem(33, 'C', 3)], /Overlapping sets/],
+  [catalog.rows.filter(r => r.kind === 'group' || r.group_id).map(r => ({ ...r, procurement: 'standard' })), /Multiple Standard alternatives/],
+])('ambiguous configuration blocks live totals and PDF generation %#', async (rows, pattern) => {
+  openCostFixture(rows, costPrices, 'en');
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  expect(await screen.findByText(pattern)).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Cost summary' })).toHaveTextContent('Estimated total (MXN)—');
+  fireEvent.click(screen.getByText('Generate PDF'));
+  await waitFor(() => expect(screen.getAllByText(pattern)).toHaveLength(2));
+  expect(renderSimulation).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+});
+
+test('changed selling prices require review of the refreshed total before issuing the PDF', async () => {
+  openCostFixture(costRows, costPrices, 'en');
+  await screen.findByText(/Start a new onboarding/);
+  fireEvent.click(screen.getByText('Simulations'));
+  fireEvent.click(screen.getByText('Test home'));
+  const summary = within(await screen.findByRole('region', { name: 'Cost summary' }));
+  expect(await summary.findByText('$375.50')).toBeVisible();
+  api.get.mockResolvedValueOnce({ data: { rows: costRows } })
+    .mockResolvedValueOnce({ data: { sets: {}, rows: [costPrices[0], setPrice(32, 17000)] } });
+  fireEvent.click(screen.getByText('Generate PDF'));
+  expect(await screen.findByText(/Costs changed/)).toBeVisible();
+  expect(summary.getByText('$395.50')).toBeVisible();
+  expect(renderSimulation).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+});
